@@ -196,6 +196,9 @@ export function registerConfigHandlers(): void {
       // launch draws. Mapped to the pet's own key name here so one name on the
       // AIPA side does not leak into the pet's API.
       if (key === 'petBubbleTheme') applyClawdPetPref('bubbleTheme', value)
+      // The pet's ring follows AIPA's theme. The raw id is pushed; the pet
+      // resolves it per open, so `system` keeps following the OS live.
+      if (key === 'theme') applyClawdPetPref('appTheme', value)
       // The needs-you badge and the morning brief are pet-side behaviours: the
       // running instance has to hear about them now, or the switch only changes
       // what the next launch does.

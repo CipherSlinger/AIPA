@@ -193,6 +193,23 @@ const _settingsController = createSettingsController({
 });
 
 let lang = _settingsController.get("lang");
+// AIPA's theme id ("light" | "vscode" | "system"), pushed from the app. The
+// pet never had a theme of its own; the ring resolves this per open so a
+// switch while the menu is closed is picked up by the next right-click.
+let appTheme = "";
+
+/**
+ * Resolve AIPA's theme id to the ring's two-value mode.
+ *
+ * `vscode` is AIPA's dark theme; `light` is explicit; `system` — and any id
+ * this build does not know, including an absent push — follows the OS.
+ * Kept pure so the mapping can be verified without an Electron window.
+ */
+function resolvePetMenuMode(themeId, osDark) {
+  if (themeId === "light") return "light";
+  if (themeId === "vscode") return "dark";
+  return osDark ? "dark" : "light";
+}
 
 function hydrateSystemBackedSettings() {
   if (_settingsController.get("openAtLoginHydrated")) return;
@@ -1367,10 +1384,17 @@ function getPetMenuPayload() {
     : null;
   return {
     lang,
+    // Resolved here, not at startup: the ring window is recreated on every
+    // open, so the next right-click sees the theme AIPA last pushed.
+    mode: resolvePetMenuMode(
+      appTheme,
+      nativeTheme && nativeTheme.shouldUseDarkColors === true
+    ),
     labels: {
       newChat: t("petMenuNewChat"),
       openAipa: t("petMenuOpenAipa"),
       stop: t("petMenuStop"),
+      taskList: t("petMenuTaskList"),
       silence: t("petMenuSilence"),
       resume: t("petMenuResume"),
       silencedUntil: t("petMenuSilencedUntil"),
@@ -1422,6 +1446,7 @@ function getPetMenuPayload() {
       newChat: hasPetMenuCallback("newChat"),
       openAipa: hasPetMenuCallback("openMain"),
       stop: hasPetMenuCallback("stopTurn") && hasPetMenuCallback("isBusy"),
+      taskList: hasPetMenuCallback("openTaskList"),
       silence: hasPetMenuCallback("toggleSilence"),
       notices: hasPetMenuCallback("openNotices"),
       settings: hasPetMenuCallback("openSettings"),
@@ -1448,6 +1473,9 @@ function handlePetMenuAction(actionId) {
     case "new-chat": callPetMenuCallback("newChat"); break;
     case "open-aipa": callPetMenuCallback("openMain"); break;
     case "stop": callPetMenuCallback("stopTurn"); break;
+    // The third petal: the pet's door to AIPA's task list, replacing STOP there
+    // (a turn can still be aborted from the strip's own button).
+    case "tasks": callPetMenuCallback("openTaskList"); break;
     case "silence": callPetMenuCallback("toggleSilence"); break;
     // Second ring. `native` is the old MORE: the full menu, still complete.
     case "notices": callPetMenuCallback("openNotices"); break;
@@ -2865,6 +2893,13 @@ module.exports = function createClawdIntegration(aipaContext) {
       _settingsController.applyUpdate("lang", lang);
     },
     /**
+     * AIPA's theme id ("light" | "vscode" | "system"). Stored raw; the ring
+     * resolves it against the OS on each open (see resolvePetMenuMode).
+     */
+    setAppTheme: (themeId) => {
+      appTheme = typeof themeId === "string" ? themeId : "";
+    },
+    /**
      * Skin for the permission bubble ("sao" | "clawd"). Applies to the next
      * bubble that opens: an open request was laid out in the old skin and
      * re-skinning it mid-decision would move the Allow button under the
@@ -2923,3 +2958,7 @@ function autoInstallTerminalFocusExtension() {
     console.warn("Clawd: terminal-focus extension auto-install failed:", err.message);
   }
 }
+
+// Pure helper exposed for the theme-mapping harness; the factory itself is
+// still the single export AIPA calls.
+module.exports.resolvePetMenuMode = resolvePetMenuMode;

@@ -181,6 +181,8 @@ interface ClawdInstance {
   setBubblesHidden: (v: boolean) => void
   setLanguage: (lang: string) => void
   setBubbleTheme: (theme: string) => void
+  /** AIPA's theme id (`light` | `vscode` | `system`), resolved per ring open. */
+  setAppTheme: (theme: string) => void
   /** Count of tasks waiting on the user; 0 hides the badge. */
   setNeedsYouBadge: (count: number) => void
   /** Local day the morning brief was last shown, stored in the pet's prefs. */
@@ -366,6 +368,21 @@ const petMenuCallbacks = {
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
+    })
+  },
+  /**
+   * The ring's third petal. It opens AIPA on the Tasks view rather than a new
+   * window: the list the pet is a short notice about already lives there, and a
+   * second rendering of it would have to be kept in step with the first. The
+   * renderer's own `menu:openTasks` handler is the one definition of "show me
+   * the task list".
+   */
+  openTaskList: (): void => {
+    withClawdMainWindow(win => {
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+      win.webContents.send('menu:openTasks')
     })
   },
   isBusy: (): boolean => {
@@ -599,6 +616,11 @@ export function initClawdIntegration(mainWindow: BrowserWindow): void {
     // over before the first tool asks for permission.
     applyBubbleThemePref()
 
+    // The ring follows AIPA's theme. This is the startup seed; a later switch
+    // arrives through `prefs:set` (see config-handlers) so the next open sees
+    // it without restarting the pet.
+    applyAppThemePref()
+
     // Both task-driven surfaces start only after the pet exists: there is no
     // window to draw a count on, or to anchor a brief to, without one. The
     // badge gets a push callback the module cannot reach on its own; the
@@ -788,6 +810,17 @@ function applyBubbleThemePref(): void {
 }
 
 /**
+ * Hand AIPA's theme to the pet at startup. The pet stores the raw id and
+ * resolves it per right-click, so this only has to run once here; later
+ * changes are pushed from `prefs:set`.
+ */
+function applyAppThemePref(): void {
+  if (!clawdInstance) return
+  const theme = (getPref as any)('theme')
+  clawdInstance.setAppTheme(typeof theme === 'string' && theme ? theme : 'system')
+}
+
+/**
  * Map AIPA's UI language to the pet's three-language vocabulary.
  *
  * AIPA stores the choice as a locale (`zh-CN`, `zh-TW`, …) while the pet only
@@ -854,6 +887,11 @@ export function applyClawdPetPref(key: string, value: unknown): void {
         break
       case 'bubbleTheme':
         clawdInstance.setBubbleTheme(value === 'clawd' ? 'clawd' : 'sao')
+        break
+      // AIPA's theme id, raw: the ring resolves it (including `system` against
+      // the OS) on its next open, so no mapping is needed here.
+      case 'appTheme':
+        clawdInstance.setAppTheme(typeof value === 'string' ? value : 'system')
         break
       case 'doNotDisturb': {
         const wanted = value === true

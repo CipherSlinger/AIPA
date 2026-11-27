@@ -264,9 +264,10 @@ const i18n = {
     activityErrorTitle: "Agent error",
     activityErrorBody: "The agent hit an error.",
     // Radial quick menu (right-click on the pet).
-    petMenuNewChat: "New Chat",
+    petMenuNewChat: "New Task",
     petMenuOpenAipa: "Open AIPA",
     petMenuStop: "Stop",
+    petMenuTaskList: "Task List",
     petMenuSilence: "Silence",
     petMenuResume: "Resume",
     // Bottom hint of the pet menu while the pet is silenced. {time} is a
@@ -659,9 +660,10 @@ const i18n = {
     activityErrorTitle: "Agent 出错",
     activityErrorBody: "Agent 遇到了错误。",
     // Radial quick menu (right-click on the pet).
-    petMenuNewChat: "新对话",
+    petMenuNewChat: "新任务",
     petMenuOpenAipa: "打开 AIPA",
     petMenuStop: "停止",
+    petMenuTaskList: "任务列表",
     petMenuSilence: "静默",
     petMenuResume: "恢复提醒",
     petMenuSilencedUntil: "静默至 {time}",
@@ -1014,9 +1016,10 @@ const i18n = {
     activityErrorTitle: "에이전트 오류",
     activityErrorBody: "에이전트에서 오류가 발생했습니다.",
     // Radial quick menu (right-click on the pet).
-    petMenuNewChat: "새 대화",
+    petMenuNewChat: "새 작업",
     petMenuOpenAipa: "AIPA 열기",
     petMenuStop: "중지",
+    petMenuTaskList: "작업 목록",
     petMenuSilence: "조용히",
     petMenuResume: "알림 재개",
     petMenuSilencedUntil: "{time}까지 조용히",

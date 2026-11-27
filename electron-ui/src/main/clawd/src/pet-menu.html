@@ -30,6 +30,135 @@ body { position: relative; }
   --hud-muted: #7fa8a2;
   --hud-accent: #3fe0c8;
   --accent: #3fe0c8;
+
+  /* Dark is the default skin, so every token here carries today's literal.
+     A light panel is the same instrument in daylight: the surfaces turn to
+     the app's warm light family, text turns dark, and accent tints are
+     re-mixed for a light backdrop rather than merely inverted. */
+  --hud-surface-top: rgba(9, 23, 26, 0.97);
+  --hud-surface-bottom: rgba(4, 11, 13, 0.98);
+  --hud-surface-hover-top: rgba(11, 28, 32, 0.98);
+  --hud-surface-hover-bottom: rgba(5, 14, 17, 0.99);
+  --hud-surface-disabled-top: rgba(9, 19, 21, 0.95);
+  --hud-surface-disabled-bottom: rgba(5, 12, 14, 0.96);
+  --hud-surface-raised: rgba(4, 18, 20, 0.82);
+  --hud-surface-raised-hover: rgba(10, 34, 36, 0.92);
+  --hud-surface-soft: rgba(4, 18, 20, 0.72);
+  --hud-edge-base: rgba(4, 11, 13, 0.55);
+  --hud-edge-disabled: rgba(127, 168, 162, 0.22);
+
+  /* Percentages, not finished colours: the mix has to stay at the use site so
+     `var(--accent)` resolves to each petal's own inline accent, not to the
+     root default. */
+  --hud-face-tint: 14%;
+  --hud-face-tint-hover: 24%;
+  --hud-edge-mix: 38%;
+  --hud-accent-border-faint: rgba(63, 224, 200, 0.22);
+  --hud-accent-border-soft: rgba(63, 224, 200, 0.35);
+  --hud-accent-border: rgba(63, 224, 200, 0.55);
+  --hud-accent-border-strong: rgba(63, 224, 200, 0.7);
+  --hud-accent-glow: rgba(63, 224, 200, 0.28);
+  --hud-accent-glow-strong: rgba(63, 224, 200, 0.35);
+  --hud-accent-glow-focus: rgba(63, 224, 200, 0.38);
+
+  --hud-track: rgba(63, 224, 200, 0.16);
+  --hud-track-sweep: rgba(63, 224, 200, 0.5);
+  --hud-track-nested: rgba(185, 140, 255, 0.16);
+  --hud-track-nested-sweep: rgba(185, 140, 255, 0.5);
+  --hud-divider: rgba(127, 168, 162, 0.3);
+  --hud-text-soft: rgba(223, 247, 243, 0.66);
+  --hud-text-strong: rgba(223, 247, 243, 0.9);
+  --hud-text-faint: rgba(223, 247, 243, 0.45);
+  --hud-hint: rgba(127, 168, 162, 0.75);
+  --hud-gauge-label: rgba(127, 168, 162, 0.78);
+  --hud-label-shadow: rgba(223, 247, 243, 0.14);
+
+  --hud-orb-tint: rgba(63, 224, 200, 0.2);
+  --hud-orb-surface: rgba(4, 11, 13, 0.97);
+  --hud-orb-glow: rgba(63, 224, 200, 0.12);
+  --hud-orb-inset: rgba(63, 224, 200, 0.1);
+  --hud-orb-hover-glow: rgba(63, 224, 200, 0.3);
+  --hud-orb-hover-inset: rgba(63, 224, 200, 0.2);
+  --hud-orb-ring: rgba(63, 224, 200, 0.15);
+  --hud-orb-ring-top: rgba(63, 224, 200, 0.65);
+  --hud-back-border: rgba(185, 140, 255, 0.6);
+  --hud-back-tint: rgba(185, 140, 255, 0.2);
+  --hud-back-surface: rgba(4, 11, 13, 0.97);
+  --hud-back-glow: rgba(185, 140, 255, 0.14);
+  --hud-back-inset: rgba(185, 140, 255, 0.1);
+  --hud-back-hover-glow: rgba(185, 140, 255, 0.32);
+  --hud-back-hover-inset: rgba(185, 140, 255, 0.2);
+  --hud-back-ring: rgba(185, 140, 255, 0.15);
+  --hud-back-ring-top: rgba(185, 140, 255, 0.75);
+  --hud-back-border-strong: #b98cff;
+  --hud-dot-glow: rgba(63, 224, 200, 0.7);
+}
+
+/* Same ring, daylight. The app's light family (#f5f5f7 surfaces, #1d1d1f
+   primary text) with a touch of warmth in the panels; accents stay per-petal,
+   but the chrome teal deepens so it still reads as an instrument instead of
+   dissolving into the surface. */
+:root[data-mode="light"] {
+  --hud-text: #1d1d1f;
+  /* The app's secondary tone, not its muted one: the tiny key labels render
+     at 65% opacity, so the token itself has to carry the headroom. */
+  --hud-muted: #48484a;
+  --hud-accent: #0f766e;
+
+  --hud-surface-top: #faf9f8;
+  --hud-surface-bottom: #eff0f2;
+  --hud-surface-hover-top: #ffffff;
+  --hud-surface-hover-bottom: #f4f5f7;
+  --hud-surface-disabled-top: #f1f1f3;
+  --hud-surface-disabled-bottom: #e8e9ec;
+  --hud-surface-raised: rgba(247, 247, 249, 0.94);
+  --hud-surface-raised-hover: rgba(255, 255, 255, 0.97);
+  --hud-surface-soft: rgba(247, 247, 249, 0.9);
+  --hud-edge-base: #c9cbd2;
+  --hud-edge-disabled: rgba(92, 92, 99, 0.32);
+
+  --hud-face-tint: 9%;
+  --hud-face-tint-hover: 15%;
+  --hud-edge-mix: 42%;
+  --hud-accent-border-faint: rgba(15, 118, 110, 0.3);
+  --hud-accent-border-soft: rgba(15, 118, 110, 0.42);
+  --hud-accent-border: rgba(15, 118, 110, 0.5);
+  --hud-accent-border-strong: rgba(15, 118, 110, 0.72);
+  --hud-accent-glow: rgba(15, 118, 110, 0.16);
+  --hud-accent-glow-strong: rgba(15, 118, 110, 0.22);
+  --hud-accent-glow-focus: rgba(15, 118, 110, 0.24);
+
+  --hud-track: rgba(15, 90, 86, 0.7);
+  --hud-track-sweep: rgba(15, 90, 86, 0.85);
+  --hud-track-nested: rgba(76, 29, 149, 0.6);
+  --hud-track-nested-sweep: rgba(76, 29, 149, 0.82);
+  --hud-divider: rgba(29, 29, 31, 0.55);
+  --hud-text-soft: rgba(29, 29, 31, 0.68);
+  --hud-text-strong: rgba(29, 29, 31, 0.9);
+  --hud-text-faint: rgba(29, 29, 31, 0.45);
+  --hud-hint: rgba(92, 92, 99, 0.9);
+  --hud-gauge-label: rgba(92, 92, 99, 0.92);
+  --hud-label-shadow: rgba(255, 255, 255, 0.8);
+
+  --hud-orb-tint: rgba(15, 118, 110, 0.12);
+  --hud-orb-surface: #eef0f3;
+  --hud-orb-glow: rgba(15, 118, 110, 0.1);
+  --hud-orb-inset: rgba(15, 118, 110, 0.06);
+  --hud-orb-hover-glow: rgba(15, 118, 110, 0.18);
+  --hud-orb-hover-inset: rgba(15, 118, 110, 0.12);
+  --hud-orb-ring: rgba(15, 118, 110, 0.22);
+  --hud-orb-ring-top: rgba(15, 118, 110, 0.62);
+  --hud-back-border: rgba(76, 29, 149, 0.55);
+  --hud-back-tint: rgba(76, 29, 149, 0.12);
+  --hud-back-surface: #f0edf8;
+  --hud-back-glow: rgba(76, 29, 149, 0.1);
+  --hud-back-inset: rgba(76, 29, 149, 0.06);
+  --hud-back-hover-glow: rgba(76, 29, 149, 0.18);
+  --hud-back-hover-inset: rgba(76, 29, 149, 0.12);
+  --hud-back-ring: rgba(76, 29, 149, 0.22);
+  --hud-back-ring-top: rgba(76, 29, 149, 0.68);
+  --hud-back-border-strong: #6d28d9;
+  --hud-dot-glow: rgba(15, 118, 110, 0.5);
 }
 
 .ring {
@@ -75,7 +204,7 @@ body { position: relative; }
   height: 202px;
   margin: -101px 0 0 -101px;
   border-radius: 50%;
-  border: 1px dashed rgba(63, 224, 200, 0.16);
+  border: 1px dashed var(--hud-track);
   pointer-events: none;
 }
 .track::after {
@@ -83,7 +212,7 @@ body { position: relative; }
   position: absolute;
   inset: -1px;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0 74%, rgba(63, 224, 200, 0.5) 86%, transparent 100%);
+  background: conic-gradient(from 0deg, transparent 0 74%, var(--hud-track-sweep) 86%, transparent 100%);
   -webkit-mask: radial-gradient(circle, transparent 64%, #000 66%);
   mask: radial-gradient(circle, transparent 64%, #000 66%);
   animation: sweep 5.5s linear infinite;
@@ -94,10 +223,10 @@ body { position: relative; }
   width: 144px;
   height: 144px;
   margin: -72px 0 0 -72px;
-  border-color: rgba(185, 140, 255, 0.16);
+  border-color: var(--hud-track-nested);
 }
 .track--nested::after {
-  background: conic-gradient(from 0deg, transparent 0 74%, rgba(185, 140, 255, 0.5) 86%, transparent 100%);
+  background: conic-gradient(from 0deg, transparent 0 74%, var(--hud-track-nested-sweep) 86%, transparent 100%);
 }
 
 /* ── Petals ──────────────────────────────────────────────────────────────── */
@@ -130,7 +259,7 @@ body { position: relative; }
 .petal .edge {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--accent) 38%, rgba(4, 11, 13, 0.55));
+  background: color-mix(in srgb, var(--accent) var(--hud-edge-mix), var(--hud-edge-base));
   clip-path: polygon(
     0 0,
     calc(100% - 13px) 0,
@@ -157,8 +286,8 @@ body { position: relative; }
   gap: 9px;
   padding: 0 11px;
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent 58%),
-    linear-gradient(180deg, rgba(9, 23, 26, 0.97), rgba(4, 11, 13, 0.98));
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) var(--hud-face-tint), transparent), transparent 58%),
+    linear-gradient(180deg, var(--hud-surface-top), var(--hud-surface-bottom));
   transition: background 160ms ease;
 }
 .petal .face::after {
@@ -176,8 +305,8 @@ body { position: relative; }
 .petal:hover .face,
 .petal:focus-visible .face {
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 24%, transparent), transparent 68%),
-    linear-gradient(180deg, rgba(11, 28, 32, 0.98), rgba(5, 14, 17, 0.99));
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) var(--hud-face-tint-hover), transparent), transparent 68%),
+    linear-gradient(180deg, var(--hud-surface-hover-top), var(--hud-surface-hover-bottom));
 }
 
 .petal .glyph {
@@ -205,7 +334,7 @@ body { position: relative; }
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--hud-text);
-  text-shadow: 0 0 10px rgba(223, 247, 243, 0.14);
+  text-shadow: 0 0 10px var(--hud-label-shadow);
 }
 .petal .key {
   position: absolute;
@@ -277,9 +406,9 @@ body { position: relative; }
 /* A petal whose callback is missing is not rendered at all; a petal that is
    only disabled (STOP with no turn) keeps its place on the ring, dimmed. */
 .petal[aria-disabled="true"] { cursor: not-allowed; filter: none; }
-.petal[aria-disabled="true"] .edge { background: rgba(127, 168, 162, 0.22); }
+.petal[aria-disabled="true"] .edge { background: var(--hud-edge-disabled); }
 .petal[aria-disabled="true"] .face {
-  background: linear-gradient(180deg, rgba(9, 19, 21, 0.95), rgba(5, 12, 14, 0.96));
+  background: linear-gradient(180deg, var(--hud-surface-disabled-top), var(--hud-surface-disabled-bottom));
 }
 .petal[aria-disabled="true"] .glyph { color: var(--hud-muted); opacity: 0.6; }
 .petal[aria-disabled="true"] .label { color: var(--hud-muted); opacity: 0.75; }
@@ -390,9 +519,9 @@ body { position: relative; }
   appearance: none;
   margin: 0;
   padding: 2px 5px;
-  border: 1px solid rgba(127, 168, 162, 0.3);
+  border: 1px solid var(--hud-divider);
   border-radius: 3px;
-  background: rgba(4, 18, 20, 0.72);
+  background: var(--hud-surface-soft);
   color: inherit;
   font: inherit;
   font-weight: 700;
@@ -405,8 +534,8 @@ body { position: relative; }
 .sessions-overflow:focus-visible {
   outline: none;
   color: var(--hud-text);
-  border-color: rgba(63, 224, 200, 0.55);
-  filter: drop-shadow(0 0 8px rgba(63, 224, 200, 0.28));
+  border-color: var(--hud-accent-border);
+  filter: drop-shadow(0 0 8px var(--hud-accent-glow));
 }
 
 /* A session list that is still loading or that failed is a line, not a chip:
@@ -440,9 +569,9 @@ body { position: relative; }
   flex: none;
   margin: 0;
   padding: 3px 8px;
-  border: 1px solid rgba(63, 224, 200, 0.35);
+  border: 1px solid var(--hud-accent-border-soft);
   border-radius: 3px;
-  background: rgba(4, 18, 20, 0.82);
+  background: var(--hud-surface-raised);
   color: var(--hud-text);
   font: inherit;
   font-size: 8.5px;
@@ -455,8 +584,8 @@ body { position: relative; }
 .session-retry:hover,
 .session-retry:focus-visible {
   outline: none;
-  border-color: rgba(63, 224, 200, 0.7);
-  filter: drop-shadow(0 0 8px rgba(63, 224, 200, 0.35));
+  border-color: var(--hud-accent-border-strong);
+  filter: drop-shadow(0 0 8px var(--hud-accent-glow-strong));
 }
 
 /* ── Centre orb ──────────────────────────────────────────────────────────── */
@@ -469,7 +598,7 @@ body { position: relative; }
   margin: -39px 0 0 -39px;
   border-radius: 50%;
   border: 1px solid color-mix(in srgb, var(--hud-accent) 55%, transparent);
-  background: radial-gradient(circle at 50% 34%, rgba(63, 224, 200, 0.20), rgba(4, 11, 13, 0.97) 66%);
+  background: radial-gradient(circle at 50% 34%, var(--hud-orb-tint), var(--hud-orb-surface) 66%);
   color: var(--hud-text);
   font: inherit;
   display: flex;
@@ -479,7 +608,7 @@ body { position: relative; }
   gap: 2px;
   cursor: pointer;
   outline: none;
-  box-shadow: 0 0 24px rgba(63, 224, 200, 0.12), inset 0 0 20px rgba(63, 224, 200, 0.10);
+  box-shadow: 0 0 24px var(--hud-orb-glow), inset 0 0 20px var(--hud-orb-inset);
   animation: orbIn 300ms var(--ease-out) both;
   animation-delay: 40ms;
   transition: box-shadow 180ms ease, border-color 180ms ease;
@@ -487,14 +616,14 @@ body { position: relative; }
 .orb:hover,
 .orb:focus-visible {
   border-color: var(--hud-accent);
-  box-shadow: 0 0 34px rgba(63, 224, 200, 0.30), inset 0 0 24px rgba(63, 224, 200, 0.20);
+  box-shadow: 0 0 34px var(--hud-orb-hover-glow), inset 0 0 24px var(--hud-orb-hover-inset);
 }
 .orb-ring {
   position: absolute;
   inset: 5px;
   border-radius: 50%;
-  border: 1px solid rgba(63, 224, 200, 0.15);
-  border-top-color: rgba(63, 224, 200, 0.65);
+  border: 1px solid var(--hud-orb-ring);
+  border-top-color: var(--hud-orb-ring-top);
   animation: orbit 4.5s linear infinite;
   pointer-events: none;
 }
@@ -514,18 +643,18 @@ body { position: relative; }
 /* Back affordance: on the second level the orb stops being "close" and
    becomes "one level up", so it takes the violet of the petal that opened it. */
 .orb.is-back {
-  border-color: rgba(185, 140, 255, 0.6);
-  background: radial-gradient(circle at 50% 34%, rgba(185, 140, 255, 0.20), rgba(4, 11, 13, 0.97) 66%);
-  box-shadow: 0 0 24px rgba(185, 140, 255, 0.14), inset 0 0 20px rgba(185, 140, 255, 0.10);
+  border-color: var(--hud-back-border);
+  background: radial-gradient(circle at 50% 34%, var(--hud-back-tint), var(--hud-back-surface) 66%);
+  box-shadow: 0 0 24px var(--hud-back-glow), inset 0 0 20px var(--hud-back-inset);
 }
 .orb.is-back:hover,
 .orb.is-back:focus-visible {
-  border-color: #b98cff;
-  box-shadow: 0 0 34px rgba(185, 140, 255, 0.32), inset 0 0 24px rgba(185, 140, 255, 0.20);
+  border-color: var(--hud-back-border-strong);
+  box-shadow: 0 0 34px var(--hud-back-hover-glow), inset 0 0 24px var(--hud-back-hover-inset);
 }
 .orb.is-back .orb-ring {
-  border-color: rgba(185, 140, 255, 0.15);
-  border-top-color: rgba(185, 140, 255, 0.75);
+  border-color: var(--hud-back-ring);
+  border-top-color: var(--hud-back-ring-top);
 }
 .orb.is-back .orb-label {
   font-size: 19px;
@@ -545,7 +674,7 @@ body { position: relative; }
   font-size: 8px;
   letter-spacing: 0.28em;
   text-transform: uppercase;
-  color: rgba(127, 168, 162, 0.75);
+  color: var(--hud-hint);
   white-space: nowrap;
   animation: hintIn 420ms var(--ease-out) both;
   animation-delay: 180ms;
@@ -579,7 +708,7 @@ body { position: relative; }
 .telemetry[data-empty="true"] { visibility: hidden; }
 .telemetry .gauge-label {
   flex: none;
-  color: rgba(127, 168, 162, 0.78);
+  color: var(--hud-gauge-label);
   text-transform: uppercase;
 }
 .telemetry .gauge-track {
@@ -611,6 +740,14 @@ body { position: relative; }
   font-variant-numeric: tabular-nums;
   color: var(--bar-color);
 }
+/* The gauge keeps its accent meaning in daylight, but the raw neon would sit
+   at ~1.5:1 on the light panel. Deepen the reading and its fill instead. */
+:root[data-mode="light"] .telemetry .gauge-value {
+  color: color-mix(in srgb, var(--bar-color) 55%, #1d1d1f);
+}
+:root[data-mode="light"] .telemetry .gauge-fill {
+  background: color-mix(in srgb, var(--bar-color) 65%, #1d1d1f);
+}
 
 /* ── Running indicator ───────────────────────────────────────────────────── */
 /* One small line just above the orb. The enabled STOP petal already says a
@@ -639,7 +776,7 @@ body { position: relative; }
   font-size: 8px;
   line-height: 1;
   letter-spacing: 0.22em;
-  color: rgba(223, 247, 243, 0.66);
+  color: var(--hud-text-soft);
   pointer-events: none;
   animation: hintIn 300ms var(--ease-out) both;
   animation-delay: 120ms;
@@ -657,26 +794,26 @@ body { position: relative; }
      petals. */
   max-width: 168px;
   padding: 3px 7px 3px 6px;
-  border: 1px solid rgba(63, 224, 200, 0.22);
+  border: 1px solid var(--hud-accent-border-faint);
   border-radius: 4px;
   /* The ring's own glow runs underneath this line, and a 5% tint let it shine
      straight through the name. The chip is a dark cut-out of the ring instead:
      legible over the arc without becoming a fourth petal. */
-  background: rgba(4, 18, 20, 0.82);
+  background: var(--hud-surface-raised);
   backdrop-filter: blur(3px);
   z-index: 3;
   transition: border-color 140ms linear, background 140ms linear;
 }
 .running.is-session:hover,
 .running.is-session:focus-visible {
-  border-color: rgba(63, 224, 200, 0.55);
-  background: rgba(10, 34, 36, 0.92);
+  border-color: var(--hud-accent-border);
+  background: var(--hud-surface-raised-hover);
   outline: none;
 }
 /* Arrow navigation now reaches this chip. Draw its focus with the same accent
    glow the petals use, so the highlight reads as one instrument. */
 .running.is-session:focus-visible {
-  filter: drop-shadow(0 0 10px rgba(63, 224, 200, 0.38));
+  filter: drop-shadow(0 0 10px var(--hud-accent-glow-focus));
 }
 .running-label {
   min-width: 0;
@@ -687,20 +824,20 @@ body { position: relative; }
   /* A conversation name is prose, not HUD lettering: the wide tracking that
      suits "RUNNING" turns a clipped prompt into a ribbon. */
   letter-spacing: 0.04em;
-  color: rgba(223, 247, 243, 0.9);
+  color: var(--hud-text-strong);
 }
 .running-label[hidden] { display: none; }
 .running-label::before {
   content: "·";
   margin: 0 4px 0 2px;
-  color: rgba(223, 247, 243, 0.45);
+  color: var(--hud-text-faint);
 }
 .running .dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--hud-accent);
-  box-shadow: 0 0 8px rgba(63, 224, 200, 0.7);
+  box-shadow: 0 0 8px var(--hud-dot-glow);
   animation: runningPulse 1.8s ease-in-out infinite;
 }
 @keyframes runningPulse {
@@ -879,6 +1016,7 @@ body { position: relative; }
     bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4a5.6 5.6 0 0 1 5.6 5.6v4.2l1.5 2.8H5L6.4 13.2V9A5.6 5.6 0 0 1 12 3.4z"/><path d="M9.8 18.6a2.3 2.3 0 0 0 4.4 0"/></svg>',
     bellOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4a5.6 5.6 0 0 1 5.6 5.6v4.2l1.5 2.8H5L6.4 13.2V9A5.6 5.6 0 0 1 12 3.4z"/><path d="M9.8 18.6a2.3 2.3 0 0 0 4.4 0"/><path d="M3.4 20.6 20.6 3.4"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.4" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>',
+    list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.4h11M9 12h11M9 17.6h11"/><circle cx="4.4" cy="6.4" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.4" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.4" cy="17.6" r="1.1" fill="currentColor" stroke="none"/></svg>',
     history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 6.8V12l3.6 2.2"/></svg>',
     gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5"/></svg>',
     hide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12S6.6 6.6 12 6.6 20.8 12 20.8 12s-3.4 5.4-8.8 5.4S3.2 12 3.2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4.4 19.6 19.6 4.4"/></svg>',
@@ -889,9 +1027,9 @@ body { position: relative; }
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
   // its petal is not rendered. Angles start at the top and step by 72 degrees.
   var PETALS = [
-    { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#3fe0c8", glyph: "chat", angle: -90, fallback: "New Chat" },
+    { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#3fe0c8", glyph: "chat", angle: -90, fallback: "New Task" },
     { action: "open-aipa", key: "2", label: "openAipa", available: "openAipa", accent: "#58a6ff", glyph: "open", angle: -18, fallback: "Open AIPA" },
-    { action: "stop", key: "3", label: "stop", available: "stop", accent: "#ff5d5d", glyph: "stop", angle: 54, fallback: "Stop" },
+    { action: "tasks", key: "3", label: "taskList", available: "taskList", accent: "#8ab4f8", glyph: "list", angle: 54, fallback: "Task List" },
     { action: "silence", key: "4", label: "silence", available: "silence", accent: "#f0b429", glyph: "bellOff", angle: 126, fallback: "Silence", arc: true },
     { action: "more", key: "5", label: "more", available: null, accent: "#b98cff", glyph: "more", angle: 198, fallback: "More" },
   ];
@@ -1279,6 +1417,9 @@ body { position: relative; }
 
   function build(payload) {
     var data = payload || {};
+    // The ring is recreated for every open, so the theme arrives with the
+    // payload. Anything but an explicit "light" keeps today's dark skin.
+    document.documentElement.dataset.mode = data.mode === "light" ? "light" : "dark";
     labels = data.labels || {};
     shortcut = typeof data.shortcut === "string" ? data.shortcut : "";
     var state = data.state || {};
@@ -1766,7 +1907,7 @@ body { position: relative; }
     build({
       lang: "en",
       labels: {
-        newChat: "New Chat", openAipa: "Open AIPA", stop: "Stop", silence: "Silence",
+        newChat: "New Task", openAipa: "Open AIPA", taskList: "Task List", silence: "Silence",
         resume: "Resume", more: "More", notices: "Notices", settings: "Settings",
         hidePet: "Hide Pet", allCommands: "All Commands", recent: "Recent",
         ask: "Ask", brief: "Brief",

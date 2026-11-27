@@ -177,11 +177,17 @@ interface BriefAction {
 
 // Width is fixed; height follows the content between these bounds. The page
 // reports the height its whole list wants; the window grows to meet it until
-// this cap, and past the cap the list scrolls inside the card. The cap is the
-// same ceiling the notice centre uses, so no pet surface becomes a slab.
-const WIDTH = 372
+// this cap, and past the cap the list scrolls inside the card.
+//
+// The cap used to be 420, which on a 1080p display showed five or six rows and
+// left a full desk scrolling almost immediately — the card was tall enough to
+// look complete and short enough to hide half of it. 620 shows roughly ten rows
+// and still leaves the pet, the footer and the taskbar in view; the work area
+// remains the hard ceiling (see `maxHeightFor`), so a short display still
+// scrolls rather than running off-screen.
+const WIDTH = 400
 const MIN_HEIGHT = 168
-const MAX_HEIGHT = 420
+const MAX_HEIGHT = 620
 const EDGE_MARGIN = 10
 /** Gap between the pet and the panel, so the panel never covers the sprite. */
 const PET_GAP = 12
