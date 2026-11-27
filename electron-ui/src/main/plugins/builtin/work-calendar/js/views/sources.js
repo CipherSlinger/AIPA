@@ -113,15 +113,18 @@
   function showResult(source) {
     var lp = source.lastPull
     if (!lp) return
+    // Same section renderer as the one-click summary, so the rows, header and
+    // empty/error states are identical; the dedicated viewer shows every row.
     WC.modal({
-      title: WC.esc(source.name) + WC.L(' · 拉取结果', ' · pull results'),
+      title: WC.L('拉取结果', 'Pull results'),
       sub: lp.weekStart + WC.L(' 至 ', ' to ') + lp.weekEnd + WC.L(' · 共 ', ' · ') + lp.itemCount + WC.L(' 条 · 拉取于 ', ' items · pulled ') + D.fmtDateTime(lp.pulledAt),
       wide: true,
-      body: lp.items.length
-        ? '<ul class="pull-list">' + lp.items.map(function (it) {
-          return '<li><div class="t">' + WC.esc(it.title) + '</div><div class="d">' + WC.esc(it.desc) + '</div></li>'
-        }).join('') + '</ul>'
-        : WC.L('<div class="empty">该周期没有符合条件的记录</div>', '<div class="empty">No matching records in this period</div>'),
+      body: '<div class="pull-sections" data-pull-single="1">' + WC.pullSection({
+        name: source.name,
+        sourceType: source.sourceType,
+        ok: true,
+        items: lp.items || [],
+      }) + '</div>',
     })
   }
 

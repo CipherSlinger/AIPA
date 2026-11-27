@@ -1141,7 +1141,7 @@
     "petBootGreeting": "启动问候",
     "petBootGreetingHint": "AIPA 启动几秒后，桌宠会说一句话。",
     "petTurnNotices": "播报完成的任务",
-    "petTurnNoticesHint": "当 AIPA 在后台而任务完成时，由桌宠气泡代替系统通知。",
+    "petTurnNoticesHint": "每次对话回合完成，桌宠都会说一声——无论窗口是否在前台；点气泡即可回到那次对话。",
     "petActivityStrip": "实时活动",
     "petActivityStripHint": "任务运行时，桌宠只保留一张 HUD 卡片，显示当前工具与已用时间。",
     "petTestNotice": "预览提示气泡",

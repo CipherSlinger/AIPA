@@ -112,6 +112,59 @@
     return new Promise(function (resolve) { resolve(fn()) })
   }
 
+  // ── Work-source pull rows ─────────────────────────────
+  // Both source kinds produce the same `{ title, desc }` item; these render
+  // that one shape for the one-click summary and the per-source 查看结果 modal.
+  WC.pullKindLabel = function (sourceType) {
+    return sourceType === 'github' ? WC.L('GitHub 仓库', 'GitHub repo') : WC.L('本地文件夹', 'Local folder')
+  }
+
+  /**
+   * The canonical rows for one work source. `limit` only caps the summary
+   * window; the per-source viewer passes none and shows everything.
+   */
+  WC.pullRows = function (items, opts) {
+    opts = opts || {}
+    var list = items || []
+    var limit = opts.limit > 0 ? opts.limit : list.length
+    var shown = list.slice(0, limit)
+    var html = '<ul class="pull-list">' + shown.map(function (it) {
+      return '<li><div class="t">' + WC.esc(it.title) + '</div>' +
+        (it.desc ? '<div class="d">' + WC.esc(it.desc) + '</div>' : '') + '</li>'
+    }).join('') + '</ul>'
+    if (list.length > limit) {
+      html += '<div class="pull-more">' + WC.Lf('还有 {n} 条未显示', '{n} more not shown', { n: list.length - limit }) + '</div>'
+    }
+    return html
+  }
+
+  /**
+   * One source section: kind icon, name, kind badge, item count, then its rows
+   * — or the source's error, or a quiet kind-specific empty line. Shared so the
+   * summary window and the per-source modal cannot disagree.
+   */
+  WC.pullSection = function (result, opts) {
+    opts = opts || {}
+    var isGithub = result.sourceType === 'github'
+    var items = result.items || []
+    var head = '<div class="pull-section-head">' +
+      '<span class="pull-kind">' + WC.icon(isGithub ? 'github' : 'folder', 15) + '</span>' +
+      '<span class="pull-name">' + WC.esc(result.name) + '</span>' +
+      '<span class="badge">' + WC.pullKindLabel(result.sourceType) + '</span>' +
+      '<span class="pull-count">' + items.length + WC.L(' 条', ' item(s)') + '</span>' +
+      '</div>'
+    var body
+    if (!result.ok) {
+      body = '<div class="pull-error">' + WC.esc(result.error || WC.L('拉取失败', 'Pull failed')) + '</div>'
+    } else if (!items.length) {
+      body = '<div class="pull-empty">' + WC.L('该周期没有符合条件的记录', 'No matching records in this period') +
+        (isGithub ? WC.L('（没有提交）', ' (no commits)') : WC.L('（没有文件变更）', ' (no files changed)')) + '</div>'
+    } else {
+      body = WC.pullRows(items, { limit: opts.limit })
+    }
+    return '<section class="pull-section">' + head + body + '</section>'
+  }
+
   WC.STATUS = { todo: WC.L('待处理', 'To do'), in_progress: WC.L('进行中', 'In progress'), done: WC.L('已完成', 'Done') }
   WC.PRIORITY = { low: WC.L('低', 'Low'), medium: WC.L('中', 'Medium'), high: WC.L('高', 'High'), urgent: WC.L('紧急', 'Urgent') }
   WC.PRIORITY_BADGE = { low: 'badge-outline', medium: '', high: 'badge-warn', urgent: 'badge-danger' }

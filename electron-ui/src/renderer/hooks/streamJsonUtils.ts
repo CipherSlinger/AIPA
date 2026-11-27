@@ -2,9 +2,14 @@ import { usePrefsStore } from '../store'
 import type { ApiKeyEntry } from '../types/app.types'
 
 export function sendCompletionNotification(title: string, summary: string, sessionId?: string) {
-  if (document.hasFocus()) return  // Don't notify when window is focused
+  // A finished turn is worth saying out loud even when the user is looking at
+  // the window: the pet's card is the announcement, and main decides whether it
+  // speaks or a native notification does. Main also knows whether the window is
+  // focused, so the "don't toast someone who is already watching" decision is
+  // made there rather than by silently dropping the event here.
   if (usePrefsStore.getState().prefs.desktopNotifications === false) return
 
+  const focused = document.hasFocus()
   // Use Electron native notification (click-to-focus) instead of Web Notification API
   try {
     // The session id lets the main process suppress this only when the pet is
@@ -15,8 +20,9 @@ export function sendCompletionNotification(title: string, summary: string, sessi
       body: summary.slice(0, 100),
       sessionId,
     })
-    // Also flash the taskbar icon to attract attention
-    window.electronAPI.windowFlashFrame(true)
+    // Only flash the taskbar when the user is elsewhere; flashing a window that
+    // already has focus is just a distraction.
+    if (!focused) window.electronAPI.windowFlashFrame(true)
   } catch {
     // Fallback to Web Notification API if IPC fails
     if (!('Notification' in window)) return

@@ -548,7 +548,6 @@ export default function SettingsGeneral({
           const rawSize = (petPrefs.size as string) || 'P:10'
           const sizeValue = rawSize.startsWith('P:') ? Number(rawSize.slice(2)) : rawSize === 'S' ? 8 : rawSize === 'L' ? 15 : 10
           const sizeLabel = sizeValue <= 8 ? 'S' : sizeValue <= 10 ? 'M' : 'L'
-          const petLang = (petPrefs.lang as string) || 'en'
 
           return (
             <div style={{ marginBottom: 14 }}>
@@ -637,23 +636,6 @@ export default function SettingsGeneral({
                         </button>
                       ))}
                     </div>
-                  </div>
-
-                  {/* Language */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                    <div>
-                      <div style={{ fontSize: 12, color: 'var(--text-primary)' }}>{t('settings.petLanguage')}</div>
-                      <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t('settings.petLanguageHint')}</div>
-                    </div>
-                    <select
-                      value={petLang}
-                      onChange={e => updatePetPref('lang', e.target.value)}
-                      style={{ fontSize: 11, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--border)', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
-                    >
-                      <option value="en">English</option>
-                      <option value="zh">中文</option>
-                      <option value="ko">한국어</option>
-                    </select>
                   </div>
 
                   {/* Bubble skin — app pref: the main process stamps it onto

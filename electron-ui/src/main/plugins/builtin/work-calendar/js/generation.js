@@ -261,33 +261,50 @@
   /**
    * 一键拉取: pull every work source bound to tasks active in the period and
    * store the result as lastPull (so it can be reviewed before regenerating).
+   * Returns one result per source — `{ id, name, sourceType, ok, items, error? }`
+   * — so the view can show exactly what was retrieved. A source that failed
+   * still gets a result (with `error`) rather than vanishing.
    */
   function pullSourcesForPeriod(from, to) {
     var ids = []
-    store.tasksInRange(from, to).forEach(function (t) {
-      if (t.workSourceId && ids.indexOf(t.workSourceId) === -1) ids.push(t.workSourceId)
-    })
+    var results = []
+    try {
+      store.tasksInRange(from, to).forEach(function (t) {
+        if (t.workSourceId && ids.indexOf(t.workSourceId) === -1) ids.push(t.workSourceId)
+      })
+    } catch (err) {
+      // Nothing ran, so there is no window to open — keep the old toast path.
+      AIPA.toast('error', WC.L('拉取失败：', 'Pull failed: ') + WC.errMsg(err))
+      return Promise.resolve([])
+    }
     var sources = ids.map(store.getSource).filter(Boolean)
     if (!sources.length) {
       AIPA.toast('info', WC.L('该周期内没有绑定工作源的任务，无需拉取', 'No tasks in this period are bound to a work source, nothing to pull'))
-      return Promise.resolve()
+      return Promise.resolve([])
     }
     var weekStart = D.weekStart(from)
-    var ok = 0
-    var failures = []
     return sources.reduce(function (chain, source) {
       return chain.then(function () {
         return store.pullSource(source.id, weekStart).then(function (s) {
-          ok++
-          if (!s.lastPull.itemCount) AIPA.toast('info', WC.L('「', '"') + source.name + WC.L('」该周期没有符合条件的记录', '" has no matching records in this period'))
+          results.push({
+            id: source.id,
+            name: source.name,
+            sourceType: source.sourceType,
+            ok: true,
+            items: (s.lastPull && s.lastPull.items) || [],
+          })
         }).catch(function (err) {
-          failures.push(source.name + WC.L('（', ' (') + WC.errMsg(err) + WC.L('）', ')'))
+          results.push({
+            id: source.id,
+            name: source.name,
+            sourceType: source.sourceType,
+            ok: false,
+            items: [],
+            error: WC.errMsg(err),
+          })
         })
       })
-    }, Promise.resolve()).then(function () {
-      if (failures.length) AIPA.toast('error', WC.L('拉取完成：', 'Pull finished: ') + ok + WC.L(' 个成功，', ' succeeded, ') + failures.length + WC.L(' 个失败 — ', ' failed — ') + failures.join(WC.L('、', ', ')))
-      else AIPA.toast('success', WC.L('已拉取 ', 'Pulled ') + ok + WC.L(' 个工作源，可点击「重新生成」生成最新周报', ' work source(s); click "Regenerate" to rebuild the weekly report'))
-    })
+    }, Promise.resolve()).then(function () { return results })
   }
 
   /**

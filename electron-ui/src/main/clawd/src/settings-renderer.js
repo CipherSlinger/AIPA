@@ -1580,7 +1580,6 @@ function renderGeneralTab(parent) {
 
   // Section: Appearance
   parent.appendChild(buildSection(t("sectionAppearance"), [
-    buildLanguageRow(),
     buildSwitchRow({
       key: "soundMuted",
       labelKey: "rowSound",
@@ -1767,46 +1766,6 @@ function runDisconnectClaudeHooks() {
     if (!result || !result.confirmed) return { status: "ok", noop: true };
     return window.settingsAPI.command("uninstallHooks");
   });
-}
-
-function buildLanguageRow() {
-  const row = document.createElement("div");
-  row.className = "row";
-  row.innerHTML =
-    `<div class="row-text">` +
-      `<span class="row-label"></span>` +
-      `<span class="row-desc"></span>` +
-    `</div>` +
-      `<div class="row-control">` +
-        `<div class="segmented" role="tablist">` +
-          `<button data-lang="en"></button>` +
-          `<button data-lang="zh"></button>` +
-          `<button data-lang="ko"></button>` +
-        `</div>` +
-      `</div>`;
-  row.querySelector(".row-label").textContent = t("rowLanguage");
-  row.querySelector(".row-desc").textContent = t("rowLanguageDesc");
-  const buttons = row.querySelectorAll(".segmented button");
-  buttons[0].textContent = t("langEnglish");
-  buttons[1].textContent = t("langChinese");
-  buttons[2].textContent = t("langKorean");
-  const current = (snapshot && snapshot.lang) || "en";
-  for (const btn of buttons) {
-    if (btn.dataset.lang === current) btn.classList.add("active");
-    btn.addEventListener("click", () => {
-      const next = btn.dataset.lang;
-      if (next === ((snapshot && snapshot.lang) || "en")) return;
-      window.settingsAPI.update("lang", next).then((result) => {
-        if (!result || result.status !== "ok") {
-          const msg = (result && result.message) || "unknown error";
-          showToast(t("toastSaveFailed") + msg, { error: true });
-        }
-      }).catch((err) => {
-        showToast(t("toastSaveFailed") + (err && err.message), { error: true });
-      });
-    });
-  }
-  return row;
 }
 
 // ── Boot ──

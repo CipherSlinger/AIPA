@@ -294,6 +294,29 @@
   }
 
   // ── Report preview ─────────────────────────────────────
+  var pullResultsModal = null
+
+  /**
+   * Show exactly what a 一键拉取 returned: one section per source in pull
+   * order, capped at 50 rows each. Reopening replaces the previous window
+   * instead of stacking a second copy.
+   */
+  function showPullResults(from, to, results) {
+    if (pullResultsModal) { pullResultsModal.close(); pullResultsModal = null }
+    var total = 0
+    results.forEach(function (r) { total += (r.items || []).length })
+    pullResultsModal = WC.modal({
+      title: WC.L('一键拉取结果', 'Pull results'),
+      sub: from + WC.L(' 至 ', ' to ') + to + ' · ' + results.length +
+        WC.L(' 个工作源 · 共 ', ' source(s) · ') + total + WC.L(' 条', ' item(s)'),
+      wide: true,
+      body: '<div class="pull-sections" data-pull-summary="1">' + results.map(function (r) {
+        return WC.pullSection(r, { limit: 50 })
+      }).join('') + '</div>',
+      onClose: function () { pullResultsModal = null },
+    })
+  }
+
   function previewReport(report) {
     var isWeekly = report.reportType === 'weekly'
     var m = WC.modal({
@@ -317,9 +340,15 @@
       else if (act === 'pull') {
         btn.disabled = true
         btn.innerHTML = WC.L('<span class="spinner"></span>正在拉取...', '<span class="spinner"></span>Pulling...')
-        gen.pullSourcesForPeriod(report.periodStart, report.periodEnd).then(function () {
+        gen.pullSourcesForPeriod(report.periodStart, report.periodEnd).then(function (results) {
           btn.disabled = false
           btn.innerHTML = WC.icon('download', 13) + WC.L('一键拉取', 'Pull sources')
+          // No sources bound means no window: that path already showed an info toast.
+          if (results && results.length) showPullResults(report.periodStart, report.periodEnd, results)
+        }).catch(function (err) {
+          btn.disabled = false
+          btn.innerHTML = WC.icon('download', 13) + WC.L('一键拉取', 'Pull sources')
+          AIPA.toast('error', WC.L('拉取失败：', 'Pull failed: ') + WC.errMsg(err))
         })
       }
     })

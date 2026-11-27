@@ -588,6 +588,12 @@ export function initClawdIntegration(mainWindow: BrowserWindow): void {
       petMenu: petMenuCallbacks,
     })
 
+    // AIPA owns the language: the pet's own `lang` pref is only a cache of it,
+    // seeded once at first launch and never kept in step since. Push the app's
+    // language before the ring, the bubble strings and the menus are built, so
+    // the first paint is already in the app's language.
+    syncClawdPetLanguage()
+
     // The permission bubble is built by the pet, not by us, and reads its skin
     // from the URL at window creation — so the stored choice has to be handed
     // over before the first tool asks for permission.
@@ -772,13 +778,6 @@ export function withClawdMainWindow(fn: (win: BrowserWindow) => void): void {
 }
 
 /**
- * Apply a pet preference written from AIPA Settings to the running pet.
- * `clawd:setPrefs` writes the file, but the live instance kept reading its
- * in-memory copy — a size or DND change only took effect after a restart.
- * Position has no setter and still needs a restart; the bubble skin takes
- * effect on the next bubble that opens.
- */
-/**
  * Hand the stored bubble skin to the pet. Kept apart from the pref switch
  * because it also runs once at startup, where there is no "changed key".
  */
@@ -788,6 +787,52 @@ function applyBubbleThemePref(): void {
   clawdInstance.setBubbleTheme(theme)
 }
 
+/**
+ * Map AIPA's UI language to the pet's three-language vocabulary.
+ *
+ * AIPA stores the choice as a locale (`zh-CN`, `zh-TW`, …) while the pet only
+ * knows `en` | `zh` | `ko`. This is the only place the two are translated: the
+ * pet never has an independent language of its own, and an unknown, empty or
+ * absent value falls back to English rather than to whatever it had before.
+ */
+export function resolvePetLanguage(appLanguage: unknown): 'en' | 'zh' | 'ko' {
+  const stored = typeof appLanguage === 'string' ? appLanguage.trim().toLowerCase() : ''
+  // 'system' is the app's "follow the OS" sentinel, not a language code, and a
+  // missing pref means the same thing. The renderer and the tray menu both
+  // resolve it through Electron's locale; a pet that read the sentinel as `en`
+  // would be the one surface that ignores it.
+  const lang = !stored || stored === 'system'
+    ? String(app.getLocale() || '').toLowerCase()
+    : stored
+  if (lang.startsWith('zh')) return 'zh'
+  if (lang.startsWith('ko')) return 'ko'
+  return 'en'
+}
+
+/**
+ * Push AIPA's language into the running pet.
+ *
+ * `setLanguage` both relabels the live surfaces and persists the value to
+ * `clawd-prefs.json`, which from here on is a cache of the app language rather
+ * than a preference of its own. A pet that is not up is a no-op: the startup
+ * call picks the value up the next time it starts.
+ */
+export function syncClawdPetLanguage(): void {
+  if (!clawdInstance) return
+  try {
+    clawdInstance.setLanguage(resolvePetLanguage((getPref as any)('language')))
+  } catch (err) {
+    log.warn('syncClawdPetLanguage failed:', String(err))
+  }
+}
+
+/**
+ * Apply a pet preference written from AIPA Settings to the running pet.
+ * `clawd:setPrefs` writes the file, but the live instance kept reading its
+ * in-memory copy — a size or DND change only took effect after a restart.
+ * Position has no setter and still needs a restart; the bubble skin takes
+ * effect on the next bubble that opens.
+ */
 export function applyClawdPetPref(key: string, value: unknown): void {
   if (!clawdInstance) return
   try {

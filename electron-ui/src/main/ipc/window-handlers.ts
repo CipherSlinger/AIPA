@@ -100,10 +100,13 @@ export function registerWindowHandlers(win: BrowserWindow): void {
       log.debug('native notification suppressed — pet attention bubble is showing')
       return
     }
-    // A finished turn while the user is elsewhere is the pet's best moment:
-    // a HUD card says what finished, and clicking it reopens the conversation.
-    // The native notification remains the fallback when the pet cannot speak.
-    if (getPref('petTurnNotices' as any) !== false && !win.isDestroyed() && !win.isFocused()) {
+    // A finished turn is the pet's moment whether or not the user is looking:
+    // the HUD card says what finished, and clicking it reopens the
+    // conversation. Focus no longer silences it — the user asked to be told
+    // about every completed turn — but a focused window still suppresses the
+    // *native* fallback below, because toasting someone who is already watching
+    // the app is noise, not a notification.
+    if (getPref('petTurnNotices' as any) !== false && !win.isDestroyed()) {
       // If the conversation belongs to a task, the card names that task — the
       // work on the user's desk — and reopens the task rather than a bare
       // thread. A lookup failure just leaves the generic title in place.
@@ -132,6 +135,9 @@ export function registerWindowHandlers(win: BrowserWindow): void {
       }, { nativeFallback: true })
       if (shown) return
     }
+    // The pet could not speak (quiet hours, hidden bubbles, bubbles off). Fall
+    // back to the OS notification only when the user is looking elsewhere.
+    if (!win.isDestroyed() && win.isFocused()) return
     const { Notification } = require('electron')
     if (!Notification.isSupported()) return
     const notif = new Notification({

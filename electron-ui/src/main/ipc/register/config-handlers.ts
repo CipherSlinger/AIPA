@@ -39,7 +39,7 @@ import { listPlugins, setPluginEnabled, uninstallPlugin, registerLocalPlugin, in
 import { safePath, getAllowedFsRoots, validateApiKey } from '../../utils/validate'
 import { getAllowedRoots, forgetAllowedRoot } from '../../utils/allowed-roots'
 import { refreshAttention } from '../../clawd-attention'
-import { applyClawdPetPref } from '../../clawd-integration'
+import { applyClawdPetPref, syncClawdPetLanguage } from '../../clawd-integration'
 import { codexBridgeManager } from '../../codex/codex-bridge'
 import {
   clearMcpToolCache,
@@ -183,6 +183,11 @@ export function registerConfigHandlers(): void {
         return
       }
       setPref(key, value)
+      // The pet has no language switch of its own: it follows AIPA's. Push the
+      // new choice into the running instance so the ring, bubbles and menus
+      // relabel now — `setLanguage` only updates strings, it never restarts the
+      // pet or interrupts a turn.
+      if (key === 'language') syncClawdPetLanguage()
       // Switching the background pet alerts off also retracts any bubble that
       // is currently up; switching them on lets queued items surface.
       if (key === 'petAttentionAlerts') refreshAttention()
