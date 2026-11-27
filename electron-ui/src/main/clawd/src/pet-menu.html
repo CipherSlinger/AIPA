@@ -94,71 +94,261 @@ body { position: relative; }
   --hud-dot-glow: rgba(63, 224, 200, 0.7);
 }
 
-/* Same ring, daylight. The app's light family (#f5f5f7 surfaces, #1d1d1f
-   primary text) with a touch of warmth in the panels; accents stay per-petal,
-   but the chrome teal deepens so it still reads as an instrument instead of
-   dissolving into the surface. */
+/* Same ring, daylight — and daylight is not the dark skin inverted. The ring
+   is white ceramic and frosted glass: surfaces are translucent white that a
+   blur and a saturation lift turn into milk, edges are a double hairline
+   (teal-slate outside, near-white inside), and the teal etching stays
+   saturated instead of collapsing into grey. Text is a cool near-black slate;
+   muted tones keep enough headroom for the 8px micro-labels even where the
+   glass renders at its darkest. */
 :root[data-mode="light"] {
-  --hud-text: #1d1d1f;
-  /* The app's secondary tone, not its muted one: the tiny key labels render
-     at 65% opacity, so the token itself has to carry the headroom. */
-  --hud-muted: #48484a;
-  --hud-accent: #0f766e;
+  --hud-text: #0f1f27;
+  --hud-muted: #2e444c;
+  --hud-accent: #0b7c74;
 
-  --hud-surface-top: #faf9f8;
-  --hud-surface-bottom: #eff0f2;
-  --hud-surface-hover-top: #ffffff;
-  --hud-surface-hover-bottom: #f4f5f7;
-  --hud-surface-disabled-top: #f1f1f3;
-  --hud-surface-disabled-bottom: #e8e9ec;
-  --hud-surface-raised: rgba(247, 247, 249, 0.94);
-  --hud-surface-raised-hover: rgba(255, 255, 255, 0.97);
-  --hud-surface-soft: rgba(247, 247, 249, 0.9);
-  --hud-edge-base: #c9cbd2;
-  --hud-edge-disabled: rgba(92, 92, 99, 0.32);
+  --hud-surface-top: rgba(255, 255, 255, 0.78);
+  --hud-surface-bottom: rgba(238, 246, 246, 0.64);
+  --hud-surface-hover-top: rgba(255, 255, 255, 0.9);
+  --hud-surface-hover-bottom: rgba(246, 252, 252, 0.78);
+  --hud-surface-disabled-top: rgba(240, 246, 246, 0.5);
+  --hud-surface-disabled-bottom: rgba(228, 237, 237, 0.46);
+  --hud-surface-raised: rgba(255, 255, 255, 0.66);
+  --hud-surface-raised-hover: rgba(255, 255, 255, 0.84);
+  --hud-surface-soft: rgba(250, 255, 255, 0.62);
+  --hud-edge-base: rgba(10, 46, 52, 0.82);
+  --hud-edge-disabled: rgba(46, 68, 76, 0.26);
+  /* The guide groove is a solid 1px line, deliberately quiet; the bright
+     rotating arc on the same track keeps the full --hud-track strength. */
+  --hud-guide: rgba(14, 80, 78, 0.34);
+  --hud-guide-nested: rgba(76, 29, 149, 0.3);
 
-  --hud-face-tint: 9%;
+  --hud-face-tint: 5.5%;
   --hud-face-tint-hover: 15%;
-  --hud-edge-mix: 42%;
-  --hud-accent-border-faint: rgba(15, 118, 110, 0.3);
-  --hud-accent-border-soft: rgba(15, 118, 110, 0.42);
-  --hud-accent-border: rgba(15, 118, 110, 0.5);
-  --hud-accent-border-strong: rgba(15, 118, 110, 0.72);
-  --hud-accent-glow: rgba(15, 118, 110, 0.16);
-  --hud-accent-glow-strong: rgba(15, 118, 110, 0.22);
-  --hud-accent-glow-focus: rgba(15, 118, 110, 0.24);
+  --hud-edge-mix: 58%;
+  --hud-accent-border-faint: rgba(11, 124, 116, 0.42);
+  --hud-accent-border-soft: rgba(11, 124, 116, 0.55);
+  --hud-accent-border: rgba(11, 124, 116, 0.66);
+  --hud-accent-border-strong: rgba(11, 124, 116, 0.82);
+  --hud-accent-glow: rgba(11, 124, 116, 0.18);
+  --hud-accent-glow-strong: rgba(11, 124, 116, 0.24);
+  --hud-accent-glow-focus: rgba(11, 124, 116, 0.28);
 
-  --hud-track: rgba(15, 90, 86, 0.7);
-  --hud-track-sweep: rgba(15, 90, 86, 0.85);
-  --hud-track-nested: rgba(76, 29, 149, 0.6);
-  --hud-track-nested-sweep: rgba(76, 29, 149, 0.82);
-  --hud-divider: rgba(29, 29, 31, 0.55);
-  --hud-text-soft: rgba(29, 29, 31, 0.68);
-  --hud-text-strong: rgba(29, 29, 31, 0.9);
-  --hud-text-faint: rgba(29, 29, 31, 0.45);
-  --hud-hint: rgba(92, 92, 99, 0.9);
-  --hud-gauge-label: rgba(92, 92, 99, 0.92);
-  --hud-label-shadow: rgba(255, 255, 255, 0.8);
+  --hud-track: rgba(14, 80, 78, 0.9);
+  --hud-track-sweep: rgba(11, 105, 102, 0.95);
+  --hud-track-nested: rgba(76, 29, 149, 0.8);
+  --hud-track-nested-sweep: rgba(76, 29, 149, 0.95);
+  --hud-divider: rgba(20, 35, 43, 0.7);
+  --hud-text-soft: rgba(15, 31, 39, 0.74);
+  --hud-text-strong: rgba(15, 31, 39, 0.92);
+  --hud-text-faint: rgba(15, 31, 39, 0.46);
+  --hud-hint: #3a5058;
+  --hud-gauge-label: #3a5058;
+  --hud-label-shadow: rgba(255, 255, 255, 0.9);
 
-  --hud-orb-tint: rgba(15, 118, 110, 0.12);
-  --hud-orb-surface: #eef0f3;
-  --hud-orb-glow: rgba(15, 118, 110, 0.1);
-  --hud-orb-inset: rgba(15, 118, 110, 0.06);
-  --hud-orb-hover-glow: rgba(15, 118, 110, 0.18);
-  --hud-orb-hover-inset: rgba(15, 118, 110, 0.12);
-  --hud-orb-ring: rgba(15, 118, 110, 0.22);
-  --hud-orb-ring-top: rgba(15, 118, 110, 0.62);
-  --hud-back-border: rgba(76, 29, 149, 0.55);
-  --hud-back-tint: rgba(76, 29, 149, 0.12);
-  --hud-back-surface: #f0edf8;
-  --hud-back-glow: rgba(76, 29, 149, 0.1);
-  --hud-back-inset: rgba(76, 29, 149, 0.06);
-  --hud-back-hover-glow: rgba(76, 29, 149, 0.18);
-  --hud-back-hover-inset: rgba(76, 29, 149, 0.12);
-  --hud-back-ring: rgba(76, 29, 149, 0.22);
-  --hud-back-ring-top: rgba(76, 29, 149, 0.68);
-  --hud-back-border-strong: #6d28d9;
-  --hud-dot-glow: rgba(15, 118, 110, 0.5);
+  --hud-orb-tint: rgba(11, 124, 116, 0.18);
+  --hud-orb-surface: #f7fdfd;
+  --hud-orb-glow: rgba(11, 124, 116, 0.12);
+  --hud-orb-inset: rgba(11, 124, 116, 0.1);
+  --hud-orb-hover-glow: rgba(11, 124, 116, 0.26);
+  --hud-orb-hover-inset: rgba(11, 124, 116, 0.16);
+  --hud-orb-ring: rgba(11, 124, 116, 0.3);
+  --hud-orb-ring-top: rgba(11, 124, 116, 0.8);
+  --hud-back-border: rgba(76, 29, 149, 0.62);
+  --hud-back-tint: rgba(76, 29, 149, 0.14);
+  --hud-back-surface: #faf8ff;
+  --hud-back-glow: rgba(76, 29, 149, 0.12);
+  --hud-back-inset: rgba(76, 29, 149, 0.1);
+  --hud-back-hover-glow: rgba(76, 29, 149, 0.26);
+  --hud-back-hover-inset: rgba(76, 29, 149, 0.16);
+  --hud-back-ring: rgba(76, 29, 149, 0.3);
+  --hud-back-ring-top: rgba(76, 29, 149, 0.82);
+  --hud-back-border-strong: #5b21b6;
+  --hud-dot-glow: rgba(11, 124, 116, 0.55);
+}
+
+/* Daylight guide: a machined groove, not a CAD construction line. The dashed
+   border becomes a solid 1px hairline at 34% strength; the rotating sweep is
+   tightened from a broad sector into a thin bright arc on the same groove. */
+:root[data-mode="light"] .track {
+  border-style: solid;
+  border-color: var(--hud-guide);
+}
+:root[data-mode="light"] .track--nested {
+  border-color: var(--hud-guide-nested);
+}
+:root[data-mode="light"] .track::after {
+  -webkit-mask: radial-gradient(circle, transparent 63.4%, #000 64.2%, #000 66%, transparent 66.8%);
+  mask: radial-gradient(circle, transparent 63.4%, #000 64.2%, #000 66%, transparent 66.8%);
+  opacity: 0.9;
+}
+
+/* ── Daylight surface treatment ──────────────────────────────────────────────
+   Everything here is scoped to data-mode="light" so the dark ring stays
+   byte-identical. The chip is frosted white glass: the desktop tints it
+   through a blur + saturation lift, the outer hairline carries the petal's
+   own hue, the inner hairline is near-white, and a contact shadow sits it on
+   the surface. Glow appears only for hover/focus/active; at rest the chip is
+   calm. */
+:root[data-mode="light"] .petal {
+  /* drop-shadow, not box-shadow: the face is clip-path-cut, so only a filter
+     follows the 45° notched silhouette. */
+  filter:
+    drop-shadow(0 1px 1px rgba(16, 42, 46, 0.16))
+    drop-shadow(0 6px 14px rgba(16, 42, 46, 0.08));
+}
+:root[data-mode="light"] .petal .face {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) var(--hud-face-tint), transparent), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, var(--hud-surface-top), var(--hud-surface-bottom));
+  -webkit-backdrop-filter: blur(14px) saturate(1.45);
+  backdrop-filter: blur(14px) saturate(1.45);
+  /* inner hairline + top sheen: the second half of the double edge. */
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+/* Faint etched grid. Felt, not read: 7px cells at 7% teal, masked away toward
+   the label side so the lettering never sits on a chequerboard. */
+:root[data-mode="light"] .petal .face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(11, 124, 116, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11, 124, 116, 0.055) 1px, transparent 1px);
+  background-size: 7px 7px;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.12) 68%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.12) 68%, transparent 100%);
+  opacity: 0.6;
+}
+/* Glyph and hairline keep the petal's hue, deepened just enough to carve white
+   ceramic; the accent identity survives, the neon does not. */
+:root[data-mode="light"] .petal .glyph {
+  color: color-mix(in srgb, var(--accent) 58%, #0b2a30);
+  filter: none;
+}
+:root[data-mode="light"] .petal:hover .glyph,
+:root[data-mode="light"] .petal:focus-visible .glyph {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+:root[data-mode="light"] .petal:hover,
+:root[data-mode="light"] .petal:focus-visible {
+  filter:
+    drop-shadow(0 1px 1px rgba(16, 42, 46, 0.18))
+    drop-shadow(0 8px 18px rgba(16, 42, 46, 0.1))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 34%, transparent));
+}
+:root[data-mode="light"] .petal:hover .face,
+:root[data-mode="light"] .petal:focus-visible .face {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) var(--hud-face-tint-hover), transparent), transparent 68%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 46%),
+    linear-gradient(180deg, var(--hud-surface-hover-top), var(--hud-surface-hover-bottom));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 0 16px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+/* Disabled stays glass, but quiet: no hover bloom, no contact lift. The base
+   disabled rules are more specific than some light rules, so restate here. */
+:root[data-mode="light"] .petal[aria-disabled="true"],
+:root[data-mode="light"] .petal[aria-disabled="true"]:hover,
+:root[data-mode="light"] .petal[aria-disabled="true"]:focus-visible {
+  filter: drop-shadow(0 1px 1px rgba(16, 42, 46, 0.1));
+}
+:root[data-mode="light"] .petal[aria-disabled="true"] .face {
+  background: linear-gradient(180deg, var(--hud-surface-disabled-top), var(--hud-surface-disabled-bottom));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38);
+}
+:root[data-mode="light"] .petal[aria-disabled="true"] .glyph { filter: none; }
+:root[data-mode="light"] .petal .key { opacity: 0.85; }
+:root[data-mode="light"] .petal[aria-disabled="true"] .key { opacity: 0.45; }
+
+/* The orb is machined white ceramic: a 1px accent rim sits inside a 1px
+   near-white outer rim, a soft specular hotspot catches the top-left, and a
+   tiny accent LED marks it as live. This is the object the eye lands on. */
+:root[data-mode="light"] .orb {
+  border-color: color-mix(in srgb, var(--hud-accent) 78%, transparent);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.6) 10%, rgba(255, 255, 255, 0) 40%),
+    radial-gradient(circle at 50% 32%, #ffffff 0%, var(--hud-orb-surface) 58%, #eef7f7 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.95),
+    0 2px 5px rgba(16, 42, 46, 0.16),
+    0 12px 30px rgba(16, 42, 46, 0.1),
+    inset 0 0 18px var(--hud-orb-inset),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+:root[data-mode="light"] .orb::after {
+  content: "";
+  position: absolute;
+  top: 11px;
+  right: 13px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--hud-accent);
+  box-shadow: 0 0 6px var(--hud-dot-glow);
+  pointer-events: none;
+}
+:root[data-mode="light"] .orb:hover,
+:root[data-mode="light"] .orb:focus-visible {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.98),
+    0 2px 5px rgba(16, 42, 46, 0.16),
+    0 12px 30px rgba(16, 42, 46, 0.1),
+    0 0 26px var(--hud-orb-hover-glow),
+    inset 0 0 22px var(--hud-orb-hover-inset),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+:root[data-mode="light"] .orb.is-back {
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.55) 10%, rgba(255, 255, 255, 0) 40%),
+    radial-gradient(circle at 50% 32%, #ffffff 0%, var(--hud-back-surface) 60%, #f2edff 100%);
+}
+:root[data-mode="light"] .orb.is-back::after {
+  background: #6d28d9;
+  box-shadow: 0 0 6px rgba(109, 40, 217, 0.5);
+}
+:root[data-mode="light"] .orb.is-back:hover,
+:root[data-mode="light"] .orb.is-back:focus-visible {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.98),
+    0 2px 5px rgba(16, 42, 46, 0.16),
+    0 12px 30px rgba(16, 42, 46, 0.1),
+    0 0 26px var(--hud-back-hover-glow),
+    inset 0 0 22px var(--hud-back-hover-inset),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+/* The small floating chips (running conversation, +N, Retry) are the same
+   glass, a size down. The RUNNING chip gets a crisp solid hairline of its own
+   so it reads as a machined cut-out rather than a dotted outline. */
+:root[data-mode="light"] .running.is-session,
+:root[data-mode="light"] .sessions-overflow,
+:root[data-mode="light"] .session-retry {
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+  box-shadow:
+    0 1px 2px rgba(16, 42, 46, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+:root[data-mode="light"] .running.is-session {
+  border: 1px solid color-mix(in srgb, var(--hud-accent) 55%, rgba(18, 64, 70, 0.45));
+}
+
+/* Without backdrop-filter the milk would be see-through; fall back to an
+   opaque porcelain neutral rather than the old grey slab. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-mode="light"] .petal .face { background-color: #f4fafa; }
+  :root[data-mode="light"] .running.is-session,
+  :root[data-mode="light"] .sessions-overflow,
+  :root[data-mode="light"] .session-retry,
+  :root[data-mode="light"] .orb { background-color: #f6fbfb; }
 }
 
 .ring {
