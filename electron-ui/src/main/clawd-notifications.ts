@@ -269,6 +269,36 @@ export function markClawdNoticesRead(ids?: string[]): void {
   if (changed) writeStore(store, file)
 }
 
+/**
+ * Mark notices spoken: the pet's bubble (or another surface) has now told the
+ * user, so a deferred replay must not say it again. The stored model has no
+ * positive marker — absence of `spoken` is what "spoken" looks like — so this
+ * removes the `spoken: false` marker rather than adding a new field. Unknown
+ * ids are ignored; returns how many records actually changed.
+ *
+ * This is the store's one-way "already said" signal, used by the replay path
+ * for the notice that was finally shown and for the older blocked notices it
+ * passes over. A record stays in the log either way: the marker changes, the
+ * row does not.
+ */
+export function markClawdNoticesSpoken(ids: string[]): number {
+  const wanted = new Set(
+    (Array.isArray(ids) ? ids : []).map(id => cleanText(id, 80)).filter(Boolean),
+  )
+  if (wanted.size === 0) return 0
+  const file = storePath()
+  if (!file) return 0
+  const store = readStore(file)
+  let changed = 0
+  for (const notice of store.notices) {
+    if (notice.spoken !== false || !wanted.has(notice.id)) continue
+    delete notice.spoken
+    changed += 1
+  }
+  if (changed > 0) writeStore(store, file)
+  return changed
+}
+
 /** How many records the user has not opened yet. */
 export function getUnreadClawdNoticeCount(): number {
   const file = storePath()

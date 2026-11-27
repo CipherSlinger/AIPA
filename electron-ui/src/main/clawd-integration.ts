@@ -9,7 +9,13 @@
 import { BrowserWindow, app, MenuItemConstructorOptions } from 'electron'
 import * as path from 'path'
 import { getPref, setPref } from './config/config-manager'
-import { clearClawdNotices, listClawdNotices, recordClawdNotice } from './clawd-notifications'
+import {
+  clearClawdNotices,
+  listClawdNotices,
+  markClawdNoticesSpoken,
+  recordClawdNotice,
+  type ClawdNoticeRecord,
+} from './clawd-notifications'
 import {
   refreshClawdTaskBadge,
   startClawdTaskBadge,
@@ -1190,9 +1196,19 @@ export function hideClawdAttentionBubble(): void {
  * has no request to answer and nothing to retract.
  */
 let noticeTimer: NodeJS.Timeout | null = null
+/**
+ * When the notice currently on the shared bubble was painted (0 = no notice).
+ * The deferred-replay path compares this with a blocked record's `at`: a
+ * notice that is newer than the blocked one must never be overwritten.
+ */
+let noticeShownAt = 0
 
 /** Stop the pending dismissal, if any. Idempotent. */
 export function cancelClawdNotice(): void {
+  // A cancelled timer means the notice's card is leaving or being replaced.
+  // Forget its timestamp with it, or a later replay would still believe an
+  // older notice owns the window.
+  noticeShownAt = 0
   if (!noticeTimer) return
   clearTimeout(noticeTimer)
   noticeTimer = null
@@ -1219,12 +1235,16 @@ function clipForBubble(text: string): string {
 /**
  * Write a notice to the history and let an open log repaint. `spoken` is false
  * when an actionable card kept the notice off the screen: the bubble is
- * untouched, but the record still exists and stays unread. Never throws — the
- * record is worth less than the card that is already on its way.
+ * untouched, but the record still exists and stays unread. Returns the stored
+ * record so the replay path can remember a blocked notice by id. Never throws —
+ * the record is worth less than the card that is already on its way.
  */
-function recordNoticeForHistory(payload: ClawdAttentionBubblePayload, spoken = true): void {
+function recordNoticeForHistory(
+  payload: ClawdAttentionBubblePayload,
+  spoken = true,
+): ClawdNoticeRecord | null {
   try {
-    recordClawdNotice({
+    const record = recordClawdNotice({
       kind: payload.kind || 'system',
       title: payload.title,
       message: payload.message,
@@ -1234,48 +1254,38 @@ function recordNoticeForHistory(payload: ClawdAttentionBubblePayload, spoken = t
       ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
       ...(spoken ? {} : { spoken: false }),
     })
-    // An open log should grow as the pet speaks, not only when reopened.
+    refreshOpenNoticeCenter()
+    return record
+  } catch (err) {
+    log.warn('Could not record clawd notice:', err)
+    return null
+  }
+}
+
+/** An open log should grow as the pet speaks, not only when reopened. */
+function refreshOpenNoticeCenter(): void {
+  try {
     const { refreshClawdNoticeCenter } = require('./clawd-notice-center') as {
       refreshClawdNoticeCenter: () => void
     }
     refreshClawdNoticeCenter()
-  } catch (err) {
-    log.warn('Could not record clawd notice:', err)
+  } catch {
+    // The log is not part of this build; the record is still written.
   }
 }
 
 /**
- * Show a passive notice (boot greeting, finished turn, context warning).
- * Returns false when the pet cannot speak or an actionable bubble is already
- * on screen — a notice must never replace something the user still has to
- * answer. A notice blocked by that card is still written to the history
- * (`spoken: false`), just not shown: vanishing from both places is the one
- * outcome that leaves the user with no trace of what the pet wanted to say.
- * The card disappears on its own after `ttlMs`; clicking it still resolves
- * `clickAction`, so "Open" remains available while it is visible.
+ * Put one notice on the shared bubble window. This is the display half of
+ * `showClawdNotice`, split out so a deferred replay can paint the original
+ * card again without writing a second history row (H4: same row, now spoken).
+ * The caller has already applied every gate; never throws upward.
  */
-export function showClawdNotice(
+function displayNotice(
   payload: ClawdAttentionBubblePayload,
-  ttlMs = 7000,
+  ttlMs: number,
   onClick?: (action: string | null) => void,
-  options?: { userInitiated?: boolean },
 ): boolean {
   if (!clawdInstance) return false
-  if (isClawdBubblesHidden() || isClawdPetHidden()) return false
-  // The live activity strip is not actionable, so a real notice may replace it.
-  // So may another notice: two turns finishing 3 s apart should not produce one
-  // pet card and one system toast. A real attention item must not be replaced.
-  // It does not swallow the notice either: a blocked notice is still recorded,
-  // with `spoken: false`, so the log can answer "what did the pet want to say?"
-  if (isClawdAttentionActionable()) {
-    recordNoticeForHistory(payload, false)
-    return false
-  }
-  // A notice arriving while the pet is asleep would wake it for something the
-  // user does not have to act on. Sleep and a timed silence are both explicit
-  // "leave me alone". The exception is an answer the user just asked for by
-  // acting on the pet itself: silence mutes background noise, not a reply.
-  if (!options?.userInitiated && (isClawdDoNotDisturb() || isClawdQuietActive())) return false
   try {
     cancelClawdNotice()
     releaseActivityCard()
@@ -1305,16 +1315,259 @@ export function showClawdNotice(
       })
       .catch(() => { /* the pet is gone; nothing left to clear */ })
     myTimer = setTimeout(() => {
-      if (noticeTimer === myTimer) noticeTimer = null
+      if (noticeTimer === myTimer) {
+        noticeTimer = null
+        noticeShownAt = 0
+      }
       try { clawdInstance?.hideAttentionBubble() } catch { /* pet gone */ }
     }, ttl)
     noticeTimer = myTimer
-    recordNoticeForHistory(payload)
+    noticeShownAt = Date.now()
     return true
   } catch (err) {
     log.warn('showClawdNotice failed:', String(err))
     return false
   }
+}
+
+/**
+ * Show a passive notice (boot greeting, finished turn, context warning).
+ * Returns false when the pet cannot speak or an actionable bubble is already
+ * on screen — a notice must never replace something the user still has to
+ * answer. A notice blocked by that card is still written to the history
+ * (`spoken: false`), just not shown: vanishing from both places is the one
+ * outcome that leaves the user with no trace of what the pet wanted to say.
+ * `replayClawdDeferredNotice` gives it its one chance on the bubble later.
+ * The card disappears on its own after `ttlMs`; clicking it still resolves
+ * `clickAction`, so "Open" remains available while it is visible.
+ */
+export function showClawdNotice(
+  payload: ClawdAttentionBubblePayload,
+  ttlMs = 7000,
+  onClick?: (action: string | null) => void,
+  options?: {
+    userInitiated?: boolean
+    /**
+     * The caller shows an OS notification when this returns false (the
+     * renderer's completion path does). If this notice was blocked, that
+     * native notification already carries it, so it must never be replayed
+     * later: the record is marked spoken, which is the store's "do not say it
+     * again" signal. No new field or row is added.
+     */
+    nativeFallback?: boolean
+  },
+): boolean {
+  if (!clawdInstance) return false
+  if (isClawdBubblesHidden() || isClawdPetHidden()) return false
+  // The live activity strip is not actionable, so a real notice may replace it.
+  // So may another notice: two turns finishing 3 s apart should not produce one
+  // pet card and one system toast. A real attention item must not be replaced.
+  // It does not swallow the notice either: a blocked notice is still recorded,
+  // with `spoken: false`, so the log can answer "what did the pet want to say?"
+  if (isClawdAttentionActionable()) {
+    const record = recordNoticeForHistory(payload, false)
+    if (record) {
+      // Keep the original card so the replay paints the same notice, not a
+      // reconstruction of it. In memory: the log row is the durable record.
+      blockedNoticePayloads.set(record.id, payload)
+      if (options?.nativeFallback) {
+        nativeCarriedNoticeIds.add(record.id)
+        markClawdNoticesSpoken([record.id])
+      }
+    }
+    return false
+  }
+  // A notice arriving while the pet is asleep would wake it for something the
+  // user does not have to act on. Sleep and a timed silence are both explicit
+  // "leave me alone". The exception is an answer the user just asked for by
+  // acting on the pet itself: silence mutes background noise, not a reply.
+  if (!options?.userInitiated && (isClawdDoNotDisturb() || isClawdQuietActive())) return false
+  if (!displayNotice(payload, ttlMs, onClick)) return false
+  recordNoticeForHistory(payload)
+  return true
+}
+
+// ── Deferred notice replay ──────────────────────────
+//
+// A notice that arrived while an actionable card owned the bubble was stored
+// with `spoken: false`. The attention queue calls `replayClawdDeferredNotice`
+// at the one place it knows the bubble has become free — never from
+// `hideClawdAttentionBubble()`, which also runs on retraction and shutdown.
+// The rules are deliberately narrow: younger than five minutes, queue empty,
+// no strip or newer notice on screen, once only.
+
+/** An older blocked notice is history, not a courtesy. */
+const NOTICE_REPLAY_FRESH_MS = 5 * 60 * 1000
+/** A surface failure may be retried once at the next free moment, then stops. */
+const NOTICE_REPLAY_MAX_ATTEMPTS = 2
+/** A replayed notice keeps the ordinary notice lifetime. */
+const NOTICE_REPLAY_TTL_MS = 7000
+/** Bubble kinds a stored record can name; anything newer/unknown falls back. */
+const REPLAY_BUBBLE_KINDS: ReadonlySet<string> = new Set<ClawdBubbleKind>([
+  'system',
+  'info',
+  'success',
+  'warning',
+  'error',
+  'quest',
+  'approval',
+  'clarification',
+  'due',
+  'review',
+])
+
+/** The original payload of a notice blocked in this run, keyed by record id. */
+const blockedNoticePayloads = new Map<string, ClawdAttentionBubblePayload>()
+/** Blocked notices an OS notification already carried: never replay those. */
+const nativeCarriedNoticeIds = new Set<string>()
+/**
+ * Free-bubble moments that could not paint a replay (window gone, pet hidden,
+ * asleep, silenced). In memory only, as H2 requires — never a store field.
+ */
+const replayAttempts = new Map<string, number>()
+/** Notices a free moment deliberately passed over: never retried this run. */
+const replaySettled = new Set<string>()
+
+/**
+ * Give one deferred notice its single turn on the bubble. Safe to call often:
+ * it no-ops unless a blocked, still-fresh, never-replayed record is waiting and
+ * the shared window is free. Called by the attention queue at the moment it
+ * finds nothing left to show.
+ */
+export function replayClawdDeferredNotice(): void {
+  try {
+    replayDeferredNoticeOnce()
+  } catch (err) {
+    log.warn('Could not replay a deferred clawd notice:', String(err))
+  }
+}
+
+function replayDeferredNoticeOnce(): void {
+  if (!clawdInstance) return
+  const now = Date.now()
+  const fresh = listClawdNotices().filter(record =>
+    record.spoken === false &&
+    now - record.at < NOTICE_REPLAY_FRESH_MS &&
+    !nativeCarriedNoticeIds.has(record.id),
+  )
+  if (fresh.length === 0) return
+
+  // The activity strip is not a notice and must not be displaced. The moment
+  // has passed; per H1 the record stays unspoken in the log, not queued.
+  if (activityCardVisible) {
+    settleDeferredNotices(fresh)
+    return
+  }
+
+  // A notice already on the bubble and newer than this one wins. Never
+  // overwrite it; the blocked record stays in the log.
+  if (noticeTimer && noticeShownAt >= fresh[0].at) {
+    settleDeferredNotices(fresh)
+    return
+  }
+
+  const candidate = fresh.find(record =>
+    !replaySettled.has(record.id) &&
+    (replayAttempts.get(record.id) ?? 0) < NOTICE_REPLAY_MAX_ATTEMPTS,
+  )
+  if (!candidate) return
+
+  // The quiet switches and a pet that cannot paint are a failed attempt, not a
+  // silent skip: H2 allows exactly one more try at the next free moment.
+  if (
+    !isClawdAttentionAvailable() ||
+    isClawdPetHidden() ||
+    isClawdBubblesHidden() ||
+    isClawdDoNotDisturb() ||
+    isClawdQuietActive() ||
+    isClawdAttentionActionable()
+  ) {
+    noteDeferredNoticeAttempt(candidate.id)
+    return
+  }
+
+  const payload = blockedNoticePayloads.get(candidate.id) ?? replayPayloadFromRecord(candidate)
+  if (!displayNotice(payload, NOTICE_REPLAY_TTL_MS, () => openReplayedNotice(candidate))) {
+    noteDeferredNoticeAttempt(candidate.id)
+    return
+  }
+
+  // It speaks exactly once. The newest blocked notice speaks; the others are
+  // marked spoken without being shown, because the log already carries them
+  // and a run of catch-up bubbles is not help.
+  markClawdNoticesSpoken(fresh.map(record => record.id))
+  for (const record of fresh) {
+    blockedNoticePayloads.delete(record.id)
+    replayAttempts.delete(record.id)
+  }
+  refreshOpenNoticeCenter()
+}
+
+function settleDeferredNotices(records: ClawdNoticeRecord[]): void {
+  for (const record of records) replaySettled.add(record.id)
+}
+
+function noteDeferredNoticeAttempt(id: string): void {
+  const attempts = Math.min(
+    NOTICE_REPLAY_MAX_ATTEMPTS,
+    (replayAttempts.get(id) ?? 0) + 1,
+  )
+  replayAttempts.set(id, attempts)
+}
+
+/**
+ * The same card a notice would have painted, rebuilt from its log row. Used
+ * when the process restarted between the block and the replay, when no
+ * in-memory payload remains. The history row itself is unchanged; this only
+ * decides how the one replay looks.
+ */
+function replayPayloadFromRecord(record: ClawdNoticeRecord): ClawdAttentionBubblePayload {
+  const kind = (REPLAY_BUBBLE_KINDS.has(record.kind) ? record.kind : 'info') as ClawdBubbleKind
+  const mode: ClawdAttentionBubblePayload['mode'] =
+    kind === 'error' ? 'error'
+      : kind === 'success' || kind === 'quest' ? 'done'
+        : 'attention'
+  const meta = noticeDetailRows(record.detail)
+  return {
+    kind,
+    title: record.title,
+    message: record.message,
+    pill: kind.toUpperCase(),
+    mode,
+    lang: getClawdLanguage(),
+    clickAction: 'open',
+    typed: true,
+    ...(meta ? { meta } : {}),
+  }
+}
+
+/** `detail` is the painted meta rows, one `label: value` per line. */
+function noticeDetailRows(detail?: string): ClawdBubbleMetaRow[] | undefined {
+  if (!detail) return undefined
+  const rows: ClawdBubbleMetaRow[] = []
+  for (const line of detail.split('\n')) {
+    if (!line.trim()) continue
+    const at = line.indexOf(': ')
+    if (at > 0) rows.push({ label: line.slice(0, at), value: line.slice(at + 2) })
+    else rows.push({ label: '', value: line })
+  }
+  return rows.length > 0 ? rows : undefined
+}
+
+/** A click on a replayed notice focuses AIPA, and its conversation when known. */
+function openReplayedNotice(record: ClawdNoticeRecord): void {
+  const sessionId = record.sessionId
+  withClawdMainWindow(win => {
+    if (win.isMinimized()) win.restore()
+    if (!win.isVisible()) win.show()
+    win.focus()
+    if (!sessionId) return
+    const deliver = (): void => {
+      if (!win.isDestroyed()) win.webContents.send('menu:openSession', sessionId)
+    }
+    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
+    else deliver()
+  })
 }
 
 /**

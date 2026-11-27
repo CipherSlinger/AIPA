@@ -129,7 +129,7 @@ export function registerWindowHandlers(win: BrowserWindow): void {
         win.focus()
         if (task) win.webContents.send('menu:openTask', task.id)
         else if (sessionId) win.webContents.send('menu:openSession', sessionId)
-      })
+      }, { nativeFallback: true })
       if (shown) return
     }
     const { Notification } = require('electron')

@@ -362,6 +362,103 @@ body { position: relative; }
 .petal--empty .when { display: none; }
 .petal[aria-disabled="true"] .when { opacity: 0.45; }
 
+/* ── Sessions heading and overflow ───────────────────────────────────────── */
+/* Above the orb, where the ring has no chips, so the count never sits on a
+   title. The +N is drawn in the quiet numeric style the task card uses for its
+   range line: the five chips are an index, and this says how much of the list
+   the index is hiding. It is a button because pressing it opens the full list
+   in AIPA rather than leaving the cap silent. */
+.sessions-head {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 78px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hud-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  animation: hintIn 300ms var(--ease-out) both;
+}
+.sessions-head[hidden] { display: none; }
+.sessions-overflow {
+  appearance: none;
+  margin: 0;
+  padding: 2px 5px;
+  border: 1px solid rgba(127, 168, 162, 0.3);
+  border-radius: 3px;
+  background: rgba(4, 18, 20, 0.72);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.sessions-overflow[hidden] { display: none; }
+.sessions-overflow:hover,
+.sessions-overflow:focus-visible {
+  outline: none;
+  color: var(--hud-text);
+  border-color: rgba(63, 224, 200, 0.55);
+  filter: drop-shadow(0 0 8px rgba(63, 224, 200, 0.28));
+}
+
+/* A session list that is still loading or that failed is a line, not a chip:
+   a disabled chip has no key of its own and leaves arrows and digits with
+   nothing to do. Retry is a real button so Tab and Enter can ask again. */
+.session-status {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 92px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hud-muted);
+  white-space: nowrap;
+  animation: hintIn 300ms var(--ease-out) both;
+}
+.session-status[hidden] { display: none; }
+.session-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.session-retry {
+  appearance: none;
+  flex: none;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid rgba(63, 224, 200, 0.35);
+  border-radius: 3px;
+  background: rgba(4, 18, 20, 0.82);
+  color: var(--hud-text);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.session-retry[hidden] { display: none; }
+.session-retry:hover,
+.session-retry:focus-visible {
+  outline: none;
+  border-color: rgba(63, 224, 200, 0.7);
+  filter: drop-shadow(0 0 8px rgba(63, 224, 200, 0.35));
+}
+
 /* ── Centre orb ──────────────────────────────────────────────────────────── */
 .orb {
   position: absolute;
@@ -576,6 +673,11 @@ body { position: relative; }
   background: rgba(10, 34, 36, 0.92);
   outline: none;
 }
+/* Arrow navigation now reaches this chip. Draw its focus with the same accent
+   glow the petals use, so the highlight reads as one instrument. */
+.running.is-session:focus-visible {
+  filter: drop-shadow(0 0 10px rgba(63, 224, 200, 0.38));
+}
 .running-label {
   min-width: 0;
   max-width: 96px;
@@ -668,7 +770,15 @@ body { position: relative; }
     <!-- The third ring borrows the nested track: same radius, same violet
          family. Only one layer is visible at a time, so reusing it is exact. -->
     <div class="track track--nested track--sessions" aria-hidden="true"></div>
+    <div class="sessions-head" id="sessionsHead" hidden>
+      <span id="sessionsHeadLabel"></span>
+      <button class="sessions-overflow" id="sessionsOverflow" type="button" hidden></button>
+    </div>
     <div class="petals" id="sessionPetals"></div>
+    <div class="session-status" id="sessionStatus" hidden>
+      <span class="session-status-text" id="sessionStatusText"></span>
+      <button class="session-retry" id="sessionRetry" type="button" hidden></button>
+    </div>
   </div>
   <button class="orb" id="orb" type="button" aria-label="Close">
     <span class="orb-ring" aria-hidden="true"></span>
@@ -704,6 +814,12 @@ body { position: relative; }
   var layer = document.getElementById("petals");
   var nestedLayerPetals = document.getElementById("nestedPetals");
   var sessionPetalsLayer = document.getElementById("sessionPetals");
+  var sessionsHead = document.getElementById("sessionsHead");
+  var sessionsHeadLabel = document.getElementById("sessionsHeadLabel");
+  var sessionsOverflow = document.getElementById("sessionsOverflow");
+  var sessionStatus = document.getElementById("sessionStatus");
+  var sessionStatusText = document.getElementById("sessionStatusText");
+  var sessionRetry = document.getElementById("sessionRetry");
   var orb = document.getElementById("orb");
   var orbLabel = document.getElementById("orbLabel");
   var orbHint = document.getElementById("orbHint");
@@ -740,9 +856,9 @@ body { position: relative; }
   // here, so its word lives here too — keyed off the same `lang` the rings use,
   // which means no extra payload key and no i18n import.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…" },
-    zh: { running: "运行中", loading: "载入中…" },
-    ko: { running: "실행 중", loading: "불러오는 중…" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -829,6 +945,13 @@ body { position: relative; }
   // `sessionsPending` keeps a second RECENT click from asking twice.
   var sessionsBuilt = false;
   var sessionsPending = false;
+  // True only when main said the list could not be read. An empty list is a
+  // successful answer and keeps the "no recent chats" chip.
+  var sessionsFailed = false;
+  // The full conversation count behind the five chips, when main knows it.
+  var sessionsTotal = 0;
+  // The summon chord main actually claimed, display-ready; "" names none.
+  var shortcut = "";
 
   function nestedDistance(angle) {
     var rad = (angle * Math.PI) / 180;
@@ -941,9 +1064,11 @@ body { position: relative; }
    * thread. With nothing to show, `noteText` (or the localized empty state)
    * claims one slot: an unexplained empty ring would look broken.
    */
-  function renderSessionChips(list, noteText) {
+  function renderSessionChips(list, total) {
     sessionPetalsLayer.textContent = "";
     sessionPetals = [];
+    sessionStatus.hidden = true;
+    sessionRetry.hidden = true;
     var sessions = Array.isArray(list) ? list : [];
     var seen = {};
     for (var i = 0; i < sessions.length && sessionPetals.length < SESSION_LIMIT; i++) {
@@ -962,13 +1087,17 @@ body { position: relative; }
       sessionPetalsLayer.appendChild(chip);
       sessionPetals.push(chip);
     }
+    sessionsTotal = typeof total === "number" && isFinite(total) && total > sessionPetals.length
+      ? Math.floor(total)
+      : sessionPetals.length;
+    paintSessionsOverflow();
     if (sessionPetals.length) return;
     var note = makeSessionPetal({
       action: "none",
       key: "",
-      label: noteText || labels.noRecentChats || "No recent chats",
+      label: labels.noRecentChats || "No recent chats",
       when: "",
-      accent: noteText ? SESSION_ACCENT : "#8b98a5",
+      accent: "#8b98a5",
       angle: SESSION_START_ANGLE,
       disabled: true,
     }, 0);
@@ -977,22 +1106,70 @@ body { position: relative; }
   }
 
   /**
+   * The quiet "+N" beside the heading. It disappears while the list is still
+   * loading or failed, because then there is no honest number to name.
+   */
+  function paintSessionsOverflow() {
+    var hidden = sessionsTotal <= sessionPetals.length;
+    sessionsOverflow.hidden = hidden;
+    sessionsOverflow.textContent = hidden ? "" : "+" + String(sessionsTotal - sessionPetals.length);
+    sessionsOverflow.setAttribute(
+      "aria-label",
+      hidden ? "" : (sessionsTotal - sessionPetals.length) + " / " + sessionsTotal
+    );
+    sessionsHead.hidden = false;
+  }
+
+  /**
+   * A list that cannot be read says so and offers Retry; a list still on its
+   * way says only that. Neither is a chip, so nothing here looks selectable by
+   * a number key and the failure does not block the rest of the menu.
+   */
+  function renderSessionStatus(kind) {
+    sessionPetalsLayer.textContent = "";
+    sessionPetals = [];
+    sessionsTotal = 0;
+    sessionsHead.hidden = false;
+    sessionsOverflow.hidden = true;
+    sessionStatus.hidden = false;
+    sessionStatusText.textContent = kind === "failed"
+      ? inlineLabel("sessionsFailed", "Couldn't load sessions")
+      : inlineLabel("loading", "LOADING…");
+    sessionRetry.textContent = inlineLabel("retry", "Retry");
+    sessionRetry.hidden = kind !== "failed";
+  }
+
+  /**
    * Ask the main process for the session list. It walks the session store, so
    * it happens on the deliberate click into RECENT rather than when the ring
    * opens — a right-click must never wait on the conversation history.
    */
   function requestSessions() {
+    if (sessionsPending) return;
     sessionsPending = true;
-    renderSessionChips([], inlineLabel("loading", "LOADING…"));
+    sessionsFailed = false;
+    renderSessionStatus("loading");
     if (api && api.requestSessions) {
       api.requestSessions();
       return;
     }
     // Standalone page: nothing will ever answer, so say "none" rather than
-    // leaving a loading chip spinning forever.
+    // leaving a loading line spinning forever.
     sessionsPending = false;
     sessionsBuilt = true;
     renderSessionChips([]);
+  }
+
+  /** Accept the current envelope and the bare array an older main sends. */
+  function readSessionsReply(reply) {
+    if (Array.isArray(reply)) return { ok: true, list: reply, total: reply.length };
+    if (!reply || typeof reply !== "object") return { ok: false, list: [], total: 0 };
+    var list = Array.isArray(reply.list) ? reply.list : [];
+    return {
+      ok: reply.ok !== false,
+      list: list,
+      total: typeof reply.total === "number" && reply.total >= list.length ? reply.total : list.length,
+    };
   }
 
   function setLevel(el, active) {
@@ -1006,12 +1183,14 @@ body { position: relative; }
   // A silenced pet still closes on Escape; the hint just spends its width on
   // the one fact the user came to the menu for — when the quiet ends.
   function closeHint() {
-    if (quietUntil) {
-      var until = (labels.silencedUntil || "Silenced until {time}")
-        .replace("{time}", formatClock(quietUntil));
-      return until + "  ·  ESC";
-    }
-    return (labels.close || "Close") + "  ·  ESC";
+    var line = quietUntil
+      ? (labels.silencedUntil || "Silenced until {time}")
+          .replace("{time}", formatClock(quietUntil)) + "  ·  ESC"
+      : (labels.close || "Close") + "  ·  ESC";
+    // The chord that actually opened this menu. Empty when every candidate was
+    // taken, in which case naming one would be a lie; the footer then stays
+    // exactly the close/escape line it always was.
+    return shortcut ? line + "  ·  " + shortcut : line;
   }
 
   // 24-hour local time, padded by hand: toLocaleTimeString follows the OS
@@ -1101,6 +1280,7 @@ body { position: relative; }
   function build(payload) {
     var data = payload || {};
     labels = data.labels || {};
+    shortcut = typeof data.shortcut === "string" ? data.shortcut : "";
     var state = data.state || {};
     // `available` lives at the top level; the older spot under `state` is still
     // honoured so a payload from a half-updated factory cannot hide the ring.
@@ -1145,9 +1325,18 @@ body { position: relative; }
     // page still embeds a sample, which is painted here.
     sessionsBuilt = false;
     sessionsPending = false;
+    sessionsFailed = false;
+    sessionsTotal = 0;
+    sessionStatus.hidden = true;
+    sessionRetry.hidden = true;
+    // The heading names the ring the same way the petals name themselves; the
+    // count beside it is the only word the page adds to that line.
+    sessionsHeadLabel.textContent = labels.recent || "Recent";
+    sessionsHead.hidden = false;
+    sessionsOverflow.hidden = true;
     var bootSessions = Array.isArray(data.sessions) ? data.sessions : [];
     if (bootSessions.length) {
-      renderSessionChips(bootSessions);
+      renderSessionChips(bootSessions, bootSessions.length);
       sessionsBuilt = true;
     }
 
@@ -1396,9 +1585,27 @@ body { position: relative; }
     });
   }
 
+  /**
+   * The RUNNING chip is outside the petal layers (it has no angle and no
+   * number), but it is as selectable as any petal when it names a
+   * conversation. Arrow navigation walks it last on the outer ring; Tab keeps
+   * reaching it through the normal focus order either way. The chip carries no
+   * `data-key`, so the number keys ignore it and keep their old meaning.
+   */
+  function focusableRunning() {
+    if (running.hidden || closing) return null;
+    if (!running.classList.contains("is-session")) return null;
+    if (running.tabIndex < 0) return null;
+    return running;
+  }
+
   function activePetals() {
     if (view === "sessions") return sessionPetals;
-    return view === "nested" ? nestedPetals : petals;
+    if (view === "nested") return nestedPetals;
+    var list = petals.slice();
+    var runningChip = focusableRunning();
+    if (runningChip) list.push(runningChip);
+    return list;
   }
 
   /** Escape / 0 / the orb move exactly one level back. */
@@ -1462,7 +1669,13 @@ body { position: relative; }
   document.addEventListener("pointerdown", function (event) {
     if (event.button !== 0 || !ready) return;
     var target = event.target;
-    if (target && target.closest && (target.closest(".petal") || target.closest(".orb") || target.closest(".running"))) return;
+    if (target && target.closest && (
+      target.closest(".petal") ||
+      target.closest(".orb") ||
+      target.closest(".running") ||
+      target.closest(".sessions-head") ||
+      target.closest(".session-status")
+    )) return;
     dismiss(null);
   });
 
@@ -1483,6 +1696,22 @@ body { position: relative; }
     dismiss(running.dataset.action);
   });
 
+  // "+N": the five chips are the finger index, not the whole list. Pressing it
+  // closes the menu and opens AIPA where the rest of the conversations live.
+  sessionsOverflow.addEventListener("click", function (event) {
+    event.preventDefault();
+    if (closing || sessionsOverflow.hidden) return;
+    dismiss("recent-all");
+  });
+
+  // Retry is a real IPC round trip, not a repaint of the same failure. While it
+  // runs the line says "loading"; a success replaces it with the chips.
+  sessionRetry.addEventListener("click", function (event) {
+    event.preventDefault();
+    if (closing || sessionsPending) return;
+    requestSessions();
+  });
+
   window.addEventListener("focus", function () {
     if (!ready || closing) return;
     if (document.activeElement === document.body) focusRing();
@@ -1499,14 +1728,30 @@ body { position: relative; }
   }
 
   if (api && api.onSessions) {
-    api.onSessions(function (list) {
+    api.onSessions(function (reply) {
       if (closing) return;
+      var result = readSessionsReply(reply);
       sessionsPending = false;
+      if (!result.ok) {
+        // A failed read is not an empty shelf. Say so and leave a button that
+        // asks main again; the rest of the menu (Escape, the levels, the
+        // number keys on the petals) is untouched by this state.
+        sessionsFailed = true;
+        sessionsBuilt = false;
+        renderSessionStatus("failed");
+        if (view === "sessions") {
+          // The line just appeared where a chip used to be; make Retry the
+          // keyboard's next stop so Enter can retry without hunting for Tab.
+          try { sessionRetry.focus(); } catch (err) { focusRing(); }
+        }
+        return;
+      }
+      sessionsFailed = false;
       sessionsBuilt = true;
-      renderSessionChips(list);
+      renderSessionChips(result.list, result.total);
       // The same reply names the running conversation, when this payload was
       // the one that asked for it.
-      adoptRunningLabel(list);
+      adoptRunningLabel(result.list);
       // The ring just gained its real chips. Keep the level the user is on and
       // hand the keyboard back to the ring so arrows and number keys work.
       if (view === "sessions") focusRing();

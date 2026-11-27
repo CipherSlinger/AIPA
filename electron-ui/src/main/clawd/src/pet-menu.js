@@ -131,10 +131,14 @@ module.exports = function initPetMenu(ctx) {
       return true;
     }
     if (menuWin && !menuWin.isDestroyed()) close();
-    if (!ctx.win || ctx.win.isDestroyed()) return false;
+    if (!ctx.win || ctx.win.isDestroyed()) {
+      return false;
+    }
 
     const bounds = computeBounds();
-    if (!bounds) return false;
+    if (!bounds) {
+      return false;
+    }
 
     fallbackFired = false;
     try {
@@ -167,38 +171,53 @@ module.exports = function initPetMenu(ctx) {
       return false;
     }
 
-    if (isWin) menuWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
-    if (isLinux) menuWin.setSkipTaskbar(true);
-    if (typeof ctx.guardAlwaysOnTop === "function") ctx.guardAlwaysOnTop(menuWin);
+    // Every handler below belongs to this window, not to whichever menu is
+    // current later. A toggle-close destroys the old window asynchronously; a
+    // right-click that opens the next menu in between must not have its blur,
+    // "closed" or reveal-timeout handler fire against the *new* window.
+    const win = menuWin;
+    const isCurrent = () => menuWin === win;
 
-    menuWin.on("blur", () => {
+    if (isWin) win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
+    if (isLinux) win.setSkipTaskbar(true);
+    if (typeof ctx.guardAlwaysOnTop === "function") ctx.guardAlwaysOnTop(win);
+
+    win.on("blur", () => {
       // Click-away: the menu is the only window that should hold focus while
       // it is up. An early blur during reveal is ignored.
+      if (!isCurrent()) return;
       if (Date.now() < blurArmedAt) return;
       close(false);
     });
-    menuWin.on("closed", () => {
+    win.on("closed", () => {
+      if (!isCurrent()) return;
       clearRevealTimer();
       menuWin = null;
       previousFocus = null;
     });
 
-    menuWin.webContents.once("did-finish-load", () => {
-      if (!menuWin || menuWin.isDestroyed()) return;
-      menuWin.webContents.send("pet-menu-show", ctx.getPayload());
+    win.webContents.once("did-finish-load", () => {
+      if (!isCurrent() || win.isDestroyed()) return;
+      win.webContents.send("pet-menu-show", ctx.getPayload());
     });
-    menuWin.webContents.on("did-fail-load", (_event, _code, _desc, _url, isMainFrame) => {
-      if (isMainFrame === false) return;
+    win.webContents.on("did-fail-load", (_event, _code, _desc, _url, isMainFrame) => {
+      if (isMainFrame === false || !isCurrent()) return;
       fail();
     });
-    menuWin.webContents.on("render-process-gone", () => fail());
+    win.webContents.on("render-process-gone", () => {
+      if (!isCurrent()) return;
+      fail();
+    });
 
-    menuWin.loadFile(path.join(__dirname, "pet-menu.html"));
+    win.loadFile(path.join(__dirname, "pet-menu.html"));
 
     // If the page never reports that it painted, showing it would leave an
     // invisible window that still swallows clicks. Hand the click back to the
-    // native menu instead.
-    revealTimer = setTimeout(fail, REVEAL_TIMEOUT_MS);
+    // native menu instead. Ownership matters here too: the previous menu's
+    // timer must not fail a menu opened after it.
+    revealTimer = setTimeout(() => {
+      if (isCurrent()) fail();
+    }, REVEAL_TIMEOUT_MS);
     revealTimer.unref?.();
     return true;
   }
@@ -244,16 +263,31 @@ module.exports = function initPetMenu(ctx) {
    */
   const handleSessions = (event) => {
     if (!isSender(event)) return;
-    let list = [];
+    // An envelope: `ok:false` lets the page say the load failed and offer
+    // Retry, instead of showing the same empty ring as "no conversations".
+    // `total` is the full store count behind the five chips the ring can hold.
+    let reply = { ok: false, list: [], total: 0 };
     try {
-      list = typeof ctx.getSessions === "function" ? ctx.getSessions() : [];
+      const value = typeof ctx.getSessions === "function" ? ctx.getSessions() : null;
+      if (Array.isArray(value)) {
+        // Tolerate an older factory that still sends a bare list.
+        reply = { ok: true, list: value, total: value.length };
+      } else if (value && typeof value === "object" && Array.isArray(value.list)) {
+        reply = {
+          ok: value.ok !== false,
+          list: value.list,
+          total: typeof value.total === "number" && value.total >= value.list.length
+            ? value.total
+            : value.list.length,
+        };
+      }
     } catch (err) {
       console.warn("Clawd: pet menu session list failed:", err.message);
-      list = [];
+      reply = { ok: false, list: [], total: 0 };
     }
     if (!menuWin || menuWin.isDestroyed()) return;
     try {
-      menuWin.webContents.send("pet-menu-sessions", list);
+      menuWin.webContents.send("pet-menu-sessions", reply);
     } catch {
       // The window went away between the guard and the send.
     }

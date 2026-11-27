@@ -294,6 +294,9 @@ let _quickCommandChord = null;
 let _taskCapture = null;
 let _taskCaptureChord = null;
 let _taskBriefChord = null;
+// The radial menu's own summon chord. Kept beside the other pet surfaces so
+// the fallback discipline and the footer hint are read in one place.
+let _petMenuChord = null;
 // The quiet "needs you" count the AIPA side pushes in (0 = hide). Kept here so
 // a hit-window reload can restore the badge without waiting for the next push.
 let needsYouBadgeCount = 0;
@@ -356,6 +359,9 @@ function togglePetVisibility() {
     syncUpdateBubbleVisibility();
     reapplyMacVisibility();
     petHidden = false;
+    // The ring has an anchor again. Claim the chord only now, so it is not
+    // held while the pet is hidden (see `openPetMenuFromShortcut`).
+    registerPetMenuShortcut();
   } else {
     closePetMenu();
     win.hide();
@@ -365,6 +371,10 @@ function togglePetVisibility() {
     }
     hideUpdateBubble();
     petHidden = true;
+    // Hiding the pet is the user asking for quiet: release the summon chord
+    // rather than leaving it bound to a ring that cannot open. The toggle
+    // chord stays bound so the pet can be brought back from the keyboard.
+    unregisterPetMenuShortcut();
   }
   syncPermissionShortcuts();
   buildTrayMenu();
@@ -540,6 +550,70 @@ function unregisterTaskBriefShortcut() {
     globalShortcut.unregister(_taskBriefChord);
   } catch {}
   _taskBriefChord = null;
+}
+
+// The radial menu's summon chords, in priority order. P is the mnemonic; the
+// stack drops modifiers only when another application already owns the previous
+// chord. Registration stops at the first success, the same discipline as ASK,
+// capture and the brief: a second binding would toggle the menu twice.
+const PET_MENU_CHORDS = [
+  "CommandOrControl+Shift+Alt+P",
+  "CommandOrControl+Alt+P",
+  "CommandOrControl+Shift+P",
+];
+
+function openPetMenuFromShortcut() {
+  if (isQuitting || !win || win.isDestroyed()) return;
+  // Deliberately nothing while the pet is hidden. The chord is also released
+  // when the pet is hidden (`togglePetVisibility`), so this is only a guard for
+  // a press already in flight during that transition. The ring is anchored to
+  // the sprite, so there is no anchor to open at; and hiding the pet is the
+  // user asking for quiet, which a keyboard chord must not override. The
+  // toggle chord is the way back, and showing the pet reclaims this one.
+  if (petHidden) return;
+  // `openPetMenu` already toggles: one open menu becomes a close, exactly like
+  // the other summon chords. `open` positions the ring on the pet's hit rect
+  // and takes focus, so the keyboard path and a right-click land identically.
+  openPetMenu();
+}
+
+function registerPetMenuShortcut() {
+  _petMenuChord = null;
+  for (const chord of PET_MENU_CHORDS) {
+    let claimed = false;
+    try {
+      claimed = globalShortcut.register(chord, openPetMenuFromShortcut);
+    } catch (err) {
+      console.warn(`Clawd: failed to register pet menu shortcut ${chord}:`, err.message);
+    }
+    if (claimed) {
+      _petMenuChord = chord;
+      break;
+    }
+  }
+  if (!_petMenuChord) {
+    // Every candidate is owned elsewhere. The right-click path and the tray
+    // remain the way in; the footer names no chord rather than a dead one.
+    console.warn("Clawd: pet menu shortcut could not be claimed");
+  }
+}
+
+function unregisterPetMenuShortcut() {
+  if (!_petMenuChord) return;
+  try {
+    globalShortcut.unregister(_petMenuChord);
+  } catch {}
+  _petMenuChord = null;
+}
+
+// Accelerator spelling to the keys a reader sees on their keyboard, the same
+// conversion the task brief's footer uses. An empty chord stays empty, which
+// the menu reads as "no shortcut to name".
+function formatPetMenuChord(chord) {
+  if (typeof chord !== "string" || !chord) return "";
+  return chord
+    .replace(/^CommandOrControl/, isMac ? "Cmd" : "Ctrl")
+    .replace(/^Control/, "Ctrl");
 }
 
 function sendToRenderer(channel, ...args) {
@@ -1098,29 +1172,85 @@ const PET_MENU_SESSION_PREFIX = "session:";
 const PET_MENU_RUNNING_PREFIX = "running-session:";
 // One chip per finger shortcut on the third ring.
 const PET_MENU_SESSION_LIMIT = 5;
+// The full conversation count changes at the same minute-granularity as the
+// list itself. Counting it walks the same store the list already walked, so the
+// result is cached on the same fifteen-second cadence the AIPA callback uses.
+const PET_MENU_SESSION_COUNT_TTL_MS = 15_000;
+let _petMenuSessionCountCache = null;
+
+/**
+ * How many conversations the RECENT ring is hiding.
+ *
+ * The AIPA callback hands back its five-row slice — one per number key — so the
+ * slice alone cannot say whether there are six or sixty. The count comes from
+ * the same Codex reader the callback uses, and only when the slice is full: an
+ * absent reader (a standalone pet, a build without the session store) leaves
+ * the total at the rows we have, which draws no "+N".
+ */
+function countPetMenuSessions() {
+  const now = Date.now();
+  if (_petMenuSessionCountCache && now - _petMenuSessionCountCache.at < PET_MENU_SESSION_COUNT_TTL_MS) {
+    return _petMenuSessionCountCache.total;
+  }
+  let total = 0;
+  try {
+    const { listSessions } = require("../../codex/codex-session-reader");
+    const rows = typeof listSessions === "function" ? listSessions() : [];
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (!row || row.archived === true) continue;
+        if (typeof row.sessionId !== "string" || !row.sessionId) continue;
+        total += 1;
+      }
+    }
+  } catch (err) {
+    // A count is a courtesy, never a reason for the ring to fail.
+    console.warn("Clawd: pet menu session count failed:", err && err.message);
+    total = 0;
+  }
+  _petMenuSessionCountCache = { at: now, total };
+  return total;
+}
 
 /**
  * The RECENT ring's data. Read once per open, and sanitized here rather than in
  * the renderer: a half-updated AIPA callback must not be able to put a
  * non-string into the chip's textContent or a non-string id into an action.
+ *
+ * The reply is an envelope, not a bare array: `ok:false` is what lets the menu
+ * offer Retry instead of claiming the user has no conversations, and `total`
+ * is what lets it say "+N" instead of silently stopping at the fifth chip.
  */
 function getPetMenuSessions() {
+  if (!hasPetMenuCallback("recentSessions")) {
+    return { ok: false, list: [], total: 0 };
+  }
   const raw = callPetMenuCallback("recentSessions");
-  if (!Array.isArray(raw)) return [];
+  // A missing callback and one that threw both arrive as undefined. A real
+  // empty list is [] and stays a successful "no recent chats" answer.
+  if (!Array.isArray(raw)) return { ok: false, list: [], total: 0 };
   const seen = new Set();
   const out = [];
+  let total = 0;
   for (const item of raw) {
-    if (out.length >= PET_MENU_SESSION_LIMIT) break;
     if (!item || typeof item !== "object") continue;
     if (typeof item.id !== "string" || !item.id || seen.has(item.id)) continue;
     seen.add(item.id);
+    total += 1;
+    if (out.length >= PET_MENU_SESSION_LIMIT) continue;
     out.push({
       id: item.id,
       label: typeof item.label === "string" ? item.label : "",
       when: typeof item.when === "string" ? item.when : "",
     });
   }
-  return out;
+  // The callback's own slice is capped, so a full slice may still be the whole
+  // list. Ask the store only in that ambiguous case, and never let the count
+  // shrink below what was actually handed to us.
+  if (total >= PET_MENU_SESSION_LIMIT) {
+    total = Math.max(total, countPetMenuSessions());
+  }
+  return { ok: true, list: out, total };
 }
 
 // ── Radial menu telemetry ──
@@ -1264,6 +1394,9 @@ function getPetMenuPayload() {
       // by the menu page (INLINE_LABELS), like the rest of the HUD chrome.
       runningIn: t("petMenuRunningIn"),
     },
+    // The chord that actually opened the keyboard path, display-ready; empty
+    // when every candidate was taken, in which case the footer names none.
+    shortcut: formatPetMenuChord(_petMenuChord),
     // Deliberately not part of the payload: the session list costs a walk of
     // the conversation store, and the menu must appear before that walk can
     // time the reveal out. The renderer asks for it (`pet-menu-sessions`) only
@@ -1303,6 +1436,9 @@ function getPetMenuPayload() {
       // BRIEF is an AIPA window like NOTICES; without the callback there is
       // nothing to open.
       brief: hasPetMenuCallback("openTaskBrief"),
+      // The "+N" overflow indicator opens AIPA itself, where the full session
+      // list lives, so it needs the same callback the OPEN AIPA petal uses.
+      recentAll: hasPetMenuCallback("openMain"),
     },
   };
 }
@@ -1327,6 +1463,10 @@ function handlePetMenuAction(actionId) {
     // Task brief. The chord travels with the call so the card can hint at the
     // one that was actually claimed (empty when none was).
     case "brief": callPetMenuCallback("openTaskBrief", _taskBriefChord || ""); break;
+    // The RECENT ring's "+N": the five chips are a finger index, not the whole
+    // list. Opening AIPA is the one-click door to the sessions it does not
+    // show; doing nothing would make the cap silent again.
+    case "recent-all": callPetMenuCallback("openMain"); break;
     default:
       // The RUNNING chip's id travels with the action, so a turn ending while
       // the ring is up cannot redirect the click to a different conversation.
@@ -1541,7 +1681,8 @@ function closePetMenu() {
 // Right-click lands here. If the radial menu cannot be built or loaded, the
 // native menu takes the click instead of it disappearing into nothing.
 function openPetMenuOrFallback() {
-  if (!openPetMenu()) showPetContextMenu();
+  const opened = openPetMenu();
+  if (!opened) showPetContextMenu();
 }
 
 const MENU_AFFECTING_KEYS = new Set([
@@ -2494,6 +2635,7 @@ module.exports = function createClawdIntegration(aipaContext) {
     unregisterQuickCommandShortcut();
     unregisterTaskCaptureShortcut();
     unregisterTaskBriefShortcut();
+    unregisterPetMenuShortcut();
     globalShortcut.unregisterAll();
     _perm.cleanup();
     _server.cleanup();
@@ -2548,6 +2690,8 @@ module.exports = function createClawdIntegration(aipaContext) {
   registerTaskCaptureShortcut();
   // …and the third: the task brief beside the pet.
   registerTaskBriefShortcut();
+  // …and the ring menu itself, so a keyboard-only user can reach it.
+  registerPetMenuShortcut();
 
   // Construct log monitors
   try {

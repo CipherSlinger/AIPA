@@ -10,6 +10,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Working Style
 - **Keep the main session idle.** Understand each request, then dispatch the work to subagents. The main session stays free to receive the user's next instruction or request at any moment.
 - **Run several subagents in parallel** when the work splits into independent pieces — launch them in one message so they run concurrently.
+- **Push long-running work to the background.** Builds, test harnesses and other slow commands belong in background tasks so the main session stays free; do not sit and wait on them in the foreground when they can be dispatched.
+- **Report progress on a timer.** While work is running, report back every **10 minutes** — what finished, what is still running, and what the results were. Report "no change" rather than staying silent; a quiet turn is the failure mode this rule exists to prevent. Also report immediately when a background task finishes, and once more at the end of each iteration wave with the full result (what changed, test numbers, commit).
 - The main session still owns: interpreting intent, splitting the work cleanly, reviewing what comes back, and running `npm run check` before committing.
 
 ## Project Overview

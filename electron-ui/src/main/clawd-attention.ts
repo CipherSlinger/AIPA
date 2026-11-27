@@ -66,6 +66,7 @@ import {
   isClawdDoNotDisturb,
   isClawdPetHidden,
   isClawdQuietActive,
+  replayClawdDeferredNotice,
   setClawdAttentionActivateHandler,
   showClawdAttentionBubble,
   type ClawdBubbleKind,
@@ -925,6 +926,22 @@ function pickNext(): AttentionItem | null {
   return best
 }
 
+/**
+ * The one place a notice that lost the bubble to an actionable card gets its
+ * turn. The attention queue has just found nothing to show, so the shared
+ * window is free. Deliberately not inside `hideClawdAttentionBubble()`: that
+ * also runs on retraction and shutdown, when there is no free moment waiting.
+ *
+ * `items` must be empty — not merely empty of actionable kinds. A failure, a
+ * reminder or an approval already carried by a native notice is still
+ * something newer waiting for the bubble, and H1 says the notice waits behind
+ * it.
+ */
+function replayDeferredNoticeWhenFree(): void {
+  if (items.size > 0) return
+  replayClawdDeferredNotice()
+}
+
 function render(): void {
   if (!initialized) return
   const now = Date.now()
@@ -935,6 +952,9 @@ function render(): void {
     // queued for the next time they look away, drop the bubble meanwhile.
     if (isUserLooking()) dropShownTransientItems()
     retract()
+    // A free moment while hidden/asleep/silenced is still a replay attempt:
+    // it counts against the one retry H2 allows, then the notice settles.
+    replayDeferredNoticeWhenFree()
     return
   }
 
@@ -945,6 +965,7 @@ function render(): void {
   const next = pickNext()
   if (!next) {
     retract()
+    replayDeferredNoticeWhenFree()
     return
   }
 
