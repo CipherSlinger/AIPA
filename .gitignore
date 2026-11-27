@@ -6,3 +6,8 @@ docs/superpowers/*
 electron-ui/docs/superpowers/
 CLAUDE.md
 electron-ui/.scratch/
+
+# PowerShell writes this module-analysis cache into the current directory when a
+# script imports a module. It is machine state, not project content, and it got
+# committed by accident once already.
+electron-ui/Microsoft/
