@@ -50,6 +50,8 @@ export interface OrgSectionProps {
   currentSessionId: string | null
   width: number
   dense: boolean
+  /** The organiser's newest automatic node, animated in once on mount. */
+  animateInId?: string | null
   onSelectDept: (id: string) => void
   onRecruit: (id: string) => void
   onStats: (deptId: string, e: React.MouseEvent) => void
@@ -58,7 +60,7 @@ export interface OrgSectionProps {
 
 export function OrgSection({
   title, node, departments, teamsByDept, sessionsByDept, sessionsLoading, currentSessionId,
-  width, dense, onSelectDept, onRecruit, onStats, onDelete,
+  width, dense, animateInId, onSelectDept, onRecruit, onStats, onDelete,
 }: OrgSectionProps) {
   const t = useT()
   const [hqHovered, setHqHovered] = useState(false)
@@ -208,6 +210,7 @@ export function OrgSection({
                     sessionsLoading={sessionsLoading}
                     hasActiveSession={(sessionsByDept[dept.id] ?? NO_SESSIONS).some(s => s.sessionId === currentSessionId)}
                     dense={dense}
+                    animateIn={dept.id === animateInId}
                     // The handlers themselves, not a closure per card: see the
                     // note on DeptCardProps.
                     onEnter={onSelectDept}
@@ -259,6 +262,7 @@ export function OrgSection({
               sessionsLoading={sessionsLoading}
               hasActiveSession={(sessionsByDept[dept.id] ?? NO_SESSIONS).some(s => s.sessionId === currentSessionId)}
               dense={dense}
+              animateIn={dept.id === animateInId}
               onEnter={onSelectDept}
               onRecruit={onRecruit}
               onStats={onStats}

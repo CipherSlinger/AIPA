@@ -593,6 +593,12 @@ The roster you land on shows little yellow helpers, not cards — each employee 
 
 `components/departments/` is split by responsibility instead of by size: `DepartmentDashboard.tsx` only composes the chart — `header`, `deptView`, `roster`, `teams`, `stats` and `controls` are separate components, with the pure sorting / searching / pinning helpers in `data.ts`. `DepartmentPanel.tsx` likewise composes the sidebar out of `DeptPanelHeader`, `DeptRow`, `DeptRowMenu`, `DeptAddForm` and `DeptDeleteConfirm`. Company templates are **data** in `deptTemplates.data.ts`; the logic that previews and applies them (idempotent, depth-first) stays in `deptPresets.ts`.
 
+### 🏗️ The company grows from the work
+
+A fresh AIPA no longer opens on *Start from a company*. That dialog was a gate: it asked a user who had not yet done any work to imagine their entire organisation, and its five templates decided the shape of everything that followed. The templates are still one click away — from the empty org chart, *Browse every template*, and the add panel — but the structure now grows from what is actually assigned.
+
+A pass runs at most once a day over tasks touched in the last 30 days. Tasks the existing router cannot place are grouped by the tokens in their titles and material file names; a group of at least three tasks sharing a distinctive token — one that names no existing department, team or position, and is neither a stop word nor a file extension — becomes a department named for that token. At most one node is created per pass and two per rolling week, the qualifying tasks are filed into it, and every creation arrives with an Undo that removes the node and restores each task's previous department exactly. The org page keeps that door open for seven days, a weekly digest says what was added and how much work it now holds, and a name you delete is never recreated. A manual filing always outranks the text score, so the organiser only fills gaps. No model is called: the pass is deterministic and offline.
+
 ### 🏗️ Company Templates
 
 A fresh AIPA opens on an empty org chart, and building a company from nothing means inventing a dozen names, a dozen folders and an entire hierarchy. The templates turn that into one click: **pick a company type → pick a root folder → done**.

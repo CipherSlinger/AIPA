@@ -261,10 +261,10 @@ export function EmptyOrgState({ onPickPreset }: EmptyOrgStateProps) {
       </div>
       <div>
         <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-secondary)', marginBottom: 6 }}>
-          {t('dept.presets.emptyTitle')}
+          {t('dept.organiser.emptyTitle')}
         </div>
-        <div style={{ fontSize: 12, color: 'var(--text-muted)', opacity: 0.8, lineHeight: 1.65, maxWidth: 380 }}>
-          {t('dept.presets.emptyHint')}
+        <div style={{ fontSize: 12, color: 'var(--text-muted)', opacity: 0.8, lineHeight: 1.65, maxWidth: 400 }}>
+          {t('dept.organiser.emptyHint')}
         </div>
       </div>
       {/* Five templates, laid out three-up so the second row is a centred pair

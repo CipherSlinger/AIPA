@@ -111,6 +111,29 @@ function tokensOf(text: string): TokenSet {
   return { tokens, lookup }
 }
 
+/**
+ * One token as the routing scorer sees it: the comparison key (a Latin word
+ * with its plural "s" dropped, or a CJK bigram) and the text it was read from.
+ */
+export interface RoutingToken {
+  key: string
+  text: string
+}
+
+/**
+ * The tokeniser routing already uses, exposed so callers that need the same
+ * vocabulary — the org organiser's clustering — cannot drift into a second,
+ * subtly different one. Latin words keep their plural-stripped key; a CJK run
+ * is split into overlapping bigrams exactly as it is for scoring.
+ */
+export function routingTokens(text: string): RoutingToken[] {
+  const { tokens } = tokensOf(text)
+  return tokens.map(token => ({
+    key: /^[a-z0-9]+$/.test(token) ? latinKey(token) : token,
+    text: token,
+  }))
+}
+
 function localizedText(value: LocalizedText | undefined): string[] {
   if (!value) return []
   return [value.en, value.zh].filter(text => typeof text === 'string' && text.trim().length > 0)

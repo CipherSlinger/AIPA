@@ -40,8 +40,9 @@ import { groupSessionsByResolvedDept } from './deptBrief.data'
 import OrgSection, { type OrgSectionProps } from './OrgSection'
 import { CARD_MIN_FULL, DENSE_FROM } from './orgLayout'
 import DeptTemplatePicker from './DeptTemplatePicker'
-import { hasChosenDeptSetup } from './deptPresets'
 import { DeleteDeptPopover, DeptStatsPopover, EmptyOrgState } from './OrgPopovers'
+import { activeUndoRecord } from '../../lib/orgOrganiser'
+import { undoAutoOrgCreation, useOrgOrganiserSnapshot } from '../../hooks/useOrgOrganiser'
 
 const ACCENT = '#6366f1'
 
@@ -75,6 +76,21 @@ export default function OrgChart({ onSelectDept, onNewSessionInDept }: OrgChartP
   const filings = useDepartmentStore(s => s.filings)
   const tasks = useTaskStore(s => s.tasks)
   const currentSessionId = useChatStore(s => s.currentSessionId)
+  // The organiser's newest automatic node keeps its Undo on this page — the
+  // toast only lives 8 seconds, and the weekly digest points the user here.
+  const orgState = useOrgOrganiserSnapshot()
+  const undoRecord = useMemo(() => {
+    const record = activeUndoRecord(orgState, Date.now())
+    // A card the user already deleted keeps no offer: the next pass clears the
+    // record, but this render may beat it.
+    return record && departments.some(dept => dept.id === record.deptId) ? record : null
+  }, [orgState, departments])
+  // The card may have been renamed since the pass; the banner names what the
+  // user sees now, not the token the organiser chose.
+  const undoDept = undoRecord ? departments.find(dept => dept.id === undoRecord.deptId) : null
+  const undoHeldCount = undoRecord
+    ? tasks.filter(task => task.departmentId === undoRecord.deptId).length
+    : 0
   const addNewDept = useDepartmentStore(s => s.addDepartment)
   const removeDepartment = useDepartmentStore(s => s.removeDepartment)
 
@@ -181,15 +197,9 @@ export default function OrgChart({ onSelectDept, onNewSessionInDept }: OrgChartP
     [sectionDepts],
   )
 
-  // First run: a brand-new install lands on an empty chart with nothing to click
-  // that explains itself, so open the picker once. Waiting for sessions to finish
-  // loading matters — that is what tells us whether to offer "reuse my existing
-  // folders". After any choice (`blank` included) the flag silences this for good.
-  useEffect(() => {
-    if (departments.length > 0 || sessionsLoading || hasChosenDeptSetup()) return
-    setPresetSeed(undefined)
-    setShowPresets(true)
-  }, [departments.length, sessionsLoading])
+  // First run does not open the template dialog. The empty state explains that
+  // AIPA grows the structure from the work, and the template cards there (and
+  // the toolbar's "add" panel) still open this same picker on request.
 
   const closeAdd = () => { setShowAddDept(false); setNewDeptName('') }
 
@@ -301,6 +311,34 @@ export default function OrgChart({ onSelectDept, onNewSessionInDept }: OrgChartP
           </ToolbarButton>
         </div>
 
+        {/* The receipt for an automatic node, with the Undo that outlives the
+            toast. Quiet by design: the creation was made from the user's own
+            tasks, not announced as a feature. */}
+        {undoRecord && undoDept && (
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 10,
+            marginBottom: 18, padding: '8px 12px', borderRadius: 9,
+            border: '1px solid var(--border)', background: 'var(--bg-hover)',
+            animation: 'slideUp 0.24s ease',
+          }}>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              {t('dept.organiser.pageUndo', {
+                name: deptDisplayName(undoDept, resolvedLocale),
+                count: String(undoHeldCount),
+              })}
+            </span>
+            <button
+              onClick={() => { void undoAutoOrgCreation() }}
+              style={{
+                flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer',
+                color: 'var(--accent-text)', fontSize: 11, fontWeight: 600, padding: '2px 4px',
+              }}
+            >
+              {t('dept.organiser.pageUndoAction')}
+            </button>
+          </div>
+        )}
+
         {/* Create-department panel */}
         {showAddDept && (
           <div style={{
@@ -381,6 +419,7 @@ export default function OrgChart({ onSelectDept, onNewSessionInDept }: OrgChartP
                 currentSessionId={currentSessionId}
                 width={width}
                 dense={dense}
+                animateInId={undoRecord?.deptId ?? null}
                 onSelectDept={onSelectDept}
                 onRecruit={onNewSessionInDept}
                 onStats={openStats}

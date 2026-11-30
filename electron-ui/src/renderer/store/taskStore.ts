@@ -21,6 +21,8 @@ import type {
 interface TaskState {
   tasks: TaskRecordData[]
   loading: boolean
+  /** At least one `load` has settled; the org organiser waits for this. */
+  loaded: boolean
   readFailed: boolean
   selectedTaskId: string | null
   load: () => Promise<void>
@@ -46,8 +48,16 @@ interface TaskState {
   revealTask: (id: string) => Promise<{ ok: boolean; error?: string }>
   /** Record a completed conversation on the task. Main dedupes by session id. */
   linkSession: (id: string, input: TaskSessionLinkData) => Promise<TaskMutationData>
-  /** File the task under a department (or clear it); attribution only. */
-  routeTask: (id: string, departmentId: string | null) => Promise<TaskMutationData>
+  /**
+   * File the task under a department (or clear it); attribution only.
+   *
+   * `routedBy` is the attribution the caller wants the renderer mirror to
+   * show after the write. It exists for the org organiser: main's `tasks:route`
+   * still records the wire-level attribution as `user`, and the organiser must
+   * be able to say `auto` (and undo back to the exact previous value) in the
+   * cache the UI reads. Omitted means "keep exactly what main returned".
+   */
+  routeTask: (id: string, departmentId: string | null, routedBy?: TaskRecordData['routedBy']) => Promise<TaskMutationData>
   /** Save an automation run's output as a task; a second save reopens it. */
   saveAutomationRun: (input: TaskSaveAutomationRunData) => Promise<TaskSaveAutomationRunResultData>
   /** Read-only preflight for importing a legacy department folder. */
@@ -69,6 +79,7 @@ function replaceTask(tasks: TaskRecordData[], task: TaskRecordData): TaskRecordD
 export const useTaskStore = create<TaskState>((set, get) => ({
   tasks: [],
   loading: false,
+  loaded: false,
   readFailed: false,
   selectedTaskId: null,
 
@@ -85,13 +96,14 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       set({
         tasks,
         loading: false,
+        loaded: true,
         readFailed: false,
         // A task deleted in another window leaves no detail to show.
         selectedTaskId: selected && tasks.some(task => task.id === selected) ? selected : null,
       })
     } catch (err) {
       console.error('[AIPA] Could not read tasks', err)
-      if (request === loadSeq) set({ loading: false, readFailed: true, tasks: [] })
+      if (request === loadSeq) set({ loading: false, loaded: true, readFailed: true, tasks: [] })
     }
   },
 
@@ -211,11 +223,16 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     }
   },
 
-  routeTask: async (id, departmentId) => {
+  routeTask: async (id, departmentId, routedBy) => {
     try {
       const result = await window.electronAPI.tasksRoute(id, departmentId)
       if (result.ok && result.task) {
-        set(state => ({ tasks: replaceTask(state.tasks, result.task!) }))
+        // The mirror, not the wire record: main owns the persisted attribution
+        // and this keeps the organiser's `auto` / restore intent visible to the
+        // UI until the next task reload.
+        const task = routedBy === undefined ? result.task : { ...result.task, routedBy }
+        set(state => ({ tasks: replaceTask(state.tasks, task) }))
+        return { ...result, task }
       }
       return result
     } catch (err) {

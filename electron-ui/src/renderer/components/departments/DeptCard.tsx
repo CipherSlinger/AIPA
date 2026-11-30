@@ -60,6 +60,11 @@ export interface DeptCardProps {
   hasActiveSession: boolean
   /** Compact card for the many-department layout. */
   dense: boolean
+  /**
+   * True for the one card the organiser has just added. The CSS animation runs
+   * once on mount; the card joins at the end of the row rather than replacing it.
+   */
+  animateIn?: boolean
   // The handlers take the department id instead of arriving pre-bound. A bound
   // closure is a new function on every parent render, which would defeat the
   // memo export at the bottom of this file for all hundred cards at once — the
@@ -72,7 +77,7 @@ export interface DeptCardProps {
 }
 
 function DeptCard({
-  dept, sessions, sessionsLoading, hasActiveSession, dense,
+  dept, sessions, sessionsLoading, hasActiveSession, dense, animateIn,
   onEnter, onRecruit, onStats, onDelete,
 }: DeptCardProps) {
   const { t, resolvedLocale } = useI18n()
@@ -168,6 +173,8 @@ function DeptCard({
         minHeight: dense ? 108 : 178,
         overflow: 'hidden',
         borderColor: hovered ? `${color}88` : undefined,
+        // Grown, not popped: the node animates in where the layout puts it.
+        ...(animateIn ? { animation: 'slideUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) both' } : {}),
       }}
     >
       {/* Department colour accent */}
