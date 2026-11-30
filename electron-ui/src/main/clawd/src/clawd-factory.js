@@ -2139,7 +2139,7 @@ ipcMain.handle("settings:list-agents", () => {
   }
 });
 
-// ── Auto-updater (kept for standalone compatibility, no-op in embedded mode) ──
+// ── Auto-updater (constructed disabled for the embedded AIPA build) ──
 const _updaterCtx = {
   get doNotDisturb() { return doNotDisturb; },
   get miniMode() { return _mini.getMiniMode(); },
@@ -2153,8 +2153,33 @@ const _updaterCtx = {
   getSvgOverride: (state) => getSvgOverride(state),
   resetSoundCooldown: () => resetSoundCooldown(),
 };
-const _updater = require("./updater")(_updaterCtx);
+// This factory is AIPA's embedded entry point (the standalone pet uses
+// src/main.js), so the pet's own update channel is permanently off: AIPA
+// ships and updates the whole app, while this updater points at
+// rullerzhou-afk/clawd-on-desk releases. `embedded` also makes the updater
+// avoid requiring the optional electron-updater package at boot.
+const _updater = require("./updater")(_updaterCtx, { embedded: true });
 const { setupAutoUpdater, checkForUpdates, getUpdateMenuItem, getUpdateMenuLabel } = _updater;
+
+// The pet's About tab reads updater state through these channels. In the
+// embedded build there is no pet update channel (see `embedded: true` above),
+// so answer with a well-formed, disabled snapshot instead of leaving the IPC
+// unhandled and forcing the tab to swallow a rejection.
+ipcMain.handle("settings:get-about-info", () => ({
+  version: app.getVersion(),
+  repoUrl: "https://github.com/rullerzhou-afk/clawd-on-desk",
+  license: "AGPL-3.0",
+  copyright: "© 2026 Ruller_Lulu",
+  authorName: "Ruller_Lulu / 鹿鹿",
+  authorUrl: "https://github.com/rullerzhou-afk",
+  heroSvgContent: "",
+  pendingUpdateVersion: "",
+  // No scheduler exists in this build, so the toggle reflects reality.
+  autoUpdateCheck: false,
+  updateCheckSnapshot: _updater.getUpdateCheckSnapshot(),
+}));
+ipcMain.handle("settings:check-for-updates", () => _updater.getUpdateCheckSnapshot());
+ipcMain.handle("settings:clear-update-error", () => _updater.getUpdateCheckSnapshot());
 
 // ── Settings panel window ──
 let settingsWindow = null;
@@ -2731,9 +2756,15 @@ module.exports = function createClawdIntegration(aipaContext) {
     if (hitWin && !hitWin.isDestroyed()) hitWin.destroy();
   });
 
-  // Setup auto-updater (no-op in embedded mode)
-  try { setupAutoUpdater(); } catch (err) {
-    console.warn("Clawd: auto-updater setup skipped:", err.message);
+  // Embedded mode: never initialise the pet's updater. The updater object was
+  // constructed with { embedded: true }, so this guard skips the call entirely
+  // and no code path reaches electron-updater. Kept explicit so a future
+  // upstream merge cannot silently re-enable an updater that targets the
+  // standalone pet's releases.
+  if (!_updater.isEmbedded()) {
+    try { setupAutoUpdater(); } catch (err) {
+      console.warn("Clawd: auto-updater setup skipped:", err.message);
+    }
   }
 
   // Hydrate system-backed settings

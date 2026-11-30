@@ -301,6 +301,11 @@ function initUpdater(ctx, deps = {}) {
     fsApi,
   });
   const usesExternalUpdate = installFormat === "deb" || installFormat === "manual";
+  // Embedded (AIPA's factory) builds never own the pet's update channel: AIPA
+  // ships and updates the whole app, and this updater targets clawd-on-desk's
+  // GitHub releases. The flag also keeps the optional electron-updater package
+  // from being required at boot, where it is absent by design.
+  const embedded = deps.embedded === true;
 
   let updateStatus = "idle";
   let updateCheckSnapshot = Object.freeze({ state: "idle" });
@@ -351,6 +356,10 @@ function initUpdater(ctx, deps = {}) {
   }
 
   function getUpdateCheckSnapshot() {
+    // A caller that reads updater state in an embedded build must see a
+    // well-formed snapshot that says updates are not managed here, never a
+    // throw or a half-initialised updater.
+    if (embedded) return { state: "idle", disabled: true, reason: "embedded" };
     return cloneUpdateCheckSnapshot();
   }
 
@@ -880,6 +889,7 @@ function initUpdater(ctx, deps = {}) {
   // 'manual', intent: 'download' }) to re-establish the electron-updater
   // event context.
   async function quietDiscover() {
+    if (embedded) return { status: "disabled", reason: "embedded" };
     if (downloadedUpdate || installRequested) {
       return { status: "ready", version: downloadedUpdate && downloadedUpdate.version };
     }
@@ -994,6 +1004,9 @@ function initUpdater(ctx, deps = {}) {
   }
 
   function getAutoUpdater() {
+    // Single choke point for the optional electron-updater package: embedded
+    // builds never load it, whatever caller gets here.
+    if (embedded) return null;
     if (usesExternalUpdate) return null;
     if (autoUpdaterInstance) return autoUpdaterInstance;
     try {
@@ -1124,6 +1137,8 @@ function initUpdater(ctx, deps = {}) {
   }
 
   async function requestInstall(version) {
+    // No installer UI or external download exists in an embedded build.
+    if (embedded) return null;
     if (usesExternalUpdate) return openExternalUpdate(version);
     if (installRequested || !downloadedUpdate || version !== downloadedUpdate.version) return null;
     invalidateReadyPrompt();
@@ -1396,6 +1411,9 @@ function initUpdater(ctx, deps = {}) {
   }
 
   function startUpdateScheduler() {
+    // Embedded builds have no pet update channel; the scheduler must stay off
+    // even if a future caller forgets that setupAutoUpdater() was skipped.
+    if (embedded) return;
     // Primary guard: only packaged builds. !app.isPackaged covers the
     // zip-source-drop / mid-build-artifacts case that getRepoRoot() misses.
     if (!app.isPackaged) {
@@ -1430,6 +1448,9 @@ function initUpdater(ctx, deps = {}) {
   }
 
   function setupAutoUpdater() {
+    // Embedded builds must never load electron-updater or attach its event
+    // handlers; there is no pet update channel inside AIPA.
+    if (embedded) return;
     if (usesExternalUpdate) return;
     if (isRunningX64OnWindowsArm64()) {
       Promise.resolve()
@@ -1578,6 +1599,9 @@ function initUpdater(ctx, deps = {}) {
   }
 
   async function checkForUpdates(arg = true) {
+    // No network, bubbles or menu churn in embedded mode: report a clean
+    // "not managed by this build" state instead.
+    if (embedded) return getUpdateCheckSnapshot();
     const opts = normalizeCheckOpts(arg);
     if (downloadedUpdate || installRequested) {
       if (opts.trigger === "manual" && !installRequested) {
@@ -1742,6 +1766,7 @@ function initUpdater(ctx, deps = {}) {
   }
 
   function getUpdateMenuLabel() {
+    if (embedded) return t("updateUnavailableInBuild", "Updates unavailable in this build");
     switch (updateStatus) {
       case "checking":
         return t("checkingForUpdates", "Checking for Updates...");
@@ -1761,6 +1786,10 @@ function initUpdater(ctx, deps = {}) {
   }
 
   function getUpdateMenuItem() {
+    // Hide the "Check for Updates" row entirely in embedded builds: a dead or
+    // misleading control pointing at clawd-on-desk releases is worse than no
+    // control (menu.js skips a null item).
+    if (embedded) return null;
     const hasActiveAvailableFlow = updateStatus === "available" && !!activeCheck;
     return {
       label: getUpdateMenuLabel(),
@@ -1775,6 +1804,7 @@ function initUpdater(ctx, deps = {}) {
     setupAutoUpdater,
     checkForUpdates,
     getUpdateCheckSnapshot,
+    isEmbedded: () => embedded,
     clearUpdateError,
     getUpdateMenuItem,
     getUpdateMenuLabel,
