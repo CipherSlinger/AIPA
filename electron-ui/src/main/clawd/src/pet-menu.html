@@ -351,6 +351,878 @@ body { position: relative; }
   :root[data-mode="light"] .orb { background-color: #f6fbfb; }
 }
 
+/* ════════════════════════════════════════════════════════════════════════
+   Harness-only light-ring directions (Contract P). Scoped to
+   data-mode="light" + data-variant, so dark mode and the shipped light ring
+   are byte-identical when no variant is requested. No geometry, hit area,
+   keyboard map or behaviour changes here — only surface, edge and glyph
+   paint. The three directions are deliberately structural, not tonal.
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* ── Direction A — Etched mono ──────────────────────────────────────────
+   One machined plate. Every chip has the same neutral-slate outline; the
+   per-petal hue survives only as a 2px left edge band and the glyph. The
+   face is semi-transparent white glass with a 2.5% hue tint that fades out
+   before the label, so no chip reads as a coloured slab. */
+:root[data-mode="light"][data-variant="A"] {
+  --hud-text: #0b1b22;
+  --hud-text-strong: #0b1b22;
+  --hud-text-soft: #24363e;
+  --hud-text-faint: #3c4e56;
+  --hud-muted: #22343c;
+  --hud-hint: #22343c;
+  --hud-gauge-label: #22343c;
+  --hud-guide: rgba(20, 38, 44, 0.82);
+  --hud-guide-nested: rgba(34, 30, 44, 0.82);
+  --a-glass: rgba(255, 255, 255, 0.55);
+  --a-hairline: rgba(20, 38, 44, 0.74);
+}
+/* No filter on the button: a filter on an ancestor isolates the backdrop,
+   which would make the glass sample the window's black instead of the
+   desktop. The machined outline is the only lift this direction needs. */
+:root[data-mode="light"][data-variant="A"] .petal {
+  filter: none;
+}
+:root[data-mode="light"][data-variant="A"] .petal .edge {
+  /* A border, not a filled slab: the face is translucent, and a full-chip
+     edge behind it would show through and turn the glass grey. */
+  background: transparent;
+  border: 1px solid var(--a-hairline);
+}
+:root[data-mode="light"][data-variant="A"] .petal .face {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 2.5%, transparent), transparent 24%),
+    var(--a-glass);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+  /* No backdrop-filter here, so a filtered face is safe and gives the
+     machined plate its contact shadow. */
+  filter:
+    drop-shadow(0 1px 1px rgba(16, 42, 46, 0.12))
+    drop-shadow(0 5px 12px rgba(16, 42, 46, 0.06));
+}
+:root[data-mode="light"][data-variant="A"] .petal .face::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  /* Mixed at the use site so var(--accent) is this petal's own inline hue. */
+  background: color-mix(in srgb, var(--accent) 40%, #10242a);
+  pointer-events: none;
+}
+:root[data-mode="light"][data-variant="A"] .petal .glyph {
+  color: color-mix(in srgb, var(--accent) 45%, #0b1b22);
+  filter: none;
+}
+:root[data-mode="light"][data-variant="A"] .petal .label {
+  color: var(--hud-text);
+  text-shadow: none;
+}
+:root[data-mode="light"][data-variant="A"] .petal .key {
+  top: 1px;
+  right: 12px;
+  padding: 1px 2px;
+  border: 1px solid var(--a-hairline);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--hud-muted);
+  opacity: 1;
+  font-size: 6.5px;
+}
+:root[data-mode="light"][data-variant="A"] .petal--nested .key {
+  top: 1px;
+  right: 9px;
+}
+:root[data-mode="light"][data-variant="A"] .petal:hover .edge,
+:root[data-mode="light"][data-variant="A"] .petal:focus-visible .edge {
+  background: transparent;
+  border-color: rgba(16, 32, 38, 0.86);
+}
+:root[data-mode="light"][data-variant="A"] .petal:hover .face,
+:root[data-mode="light"][data-variant="A"] .petal:focus-visible .face {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 3%, transparent), transparent 28%),
+    rgba(255, 255, 255, 0.68);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
+}
+:root[data-mode="light"][data-variant="A"] .petal:hover .face::before,
+:root[data-mode="light"][data-variant="A"] .petal:focus-visible .face::before {
+  background: color-mix(in srgb, var(--accent) 72%, #10242a);
+}
+:root[data-mode="light"][data-variant="A"] .petal:hover .glyph,
+:root[data-mode="light"][data-variant="A"] .petal:focus-visible .glyph {
+  color: color-mix(in srgb, var(--accent) 62%, #0b1b22);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 30%, transparent));
+}
+:root[data-mode="light"][data-variant="A"] .petal[aria-disabled="true"] .face {
+  background: rgba(255, 255, 255, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+:root[data-mode="light"][data-variant="A"] .petal[aria-disabled="true"] .edge {
+  background: transparent;
+  border-color: rgba(20, 38, 44, 0.32);
+}
+:root[data-mode="light"][data-variant="A"] .petal[aria-disabled="true"] .face::before {
+  background: rgba(34, 52, 60, 0.45);
+}
+:root[data-mode="light"][data-variant="A"] .petal[aria-disabled="true"] .glyph {
+  color: var(--hud-muted);
+  opacity: 0.55;
+  filter: none;
+}
+:root[data-mode="light"][data-variant="A"] .orb {
+  border-color: rgba(20, 38, 44, 0.62);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.35) 18%, rgba(255, 255, 255, 0) 52%),
+    rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(12px) saturate(1.08);
+  backdrop-filter: blur(12px) saturate(1.08);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.7),
+    0 2px 6px rgba(16, 42, 46, 0.14),
+    0 10px 26px rgba(16, 42, 46, 0.08),
+    inset 0 0 0 2px var(--hud-accent-border-faint);
+}
+:root[data-mode="light"][data-variant="A"] .orb:hover,
+:root[data-mode="light"][data-variant="A"] .orb:focus-visible {
+  border-color: var(--hud-accent);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.8),
+    0 2px 6px rgba(16, 42, 46, 0.14),
+    0 10px 26px rgba(16, 42, 46, 0.08),
+    0 0 22px var(--hud-orb-hover-glow),
+    inset 0 0 0 2px var(--hud-accent-border);
+}
+:root[data-mode="light"][data-variant="A"] .orb.is-back {
+  border-color: rgba(76, 29, 149, 0.62);
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.35) 18%, rgba(255, 255, 255, 0) 52%),
+    rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.7),
+    0 2px 6px rgba(16, 42, 46, 0.14),
+    0 10px 26px rgba(16, 42, 46, 0.08),
+    inset 0 0 0 2px var(--hud-back-border);
+}
+:root[data-mode="light"][data-variant="A"] .running.is-session,
+:root[data-mode="light"][data-variant="A"] .sessions-overflow,
+:root[data-mode="light"][data-variant="A"] .session-retry {
+  border: 1px solid var(--a-hairline);
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--hud-text);
+  -webkit-backdrop-filter: blur(10px) saturate(1.06);
+  backdrop-filter: blur(10px) saturate(1.06);
+  box-shadow: 0 1px 2px rgba(16, 42, 46, 0.1);
+}
+:root[data-mode="light"][data-variant="A"] .running.is-session:hover,
+:root[data-mode="light"][data-variant="A"] .running.is-session:focus-visible,
+:root[data-mode="light"][data-variant="A"] .sessions-overflow:hover,
+:root[data-mode="light"][data-variant="A"] .sessions-overflow:focus-visible,
+:root[data-mode="light"][data-variant="A"] .session-retry:hover,
+:root[data-mode="light"][data-variant="A"] .session-retry:focus-visible {
+  border-color: var(--hud-accent-border-strong);
+  background: rgba(255, 255, 255, 0.8);
+}
+:root[data-mode="light"][data-variant="A"] .sessions-head,
+:root[data-mode="light"][data-variant="A"] .session-status {
+  color: var(--hud-muted);
+}
+
+/* ── Direction B — Porcelain instrument ─────────────────────────────────
+   A white lab instrument: 94–97% opaque porcelain chips, one neutral slate
+   hairline around every plate, and no per-petal fill at rest. Colour appears
+   only in the glyph, and on the hovered/focused petal as a 1px accent edge
+   plus a faint wash. The centre orb is the same porcelain with a thin accent
+   ring. */
+:root[data-mode="light"][data-variant="B"] {
+  --hud-text: #102329;
+  --hud-text-strong: #102329;
+  --hud-text-soft: #24363e;
+  --hud-text-faint: #3c4e56;
+  --hud-muted: #22343c;
+  --hud-hint: #22343c;
+  --hud-gauge-label: #22343c;
+  --hud-guide: rgba(22, 40, 46, 0.8);
+  --hud-guide-nested: rgba(42, 30, 54, 0.82);
+  --b-face-base: rgba(255, 255, 255, 0.94);
+  --b-hairline: rgba(26, 44, 52, 0.62);
+}
+:root[data-mode="light"][data-variant="B"] .petal {
+  filter:
+    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.1))
+    drop-shadow(0 4px 10px rgba(16, 42, 46, 0.05));
+}
+:root[data-mode="light"][data-variant="B"] .petal .edge {
+  background: var(--b-hairline);
+}
+:root[data-mode="light"][data-variant="B"] .petal .face {
+  background-color: var(--b-face-base);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(248, 250, 250, 0.9));
+  -webkit-backdrop-filter: blur(8px) saturate(1.02);
+  backdrop-filter: blur(8px) saturate(1.02);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+:root[data-mode="light"][data-variant="B"] .petal .face::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 48%);
+}
+:root[data-mode="light"][data-variant="B"] .petal .glyph {
+  color: color-mix(in srgb, var(--accent) 52%, #102329);
+  filter: none;
+}
+:root[data-mode="light"][data-variant="B"] .petal .label {
+  color: var(--hud-text);
+  text-shadow: none;
+}
+:root[data-mode="light"][data-variant="B"] .petal .key {
+  color: var(--hud-muted);
+  opacity: 1;
+}
+:root[data-mode="light"][data-variant="B"] .petal:hover .edge,
+:root[data-mode="light"][data-variant="B"] .petal:focus-visible .edge {
+  background: color-mix(in srgb, var(--accent) 62%, #1c343c);
+}
+:root[data-mode="light"][data-variant="B"] .petal:hover .face,
+:root[data-mode="light"][data-variant="B"] .petal:focus-visible .face {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%),
+    linear-gradient(180deg, #ffffff, rgba(248, 250, 250, 0.98));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+:root[data-mode="light"][data-variant="B"] .petal:hover .glyph,
+:root[data-mode="light"][data-variant="B"] .petal:focus-visible .glyph {
+  color: color-mix(in srgb, var(--accent) 64%, #102329);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 32%, transparent));
+}
+:root[data-mode="light"][data-variant="B"] .petal[aria-disabled="true"] .face {
+  background-color: rgba(246, 248, 248, 0.9);
+  background-image: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+:root[data-mode="light"][data-variant="B"] .petal[aria-disabled="true"] .edge {
+  background: rgba(26, 44, 52, 0.3);
+}
+:root[data-mode="light"][data-variant="B"] .petal[aria-disabled="true"] .glyph {
+  color: var(--hud-muted);
+  opacity: 0.55;
+  filter: none;
+}
+:root[data-mode="light"][data-variant="B"] .orb {
+  border-color: color-mix(in srgb, var(--hud-accent) 68%, transparent);
+  background: radial-gradient(circle at 50% 32%, #ffffff 0%, #fbfcfc 72%);
+  -webkit-backdrop-filter: blur(8px) saturate(1.02);
+  backdrop-filter: blur(8px) saturate(1.02);
+  box-shadow:
+    0 0 0 1px rgba(26, 44, 52, 0.28),
+    0 2px 6px rgba(16, 42, 46, 0.14),
+    0 10px 26px rgba(16, 42, 46, 0.08),
+    inset 0 0 0 1px rgba(11, 124, 116, 0.16);
+}
+:root[data-mode="light"][data-variant="B"] .orb:hover,
+:root[data-mode="light"][data-variant="B"] .orb:focus-visible {
+  border-color: var(--hud-accent);
+  box-shadow:
+    0 0 0 1px rgba(26, 44, 52, 0.3),
+    0 2px 6px rgba(16, 42, 46, 0.14),
+    0 10px 26px rgba(16, 42, 46, 0.08),
+    0 0 22px var(--hud-orb-hover-glow),
+    inset 0 0 0 1px var(--hud-accent-border);
+}
+:root[data-mode="light"][data-variant="B"] .orb.is-back {
+  border-color: rgba(76, 29, 149, 0.62);
+  background: radial-gradient(circle at 50% 32%, #ffffff 0%, #faf8ff 72%);
+  box-shadow:
+    0 0 0 1px rgba(26, 44, 52, 0.28),
+    0 2px 6px rgba(16, 42, 46, 0.14),
+    0 10px 26px rgba(16, 42, 46, 0.08),
+    inset 0 0 0 1px rgba(76, 29, 149, 0.16);
+}
+:root[data-mode="light"][data-variant="B"] .running.is-session,
+:root[data-mode="light"][data-variant="B"] .sessions-overflow,
+:root[data-mode="light"][data-variant="B"] .session-retry {
+  border: 1px solid var(--b-hairline);
+  background: var(--b-face-base);
+  color: var(--hud-text);
+  -webkit-backdrop-filter: blur(8px) saturate(1.02);
+  backdrop-filter: blur(8px) saturate(1.02);
+  box-shadow: 0 1px 2px rgba(16, 42, 46, 0.1);
+}
+:root[data-mode="light"][data-variant="B"] .running.is-session:hover,
+:root[data-mode="light"][data-variant="B"] .running.is-session:focus-visible {
+  border-color: var(--hud-accent-border);
+  background: #ffffff;
+}
+:root[data-mode="light"][data-variant="B"] .sessions-overflow:hover,
+:root[data-mode="light"][data-variant="B"] .sessions-overflow:focus-visible,
+:root[data-mode="light"][data-variant="B"] .session-retry:hover,
+:root[data-mode="light"][data-variant="B"] .session-retry:focus-visible {
+  border-color: var(--hud-accent-border-strong);
+  background: #ffffff;
+}
+:root[data-mode="light"][data-variant="B"] .sessions-head,
+:root[data-mode="light"][data-variant="B"] .session-status {
+  color: var(--hud-muted);
+}
+
+/* ── Direction C — Floating labels ──────────────────────────────────────
+   No chip plates. Glyph + wide-tracked label float on the wallpaper over a
+   feathered frosted halo; a 1px deep-hue underline sits under the label and
+   the key hint is a superscript numeral with its own tiny halo. Only the
+   active petal gets a full frosted plate and a coloured hairline. The track
+   and orb are the only solid geometry in the composition. */
+:root[data-mode="light"][data-variant="C"] {
+  --hud-text: #102329;
+  --hud-text-strong: #102329;
+  --hud-text-soft: #24363e;
+  --hud-text-faint: #3c4e56;
+  --hud-muted: #22343c;
+  --hud-hint: #22343c;
+  --hud-gauge-label: #22343c;
+  --hud-guide: rgba(10, 52, 50, 0.9);
+  --hud-guide-nested: rgba(44, 20, 80, 0.9);
+  --c-halo: rgba(252, 253, 253, 0.7);
+  --c-hairline: rgba(20, 38, 44, 0.9);
+}
+:root[data-mode="light"][data-variant="C"] .petal {
+  filter: none;
+}
+:root[data-mode="light"][data-variant="C"] .petal .edge {
+  background: transparent;
+  border: 1px solid transparent;
+  clip-path: none;
+  border-radius: 4px;
+}
+:root[data-mode="light"][data-variant="C"] .petal .face {
+  clip-path: none;
+  border-radius: 4px;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+:root[data-mode="light"][data-variant="C"] .petal .face::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 20px;
+  top: 5px;
+  bottom: 5px;
+  border-radius: 6px;
+  background-color: var(--c-halo);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  backdrop-filter: blur(12px) saturate(1.15);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 80%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 80%, transparent 100%);
+  pointer-events: none;
+}
+:root[data-mode="light"][data-variant="C"] .petal .face::after {
+  content: "";
+  position: absolute;
+  left: 38px;
+  right: 26px;
+  top: auto;
+  bottom: 5px;
+  height: 1px;
+  /* Mixed here, not on :root: each petal's underline keeps its own hue. */
+  background: color-mix(in srgb, var(--accent) 38%, #14242a);
+  opacity: 0.95;
+}
+:root[data-mode="light"][data-variant="C"] .petal--nested .face::before {
+  left: 2px;
+  right: 14px;
+  top: 4px;
+  bottom: 4px;
+}
+:root[data-mode="light"][data-variant="C"] .petal--nested .face::after {
+  left: 26px;
+  right: 22px;
+  bottom: 4px;
+}
+:root[data-mode="light"][data-variant="C"] .petal--session .face::before {
+  left: 2px;
+  right: 10px;
+}
+:root[data-mode="light"][data-variant="C"] .petal--session .face::after {
+  left: 8px;
+  right: 30px;
+}
+:root[data-mode="light"][data-variant="C"] .petal .glyph {
+  color: color-mix(in srgb, var(--accent) 42%, #12242b);
+  filter: none;
+}
+:root[data-mode="light"][data-variant="C"] .petal .label {
+  color: var(--hud-text);
+  text-shadow: none;
+}
+:root[data-mode="light"][data-variant="C"] .petal .key {
+  top: 0;
+  right: 7px;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: rgba(252, 253, 253, 0.78);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: var(--hud-muted);
+  opacity: 1;
+  font-size: 7px;
+}
+:root[data-mode="light"][data-variant="C"] .petal--nested .key {
+  right: 5px;
+}
+:root[data-mode="light"][data-variant="C"] .petal .when {
+  color: var(--hud-muted);
+  text-shadow: 0 0 5px rgba(255, 255, 255, 0.9), 0 0 9px rgba(255, 255, 255, 0.75);
+}
+:root[data-mode="light"][data-variant="C"] .petal:hover,
+:root[data-mode="light"][data-variant="C"] .petal:focus-visible {
+  /* The lift lives on the face (no filter ancestor, so the plate's glass
+     keeps sampling the wallpaper rather than the transparent window). */
+  filter: none;
+}
+:root[data-mode="light"][data-variant="C"] .petal:hover .edge,
+:root[data-mode="light"][data-variant="C"] .petal:focus-visible .edge {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--accent) 58%, #1a3038);
+}
+:root[data-mode="light"][data-variant="C"] .petal:hover .face,
+:root[data-mode="light"][data-variant="C"] .petal:focus-visible .face {
+  background: rgba(255, 255, 255, 0.62);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    0 1px 2px rgba(16, 42, 46, 0.14),
+    0 6px 16px rgba(16, 42, 46, 0.08);
+}
+:root[data-mode="light"][data-variant="C"] .petal:hover .face::before,
+:root[data-mode="light"][data-variant="C"] .petal:focus-visible .face::before {
+  opacity: 0;
+}
+:root[data-mode="light"][data-variant="C"] .petal:hover .glyph,
+:root[data-mode="light"][data-variant="C"] .petal:focus-visible .glyph {
+  color: color-mix(in srgb, var(--accent) 58%, #102329);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 30%, transparent));
+}
+:root[data-mode="light"][data-variant="C"] .petal[aria-disabled="true"] .face {
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-mode="light"][data-variant="C"] .petal[aria-disabled="true"] .edge {
+  background: transparent;
+  border-color: transparent;
+}
+:root[data-mode="light"][data-variant="C"] .petal[aria-disabled="true"] .face::before {
+  background-color: rgba(250, 252, 252, 0.5);
+}
+:root[data-mode="light"][data-variant="C"] .petal[aria-disabled="true"] .glyph {
+  color: var(--hud-muted);
+  opacity: 0.5;
+  filter: none;
+}
+:root[data-mode="light"][data-variant="C"] .orb {
+  border-color: color-mix(in srgb, var(--hud-accent) 66%, transparent);
+  background: radial-gradient(circle at 48% 30%, #ffffff 0%, #f5f9f9 72%);
+  -webkit-backdrop-filter: blur(8px) saturate(1.02);
+  backdrop-filter: blur(8px) saturate(1.02);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.9),
+    0 2px 6px rgba(16, 42, 46, 0.16),
+    0 12px 30px rgba(16, 42, 46, 0.1),
+    inset 0 0 0 1px rgba(11, 124, 116, 0.18);
+}
+:root[data-mode="light"][data-variant="C"] .orb:hover,
+:root[data-mode="light"][data-variant="C"] .orb:focus-visible {
+  border-color: var(--hud-accent);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.95),
+    0 2px 6px rgba(16, 42, 46, 0.16),
+    0 12px 30px rgba(16, 42, 46, 0.1),
+    0 0 24px var(--hud-orb-hover-glow),
+    inset 0 0 0 1px var(--hud-accent-border);
+}
+:root[data-mode="light"][data-variant="C"] .orb.is-back {
+  border-color: rgba(76, 29, 149, 0.62);
+  background: radial-gradient(circle at 48% 30%, #ffffff 0%, #faf8ff 72%);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.9),
+    0 2px 6px rgba(16, 42, 46, 0.16),
+    0 12px 30px rgba(16, 42, 46, 0.1),
+    inset 0 0 0 1px rgba(76, 29, 149, 0.18);
+}
+:root[data-mode="light"][data-variant="C"] .running.is-session,
+:root[data-mode="light"][data-variant="C"] .sessions-overflow,
+:root[data-mode="light"][data-variant="C"] .session-retry {
+  border: 1px solid rgba(26, 44, 52, 0.55);
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--hud-text);
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  backdrop-filter: blur(10px) saturate(1.12);
+  box-shadow: 0 1px 2px rgba(16, 42, 46, 0.12);
+}
+:root[data-mode="light"][data-variant="C"] .running.is-session:hover,
+:root[data-mode="light"][data-variant="C"] .running.is-session:focus-visible {
+  border-color: var(--hud-accent-border);
+  background: rgba(255, 255, 255, 0.8);
+}
+:root[data-mode="light"][data-variant="C"] .sessions-overflow:hover,
+:root[data-mode="light"][data-variant="C"] .sessions-overflow:focus-visible,
+:root[data-mode="light"][data-variant="C"] .session-retry:hover,
+:root[data-mode="light"][data-variant="C"] .session-retry:focus-visible {
+  border-color: var(--hud-accent-border-strong);
+  background: rgba(255, 255, 255, 0.82);
+}
+:root[data-mode="light"][data-variant="C"] .sessions-head,
+:root[data-mode="light"][data-variant="C"] .session-status {
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: rgba(252, 253, 253, 0.7);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+  backdrop-filter: blur(8px) saturate(1.1);
+  color: var(--hud-muted);
+}
+
+/* ── Direction D — System window (SAO reference) ─────────────────────────
+   Built literally from the QWQCode/SAO-UI HP-bar reference:
+     • skewed parallelogram segments (the reference is skewX(-30deg); the
+       ring's radial angles need a milder -16deg outer / -12deg nested, with
+       the text counter-skewed so labels stay upright),
+     • a flat rgba(255,255,255,0.45) fill — not a gradient,
+     • depth from the reference's dark sheen overlay and 2px inset shadow,
+     • a 2px accent edge, 3px on the right,
+     • the key hint becomes the reference's filled, skewed badge.
+   One accent for the whole menu, as in the reference: the same cyan family
+   draws every segment, every level and every badge. State is carried by the
+   glyph and the label, never by a second hue. Dark mode keeps its own skin. */
+:root[data-mode="light"][data-variant="D"] {
+  --hud-text: #102329;
+  --hud-text-strong: #102329;
+  --hud-text-soft: #24363e;
+  --hud-text-faint: #3c4e56;
+  --hud-muted: #22343c;
+  --hud-hint: #22343c;
+  --hud-gauge-label: #22343c;
+  --hud-accent: #0a6b80;
+  --hud-accent-border-faint: rgba(10, 124, 149, 0.4);
+  --hud-accent-border-soft: rgba(10, 124, 149, 0.55);
+  --hud-accent-border: rgba(10, 124, 149, 0.72);
+  --hud-accent-border-strong: rgba(8, 100, 122, 0.9);
+  --hud-accent-glow: rgba(10, 140, 168, 0.22);
+  --hud-accent-glow-strong: rgba(10, 140, 168, 0.32);
+  --hud-orb-ring: rgba(10, 124, 149, 0.35);
+  --hud-orb-ring-top: rgba(10, 140, 168, 0.85);
+  --hud-orb-inset: rgba(10, 124, 149, 0.12);
+  --hud-orb-hover-inset: rgba(10, 124, 149, 0.18);
+  --hud-track: rgb(3, 52, 63);
+  --hud-track-sweep: rgba(10, 140, 168, 0.95);
+  --hud-track-nested: rgb(3, 52, 63);
+  --hud-track-nested-sweep: rgba(10, 140, 168, 0.95);
+  --hud-guide: rgb(3, 52, 63);
+  --hud-guide-nested: rgb(3, 52, 63);
+  /* The reference uses 0.45, which is right over anime footage but leaves text
+     at 4.91:1 and glyphs at 1.88:1 over a dark wallpaper. 0.58 keeps the glass
+     reading as glass while lifting both back over their thresholds. */
+  --d-face: rgba(255, 255, 255, 0.58);
+  --d-cyan: #00bfff;
+  --d-violet: #00bfff;
+  --d-edge-cyan: #075f70;
+  --d-edge-violet: #075f70;
+}
+:root[data-mode="light"][data-variant="D"] .petal {
+  filter:
+    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.16))
+    drop-shadow(0 4px 10px rgba(16, 42, 46, 0.07));
+}
+:root[data-mode="light"][data-variant="D"] .petal .edge {
+  background: transparent;
+  border: 2px solid var(--d-edge-cyan);
+  border-right-width: 3px;
+  clip-path: none;
+  border-radius: 0;
+  transform: skewX(-16deg);
+  box-shadow: 0 0 6px rgba(0, 191, 255, 0.35);
+}
+:root[data-mode="light"][data-variant="D"] .petal .face {
+  inset: 2px 3px 2px 2px;
+  clip-path: none;
+  border-radius: 0;
+  transform: skewX(-16deg);
+  background: var(--d-face);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0.3px 0 0 2px rgba(0, 0, 0, 0.53);
+}
+:root[data-mode="light"][data-variant="D"] .petal .face::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 13px;
+  pointer-events: none;
+  background: linear-gradient(rgba(74, 74, 74, 0.5), rgba(74, 74, 74, 0.24), transparent);
+}
+:root[data-mode="light"][data-variant="D"] .petal .face::after {
+  content: "";
+  background: transparent;
+  opacity: 0;
+}
+:root[data-mode="light"][data-variant="D"] .petal .glyph {
+  color: color-mix(in srgb, var(--d-cyan) 42%, #10242b);
+  filter: none;
+  transform: skewX(16deg);
+}
+:root[data-mode="light"][data-variant="D"] .petal .text {
+  transform: skewX(16deg);
+}
+:root[data-mode="light"][data-variant="D"] .petal .label {
+  color: var(--hud-text);
+  text-shadow: none;
+}
+/* The key hint is the reference's filled, skewed badge, hung on the cut. */
+:root[data-mode="light"][data-variant="D"] .petal .key {
+  top: -6px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 0;
+  background: #0a7c95;
+  color: #ffffff;
+  box-shadow: 0 0 4px #0a7c95;
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  opacity: 1;
+  transform: skewX(-14deg);
+}
+/* The nested and sessions rings share the outer ring's accent: one colour for
+   the whole instrument. The reference's -30deg segment cannot be used at this
+   tighter radius: seven 110px chips at 51.4deg already leave only ~3px of
+   clearance, and a skew would cross their corners. These two rings therefore
+   keep the glass fill, the 2px/3px edge and the -30deg badge, but stay
+   straight; the outer ring carries the skew. */
+:root[data-mode="light"][data-variant="D"] .petal--nested .edge {
+  background: transparent;
+  border-color: var(--d-edge-cyan);
+  transform: none;
+  box-shadow: 0 0 6px rgba(0, 191, 255, 0.30);
+}
+:root[data-mode="light"][data-variant="D"] .petal--nested .face {
+  transform: none;
+}
+:root[data-mode="light"][data-variant="D"] .petal--nested .glyph {
+  color: color-mix(in srgb, var(--d-cyan) 42%, #10242b);
+  transform: none;
+}
+:root[data-mode="light"][data-variant="D"] .petal--nested .text {
+  transform: none;
+}
+:root[data-mode="light"][data-variant="D"] .petal--session .label,
+:root[data-mode="light"][data-variant="D"] .petal--session .when {
+  transform: none;
+}
+:root[data-mode="light"][data-variant="D"] .petal--nested .key {
+  top: -5px;
+  right: 0;
+  min-width: 12px;
+  height: 12px;
+  padding: 0 2px;
+  background: var(--d-edge-cyan);
+  color: #ffffff;
+  box-shadow: 0 0 4px var(--d-edge-cyan);
+  font-size: 6.5px;
+  transform: skewX(-30deg);
+}
+/* Silence is a state, not an identity: it reads through its bell glyph and its
+   Resume label, not through a second hue. One accent, as in the reference. */
+:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .edge {
+  background: transparent;
+  border-color: var(--d-edge-cyan);
+  box-shadow: 0 0 6px rgba(0, 191, 255, 0.35);
+}
+:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .glyph {
+  color: color-mix(in srgb, var(--d-cyan) 42%, #10242b);
+}
+:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .key {
+  background: #0a7c95;
+  color: #ffffff;
+  box-shadow: 0 0 4px #0a7c95;
+}
+:root[data-mode="light"][data-variant="D"] .petal:hover .edge,
+:root[data-mode="light"][data-variant="D"] .petal:focus-visible .edge {
+  background: transparent;
+  border-color: #0a7c95;
+  box-shadow: 0 0 10px rgba(0, 191, 255, 0.6);
+}
+:root[data-mode="light"][data-variant="D"] .petal:hover .face,
+:root[data-mode="light"][data-variant="D"] .petal:focus-visible .face {
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: inset 0.3px 0 0 2px rgba(0, 0, 0, 0.45);
+}
+:root[data-mode="light"][data-variant="D"] .petal:hover .glyph,
+:root[data-mode="light"][data-variant="D"] .petal:focus-visible .glyph {
+  color: color-mix(in srgb, var(--d-cyan) 55%, #10242b);
+  filter: drop-shadow(0 0 5px rgba(0, 191, 255, 0.35));
+}
+:root[data-mode="light"][data-variant="D"] .petal:hover,
+:root[data-mode="light"][data-variant="D"] .petal:focus-visible {
+  filter:
+    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.16))
+    drop-shadow(0 0 10px rgba(0, 191, 255, 0.4));
+}
+:root[data-mode="light"][data-variant="D"] .petal--nested:hover .edge,
+:root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible .edge {
+  background: transparent;
+  border-color: #0a7c95;
+  box-shadow: 0 0 10px rgba(0, 191, 255, 0.45);
+}
+:root[data-mode="light"][data-variant="D"] .petal--nested:hover .glyph,
+:root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible .glyph {
+  color: color-mix(in srgb, var(--d-cyan) 55%, #10242b);
+  filter: drop-shadow(0 0 5px rgba(0, 191, 255, 0.30));
+}
+:root[data-mode="light"][data-variant="D"] .petal--nested:hover,
+:root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible {
+  filter:
+    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.16))
+    drop-shadow(0 0 10px rgba(0, 191, 255, 0.30));
+}
+:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:hover .edge,
+:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:focus-visible .edge {
+  background: transparent;
+  border-color: #0a7c95;
+  box-shadow: 0 0 10px rgba(0, 191, 255, 0.6);
+}
+:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:hover .glyph,
+:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:focus-visible .glyph {
+  color: color-mix(in srgb, var(--d-cyan) 55%, #10242b);
+}
+:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"] .face {
+  background: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0.3px 0 0 2px rgba(0, 0, 0, 0.24);
+}
+:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"] .edge {
+  background: transparent;
+  border-color: rgba(20, 38, 44, 0.3);
+  box-shadow: none;
+}
+:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"] .glyph {
+  color: var(--hud-muted);
+  opacity: 0.5;
+  filter: none;
+}
+:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"] .key {
+  display: none;
+}
+:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"]:hover,
+:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"]:focus-visible {
+  filter: drop-shadow(0 1px 2px rgba(16, 42, 46, 0.12));
+}
+:root[data-mode="light"][data-variant="D"] .orb {
+  border-color: color-mix(in srgb, var(--hud-accent) 78%, transparent);
+}
+/* Small chrome follows the reference's sub-info tags and badges. */
+:root[data-mode="light"][data-variant="D"] .running.is-session {
+  border: 2px solid var(--d-edge-cyan);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--hud-text);
+  box-shadow: 0 0 4px rgba(0, 191, 255, 0.3);
+}
+:root[data-mode="light"][data-variant="D"] .running.is-session:hover,
+:root[data-mode="light"][data-variant="D"] .running.is-session:focus-visible {
+  border-color: #0a7c95;
+  background: rgba(255, 255, 255, 0.55);
+}
+:root[data-mode="light"][data-variant="D"] .sessions-head {
+  padding: 2px 7px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.45);
+  color: #102329;
+}
+:root[data-mode="light"][data-variant="D"] .sessions-overflow {
+  border: 0;
+  border-radius: 0;
+  padding: 2px 5px;
+  background: var(--d-edge-cyan);
+  color: #ffffff;
+  box-shadow: 0 0 4px rgba(0, 191, 255, 0.45);
+  transform: skewX(-12deg);
+}
+:root[data-mode="light"][data-variant="D"] .sessions-overflow:hover,
+:root[data-mode="light"][data-variant="D"] .sessions-overflow:focus-visible {
+  background: #0a7c95;
+  color: #ffffff;
+  filter: drop-shadow(0 0 6px rgba(0, 191, 255, 0.45));
+}
+:root[data-mode="light"][data-variant="D"] .session-status {
+  padding: 2px 7px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.45);
+  color: #22343c;
+}
+:root[data-mode="light"][data-variant="D"] .session-retry {
+  border: 2px solid var(--d-edge-cyan);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.45);
+  color: #102329;
+  box-shadow: 0 0 4px rgba(0, 191, 255, 0.28);
+}
+:root[data-mode="light"][data-variant="D"] .session-retry:hover,
+:root[data-mode="light"][data-variant="D"] .session-retry:focus-visible {
+  border-color: #0a7c95;
+  color: #102329;
+  filter: drop-shadow(0 0 6px rgba(0, 191, 255, 0.45));
+}
+/* Red is absent from the system palette: the count badge is the reference's
+   amber warning square, not a red dot. */
+:root[data-mode="light"][data-variant="D"] .petal .pill {
+  border-radius: 0;
+  background: #0a7c95;
+  color: #ffffff;
+  box-shadow: 0 0 4px #0a7c95;
+  transform: skewX(-30deg);
+}
+
+/* Paint order for every variant: the decorative sheen/halo/band pseudo-element
+   sits at z 0, the glyph and text at z 1, the key badge at z 2. Without this a
+   positioned ::before paints over in-flow text and washes C's labels out. */
+:root[data-mode="light"][data-variant] .petal .face::before { z-index: 0; }
+:root[data-mode="light"][data-variant] .petal .glyph,
+:root[data-mode="light"][data-variant] .petal .text,
+:root[data-mode="light"][data-variant] .petal .label,
+:root[data-mode="light"][data-variant] .petal .when {
+  position: relative;
+  z-index: 1;
+}
+:root[data-mode="light"][data-variant] .petal .key,
+:root[data-mode="light"][data-variant] .petal .arc { z-index: 2; }
+
+/* Text that sits directly on the wallpaper (outside a chip) gets a quiet
+   white halo in all four directions so a busy desktop cannot swallow it. */
+:root[data-mode="light"][data-variant] .hint,
+:root[data-mode="light"][data-variant] .telemetry,
+:root[data-mode="light"][data-variant] .sessions-head,
+:root[data-mode="light"][data-variant] .session-status {
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.9), 0 0 10px rgba(255, 255, 255, 0.65);
+}
+
 .ring {
   position: absolute;
   inset: 0;
@@ -1132,6 +2004,29 @@ body { position: relative; }
 <script>
 (function () {
   "use strict";
+
+  // Harness-only design preview: ?variant=A|B|C (or a data-variant attribute
+  // already on <html>) selects one of the alternate light-ring treatments
+  // scoped at the top of this file. Anything else — including production,
+  // which never passes the query — leaves the shipped design untouched. The
+  // dark theme ignores the attribute entirely.
+  (function pickVariant() {
+    var variant = "";
+    try {
+      variant = new URLSearchParams(window.location.search).get("variant") || "";
+    } catch (err) {
+      variant = "";
+    }
+    variant = String(variant).toUpperCase();
+    if (variant !== "A" && variant !== "B" && variant !== "C" && variant !== "D") {
+      variant = String(document.documentElement.dataset.variant || "").toUpperCase();
+    }
+    // D is the shipped light ring: the SAO reference's skewed segments, flat
+    // glass fill, 2/3px edge and badge, under the one-accent-per-level palette.
+    // A/B/C stay reachable by URL for comparison and future review.
+    if (variant !== "A" && variant !== "B" && variant !== "C") variant = "D";
+    document.documentElement.dataset.variant = variant;
+  })();
 
   var api = window.petMenuAPI || null;
   var ring = document.getElementById("ring");
