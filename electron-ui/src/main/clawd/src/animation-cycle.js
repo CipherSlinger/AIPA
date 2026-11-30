@@ -7,6 +7,7 @@ const { parseDocument } = require("htmlparser2");
 const CYCLE_STATUS = {
   EXACT: "exact",
   ESTIMATED: "estimated",
+  STATIC: "static",
   UNAVAILABLE: "unavailable",
 };
 
@@ -24,6 +25,10 @@ const probeCache = new Map();
 
 function buildUnavailableResult(source = "file") {
   return { ms: null, status: CYCLE_STATUS.UNAVAILABLE, source };
+}
+
+function buildStaticResult(source = "file") {
+  return { ms: null, status: CYCLE_STATUS.STATIC, source };
 }
 
 function cloneResult(result) {
@@ -253,6 +258,13 @@ function collectCssTimingEntries(cssText) {
   return entries;
 }
 
+function collectNodeText(node) {
+  if (!node) return "";
+  if (node.type === "text") return node.data || "";
+  if (!Array.isArray(node.children)) return "";
+  return node.children.map(collectNodeText).join("");
+}
+
 function parseSmilBeginDelay(beginRaw, isLoop) {
   if (typeof beginRaw !== "string" || !beginRaw.trim()) return { delayMs: 0, complex: false };
   const normalized = beginRaw.trim().toLowerCase();
@@ -321,9 +333,7 @@ function walkSvgNode(node, entries) {
     }
     if (tagName === "style" && Array.isArray(node.children)) {
       for (const child of node.children) {
-        if (child && child.type === "text" && child.data) {
-          entries.push(...collectCssTimingEntries(child.data));
-        }
+        entries.push(...collectCssTimingEntries(collectNodeText(child)));
       }
     }
     if (node.attribs && typeof node.attribs.style === "string") {
@@ -487,12 +497,13 @@ function probeApngCycle(buffer) {
     if (type === "fcTL" && length >= 26) {
       const delayNum = buffer.readUInt16BE(dataStart + 20);
       let delayDen = buffer.readUInt16BE(dataStart + 22);
-      if (delayDen === 0) {
-        delayDen = 100;
-        estimated = true;
-      }
+      // APNG spec: a zero denominator means exactly 1/100 s, so such a delay is
+      // still exact. Only a zero numerator is the browser-dependent guess.
+      if (delayDen === 0) delayDen = 100;
+      // Keep fractional delays and round the sum once; rounding each 1/12 s
+      // frame would drop 1/3 ms per frame and under-report long clips.
       const delayMs = delayNum > 0
-        ? Math.round((delayNum * 1000) / delayDen)
+        ? (delayNum * 1000) / delayDen
         : DEFAULT_ZERO_DELAY_MS;
       if (delayNum <= 0) estimated = true;
       frameDurations.push(delayMs);
@@ -503,7 +514,7 @@ function probeApngCycle(buffer) {
   }
 
   if (!isApng || !frameDurations.length) return buildUnavailableResult("apng");
-  const totalMs = frameDurations.reduce((sum, value) => sum + value, 0);
+  const totalMs = Math.round(frameDurations.reduce((sum, value) => sum + value, 0));
   if (!totalMs) return buildUnavailableResult("apng");
   return {
     ms: totalMs,
@@ -532,19 +543,28 @@ function probeAssetCycle(absPath) {
     if (ext === ".svg") result = probeSvgCycle(fs.readFileSync(absPath, "utf8"));
     else if (ext === ".gif") result = probeGifCycle(fs.readFileSync(absPath));
     else if (ext === ".apng") result = probeApngCycle(fs.readFileSync(absPath));
+    else if (ext === ".png" || ext === ".webp" || ext === ".jpg" || ext === ".jpeg") {
+      result = buildStaticResult(ext.slice(1));
+    }
   } catch {
     result = buildUnavailableResult(ext ? ext.slice(1) : "file");
   }
 
-  if (probeCache.size >= PROBE_CACHE_LIMIT) probeCache.clear();
+  if (probeCache.size >= PROBE_CACHE_LIMIT) {
+    // Evict the oldest entry instead of the whole cache: a clear() would make
+    // the next preview click re-read a multi-megabyte APNG on the main thread.
+    probeCache.delete(probeCache.keys().next().value);
+  }
   probeCache.set(cacheKey, result);
   return cloneResult(result);
 }
 
 module.exports = {
   CYCLE_STATUS,
+  PROBE_CACHE_LIMIT,
   probeAssetCycle,
   probeSvgCycle,
   probeGifCycle,
   probeApngCycle,
+  __test: { getProbeCacheSize: () => probeCache.size },
 };

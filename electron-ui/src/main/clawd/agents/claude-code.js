@@ -5,6 +5,7 @@ module.exports = {
   id: "claude-code",
   name: "Claude Code",
   processNames: { win: ["claude.exe"], mac: ["claude"], linux: ["claude"] },
+  startupRecoveryProcessNames: { win: ["claude.exe"], mac: ["claude"], linux: ["claude"] },
   eventSource: "hook",
   // PascalCase event names — matches Claude Code hook system
   eventMap: {
@@ -13,6 +14,7 @@ module.exports = {
     UserPromptSubmit: "thinking",
     PreToolUse: "working",
     PostToolUse: "working",
+    PostToolBatch: "thinking",
     PostToolUseFailure: "error",
     Stop: "attention",
     StopFailure: "error",
@@ -27,6 +29,8 @@ module.exports = {
   capabilities: {
     httpHook: true,
     permissionApproval: true,
+    mobilePermissionObservation: true,
+    notificationHook: true,
     sessionEnd: true,
     subagent: true,
   },

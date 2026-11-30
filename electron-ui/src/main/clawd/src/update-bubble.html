@@ -70,25 +70,31 @@ body { padding: 6px; }
 }
 
 .card {
-  position: relative;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 16px;
   box-shadow: var(--card-shadow), var(--card-inset, none);
   color: var(--text-main);
-  /* Cards share the brief's inset; the compact bars use 12/14. */
-  padding: 14px 16px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   opacity: 0;
-  transform: translateX(16px);
-  transition: opacity 0.16s linear, transform 0.20s var(--ease-spring);
+  transform: translateX(60px);
+  transition: opacity 0.35s var(--ease-spring), transform 0.4s var(--ease-spring);
   overflow: hidden;
 }
 .card[data-mode="checking"],
 .card[data-mode="available"] {
   min-height: 134px;
+}
+.card[data-mode="error"] {
+  border-color: rgba(209, 90, 90, 0.72);
+  box-shadow: 0 6px 22px rgba(153, 27, 27, 0.2), var(--card-inset, none);
+}
+.card[data-mode="error"] .title {
+  color: #d15a5a;
+  font-weight: 700;
 }
 .card.visible {
   opacity: 1;
@@ -96,12 +102,8 @@ body { padding: 6px; }
 }
 .card.hiding {
   opacity: 0;
-  transform: translateX(16px);
+  transform: translateX(60px);
 }
-
-/* An attention bubble is one click target; the updater bubble is not. */
-.card.clickable { cursor: pointer; }
-.card.clickable:hover { border-color: rgba(99, 102, 241, 0.45); }
 
 .header {
   display: flex;
@@ -110,10 +112,6 @@ body { padding: 6px; }
   gap: 8px;
 }
 .title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
@@ -133,15 +131,12 @@ body { padding: 6px; }
   letter-spacing: 0.05em;
   text-transform: uppercase;
   background: #52525b;
-  font-variant-numeric: tabular-nums;
 }
 .pill[data-mode="checking"] { background: #5a9eab; }
 .pill[data-mode="available"] { background: #5b8dd9; }
 .pill[data-mode="downloading"] { background: #d97757; }
 .pill[data-mode="ready"] { background: #5a9e6f; }
 .pill[data-mode="error"] { background: #d15a5a; }
-.pill[data-mode="attention"] { background: #5b8dd9; }
-.pill[data-mode="done"] { background: #5a9e6f; }
 
 .message {
   font-size: 13px;
@@ -168,7 +163,6 @@ body { padding: 6px; }
   font-size: 12px;
   color: var(--text-muted);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 .detail {
   display: none;
@@ -208,16 +202,11 @@ body { padding: 6px; }
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 160ms ease, border-color 160ms ease, color 160ms ease,
-    opacity 160ms ease, transform 160ms ease;
+  transition: all 0.2s var(--ease-spring);
   outline: none;
 }
 .btn:active:not(:disabled) { transform: scale(0.96); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn:focus-visible {
-  outline: 2px solid var(--hud-accent, #d97757);
-  outline-offset: 2px;
-}
 .btn-primary {
   background: #d97757;
   color: #fff;
@@ -241,407 +230,11 @@ body { padding: 6px; }
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-hover-bg);
 }
-
-/* ── HUD layer (shared additions) ──────────────────────────────────────────
-   The same DOM renders both the original card and the SAO HUD skin. New
-   elements stay quiet in the default theme (a muted eyebrow, a plain meta
-   line) and only become decorative when `data-theme="sao"` is set, so the
-   updater bubble and existing users see no change. */
-.eyebrow-row {
-  display: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: "Cascadia Code", "SF Mono", ui-monospace, monospace;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--hud-accent, #5b8dd9);
-}
-.eyebrow::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  transform: rotate(45deg);
-  background: currentColor;
-  box-shadow: 0 0 8px currentColor;
-  flex-shrink: 0;
-}
-.queue-badge {
-  font-family: "Cascadia Code", "SF Mono", ui-monospace, monospace;
-  font-size: 9px;
-  letter-spacing: 0.12em;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-.hud-icon {
-  display: none;
-  width: 22px;
-  height: 22px;
-  flex-shrink: 0;
-  color: var(--hud-accent, #5b8dd9);
-}
-.hud-icon svg { width: 22px; height: 22px; display: block; }
-.meta {
-  display: none;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 2px;
-}
-.meta-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-family: "Cascadia Code", "SF Mono", ui-monospace, monospace;
-  font-size: 10px;
-  line-height: 1.4;
-}
-.meta-label {
-  flex-shrink: 0;
-  min-width: 64px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  font-size: 9px;
-}
-.meta-value {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-main);
-  font-variant-numeric: tabular-nums;
-}
-/* A due card's meta rows name real tasks, so the field-name treatment (upper-
-   case, fixed 64px gutter) would turn a title into a label. The title takes
-   the line and ellipsises; its short state stays quiet, right-aligned. */
-.meta-row.due { gap: 10px; }
-.meta-row.due .meta-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  /* Prose, not a field value: the title takes the card's own face instead of
-     the diagnostics' monospace. */
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-main);
-}
-.meta-row.due .meta-value {
-  flex: none;
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
-.meta-row.more { justify-content: flex-end; }
-.meta-row.more .meta-more {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 9px;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-/* A due row that names a task is a real button: pressing it opens that task.
-   It keeps the `.meta-row.due` look above, so a row reads the same whether or
-   not it is pressable; only the quiet hover lift says it can be pressed. */
-.meta-row.due.is-action {
-  /* A button's UA styles would centre the text, add a border and use the
-     system face. Reset them onto the row's own layout, so a pressable row and
-     an inert one occupy exactly the same box and the card never grows just
-     because its rows became controls. The face and size come from
-     `.meta-row` above, which already beats the UA font. */
-  display: flex;
-  align-items: baseline;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  /* A quiet lift only: no transform, no height change, so the card never
-     moves under the pointer. */
-  transition: background 140ms ease;
-}
-.meta-row.due.is-action:hover:not(:disabled) {
-  background: rgba(127, 127, 127, 0.12);
-}
-.meta-row.due.is-action:focus-visible {
-  /* The same ring the card's action buttons wear, so the two controls of one
-     card speak the same focus language. */
-  outline: 2px solid var(--hud-accent, #d97757);
-  outline-offset: 2px;
-}
-.meta-row.due.is-action:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-@media (prefers-reduced-motion: reduce) {
-  .meta-row.due.is-action { transition: none; }
-}
-.progress-wrap {
-  display: none;
-  flex-direction: column;
-  gap: 4px;
-}
-.progress-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  font-family: "Cascadia Code", "SF Mono", ui-monospace, monospace;
-  font-size: 9px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.progress-value {
-  color: var(--hud-accent, #5b8dd9);
-  font-variant-numeric: tabular-nums;
-}
-.progress-track {
-  position: relative;
-  height: 4px;
-  overflow: hidden;
-  background: var(--cmd-bg);
-  border: 1px solid var(--cmd-border);
-}
-.progress-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  background: var(--hud-accent, #5b8dd9);
-  transition: width 0.4s var(--ease-spring);
-}
-.progress-fill::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
-  animation: hudShimmer 1.8s linear infinite;
-}
-@keyframes hudShimmer {
-  from { transform: translateX(-100%); }
-  to   { transform: translateX(100%); }
-}
-.countdown {
-  display: none;
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--hud-accent, #5b8dd9);
-  transform-origin: left center;
-  opacity: 0.75;
-}
-
-/* ── SAO skin ─────────────────────────────────────────────────────────────── */
-.card[data-theme="sao"] {
-  --card-bg: rgba(6, 15, 18, 0.94);
-  --card-border: rgba(63, 224, 200, 0.42);
-  --card-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
-  --card-inset: inset 0 0 28px rgba(63, 224, 200, 0.05);
-  --text-main: #dff7f3;
-  --text-muted: #7fa8a2;
-  --header-color: #eafffb;
-  --cmd-bg: rgba(63, 224, 200, 0.055);
-  --cmd-border: rgba(63, 224, 200, 0.18);
-  --cmd-color: #b8ded8;
-  --cmd-shadow: none;
-  --scroll-thumb: rgba(63, 224, 200, 0.25);
-  --scroll-thumb-hover: rgba(63, 224, 200, 0.4);
-  --deny-bg: rgba(63, 224, 200, 0.05);
-  --deny-color: #b8ded8;
-  --deny-border: rgba(63, 224, 200, 0.3);
-  --deny-hover-bg: rgba(63, 224, 200, 0.12);
-  --deny-hover-border: rgba(63, 224, 200, 0.55);
-  --primary-bg: #17a894;
-  --primary-hover-bg: #1fc4ac;
-  --danger-bg: #b83a3a;
-  --danger-hover-bg: #d24848;
-  --hud-accent: #3fe0c8;
-
-  position: relative;
-  border-radius: 2px;
-  border: 1px solid var(--card-border);
-  padding: 12px 14px 12px;
-  color: var(--text-main);
-  clip-path: polygon(
-    0 12px, 12px 0,
-    calc(100% - 18px) 0, 100% 18px,
-    100% calc(100% - 10px), calc(100% - 10px) 100%,
-    18px 100%, 0 calc(100% - 18px)
-  );
-  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.45));
-  text-shadow: 0 0 12px rgba(63, 224, 200, 0.12);
-  background-image:
-    linear-gradient(rgba(63, 224, 200, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(63, 224, 200, 0.035) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(6, 15, 18, 0.94), rgba(4, 11, 13, 0.97));
-  background-size: 100% 22px, 22px 100%, 100% 100%;
-}
-.card[data-theme="sao"]::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 28%;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(63, 224, 200, 0.10), transparent);
-  animation: hudScan 5.5s linear infinite;
-}
-@keyframes hudScan {
-  0%   { transform: translateY(-120%); opacity: 0; }
-  12%  { opacity: 1; }
-  88%  { opacity: 1; }
-  100% { transform: translateY(420%); opacity: 0; }
-}
-.card[data-theme="sao"] .eyebrow-row { display: flex; }
-.card[data-theme="sao"] .hud-icon { display: block; }
-.card[data-theme="sao"] .meta { display: flex; }
-/* A due card's rows are what the card is about, so they show in the default
-   skin too — otherwise the everyday card only ever says "3 tasks". */
-.meta.has-due { display: flex; }
-.card[data-theme="sao"] .progress-wrap { display: flex; }
-.card[data-theme="sao"] .header {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-}
-.card[data-theme="sao"] .title {
-  font-family: "Cascadia Code", "SF Mono", ui-monospace, monospace;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.card[data-theme="sao"] .pill {
-  min-width: 0;
-  padding: 2px 7px;
-  border-radius: 1px;
-  border: 1px solid currentColor;
-  background: transparent;
-  color: var(--hud-accent);
-  font-family: "Cascadia Code", "SF Mono", ui-monospace, monospace;
-  font-size: 9px;
-  letter-spacing: 0.16em;
-  box-shadow: 0 0 12px rgba(63, 224, 200, 0.12);
-}
-.card[data-theme="sao"] .message {
-  font-size: 12.5px;
-  line-height: 1.55;
-  color: var(--text-main);
-}
-.card[data-theme="sao"] .summary,
-.card[data-theme="sao"] .detail {
-  border-radius: 2px;
-}
-.card[data-theme="sao"] .btn {
-  border-radius: 1px;
-  font-family: "Cascadia Code", "SF Mono", ui-monospace, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  border-width: 1px;
-  border-style: solid;
-  border-color: transparent;
-  padding: 8px 0;
-  transition: all 0.18s ease;
-}
-.card[data-theme="sao"] .btn-primary {
-  border-color: rgba(63, 224, 200, 0.7);
-  box-shadow: 0 0 16px rgba(63, 224, 200, 0.18), inset 0 0 12px rgba(63, 224, 200, 0.12);
-}
-.card[data-theme="sao"] .btn-secondary {
-  border-color: rgba(63, 224, 200, 0.28);
-}
-/* The strip's Stop is a convenience, not the decision the card exists for:
-   it sits at the end of a hairline rule, outlined rather than filled, so a
-   running turn still reads as data with one switch on it. Only HUD cards have
-   a themed action row — the updater keeps its full-width buttons. */
-.card[data-theme="sao"] .actions {
-  justify-content: flex-end;
-  margin-top: 9px;
-  padding-top: 9px;
-  border-top: 1px solid rgba(63, 224, 200, 0.12);
-}
-.card[data-theme="sao"] .actions .btn {
-  flex: 0 0 auto;
-  min-width: 88px;
-  padding: 6px 14px;
-}
-.card[data-theme="sao"] .btn-danger {
-  background: rgba(255, 93, 93, 0.14);
-  color: #ff9b9b;
-  border-color: rgba(255, 93, 93, 0.55);
-  box-shadow: inset 0 0 12px rgba(255, 93, 93, 0.12);
-}
-.card[data-theme="sao"] .btn-danger:hover:not(:disabled) {
-  background: rgba(255, 93, 93, 0.26);
-  color: #ffd6d6;
-}
-.card[data-theme="sao"].clickable:hover {
-  border-color: rgba(63, 224, 200, 0.85);
-}
-
-/* Kind accents. `approval` and `clarification` are the two actionable kinds
-   the attention queue raises today; the rest are the new vocabulary. */
-.card[data-kind="system"]        { --hud-accent: #3fe0c8; }
-.card[data-kind="info"]          { --hud-accent: #58a6ff; }
-.card[data-kind="success"]       { --hud-accent: #57d98a; }
-.card[data-kind="warning"]       { --hud-accent: #f0b429; }
-.card[data-kind="error"]         { --hud-accent: #ff5d5d; }
-.card[data-kind="quest"]         { --hud-accent: #b98cff; }
-.card[data-kind="approval"]      { --hud-accent: #58a6ff; }
-.card[data-kind="clarification"] { --hud-accent: #3fe0c8; }
-/* A deadline is a reminder, not a failure: a calm slate, quieter than the
-   info blue and never the warning amber. */
-.card[data-kind="due"]           { --hud-accent: #8ea9c9; }
-/* The week's summary: warm gold, so a Monday morning can tell "here is what
-   you did" apart from "here is what is late" at a glance. */
-.card[data-kind="review"]        { --hud-accent: #e0b25c; }
-
-@media (prefers-reduced-motion: reduce) {
-  .card[data-theme="sao"]::after,
-  .progress-fill::after { animation: none; }
-  /* Opacity only: the card appears in place instead of sliding in. */
-  .card {
-    transform: none;
-    transition: opacity 0.12s linear;
-  }
-  .card.hiding { transform: none; }
-  .progress-fill,
-  .btn { transition: none; }
-  .btn:active:not(:disabled) { transform: none; }
-}
 </style>
 </head>
 <body>
 <div class="card" id="card">
-  <div class="eyebrow-row">
-    <span class="eyebrow" id="eyebrow"></span>
-    <span class="queue-badge" id="queueBadge"></span>
-  </div>
   <div class="header">
-    <div class="hud-icon" id="hudIcon"></div>
     <div class="title" id="title"></div>
     <div class="pill" id="modePill"></div>
   </div>
@@ -649,17 +242,8 @@ body { padding: 6px; }
     <div class="message" id="message"></div>
     <div class="version" id="version"></div>
   </div>
-  <div class="meta" id="meta"></div>
-  <div class="progress-wrap" id="progressWrap">
-    <div class="progress-head">
-      <span id="progressLabel"></span>
-      <span class="progress-value" id="progressValue"></span>
-    </div>
-    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
-  </div>
   <div class="detail" id="detail"></div>
   <div class="actions" id="actions"></div>
-  <div class="countdown" id="countdown"></div>
 </div>
 <script>
 const card = document.getElementById("card");
@@ -669,244 +253,6 @@ const messageEl = document.getElementById("message");
 const versionEl = document.getElementById("version");
 const detailEl = document.getElementById("detail");
 const actionsEl = document.getElementById("actions");
-const eyebrowEl = document.getElementById("eyebrow");
-const queueBadgeEl = document.getElementById("queueBadge");
-const hudIconEl = document.getElementById("hudIcon");
-const metaEl = document.getElementById("meta");
-const progressWrapEl = document.getElementById("progressWrap");
-const progressLabelEl = document.getElementById("progressLabel");
-const progressValueEl = document.getElementById("progressValue");
-const progressFillEl = document.getElementById("progressFill");
-const countdownEl = document.getElementById("countdown");
-
-let countdownFrame = null;
-let countdownStart = 0;
-// The rail is a picture of the main process's dismissal clock. The owner's
-// clock is not ours to stop, so a pause only stops the paint: the fraction
-// resumes from the same start time, and a card that was nearly gone does not
-// gain a fresh life by being crossed.
-let countdownMs = 0;
-let countdownPaused = false;
-let countdownFrozen = false;
-let heightFrame = null;
-// A focusable:false window only sees the pointer; whether it is on the card is
-// the whole input state this page has. It is reported to the main process,
-// which holds its dismissal until the pointer leaves.
-let hovering = false;
-// One card accepts one answer. Disabling the controls stops the usual second
-// press, but a click already queued behind the first one would still fire; the
-// page reports its choice once and then ignores the rest until a new card.
-let answered = false;
-
-// One glyph per vocabulary word. Stroke-only so the accent colour is the only
-// fill and the icons read at 22px in both themes.
-const KIND_ICONS = {
-  system:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20 7.4v9.2L12 21.2 4 16.6V7.4z"/><path d="M12 8v5"/><circle cx="12" cy="16.2" r="0.9" fill="currentColor" stroke="none"/></svg>',
-  info:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v6"/><circle cx="12" cy="7.2" r="0.9" fill="currentColor" stroke="none"/></svg>',
-  success:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m7.8 12.3 2.8 2.8 5.6-5.8"/></svg>',
-  warning:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 21.2 20H2.8z"/><path d="M12 9v5"/><circle cx="12" cy="17.1" r="0.9" fill="currentColor" stroke="none"/></svg>',
-  error:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 2.8h7.6l5.4 5.4v7.6l-5.4 5.4H8.2l-5.4-5.4V8.2z"/><path d="m9.2 9.2 5.6 5.6M14.8 9.2l-5.6 5.6"/></svg>',
-  quest:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 5h11l-1.8 3.5L16 12H5"/></svg>',
-  approval:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20 6v6.2c0 4.3-3.2 7.6-8 9-4.8-1.4-8-4.7-8-9V6z"/><path d="m8.6 12.1 2.4 2.4 4.4-4.6"/></svg>',
-  clarification:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.2a2.7 2.7 0 0 1 5.2.9c0 1.8-2.6 2.2-2.6 3.7"/><circle cx="12" cy="17.1" r="0.9" fill="currentColor" stroke="none"/></svg>',
-  due:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/></svg>',
-  // The same calendar, checked off: a week that has already happened.
-  review:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="m9 14.7 2 2 4-4.2"/></svg>',
-};
-
-const EYEBROW_STRINGS = {
-  en: { system: "SYSTEM", info: "NOTICE", success: "NOTICE", warning: "ALERT", error: "ALERT", quest: "QUEST", approval: "ALERT", clarification: "INPUT", due: "DUE", review: "REVIEW" },
-  zh: { system: "系统", info: "通知", success: "通知", warning: "警报", error: "警报", quest: "任务", approval: "警报", clarification: "询问", due: "到期", review: "一周" },
-  ko: { system: "시스템", info: "알림", success: "알림", warning: "경고", error: "경고", quest: "퀘스트", approval: "경고", clarification: "입력", due: "마감", review: "주간" },
-};
-
-function eyebrowText(kind, lang) {
-  const dict = EYEBROW_STRINGS[lang] || EYEBROW_STRINGS.en;
-  return dict[kind] || "";
-}
-
-// This page carries its own words for the one control it adds itself. The
-// updater's dictionaries live in i18n.js and are not loaded here; these match
-// the `dismiss` entry the rest of the pet already uses.
-const DISMISS_STRINGS = { en: "Dismiss", zh: "关闭", ko: "닫기" };
-
-function dismissText(lang) {
-  return DISMISS_STRINGS[lang] || DISMISS_STRINGS.en;
-}
-
-function clearTimers() {
-  if (countdownFrame) { cancelAnimationFrame(countdownFrame); countdownFrame = null; }
-  countdownMs = 0;
-  countdownPaused = false;
-  countdownFrozen = false;
-}
-
-function renderIcon(kind) {
-  hudIconEl.innerHTML = kind ? (KIND_ICONS[kind] || KIND_ICONS.system) : "";
-}
-
-function renderMeta(meta) {
-  metaEl.innerHTML = "";
-  // Task rows are the card's content, not its diagnostics: they show in every
-  // skin, while a session id or an elapsed time stays behind the HUD theme.
-  metaEl.classList.remove("has-due");
-  if (!Array.isArray(meta)) return;
-  for (const row of meta) {
-    if (!row || (!row.label && !row.value)) continue;
-    if (row.variant === "due" || row.variant === "more") metaEl.classList.add("has-due");
-    // A `due` row that names a task is a control, not a line of text: pressing
-    // it opens that task. The decision is the row's own fields, never the card
-    // that raised it, so a due card, a review and an evening wrap all get the
-    // same gesture from the same row shape. A `more` row is always inert.
-    const actionable = row.variant === "due" && typeof row.id === "string" && row.id !== "";
-    const line = document.createElement(actionable ? "button" : "div");
-    if (actionable) line.type = "button";
-    line.className = "meta-row";
-    // `more` is one quiet count with no field name; it spans the row instead
-    // of opening a 64px label gutter that would push the number to the middle.
-    if (row.variant === "more") {
-      line.classList.add("more");
-      const more = document.createElement("span");
-      more.className = "meta-more";
-      more.textContent = row.value || "";
-      line.appendChild(more);
-      metaEl.appendChild(line);
-      continue;
-    }
-    // `due` keeps the label/value pair but draws it as a task row: the title
-    // on the left (ellipsised, full text in `title`) and its state on the right.
-    if (row.variant === "due") line.classList.add("due");
-    if (actionable) {
-      line.classList.add("is-action");
-      line.addEventListener("click", (event) => {
-        // The card body is clickable when it has a clickAction; without this,
-        // a row press would also send `open` and open the whole desk.
-        event.stopPropagation();
-        answer("row:" + row.id);
-      });
-    } else {
-      // A row that names no task is still part of the card, not a gap in it: a
-      // press there is a press on the card and takes the card's own action,
-      // exactly as it did when every row was a plain line. It must not fall
-      // back to some row-level default, so it is deliberately left inert.
-    }
-    const label = document.createElement("span");
-    label.className = "meta-label";
-    label.textContent = row.label || "";
-    if (row.title) label.title = row.title;
-    const value = document.createElement("span");
-    value.className = "meta-value";
-    value.textContent = row.value || "";
-    line.append(label, value);
-    metaEl.appendChild(line);
-  }
-}
-
-function renderProgress(progress) {
-  if (!progress || typeof progress.value !== "number") return;
-  const max = typeof progress.max === "number" && progress.max > 0 ? progress.max : 1;
-  const pct = Math.max(0, Math.min(100, Math.round((progress.value / max) * 100)));
-  progressWrapEl.style.display = "flex";
-  progressLabelEl.textContent = progress.label || "";
-  progressLabelEl.style.display = progress.label ? "" : "none";
-  // An indeterminate bar says "running", not "this much done". Printing a
-  // percentage there would read as finished the moment it fills.
-  progressValueEl.textContent = progress.indeterminate ? "" : `${pct}%`;
-  progressFillEl.style.width = progress.indeterminate ? "100%" : `${pct}%`;
-}
-
-function tickCountdown(now) {
-  countdownFrame = null;
-  if (!countdownMs || countdownPaused) return;
-  const t = Math.min(1, Math.max(0, now - countdownStart) / countdownMs);
-  countdownEl.style.transform = `scaleX(${1 - t})`;
-  if (t < 1) countdownFrame = requestAnimationFrame(tickCountdown);
-}
-
-function startCountdown(ms) {
-  if (!ms || ms <= 0) return;
-  countdownEl.style.display = "block";
-  countdownMs = ms;
-  countdownPaused = false;
-  countdownFrozen = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  if (countdownFrozen) {
-    // The rail still says "this closes on its own"; it just does not move.
-    countdownEl.style.transform = "scaleX(0.55)";
-    return;
-  }
-  countdownStart = performance.now();
-  countdownFrame = requestAnimationFrame(tickCountdown);
-}
-
-function pauseCountdown() {
-  // A rail that has already reached zero has nothing left to hold, and the
-  // reduced-motion rail was never moving.
-  if (!countdownMs || countdownPaused || countdownFrozen) return;
-  countdownPaused = true;
-  if (countdownFrame) { cancelAnimationFrame(countdownFrame); countdownFrame = null; }
-}
-
-function resumeCountdown() {
-  if (!countdownMs || !countdownPaused || countdownFrozen) return;
-  countdownPaused = false;
-  countdownFrame = requestAnimationFrame(tickCountdown);
-}
-
-/**
- * Tell the main process whether the pointer rests on the card. The hide timer
- * itself belongs to the owner of the card; this only reports the one input a
- * non-focusable window receives.
- */
-function setHovering(next) {
-  next = !!next;
-  if (next === hovering) return;
-  hovering = next;
-  if (next) pauseCountdown(); else resumeCountdown();
-  if (window.updateBubbleAPI && typeof window.updateBubbleAPI.hover === "function") {
-    window.updateBubbleAPI.hover(next);
-  }
-}
-
-// A small synthesized cue — no audio files, no licensing, and it fails silently
-// when the OS or Chromium refuses an AudioContext before the first gesture.
-let audioCtx = null;
-function playCue(sound) {
-  if (!sound || sound === "none") return;
-  try {
-    const Ctor = window.AudioContext || window.webkitAudioContext;
-    if (!Ctor) return;
-    if (!audioCtx) audioCtx = new Ctor();
-    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-    const notes = sound === "error" ? [220, 165]
-      : sound === "warning" ? [440, 440]
-      : sound === "success" ? [523, 784]
-      : sound === "system" ? [660, 990]
-      : [587];
-    const now = audioCtx.currentTime;
-    notes.forEach((freq, i) => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = sound === "error" ? "sawtooth" : "sine";
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, now + i * 0.09);
-      gain.gain.exponentialRampToValueAtTime(0.05, now + i * 0.09 + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 0.08);
-      osc.connect(gain).connect(audioCtx.destination);
-      osc.start(now + i * 0.09);
-      osc.stop(now + i * 0.09 + 0.09);
-    });
-  } catch { /* audio is a bonus, never a precondition */ }
-}
 
 function modeLabel(mode, lang) {
   const ko = {
@@ -925,6 +271,14 @@ function modeLabel(mode, lang) {
     "up-to-date": "最新版本",
     error: "失败",
   };
+  const zhTW = {
+    checking: "檢查中",
+    available: "可更新",
+    downloading: "下載中",
+    ready: "已就緒",
+    "up-to-date": "最新版本",
+    error: "失敗",
+  };
   const en = {
     checking: "Checking",
     available: "Available",
@@ -933,7 +287,33 @@ function modeLabel(mode, lang) {
     "up-to-date": "Latest",
     error: "Error",
   };
-  const dict = lang === "zh" ? zh : (lang === "ko" ? ko : en);
+  const ptBR = {
+    checking: "Verificando",
+    available: "Disponível",
+    downloading: "Baixando",
+    ready: "Pronta",
+    "up-to-date": "Atualizado",
+    error: "Erro",
+  };
+  const es = {
+    checking: "Buscando",
+    available: "Disponible",
+    downloading: "Descargando",
+    ready: "Lista",
+    "up-to-date": "Última versión",
+    error: "Error",
+  };
+
+  const dictMap = {
+    zh,
+    ko,
+    en,
+    "zh-TW": zhTW,
+    "pt-BR": ptBR,
+    es,
+  };
+
+  const dict = dictMap[lang] || en;
   return dict[mode] || mode;
 }
 
@@ -943,146 +323,60 @@ function reportHeight() {
   });
 }
 
-/**
- * Report the card's one answer and lock every control. A disabled button does
- * not fire, but a second click that was already queued would; the flag makes
- * the page's own report idempotent instead of relying on the DOM alone.
- */
-function answer(actionId) {
-  if (answered) return;
-  answered = true;
-  for (const btn of card.querySelectorAll("button")) btn.disabled = true;
-  window.updateBubbleAPI.choose(actionId);
+function disableButtons() {
+  for (const btn of actionsEl.querySelectorAll("button")) btn.disabled = true;
 }
 
-/** One action-row button. The implicit Dismiss uses this same construction. */
-function addActionButton(action) {
-  const btn = document.createElement("button");
-  const variant = action.variant || "secondary";
-  btn.className = `btn btn-${variant}`;
-  btn.textContent = action.label;
-  if (action.hint) btn.title = action.hint;
-  btn.addEventListener("click", (event) => {
-    // The card body is clickable when it has a clickAction; without this the
-    // button's click bubbles and sends the card action too (Stop + open).
-    event.stopPropagation();
-    answer(action.id);
-  });
-  actionsEl.appendChild(btn);
+function enableButtons() {
+  for (const btn of actionsEl.querySelectorAll("button")) btn.disabled = false;
 }
 
 function show(payload) {
   const mode = payload.mode || "checking";
-  const lang = payload.lang || "en";
-  const kind = payload.kind || "";
-  clearTimers();
-  // A freshly shown card is a fresh question, whatever the last one answered.
-  answered = false;
-
-  // The skin is opt-in per payload. An attention bubble names its theme; the
-  // updater (and anything older than this wave) keeps the original card.
-  card.dataset.theme = payload.theme === "sao" ? "sao" : "";
-  card.dataset.kind = kind;
-
-  eyebrowEl.textContent = payload.eyebrow || eyebrowText(kind, lang);
-  eyebrowEl.style.display = eyebrowEl.textContent ? "" : "none";
-  const queue = payload.queue;
-  queueBadgeEl.textContent = queue && queue.total > 1 ? `${queue.index || 1}/${queue.total}` : "";
-  renderIcon(kind);
-  renderMeta(payload.meta);
 
   titleEl.textContent = payload.title || "";
-  titleEl.title = payload.title || "";
+  messageEl.textContent = payload.message || "";
   versionEl.textContent = payload.version ? `v${String(payload.version).replace(/^v/, "")}` : "";
   versionEl.style.display = payload.version ? "" : "none";
   detailEl.textContent = payload.detail || "";
   detailEl.style.display = payload.detail ? "block" : "none";
 
-  // The message is readable the moment the card appears. A reveal that types
-  // the body out makes the user wait on the animation, not on the words.
-  messageEl.textContent = payload.message || "";
-  messageEl.style.display = payload.message ? "" : "none";
-
-  if (payload.progress) renderProgress(payload.progress);
-  else progressWrapEl.style.display = "none";
-
-  countdownEl.style.display = "none";
-  countdownEl.style.transform = "scaleX(1)";
-  if (payload.countdownMs) startCountdown(payload.countdownMs);
-
-  // Attention bubbles pass their own pill label; the updater keeps the
-  // mode-derived one.
-  modePillEl.textContent = payload.pill || modeLabel(mode, lang);
+  modePillEl.textContent = modeLabel(mode, payload.lang || "en");
   modePillEl.dataset.mode = mode;
   card.dataset.mode = mode;
 
-  const actions = payload.actions || [];
-  // A card that dismisses on a press but has no button saying so gets one
-  // quiet control; the whole-card press still works. A card with a real
-  // destination or its own buttons already offers an affordance, so it is
-  // left alone — one affordance, not two.
-  const implicitDismiss = !!kind && actions.length === 0
-    && (!payload.clickAction || payload.clickAction === "dismiss");
-  const cardAction = payload.clickAction || (implicitDismiss ? "dismiss" : "");
-
-  // When the whole card is the action (attention), clicking anywhere on it
-  // resolves the same promise an action button would.
-  if (cardAction) {
-    card.classList.add("clickable");
-    card.onclick = () => answer(cardAction);
-  } else {
-    card.classList.remove("clickable");
-    card.onclick = null;
-  }
-
   actionsEl.innerHTML = "";
-  for (const action of actions) addActionButton(action);
-  if (implicitDismiss) {
-    addActionButton({ id: "dismiss", label: dismissText(lang), variant: "secondary" });
+  for (const action of payload.actions || []) {
+    const btn = document.createElement("button");
+    const variant = action.variant || "secondary";
+    btn.className = `btn btn-${variant}`;
+    btn.textContent = action.label;
+    btn.dataset.actionId = action.id;
+    btn.addEventListener("click", () => {
+      disableButtons();
+      window.updateBubbleAPI.choose(action.id);
+    });
+    actionsEl.appendChild(btn);
   }
 
   card.classList.remove("hiding");
   card.classList.add("visible");
-  // A refresh can repaint the same card under a pointer that never left it;
-  // `mouseenter` will not fire again, so the position is reported explicitly.
-  hovering = card.matches(":hover");
-  if (hovering) pauseCountdown();
-  if (window.updateBubbleAPI && typeof window.updateBubbleAPI.hover === "function") {
-    window.updateBubbleAPI.hover(hovering);
-  }
-  playCue(payload.sound);
   reportHeight();
 }
 
 function hide() {
-  clearTimers();
   card.classList.remove("visible");
   card.classList.add("hiding");
 }
 
-// The progress block and a late-arriving message change the card's height after
-// `show` reported it. One observer keeps the main-process window measurement
-// honest without every caller having to remember. Debounced into the next frame
-// so a burst of mutations produces one IPC message.
-if (typeof ResizeObserver === "function") {
-  const observer = new ResizeObserver(() => {
-    if (heightFrame) return;
-    heightFrame = requestAnimationFrame(() => {
-      heightFrame = null;
-      reportHeight();
-    });
-  });
-  observer.observe(card);
-}
-
-// The pointer is the only input this window accepts. Crossing the card's edge
-// is reported both ways; the main process holds a dismissal that expires while
-// the pointer is inside, and the rail freezes so the two clocks stay together.
-card.addEventListener("mouseenter", () => setHovering(true));
-card.addEventListener("mouseleave", () => setHovering(false));
-
 window.updateBubbleAPI.onShow(show);
 window.updateBubbleAPI.onHide(hide);
+window.updateBubbleAPI.onCopyResult((result) => {
+  const copyButton = actionsEl.querySelector('[data-action-id="copy-error"]');
+  if (copyButton && result && result.label) copyButton.textContent = result.label;
+  enableButtons();
+  reportHeight();
+});
 </script>
 </body>
 </html>

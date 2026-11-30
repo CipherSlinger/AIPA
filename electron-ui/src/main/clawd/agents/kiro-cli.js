@@ -5,7 +5,8 @@
 module.exports = {
   id: "kiro-cli",
   name: "Kiro CLI",
-  processNames: { win: ["kiro.exe"], mac: ["kiro"], linux: ["kiro"] },
+  processNames: { win: ["kiro-cli.exe"], mac: ["kiro-cli"], linux: ["kiro-cli"] },
+  startupRecoveryProcessNames: { win: ["kiro-cli.exe"], mac: ["kiro-cli"], linux: ["kiro-cli"] },
   eventSource: "hook",
   // camelCase event names — matches Kiro CLI hook system
   eventMap: {
@@ -18,6 +19,7 @@ module.exports = {
   capabilities: {
     httpHook: false,
     permissionApproval: false,
+    mobilePermissionObservation: false,
     sessionEnd: false,
     subagent: false,
   },

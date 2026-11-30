@@ -19,6 +19,7 @@
 //   getSnapshot() / get(key)       read access
 //   subscribe(fn) / subscribeKey(key, fn)   reactive side effects
 //   persist()                      manual flush (idempotent — no-op if locked)
+//   isLocked() / hasReadFailure()  persistence / startup-authority state
 //
 // **updateRegistry entry shapes**: each entry in `updates` may be either
 //
@@ -52,6 +53,14 @@
 // (noop). `status: 'error'` means validation failed and the store wasn't
 // touched.
 //
+// An unreadable prefs file is a stronger condition than a readable
+// future-version file. Both are `locked`, but only the unreadable path is also
+// `recovered`. In that `locked && recovered` safe mode, user mutations and
+// commands are rejected before validators/effects run: the in-memory snapshot
+// is only defaults, so neither it nor any external side effect is authoritative.
+// `hydrate()` remains available for startup imports of external truth; it skips
+// pre-commit effects and still cannot write through the locked persistence gate.
+//
 // The store's `_commit` is captured here as a closure — callers of
 // createSettingsController never see it, so the only way to mutate state is
 // through this controller.
@@ -77,16 +86,19 @@ function createSettingsController({
   const loaded = loadResult || prefs.load(prefsPath);
   const initialSnapshot = loaded.snapshot;
   let locked = !!loaded.locked;
+  const readFailure = loaded.locked === true && loaded.recovered === true;
 
   const store = createStore(initialSnapshot);
 
-  // Per-key async serialization. When an async action is in flight for a key,
-  // later writes on the same key queue after it instead of racing — otherwise
-  // a slow-resolving effect could commit after a fast-resolving one and flip
-  // the store back. Sync actions on an idle key skip the lock entirely so the
-  // common path stays synchronous (menu setters rely on that). The Map self-
-  // cleans: once a tracked promise settles, its entry is removed unless
-  // another call has already chained a newer one on top.
+  // Per-key/domain async serialization. When an async action is in flight for a
+  // key, later writes on the same key queue after it instead of racing —
+  // otherwise a slow-resolving effect could commit after a fast-resolving one
+  // and flip the store back. Some actions can opt into a shared lock domain
+  // when different settings/commands mutate the same external resource (for
+  // example ~/.claude/settings.json). Sync actions on an idle key skip the lock
+  // entirely so the common path stays synchronous (menu setters rely on that).
+  // The Map self-cleans: once a tracked promise settles, its entry is removed
+  // unless another call has already chained a newer one on top.
   const _asyncLocks = new Map();
   function _trackAsyncLock(lockKey, p) {
     _asyncLocks.set(lockKey, p);
@@ -105,11 +117,18 @@ function createSettingsController({
     };
   }
 
-  function persistInternal() {
-    if (locked) return { status: "ok", noop: true, locked: true };
+  function persistInternal(snapshot = store.getSnapshot()) {
+    if (locked) {
+      return {
+        status: "ok",
+        noop: true,
+        locked: true,
+        ...(readFailure ? { readFailure: true } : {}),
+      };
+    }
     if (!prefsPath) return { status: "ok", noop: true };
     try {
-      prefs.save(prefsPath, store.getSnapshot());
+      prefs.save(prefsPath, snapshot);
       return { status: "ok" };
     } catch (err) {
       console.warn("Clawd: failed to persist prefs:", err && err.message);
@@ -121,12 +140,44 @@ function createSettingsController({
     return v && typeof v.then === "function";
   }
 
+  function readFailureResult(operation) {
+    return {
+      status: "error",
+      code: "prefs-read-failure",
+      locked: true,
+      readFailure: true,
+      message:
+        `Cannot ${operation}: the preferences file could not be read. ` +
+        "Fix access to the file and restart Clawd before changing settings.",
+    };
+  }
+
   // Resolve an entry's validator function. Function-form entries ARE the
   // validator; object-form entries expose it as `.validate`.
   function resolveValidator(entry) {
     if (typeof entry === "function") return entry;
     if (entry && typeof entry.validate === "function") return entry.validate;
     return null;
+  }
+
+  function isCommandOnlyEntry(entry) {
+    return Boolean(entry && typeof entry === "object" && entry.commandOnly === true);
+  }
+
+  function rejectCommandOnly(key, operation) {
+    if (!isCommandOnlyEntry(updates[key])) return null;
+    return {
+      status: "error",
+      message: `${key}: command-only setting cannot be changed via ${operation}`,
+    };
+  }
+
+  function buildChangedPartial(partial, snapshot = store.getSnapshot()) {
+    const changed = {};
+    for (const key of Object.keys(partial || {})) {
+      if (snapshot[key] !== partial[key]) changed[key] = partial[key];
+    }
+    return changed;
   }
 
   // Resolve an entry's pre-commit effect (object-form only). Function-form
@@ -136,6 +187,22 @@ function createSettingsController({
       return entry.effect;
     }
     return null;
+  }
+
+  function resolveUpdateLockKey(key) {
+    const entry = updates[key];
+    if (entry && typeof entry.lockKey === "string" && entry.lockKey) {
+      return `domain:${entry.lockKey}`;
+    }
+    return `update:${key}`;
+  }
+
+  function resolveCommandLockKey(name) {
+    const command = commands[name];
+    if (command && typeof command.lockKey === "string" && command.lockKey) {
+      return `domain:${command.lockKey}`;
+    }
+    return `cmd:${name}`;
   }
 
   // Run one fn (validator or effect) and normalize its return into a sync
@@ -166,6 +233,9 @@ function createSettingsController({
     }
     if (store.get(key) === value) {
       return { status: "ok", noop: true };
+    }
+    if (readFailure && options.allowDuringReadFailure !== true) {
+      return readFailureResult(`change ${key}`);
     }
     const validator = resolveValidator(entry);
     if (!validator) {
@@ -198,10 +268,12 @@ function createSettingsController({
       };
     }
     if (actionResult.noop) return { status: "ok", noop: true };
-    const { changed } = store._commit({ [key]: value });
-    if (changed) {
-      const persisted = persistInternal();
+    const currentSnapshot = store.getSnapshot();
+    const changedPartial = buildChangedPartial({ [key]: value }, currentSnapshot);
+    if (Object.keys(changedPartial).length > 0) {
+      const persisted = persistInternal({ ...currentSnapshot, ...changedPartial });
       if (persisted.status !== "ok") return persisted;
+      store._commit(changedPartial);
     }
     return { status: "ok" };
   }
@@ -216,13 +288,16 @@ function createSettingsController({
   // because returning sync `{ok}` while a pending commit is about to stomp
   // the same key would be a lie.
   function applyUpdate(key, value) {
-    const pending = _asyncLocks.get(key);
+    const commandOnlyError = rejectCommandOnly(key, "applyUpdate");
+    if (commandOnlyError) return commandOnlyError;
+    const lockKey = resolveUpdateLockKey(key);
+    const pending = _asyncLocks.get(lockKey);
     if (pending) {
       const next = pending.then(
         () => _doApplyUpdate(key, value),
         () => _doApplyUpdate(key, value)
       );
-      _trackAsyncLock(key, next);
+      _trackAsyncLock(lockKey, next);
       return next;
     }
     const actionResult = invokeAction(key, value);
@@ -230,11 +305,13 @@ function createSettingsController({
       return finishSingle(key, value, actionResult);
     }
     const next = actionResult.then((r) => finishSingle(key, value, r));
-    _trackAsyncLock(key, next);
+    _trackAsyncLock(lockKey, next);
     return next;
   }
 
   function _doApplyUpdate(key, value) {
+    const commandOnlyError = rejectCommandOnly(key, "applyUpdate");
+    if (commandOnlyError) return commandOnlyError;
     const actionResult = invokeAction(key, value);
     if (isThenable(actionResult)) {
       return actionResult.then((r) => finishSingle(key, value, r));
@@ -258,6 +335,8 @@ function createSettingsController({
     // rollback — not to relax this guard.
     for (const key of Object.keys(partial)) {
       const entry = updates[key];
+      const commandOnlyError = rejectCommandOnly(key, "applyBulk");
+      if (commandOnlyError) return commandOnlyError;
       if (entry && resolveEffect(entry)) {
         return {
           status: "error",
@@ -323,10 +402,12 @@ function createSettingsController({
   }
 
   function commitBulk(accumulated) {
-    const { changed } = store._commit(accumulated);
-    if (changed) {
-      const persisted = persistInternal();
+    const currentSnapshot = store.getSnapshot();
+    const changedPartial = buildChangedPartial(accumulated, currentSnapshot);
+    if (Object.keys(changedPartial).length > 0) {
+      const persisted = persistInternal({ ...currentSnapshot, ...changedPartial });
       if (persisted.status !== "ok") return persisted;
+      store._commit(changedPartial);
     }
     return { status: "ok" };
   }
@@ -343,10 +424,17 @@ function createSettingsController({
     if (!partial || typeof partial !== "object") {
       return { status: "error", message: "hydrate: partial must be an object" };
     }
+    for (const key of Object.keys(partial)) {
+      const commandOnlyError = rejectCommandOnly(key, "hydrate");
+      if (commandOnlyError) return commandOnlyError;
+    }
     const entries = Object.keys(partial).map((key) => ({
       key,
       value: partial[key],
-      actionResult: invokeAction(key, partial[key], { skipEffect: true }),
+      actionResult: invokeAction(key, partial[key], {
+        skipEffect: true,
+        allowDuringReadFailure: true,
+      }),
     }));
     const anyAsync = entries.some((e) => isThenable(e.actionResult));
 
@@ -360,10 +448,10 @@ function createSettingsController({
     ).then(finishBulk);
   }
 
-  // Serialize commands by name — same-name rapid toggles would otherwise
+  // Serialize commands by name/domain — same-name rapid toggles would otherwise
   // race and the later-resolving one would commit over the earlier.
   function applyCommand(name, payload) {
-    const lockKey = `cmd:${name}`;
+    const lockKey = resolveCommandLockKey(name);
     const prev = _asyncLocks.get(lockKey);
     const run = () => _doApplyCommand(name, payload);
     const next = prev ? prev.then(run, run) : run();
@@ -379,6 +467,7 @@ function createSettingsController({
         message: `unknown command: ${name}`,
       };
     }
+    if (readFailure) return readFailureResult(`run ${name}`);
     let result;
     try {
       result = await command(payload, buildDeps());
@@ -394,6 +483,18 @@ function createSettingsController({
         message: `${name}: command returned no result`,
       };
     }
+    // Commands may perform an irreversible pre-commit phase (for example,
+    // rotating the mobile access token). If the later defensive validation or
+    // persistence step fails, retain that safe phase metadata so the UI can
+    // truthfully tell the user that re-pairing is already required. The actual
+    // controller error always remains authoritative.
+    const { status: _status, message: _message, commit: _phaseCommit, ...phaseMeta } = result;
+    const withPhaseMeta = (error) => ({
+      ...phaseMeta,
+      ...(error || {}),
+      status: (error && error.status) || "error",
+      message: error && error.message,
+    });
     if (result.commit && typeof result.commit === "object") {
       // Defensive validate: commands produce arbitrary commit payloads, but
       // they still have to pass the same schema gates `applyUpdate` enforces.
@@ -407,10 +508,10 @@ function createSettingsController({
       for (const key of Object.keys(result.commit)) {
         const entry = updates[key];
         if (!entry) {
-          return {
+          return withPhaseMeta({
             status: "error",
             message: `${name} commit: unknown settings key ${key}`,
-          };
+          });
         }
         const validator = resolveValidator(entry);
         if (!validator) continue;
@@ -425,20 +526,29 @@ function createSettingsController({
         // If a real async validator appears later we can refactor; for now
         // treat it as a programming error.
         if (isThenable(recheck)) {
-          return {
+          return withPhaseMeta({
             status: "error",
             message: `${name} commit ${key}: async validators unsupported in commit path`,
-          };
+          });
         }
-        if (!recheck || recheck.status !== "ok") return recheck;
+        if (!recheck || recheck.status !== "ok") return withPhaseMeta(recheck);
       }
-      const { changed } = store._commit(result.commit);
-      if (changed) {
-        const persisted = persistInternal();
-        if (persisted.status !== "ok") return persisted;
+      const currentSnapshot = store.getSnapshot();
+      const changedPartial = buildChangedPartial(result.commit, currentSnapshot);
+      if (Object.keys(changedPartial).length > 0) {
+        const persisted = persistInternal({
+          ...currentSnapshot,
+          ...changedPartial,
+        });
+        if (persisted.status !== "ok") return withPhaseMeta(persisted);
+        store._commit(changedPartial);
       }
     }
-    return { status: "ok", message: result.message };
+    // Pass through command-produced metadata (noop / reason / targetDrift /
+    // anything a future command needs the IPC layer to see). Strip `commit`
+    // since that's a controller-internal payload, not for callers.
+    const { commit: _commit, ...meta } = result;
+    return { ...meta, status: "ok", message: result.message };
   }
 
   function getSnapshot() {
@@ -469,6 +579,10 @@ function createSettingsController({
     return locked;
   }
 
+  function hasReadFailure() {
+    return readFailure;
+  }
+
   function dispose() {
     store.dispose();
   }
@@ -484,6 +598,7 @@ function createSettingsController({
     subscribeKey,
     persist,
     isLocked,
+    hasReadFailure,
     dispose,
   };
 }
