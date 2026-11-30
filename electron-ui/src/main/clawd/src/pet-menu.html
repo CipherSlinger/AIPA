@@ -983,11 +983,15 @@ body { position: relative; }
    and the rotating sector is a wide, glowing arc riding inside it. */
 :root[data-mode="light"][data-variant="D"] .track {
   border-style: solid;
-  border-color: rgba(10, 198, 224, 0.42);
+  border-color: rgba(10, 198, 224, 0.66);
   box-shadow:
-    0 0 8px rgba(10, 198, 224, 0.35),
-    inset 0 0 0 1px rgba(3, 52, 63, 0.6),
-    inset 0 0 10px rgba(10, 198, 224, 0.12),
+    0 0 8px rgba(10, 198, 224, 0.32),
+    /* A machined channel, not a drafting circle: the 1px lit border sits on a
+       2px dark cut with a 1px catch-light on the inner wall, the same layered
+       edge the plates use. The old single 1px inset read as pencil on light. */
+    inset 0 0 0 2px rgba(3, 32, 42, 0.5),
+    inset 0 0 0 3px rgba(255, 255, 255, 0.4),
+    inset 0 0 10px rgba(10, 198, 224, 0.1),
     0 0 36px rgba(34, 211, 238, 0.14);
 }
 /* A second, dimmer concentric ring: the instrument has depth beyond the
@@ -1145,6 +1149,14 @@ body { position: relative; }
 :root[data-mode="light"][data-variant="D"] .petal--nested .face {
   transform: skewX(-16deg);
 }
+/* The outer plates are 46px tall and the nested/session chips are 36px; the
+   16px sheen was therefore swallowing 44% of the smaller plates and reading
+   as a dark cap. Scale the band with the body so all three rings carry the
+   same top-third glass. */
+:root[data-mode="light"][data-variant="D"] .petal--nested .face::before {
+  height: 12px;
+  background: linear-gradient(rgba(16, 42, 54, 0.6), rgba(16, 42, 54, 0.36) 60%, rgba(16, 42, 54, 0.1) 88%, rgba(16, 42, 54, 0));
+}
 :root[data-mode="light"][data-variant="D"] .petal--nested .glyph {
   color: color-mix(in srgb, var(--d-cyan) 20%, #0a2330);
   transform: skewX(16deg);
@@ -1278,6 +1290,11 @@ body { position: relative; }
     0 12px 30px rgba(16, 42, 46, 0.1),
     0 0 14px rgba(34, 211, 238, 0.22),
     inset 0 0 18px rgba(10, 124, 149, 0.12),
+    /* The plates and the groove carry a dark cut inside their lit border;
+       the orb kept only a white hoop and read as a button resting on the
+       glass. This 1px inset is the same machined bezel, with the white lip
+       above it. */
+    inset 0 0 0 1px rgba(3, 24, 32, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
 :root[data-mode="light"][data-variant="D"] .orb-ring {
@@ -1296,8 +1313,8 @@ body { position: relative; }
   border-radius: 50%;
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(10, 124, 149, 0.55) 0deg 1.8deg,
-    transparent 1.8deg 15deg
+    rgba(10, 124, 149, 0.6) 0deg 1.3deg,
+    transparent 1.3deg 12deg
   );
   -webkit-mask: radial-gradient(circle, transparent 68%, #000 69%, #000 72.5%, transparent 73.5%);
   mask: radial-gradient(circle, transparent 68%, #000 69%, #000 72.5%, transparent 73.5%);
@@ -1314,10 +1331,18 @@ body { position: relative; }
    white dial. Both orb states now light it with the badge cyan and a halo. */
 :root[data-mode="light"][data-variant="D"] .orb::after,
 :root[data-mode="light"][data-variant="D"] .orb.is-back::after {
+  /* The dial's live mark is a cut diamond, not a round LED: every other
+     indicator in the instrument is angular. */
+  top: 10px;
+  right: 12px;
+  width: 5px;
+  height: 5px;
+  border-radius: 0;
   background: var(--d-badge);
+  transform: rotate(45deg);
   box-shadow:
-    0 0 6px rgba(37, 216, 242, 0.85),
-    0 0 14px rgba(37, 216, 242, 0.35);
+    0 0 5px rgba(37, 216, 242, 0.85),
+    0 0 12px rgba(37, 216, 242, 0.3);
 }
 /* Small chrome follows the reference's sub-info tags and badges. */
 :root[data-mode="light"][data-variant="D"] .running.is-session {
@@ -1347,8 +1372,15 @@ body { position: relative; }
     0 1px 2px rgba(16, 42, 46, 0.08);
 }
 :root[data-mode="light"][data-variant="D"] .running .dot {
+  /* The reference's status caps are vertical lit blocks, not round LEDs;
+     this is the last dot on the instrument and now matches its key chips. */
+  width: 3px;
+  height: 9px;
+  border-radius: 0;
   background: var(--d-badge);
-  box-shadow: 0 0 6px rgba(37, 216, 242, 0.75);
+  box-shadow:
+    0 0 5px rgba(37, 216, 242, 0.75),
+    0 0 10px rgba(37, 216, 242, 0.28);
 }
 /* The shortcut hint becomes the reference's sub-info tag: 45% glass with a
    hairline and no frame, so it sits under the instrument instead of drifting
@@ -1382,6 +1414,26 @@ body { position: relative; }
 :root[data-mode="light"][data-variant="D"] .telemetry .gauge-value {
   color: #10242b;
   font-weight: 600;
+}
+/* A 3px hairline read as a browser meter beside the plates' 2-3px edges. The
+   footer gauge now has the same framed body: a 6px channel with a dark inset
+   and an upper lip, and the fill carries its own catch-light. */
+:root[data-mode="light"][data-variant="D"] .telemetry .gauge-track {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 0 0 1px rgba(3, 52, 63, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 5px) 0,
+    100% 5px,
+    100% 100%,
+    0 100%
+  );
+}
+:root[data-mode="light"][data-variant="D"] .telemetry .gauge-fill {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 :root[data-mode="light"][data-variant="D"] .sessions-head {
   /* A sub-info tag under a lit rule, not a floating white label: the header
@@ -2334,6 +2386,18 @@ body { position: relative; }
   var MEM_ACCENT = "#58a6ff";
   var HOT_ACCENT = "#f0b429";
   var HOT_PERCENT = 85;
+  // The shipped light ring is one cyan instrument, but the footer gauges kept
+  // their dark-theme identities: CPU green-cyan and MEM blue. In light D both
+  // readings now spend the ring's own cyan (--d-cyan); dark mode keeps the
+  // per-gauge accents, and the >85% warning stays amber in both.
+  var LIGHT_D_GAUGE_ACCENT = "#00bfff";
+
+  function gaugeAccent(accent) {
+    var root = document.documentElement;
+    return root.dataset.mode === "light" && root.dataset.variant === "D"
+      ? LIGHT_D_GAUGE_ACCENT
+      : accent;
+  }
 
   function inlineLabel(key, fallback) {
     var dict = INLINE_LABELS[document.documentElement.lang] || INLINE_LABELS.en;
@@ -2698,7 +2762,7 @@ body { position: relative; }
     var clamped = Math.max(0, Math.min(1, ratio));
     var pct = Math.round(clamped * 100);
     bar.setAttribute("data-empty", "false");
-    bar.style.setProperty("--bar-color", pct > HOT_PERCENT ? HOT_ACCENT : accent);
+    bar.style.setProperty("--bar-color", pct > HOT_PERCENT ? HOT_ACCENT : gaugeAccent(accent));
     bar.style.setProperty("--bar-fill", String(clamped));
     valueEl.textContent = pct + "%";
   }
