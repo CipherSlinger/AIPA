@@ -1023,7 +1023,7 @@ body { position: relative; }
   border-right-width: 3px;
   clip-path: none;
   border-radius: 0;
-  transform: skewX(-24deg);
+  transform: skewX(-30deg);
   box-shadow:
     0 0 3px rgba(60, 230, 255, 0.9),
     0 0 8px rgba(34, 211, 238, 0.2);
@@ -1032,7 +1032,7 @@ body { position: relative; }
   inset: 2px 3px 2px 2px;
   clip-path: none;
   border-radius: 0;
-  transform: skewX(-24deg);
+  transform: skewX(-30deg);
   /* Flat glass, as the reference: the sheen and the lit rim carry the depth;
      a tinted gradient inside the plate read as a web-card wash, not a fill. */
   background: var(--d-face);
@@ -1041,7 +1041,7 @@ body { position: relative; }
   /* Thin dark definition line plus a catch-light on the lower/right lip: the
      reference's inset shadow gives the pane a machined thickness. */
   box-shadow:
-    inset 0 0 0 1px rgba(3, 24, 32, 0.55),
+    inset 0 0 0 1px rgba(3, 24, 32, 0.72),
     inset -1px -1px 0 rgba(255, 255, 255, 0.55);
 }
 :root[data-mode="light"][data-variant="D"] .petal .face::before {
@@ -1062,21 +1062,23 @@ body { position: relative; }
   top: 0;
   height: 11px;
   pointer-events: none;
-  /* Window reflection: a corner hotspot plus a narrow diagonal streak. It
-     lives inside the dark gloss band, where white light can actually read. */
+  /* The reference's top band is a dark sheen, not a window reflection. A
+     narrow white diagonal read as glossy web glass; a faint corner bloom is
+     all that survives from it. */
   background:
-    radial-gradient(58% 190% at 8% 0%, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0.18) 42%, rgba(255, 255, 255, 0) 68%),
-    linear-gradient(104deg, transparent 32%, rgba(255, 255, 255, 0.78) 46%, rgba(255, 255, 255, 0) 60%);
-  opacity: 0.7;
+    radial-gradient(58% 190% at 8% 0%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.1) 42%, rgba(255, 255, 255, 0) 68%);
+  opacity: 0.5;
   z-index: 0;
 }
 :root[data-mode="light"][data-variant="D"] .petal .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 28%, #10242b);
+  /* 28% cyan was measured at 2.77:1 on the darkest glass the plate can sit
+     over; 20% keeps the hue but lifts the stroke to ~3.3:1. */
+  color: color-mix(in srgb, var(--d-cyan) 20%, #0a2330);
   filter: none;
-  transform: skewX(24deg);
+  transform: skewX(30deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal .text {
-  transform: skewX(24deg);
+  transform: skewX(30deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal .label {
   color: var(--hud-text);
@@ -1104,6 +1106,15 @@ body { position: relative; }
   opacity: 1;
   transform: skewX(-14deg);
 }
+/* The outer plates are the reference's main bar, so their badge takes the
+   reference proportion (~48% of the plate height) and the cut's -30deg lean.
+   The tighter nested and session chips keep the smaller badge above. */
+:root[data-mode="light"][data-variant="D"] #petals .petal .key {
+  min-width: 22px;
+  height: 22px;
+  font-size: 9.5px;
+  transform: skewX(-30deg);
+}
 /* The nested and sessions rings share the outer ring's accent: one colour for
    the whole instrument. The reference's -30deg segment cannot be used at this
    tighter radius: seven 110px chips at 51.4deg already leave only ~3px of
@@ -1126,7 +1137,7 @@ body { position: relative; }
   transform: skewX(-16deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 28%, #10242b);
+  color: color-mix(in srgb, var(--d-cyan) 20%, #0a2330);
   transform: skewX(16deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested .text {
@@ -1159,7 +1170,7 @@ body { position: relative; }
   box-shadow: 0 0 6px rgba(0, 191, 255, 0.35);
 }
 :root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 28%, #10242b);
+  color: color-mix(in srgb, var(--d-cyan) 20%, #0a2330);
 }
 :root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .key {
   background: var(--d-badge);
@@ -1245,7 +1256,6 @@ body { position: relative; }
   border-width: 2px;
   border-color: rgba(27, 214, 242, 0.8);
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.95),
     0 2px 5px rgba(16, 42, 46, 0.16),
     0 12px 30px rgba(16, 42, 46, 0.1),
     0 0 14px rgba(34, 211, 238, 0.22),
