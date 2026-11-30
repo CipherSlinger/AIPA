@@ -1,26 +1,32 @@
 /**
- * pet-menu.js — the SAO-style radial quick menu that replaces the pet's native
- * context menu on right-click.
+ * pet-menu.js — the SAO-style quick menu that replaces the pet's native
+ * context menu on right-click: a vertical column of circular icon buttons on
+ * the left, with a rectangular list sliding out to the right.
  *
  * One window, created on demand and destroyed on close. A menu is a transient
  * surface: a hidden window kept around would hold a GPU-backed surface for
  * every open/close cycle and would keep answering IPC after the pet was hidden
  * or shut down. It is focusable because Escape and the 1–5 shortcuts need a
- * real focus owner, but it is skipped from the taskbar and sized to the ring so
- * it never covers more of the desktop than it draws on.
+ * real focus owner, but it is skipped from the taskbar and sized to its
+ * content so it never covers more of the desktop than it draws on.
  *
  * Failure policy: if the window cannot be created or the page cannot load, the
  * caller falls back to the native context menu. A quick menu that swallows the
  * right-click and then shows nothing would make the pet unusable.
  *
- * The second ring behind MORE is a renderer-only concern: the page swaps
- * layers inside this same window, so no second window, no re-measure and no
- * second reveal handshake are involved. Only the final petal id crosses IPC.
+ * The lists behind MORE and RECENT are a renderer-only concern: the page
+ * swaps layers inside this same window, so no second window, no re-measure and
+ * no second reveal handshake are involved. Only the final action id crosses
+ * IPC.
  */
 const { BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
 
-const SIZE = 420;
+// The SAO menu is a narrow portrait surface: a 54px icon column on the left,
+// a 130px list sliding out beside it, and the footer rows under the column.
+// The window is sized to that content rather than to the old ring's square.
+const MENU_WIDTH = 272;
+const MENU_HEIGHT = 480;
 const EDGE_MARGIN = 8;
 const isMac = process.platform === "darwin";
 const isWin = process.platform === "win32";
@@ -58,11 +64,26 @@ module.exports = function initPetMenu(ctx) {
   }
 
   /**
-   * Centre the ring on the pet's visible sprite, then clamp to the work area of
-   * the display the pet is on. Clamping matters on a secondary monitor whose
-   * work area starts left of the primary: the pet may sit near that edge, and
-   * the ring must still be fully reachable instead of half off-screen.
+   * Anchor the menu to the pet's visible sprite, then clamp to the work area
+   * of the display the pet is on. Clamping matters on a secondary monitor
+   * whose work area starts left of the primary: the pet may sit near that
+   * edge, and the menu must still be fully reachable instead of half
+   * off-screen.
+   *
+   * The icon column sits beside the sprite rather than around it, vertically
+   * centred on the sprite: the column's centre line is the sprite's centre
+   * line, and its left edge is just past the sprite's right edge, so the menu
+   * opens to the pet's right without covering it.
+   *
+   * The page places the column at COLUMN_X = 20 with a 54px circle, so the
+   * column's centre is 47px from the window's left edge (20 + 54/2). The
+   * vertical centre of the column is the MORE icon, at COLUMN_CENTRE_Y = 365
+   * (icons start at 82 and step by 64; the fifth icon's centre is 338 + 27).
+   * Keep these two numbers in step with pet-menu.html's --col-x/--icons-top
+   * and with the geometry assertions in .scratch/wave14/menu/harness.js.
    */
+  const COLUMN_CENTRE_X = 47;
+  const COLUMN_CENTRE_Y = 365;
   function computeBounds() {
     if (!ctx.win || ctx.win.isDestroyed()) return null;
     const bounds = ctx.win.getBounds();
@@ -70,9 +91,12 @@ module.exports = function initPetMenu(ctx) {
     const cx = hit ? Math.round((hit.left + hit.right) / 2) : Math.round(bounds.x + bounds.width / 2);
     const cy = hit ? Math.round((hit.top + hit.bottom) / 2) : Math.round(bounds.y + bounds.height / 2);
     const wa = ctx.getNearestWorkArea(cx, cy);
-    const x = clamp(Math.round(cx - SIZE / 2), wa.x + EDGE_MARGIN, wa.x + wa.width - SIZE - EDGE_MARGIN);
-    const y = clamp(Math.round(cy - SIZE / 2), wa.y + EDGE_MARGIN, wa.y + wa.height - SIZE - EDGE_MARGIN);
-    return { x, y, width: SIZE, height: SIZE };
+    const spriteRight = hit ? Math.round(hit.right) : Math.round(bounds.x + bounds.width);
+    const desiredX = spriteRight + 6 - COLUMN_CENTRE_X;
+    const desiredY = cy - COLUMN_CENTRE_Y;
+    const x = clamp(desiredX, wa.x + EDGE_MARGIN, wa.x + wa.width - MENU_WIDTH - EDGE_MARGIN);
+    const y = clamp(desiredY, wa.y + EDGE_MARGIN, wa.y + wa.height - MENU_HEIGHT - EDGE_MARGIN);
+    return { x, y, width: MENU_WIDTH, height: MENU_HEIGHT };
   }
 
   function reveal() {

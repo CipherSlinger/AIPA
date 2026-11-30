@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
-/* SAO HUD grammar shared with update-bubble.html: near-black translucent
-   panels, cut corners, one accent per action, uppercase monospace. The window
-   itself is transparent — only the ring, its petals and the centre orb draw.
-
-   Two levels, one surface. MORE opens a second ring inside this same window;
-   the levels cross-fade rather than swapping, so the menu reads as one
-   instrument opening a notch, not two menus in sequence. */
+/* SAO menu grammar, taken from the three reference recreations rather than
+   invented: a vertical column of circular icon buttons on the left, and a
+   rectangular list that slides out to the right when a level opens, joined to
+   the column by a triangular arrowhead and a thin rule. Amber is the
+   interaction colour; the cyan belongs to the running/telemetry state HUD.
+   There is no skew, no chamfer, no orbit track and no glow halo — the only
+   effects are the border colour change, the fill, and the connector. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
   width: 100%;
@@ -23,1713 +23,295 @@ html, body {
 }
 body { position: relative; }
 
+/* ── Geometry ───────────────────────────────────────────────────────────────
+   The window is 272x480. Everything below is laid out from these numbers:
+   column at x20 (54px circles, 64px pitch), list at x106 (130px rows),
+   connector between the two, footer rows under the column. pet-menu.js and
+   the harness both use them. */
 :root {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.46, 0.64, 1);
-  --hud-text: #dff7f3;
-  --hud-muted: #7fa8a2;
-  --hud-accent: #3fe0c8;
-  --accent: #3fe0c8;
+  --amber: #f3af12;
+  --amber-fill: rgb(222, 166, 32);
+  --ink: #241a05;
+  --col-x: 20px;
+  --col-w: 54px;
+  --orb-top: 16px;
+  --icons-top: 82px;
+  --icon-step: 64px;
+  --list-x: 106px;
+  /* The reference row is 130px; that clips "ALL COMMANDS" at the 10px label
+     size this menu uses, so the list takes the 18px the window has left. */
+  --list-w: 148px;
+  --footer-top: 402px;
 
-  /* Dark is the default skin, so every token here carries today's literal.
-     A light panel is the same instrument in daylight: the surfaces turn to
-     the app's warm light family, text turns dark, and accent tints are
-     re-mixed for a light backdrop rather than merely inverted. */
-  --hud-surface-top: rgba(9, 23, 26, 0.97);
-  --hud-surface-bottom: rgba(4, 11, 13, 0.98);
-  --hud-surface-hover-top: rgba(11, 28, 32, 0.98);
-  --hud-surface-hover-bottom: rgba(5, 14, 17, 0.99);
-  --hud-surface-disabled-top: rgba(9, 19, 21, 0.95);
-  --hud-surface-disabled-bottom: rgba(5, 12, 14, 0.96);
-  --hud-surface-raised: rgba(4, 18, 20, 0.82);
-  --hud-surface-raised-hover: rgba(10, 34, 36, 0.92);
-  --hud-surface-soft: rgba(4, 18, 20, 0.72);
-  --hud-edge-base: rgba(4, 11, 13, 0.55);
-  --hud-edge-disabled: rgba(127, 168, 162, 0.22);
-
-  /* Percentages, not finished colours: the mix has to stay at the use site so
-     `var(--accent)` resolves to each petal's own inline accent, not to the
-     root default. */
-  --hud-face-tint: 14%;
-  --hud-face-tint-hover: 24%;
-  --hud-edge-mix: 38%;
-  --hud-accent-border-faint: rgba(63, 224, 200, 0.22);
-  --hud-accent-border-soft: rgba(63, 224, 200, 0.35);
-  --hud-accent-border: rgba(63, 224, 200, 0.55);
-  --hud-accent-border-strong: rgba(63, 224, 200, 0.7);
-  --hud-accent-glow: rgba(63, 224, 200, 0.28);
-  --hud-accent-glow-strong: rgba(63, 224, 200, 0.35);
-  --hud-accent-glow-focus: rgba(63, 224, 200, 0.38);
-
-  --hud-track: rgba(63, 224, 200, 0.16);
-  --hud-track-sweep: rgba(63, 224, 200, 0.5);
-  --hud-track-nested: rgba(185, 140, 255, 0.16);
-  --hud-track-nested-sweep: rgba(185, 140, 255, 0.5);
-  --hud-divider: rgba(127, 168, 162, 0.3);
-  --hud-text-soft: rgba(223, 247, 243, 0.66);
-  --hud-text-strong: rgba(223, 247, 243, 0.9);
-  --hud-text-faint: rgba(223, 247, 243, 0.45);
-  --hud-hint: rgba(127, 168, 162, 0.75);
-  --hud-gauge-label: rgba(127, 168, 162, 0.78);
-  --hud-label-shadow: rgba(223, 247, 243, 0.14);
-
-  --hud-orb-tint: rgba(63, 224, 200, 0.2);
-  --hud-orb-surface: rgba(4, 11, 13, 0.97);
-  --hud-orb-glow: rgba(63, 224, 200, 0.12);
-  --hud-orb-inset: rgba(63, 224, 200, 0.1);
-  --hud-orb-hover-glow: rgba(63, 224, 200, 0.3);
-  --hud-orb-hover-inset: rgba(63, 224, 200, 0.2);
-  --hud-orb-ring: rgba(63, 224, 200, 0.15);
-  --hud-orb-ring-top: rgba(63, 224, 200, 0.65);
-  --hud-back-border: rgba(185, 140, 255, 0.6);
-  --hud-back-tint: rgba(185, 140, 255, 0.2);
-  --hud-back-surface: rgba(4, 11, 13, 0.97);
-  --hud-back-glow: rgba(185, 140, 255, 0.14);
-  --hud-back-inset: rgba(185, 140, 255, 0.1);
-  --hud-back-hover-glow: rgba(185, 140, 255, 0.32);
-  --hud-back-hover-inset: rgba(185, 140, 255, 0.2);
-  --hud-back-ring: rgba(185, 140, 255, 0.15);
-  --hud-back-ring-top: rgba(185, 140, 255, 0.75);
-  --hud-back-border-strong: #b98cff;
-  --hud-dot-glow: rgba(63, 224, 200, 0.7);
+  /* Dark is the default skin: a dark column of dark glass circles with amber
+     interaction. The light skin below is the same geometry in daylight. */
+  --text: #eaf6f4;
+  --muted: #a9c2be;
+  --faint: #708684;
+  --col-border: rgba(150, 160, 164, 0.42);
+  --col-disc: rgba(10, 22, 26, 0.92);
+  --glyph: #dbe9e8;
+  --row-bg: rgba(12, 24, 28, 0.94);
+  --row-text: #eaf6f4;
+  --row-muted: #a9c2be;
+  --head-bg: rgba(12, 24, 28, 0.97);
+  --arrow-fill: #2e3c40;
+  --panel-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  --label-bg: rgba(12, 24, 28, 0.96);
+  --label-text: #eaf6f4;
+  --hint: #b8cbc8;
+  --footer-bg: rgba(8, 18, 21, 0.82);
+  --gauge-cpu: #3fe0c8;
+  --gauge-mem: #58a6ff;
+  --dot: #3fe0c8;
+  --dot-glow: rgba(63, 224, 200, 0.55);
 }
 
-/* Same ring, daylight — and daylight is not the dark skin inverted. The ring
-   is white ceramic and frosted glass: surfaces are translucent white that a
-   blur and a saturation lift turn into milk, edges are a double hairline
-   (teal-slate outside, near-white inside), and the teal etching stays
-   saturated instead of collapsing into grey. Text is a cool near-black slate;
-   muted tones keep enough headroom for the 8px micro-labels even where the
-   glass renders at its darkest. */
+/* Daylight: pale glass circles, white rows, the same amber. The reference
+   glyph rgb(185,183,183) measures 1.7:1 on its own disc and the reference
+   hover ink (cream on amber) measures 2.0:1, so both inks are deepened until
+   they pass their floor; every surface, border and fill is the reference's. */
 :root[data-mode="light"] {
-  --hud-text: #0f1f27;
-  --hud-muted: #2e444c;
-  --hud-accent: #0b7c74;
-
-  --hud-surface-top: rgba(255, 255, 255, 0.78);
-  --hud-surface-bottom: rgba(238, 246, 246, 0.64);
-  --hud-surface-hover-top: rgba(255, 255, 255, 0.9);
-  --hud-surface-hover-bottom: rgba(246, 252, 252, 0.78);
-  --hud-surface-disabled-top: rgba(240, 246, 246, 0.5);
-  --hud-surface-disabled-bottom: rgba(228, 237, 237, 0.46);
-  --hud-surface-raised: rgba(255, 255, 255, 0.66);
-  --hud-surface-raised-hover: rgba(255, 255, 255, 0.84);
-  --hud-surface-soft: rgba(250, 255, 255, 0.62);
-  --hud-edge-base: rgba(10, 46, 52, 0.82);
-  --hud-edge-disabled: rgba(46, 68, 76, 0.26);
-  /* The guide groove is a solid 1px line, deliberately quiet; the bright
-     rotating arc on the same track keeps the full --hud-track strength. */
-  --hud-guide: rgba(14, 80, 78, 0.34);
-  --hud-guide-nested: rgba(76, 29, 149, 0.3);
-
-  --hud-face-tint: 5.5%;
-  --hud-face-tint-hover: 15%;
-  --hud-edge-mix: 58%;
-  --hud-accent-border-faint: rgba(11, 124, 116, 0.42);
-  --hud-accent-border-soft: rgba(11, 124, 116, 0.55);
-  --hud-accent-border: rgba(11, 124, 116, 0.66);
-  --hud-accent-border-strong: rgba(11, 124, 116, 0.82);
-  --hud-accent-glow: rgba(11, 124, 116, 0.18);
-  --hud-accent-glow-strong: rgba(11, 124, 116, 0.24);
-  --hud-accent-glow-focus: rgba(11, 124, 116, 0.28);
-
-  --hud-track: rgba(14, 80, 78, 0.9);
-  --hud-track-sweep: rgba(11, 105, 102, 0.95);
-  --hud-track-nested: rgba(76, 29, 149, 0.8);
-  --hud-track-nested-sweep: rgba(76, 29, 149, 0.95);
-  --hud-divider: rgba(20, 35, 43, 0.7);
-  --hud-text-soft: rgba(15, 31, 39, 0.74);
-  --hud-text-strong: rgba(15, 31, 39, 0.92);
-  --hud-text-faint: rgba(15, 31, 39, 0.46);
-  --hud-hint: #3a5058;
-  --hud-gauge-label: #3a5058;
-  --hud-label-shadow: rgba(255, 255, 255, 0.9);
-
-  --hud-orb-tint: rgba(11, 124, 116, 0.18);
-  --hud-orb-surface: #f7fdfd;
-  --hud-orb-glow: rgba(11, 124, 116, 0.12);
-  --hud-orb-inset: rgba(11, 124, 116, 0.1);
-  --hud-orb-hover-glow: rgba(11, 124, 116, 0.26);
-  --hud-orb-hover-inset: rgba(11, 124, 116, 0.16);
-  --hud-orb-ring: rgba(11, 124, 116, 0.3);
-  --hud-orb-ring-top: rgba(11, 124, 116, 0.8);
-  --hud-back-border: rgba(76, 29, 149, 0.62);
-  --hud-back-tint: rgba(76, 29, 149, 0.14);
-  --hud-back-surface: #faf8ff;
-  --hud-back-glow: rgba(76, 29, 149, 0.12);
-  --hud-back-inset: rgba(76, 29, 149, 0.1);
-  --hud-back-hover-glow: rgba(76, 29, 149, 0.26);
-  --hud-back-hover-inset: rgba(76, 29, 149, 0.16);
-  --hud-back-ring: rgba(76, 29, 149, 0.3);
-  --hud-back-ring-top: rgba(76, 29, 149, 0.82);
-  --hud-back-border-strong: #5b21b6;
-  --hud-dot-glow: rgba(11, 124, 116, 0.55);
+  --text: #202a2f;
+  --muted: #48565c;
+  --faint: #66757b;
+  --col-border: rgba(118, 126, 130, 0.72);
+  --col-disc: rgba(255, 255, 255, 0.86);
+  --glyph: #58636a;
+  --row-bg: rgba(255, 255, 255, 0.9);
+  --row-text: #202a2f;
+  --row-muted: #4b565c;
+  --head-bg: rgba(255, 255, 255, 0.94);
+  --arrow-fill: rgb(212, 212, 212);
+  --panel-shadow: 0 6px 16px rgba(16, 42, 46, 0.16);
+  --label-bg: rgba(255, 255, 255, 0.95);
+  --label-text: #202a2f;
+  --hint: #4a555c;
+  /* Footer rows sit directly on the desktop, which can be any photograph;
+     each is a sub-info tag of the same glass as the rows rather than loose
+     type. */
+  --footer-bg: rgba(255, 255, 255, 0.92);
+  --gauge-cpu: #0b7c74;
+  --gauge-mem: #1d5fbf;
+  --dot: #0b7c74;
+  --dot-glow: rgba(11, 124, 116, 0.45);
 }
 
-/* Daylight guide: a machined groove, not a CAD construction line. The dashed
-   border becomes a solid 1px hairline at 34% strength; the rotating sweep is
-   tightened from a broad sector into a thin bright arc on the same groove. */
-:root[data-mode="light"] .track {
-  border-style: solid;
-  border-color: var(--hud-guide);
-}
-:root[data-mode="light"] .track--nested {
-  border-color: var(--hud-guide-nested);
-}
-:root[data-mode="light"] .track::after {
-  -webkit-mask: radial-gradient(circle, transparent 63.4%, #000 64.2%, #000 66%, transparent 66.8%);
-  mask: radial-gradient(circle, transparent 63.4%, #000 64.2%, #000 66%, transparent 66.8%);
-  opacity: 0.9;
-}
-
-/* ── Daylight surface treatment ──────────────────────────────────────────────
-   Everything here is scoped to data-mode="light" so the dark ring stays
-   byte-identical. The chip is frosted white glass: the desktop tints it
-   through a blur + saturation lift, the outer hairline carries the petal's
-   own hue, the inner hairline is near-white, and a contact shadow sits it on
-   the surface. Glow appears only for hover/focus/active; at rest the chip is
-   calm. */
-:root[data-mode="light"] .petal {
-  /* drop-shadow, not box-shadow: the face is clip-path-cut, so only a filter
-     follows the 45° notched silhouette. */
-  filter:
-    drop-shadow(0 1px 1px rgba(16, 42, 46, 0.16))
-    drop-shadow(0 6px 14px rgba(16, 42, 46, 0.08));
-}
-:root[data-mode="light"] .petal .face {
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) var(--hud-face-tint), transparent), transparent 58%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 46%),
-    linear-gradient(180deg, var(--hud-surface-top), var(--hud-surface-bottom));
-  -webkit-backdrop-filter: blur(14px) saturate(1.45);
-  backdrop-filter: blur(14px) saturate(1.45);
-  /* inner hairline + top sheen: the second half of the double edge. */
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.68),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-/* Faint etched grid. Felt, not read: 7px cells at 7% teal, masked away toward
-   the label side so the lettering never sits on a chequerboard. */
-:root[data-mode="light"] .petal .face::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgba(11, 124, 116, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(11, 124, 116, 0.055) 1px, transparent 1px);
-  background-size: 7px 7px;
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.12) 68%, transparent 100%);
-  mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.12) 68%, transparent 100%);
-  opacity: 0.6;
-}
-/* Glyph and hairline keep the petal's hue, deepened just enough to carve white
-   ceramic; the accent identity survives, the neon does not. */
-:root[data-mode="light"] .petal .glyph {
-  color: color-mix(in srgb, var(--accent) 58%, #0b2a30);
-  filter: none;
-}
-:root[data-mode="light"] .petal:hover .glyph,
-:root[data-mode="light"] .petal:focus-visible .glyph {
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent));
-}
-:root[data-mode="light"] .petal:hover,
-:root[data-mode="light"] .petal:focus-visible {
-  filter:
-    drop-shadow(0 1px 1px rgba(16, 42, 46, 0.18))
-    drop-shadow(0 8px 18px rgba(16, 42, 46, 0.1))
-    drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 34%, transparent));
-}
-:root[data-mode="light"] .petal:hover .face,
-:root[data-mode="light"] .petal:focus-visible .face {
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) var(--hud-face-tint-hover), transparent), transparent 68%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 46%),
-    linear-gradient(180deg, var(--hud-surface-hover-top), var(--hud-surface-hover-bottom));
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.72),
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    inset 0 0 16px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-/* Disabled stays glass, but quiet: no hover bloom, no contact lift. The base
-   disabled rules are more specific than some light rules, so restate here. */
-:root[data-mode="light"] .petal[aria-disabled="true"],
-:root[data-mode="light"] .petal[aria-disabled="true"]:hover,
-:root[data-mode="light"] .petal[aria-disabled="true"]:focus-visible {
-  filter: drop-shadow(0 1px 1px rgba(16, 42, 46, 0.1));
-}
-:root[data-mode="light"] .petal[aria-disabled="true"] .face {
-  background: linear-gradient(180deg, var(--hud-surface-disabled-top), var(--hud-surface-disabled-bottom));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38);
-}
-:root[data-mode="light"] .petal[aria-disabled="true"] .glyph { filter: none; }
-:root[data-mode="light"] .petal .key { opacity: 0.85; }
-:root[data-mode="light"] .petal[aria-disabled="true"] .key { opacity: 0.45; }
-
-/* The orb is machined white ceramic: a 1px accent rim sits inside a 1px
-   near-white outer rim, a soft specular hotspot catches the top-left, and a
-   tiny accent LED marks it as live. This is the object the eye lands on. */
-:root[data-mode="light"] .orb {
-  border-color: color-mix(in srgb, var(--hud-accent) 78%, transparent);
-  background:
-    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.6) 10%, rgba(255, 255, 255, 0) 40%),
-    radial-gradient(circle at 50% 32%, #ffffff 0%, var(--hud-orb-surface) 58%, #eef7f7 100%);
-  -webkit-backdrop-filter: blur(12px) saturate(1.3);
-  backdrop-filter: blur(12px) saturate(1.3);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.95),
-    0 2px 5px rgba(16, 42, 46, 0.16),
-    0 12px 30px rgba(16, 42, 46, 0.1),
-    inset 0 0 18px var(--hud-orb-inset),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-:root[data-mode="light"] .orb::after {
-  content: "";
-  position: absolute;
-  top: 11px;
-  right: 13px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--hud-accent);
-  box-shadow: 0 0 6px var(--hud-dot-glow);
-  pointer-events: none;
-}
-:root[data-mode="light"] .orb:hover,
-:root[data-mode="light"] .orb:focus-visible {
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.98),
-    0 2px 5px rgba(16, 42, 46, 0.16),
-    0 12px 30px rgba(16, 42, 46, 0.1),
-    0 0 26px var(--hud-orb-hover-glow),
-    inset 0 0 22px var(--hud-orb-hover-inset),
-    inset 0 1px 0 rgba(255, 255, 255, 1);
-}
-:root[data-mode="light"] .orb.is-back {
-  background:
-    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.55) 10%, rgba(255, 255, 255, 0) 40%),
-    radial-gradient(circle at 50% 32%, #ffffff 0%, var(--hud-back-surface) 60%, #f2edff 100%);
-}
-:root[data-mode="light"] .orb.is-back::after {
-  background: #6d28d9;
-  box-shadow: 0 0 6px rgba(109, 40, 217, 0.5);
-}
-:root[data-mode="light"] .orb.is-back:hover,
-:root[data-mode="light"] .orb.is-back:focus-visible {
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.98),
-    0 2px 5px rgba(16, 42, 46, 0.16),
-    0 12px 30px rgba(16, 42, 46, 0.1),
-    0 0 26px var(--hud-back-hover-glow),
-    inset 0 0 22px var(--hud-back-hover-inset),
-    inset 0 1px 0 rgba(255, 255, 255, 1);
-}
-
-/* The small floating chips (running conversation, +N, Retry) are the same
-   glass, a size down. The RUNNING chip gets a crisp solid hairline of its own
-   so it reads as a machined cut-out rather than a dotted outline. */
-:root[data-mode="light"] .running.is-session,
-:root[data-mode="light"] .sessions-overflow,
-:root[data-mode="light"] .session-retry {
-  -webkit-backdrop-filter: blur(10px) saturate(1.4);
-  backdrop-filter: blur(10px) saturate(1.4);
-  box-shadow:
-    0 1px 2px rgba(16, 42, 46, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
-}
-:root[data-mode="light"] .running.is-session {
-  border: 1px solid color-mix(in srgb, var(--hud-accent) 55%, rgba(18, 64, 70, 0.45));
-}
-
-/* Without backdrop-filter the milk would be see-through; fall back to an
-   opaque porcelain neutral rather than the old grey slab. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root[data-mode="light"] .petal .face { background-color: #f4fafa; }
-  :root[data-mode="light"] .running.is-session,
-  :root[data-mode="light"] .sessions-overflow,
-  :root[data-mode="light"] .session-retry,
-  :root[data-mode="light"] .orb { background-color: #f6fbfb; }
-}
-
-/* ════════════════════════════════════════════════════════════════════════
-   Harness-only light-ring directions (Contract P). Scoped to
-   data-mode="light" + data-variant, so dark mode and the shipped light ring
-   are byte-identical when no variant is requested. No geometry, hit area,
-   keyboard map or behaviour changes here — only surface, edge and glyph
-   paint. The three directions are deliberately structural, not tonal.
-   ════════════════════════════════════════════════════════════════════════ */
-
-/* ── Direction A — Etched mono ──────────────────────────────────────────
-   One machined plate. Every chip has the same neutral-slate outline; the
-   per-petal hue survives only as a 2px left edge band and the glyph. The
-   face is semi-transparent white glass with a 2.5% hue tint that fades out
-   before the label, so no chip reads as a coloured slab. */
-:root[data-mode="light"][data-variant="A"] {
-  --hud-text: #0b1b22;
-  --hud-text-strong: #0b1b22;
-  --hud-text-soft: #24363e;
-  --hud-text-faint: #3c4e56;
-  --hud-muted: #22343c;
-  --hud-hint: #22343c;
-  --hud-gauge-label: #22343c;
-  --hud-guide: rgba(20, 38, 44, 0.82);
-  --hud-guide-nested: rgba(34, 30, 44, 0.82);
-  --a-glass: rgba(255, 255, 255, 0.55);
-  --a-hairline: rgba(20, 38, 44, 0.74);
-}
-/* No filter on the button: a filter on an ancestor isolates the backdrop,
-   which would make the glass sample the window's black instead of the
-   desktop. The machined outline is the only lift this direction needs. */
-:root[data-mode="light"][data-variant="A"] .petal {
-  filter: none;
-}
-:root[data-mode="light"][data-variant="A"] .petal .edge {
-  /* A border, not a filled slab: the face is translucent, and a full-chip
-     edge behind it would show through and turn the glass grey. */
-  background: transparent;
-  border: 1px solid var(--a-hairline);
-}
-:root[data-mode="light"][data-variant="A"] .petal .face {
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 2.5%, transparent), transparent 24%),
-    var(--a-glass);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
-  /* No backdrop-filter here, so a filtered face is safe and gives the
-     machined plate its contact shadow. */
-  filter:
-    drop-shadow(0 1px 1px rgba(16, 42, 46, 0.12))
-    drop-shadow(0 5px 12px rgba(16, 42, 46, 0.06));
-}
-:root[data-mode="light"][data-variant="A"] .petal .face::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  /* Mixed at the use site so var(--accent) is this petal's own inline hue. */
-  background: color-mix(in srgb, var(--accent) 40%, #10242a);
-  pointer-events: none;
-}
-:root[data-mode="light"][data-variant="A"] .petal .glyph {
-  color: color-mix(in srgb, var(--accent) 45%, #0b1b22);
-  filter: none;
-}
-:root[data-mode="light"][data-variant="A"] .petal .label {
-  color: var(--hud-text);
-  text-shadow: none;
-}
-:root[data-mode="light"][data-variant="A"] .petal .key {
-  top: 1px;
-  right: 12px;
-  padding: 1px 2px;
-  border: 1px solid var(--a-hairline);
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.28);
-  color: var(--hud-muted);
-  opacity: 1;
-  font-size: 6.5px;
-}
-:root[data-mode="light"][data-variant="A"] .petal--nested .key {
-  top: 1px;
-  right: 9px;
-}
-:root[data-mode="light"][data-variant="A"] .petal:hover .edge,
-:root[data-mode="light"][data-variant="A"] .petal:focus-visible .edge {
-  background: transparent;
-  border-color: rgba(16, 32, 38, 0.86);
-}
-:root[data-mode="light"][data-variant="A"] .petal:hover .face,
-:root[data-mode="light"][data-variant="A"] .petal:focus-visible .face {
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 3%, transparent), transparent 28%),
-    rgba(255, 255, 255, 0.68);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.72);
-}
-:root[data-mode="light"][data-variant="A"] .petal:hover .face::before,
-:root[data-mode="light"][data-variant="A"] .petal:focus-visible .face::before {
-  background: color-mix(in srgb, var(--accent) 72%, #10242a);
-}
-:root[data-mode="light"][data-variant="A"] .petal:hover .glyph,
-:root[data-mode="light"][data-variant="A"] .petal:focus-visible .glyph {
-  color: color-mix(in srgb, var(--accent) 62%, #0b1b22);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 30%, transparent));
-}
-:root[data-mode="light"][data-variant="A"] .petal[aria-disabled="true"] .face {
-  background: rgba(255, 255, 255, 0.4);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
-}
-:root[data-mode="light"][data-variant="A"] .petal[aria-disabled="true"] .edge {
-  background: transparent;
-  border-color: rgba(20, 38, 44, 0.32);
-}
-:root[data-mode="light"][data-variant="A"] .petal[aria-disabled="true"] .face::before {
-  background: rgba(34, 52, 60, 0.45);
-}
-:root[data-mode="light"][data-variant="A"] .petal[aria-disabled="true"] .glyph {
-  color: var(--hud-muted);
-  opacity: 0.55;
-  filter: none;
-}
-:root[data-mode="light"][data-variant="A"] .orb {
-  border-color: rgba(20, 38, 44, 0.62);
-  background:
-    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.35) 18%, rgba(255, 255, 255, 0) 52%),
-    rgba(255, 255, 255, 0.72);
-  -webkit-backdrop-filter: blur(12px) saturate(1.08);
-  backdrop-filter: blur(12px) saturate(1.08);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.7),
-    0 2px 6px rgba(16, 42, 46, 0.14),
-    0 10px 26px rgba(16, 42, 46, 0.08),
-    inset 0 0 0 2px var(--hud-accent-border-faint);
-}
-:root[data-mode="light"][data-variant="A"] .orb:hover,
-:root[data-mode="light"][data-variant="A"] .orb:focus-visible {
-  border-color: var(--hud-accent);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.8),
-    0 2px 6px rgba(16, 42, 46, 0.14),
-    0 10px 26px rgba(16, 42, 46, 0.08),
-    0 0 22px var(--hud-orb-hover-glow),
-    inset 0 0 0 2px var(--hud-accent-border);
-}
-:root[data-mode="light"][data-variant="A"] .orb.is-back {
-  border-color: rgba(76, 29, 149, 0.62);
-  background:
-    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.35) 18%, rgba(255, 255, 255, 0) 52%),
-    rgba(255, 255, 255, 0.72);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.7),
-    0 2px 6px rgba(16, 42, 46, 0.14),
-    0 10px 26px rgba(16, 42, 46, 0.08),
-    inset 0 0 0 2px var(--hud-back-border);
-}
-:root[data-mode="light"][data-variant="A"] .running.is-session,
-:root[data-mode="light"][data-variant="A"] .sessions-overflow,
-:root[data-mode="light"][data-variant="A"] .session-retry {
-  border: 1px solid var(--a-hairline);
-  background: rgba(255, 255, 255, 0.66);
-  color: var(--hud-text);
-  -webkit-backdrop-filter: blur(10px) saturate(1.06);
-  backdrop-filter: blur(10px) saturate(1.06);
-  box-shadow: 0 1px 2px rgba(16, 42, 46, 0.1);
-}
-:root[data-mode="light"][data-variant="A"] .running.is-session:hover,
-:root[data-mode="light"][data-variant="A"] .running.is-session:focus-visible,
-:root[data-mode="light"][data-variant="A"] .sessions-overflow:hover,
-:root[data-mode="light"][data-variant="A"] .sessions-overflow:focus-visible,
-:root[data-mode="light"][data-variant="A"] .session-retry:hover,
-:root[data-mode="light"][data-variant="A"] .session-retry:focus-visible {
-  border-color: var(--hud-accent-border-strong);
-  background: rgba(255, 255, 255, 0.8);
-}
-:root[data-mode="light"][data-variant="A"] .sessions-head,
-:root[data-mode="light"][data-variant="A"] .session-status {
-  color: var(--hud-muted);
-}
-
-/* ── Direction B — Porcelain instrument ─────────────────────────────────
-   A white lab instrument: 94–97% opaque porcelain chips, one neutral slate
-   hairline around every plate, and no per-petal fill at rest. Colour appears
-   only in the glyph, and on the hovered/focused petal as a 1px accent edge
-   plus a faint wash. The centre orb is the same porcelain with a thin accent
-   ring. */
-:root[data-mode="light"][data-variant="B"] {
-  --hud-text: #102329;
-  --hud-text-strong: #102329;
-  --hud-text-soft: #24363e;
-  --hud-text-faint: #3c4e56;
-  --hud-muted: #22343c;
-  --hud-hint: #22343c;
-  --hud-gauge-label: #22343c;
-  --hud-guide: rgba(22, 40, 46, 0.8);
-  --hud-guide-nested: rgba(42, 30, 54, 0.82);
-  --b-face-base: rgba(255, 255, 255, 0.94);
-  --b-hairline: rgba(26, 44, 52, 0.62);
-}
-:root[data-mode="light"][data-variant="B"] .petal {
-  filter:
-    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.1))
-    drop-shadow(0 4px 10px rgba(16, 42, 46, 0.05));
-}
-:root[data-mode="light"][data-variant="B"] .petal .edge {
-  background: var(--b-hairline);
-}
-:root[data-mode="light"][data-variant="B"] .petal .face {
-  background-color: var(--b-face-base);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(248, 250, 250, 0.9));
-  -webkit-backdrop-filter: blur(8px) saturate(1.02);
-  backdrop-filter: blur(8px) saturate(1.02);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.85),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-:root[data-mode="light"][data-variant="B"] .petal .face::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 48%);
-}
-:root[data-mode="light"][data-variant="B"] .petal .glyph {
-  color: color-mix(in srgb, var(--accent) 52%, #102329);
-  filter: none;
-}
-:root[data-mode="light"][data-variant="B"] .petal .label {
-  color: var(--hud-text);
-  text-shadow: none;
-}
-:root[data-mode="light"][data-variant="B"] .petal .key {
-  color: var(--hud-muted);
-  opacity: 1;
-}
-:root[data-mode="light"][data-variant="B"] .petal:hover .edge,
-:root[data-mode="light"][data-variant="B"] .petal:focus-visible .edge {
-  background: color-mix(in srgb, var(--accent) 62%, #1c343c);
-}
-:root[data-mode="light"][data-variant="B"] .petal:hover .face,
-:root[data-mode="light"][data-variant="B"] .petal:focus-visible .face {
-  background-color: #ffffff;
-  background-image:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%),
-    linear-gradient(180deg, #ffffff, rgba(248, 250, 250, 0.98));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 1);
-}
-:root[data-mode="light"][data-variant="B"] .petal:hover .glyph,
-:root[data-mode="light"][data-variant="B"] .petal:focus-visible .glyph {
-  color: color-mix(in srgb, var(--accent) 64%, #102329);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 32%, transparent));
-}
-:root[data-mode="light"][data-variant="B"] .petal[aria-disabled="true"] .face {
-  background-color: rgba(246, 248, 248, 0.9);
-  background-image: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
-}
-:root[data-mode="light"][data-variant="B"] .petal[aria-disabled="true"] .edge {
-  background: rgba(26, 44, 52, 0.3);
-}
-:root[data-mode="light"][data-variant="B"] .petal[aria-disabled="true"] .glyph {
-  color: var(--hud-muted);
-  opacity: 0.55;
-  filter: none;
-}
-:root[data-mode="light"][data-variant="B"] .orb {
-  border-color: color-mix(in srgb, var(--hud-accent) 68%, transparent);
-  background: radial-gradient(circle at 50% 32%, #ffffff 0%, #fbfcfc 72%);
-  -webkit-backdrop-filter: blur(8px) saturate(1.02);
-  backdrop-filter: blur(8px) saturate(1.02);
-  box-shadow:
-    0 0 0 1px rgba(26, 44, 52, 0.28),
-    0 2px 6px rgba(16, 42, 46, 0.14),
-    0 10px 26px rgba(16, 42, 46, 0.08),
-    inset 0 0 0 1px rgba(11, 124, 116, 0.16);
-}
-:root[data-mode="light"][data-variant="B"] .orb:hover,
-:root[data-mode="light"][data-variant="B"] .orb:focus-visible {
-  border-color: var(--hud-accent);
-  box-shadow:
-    0 0 0 1px rgba(26, 44, 52, 0.3),
-    0 2px 6px rgba(16, 42, 46, 0.14),
-    0 10px 26px rgba(16, 42, 46, 0.08),
-    0 0 22px var(--hud-orb-hover-glow),
-    inset 0 0 0 1px var(--hud-accent-border);
-}
-:root[data-mode="light"][data-variant="B"] .orb.is-back {
-  border-color: rgba(76, 29, 149, 0.62);
-  background: radial-gradient(circle at 50% 32%, #ffffff 0%, #faf8ff 72%);
-  box-shadow:
-    0 0 0 1px rgba(26, 44, 52, 0.28),
-    0 2px 6px rgba(16, 42, 46, 0.14),
-    0 10px 26px rgba(16, 42, 46, 0.08),
-    inset 0 0 0 1px rgba(76, 29, 149, 0.16);
-}
-:root[data-mode="light"][data-variant="B"] .running.is-session,
-:root[data-mode="light"][data-variant="B"] .sessions-overflow,
-:root[data-mode="light"][data-variant="B"] .session-retry {
-  border: 1px solid var(--b-hairline);
-  background: var(--b-face-base);
-  color: var(--hud-text);
-  -webkit-backdrop-filter: blur(8px) saturate(1.02);
-  backdrop-filter: blur(8px) saturate(1.02);
-  box-shadow: 0 1px 2px rgba(16, 42, 46, 0.1);
-}
-:root[data-mode="light"][data-variant="B"] .running.is-session:hover,
-:root[data-mode="light"][data-variant="B"] .running.is-session:focus-visible {
-  border-color: var(--hud-accent-border);
-  background: #ffffff;
-}
-:root[data-mode="light"][data-variant="B"] .sessions-overflow:hover,
-:root[data-mode="light"][data-variant="B"] .sessions-overflow:focus-visible,
-:root[data-mode="light"][data-variant="B"] .session-retry:hover,
-:root[data-mode="light"][data-variant="B"] .session-retry:focus-visible {
-  border-color: var(--hud-accent-border-strong);
-  background: #ffffff;
-}
-:root[data-mode="light"][data-variant="B"] .sessions-head,
-:root[data-mode="light"][data-variant="B"] .session-status {
-  color: var(--hud-muted);
-}
-
-/* ── Direction C — Floating labels ──────────────────────────────────────
-   No chip plates. Glyph + wide-tracked label float on the wallpaper over a
-   feathered frosted halo; a 1px deep-hue underline sits under the label and
-   the key hint is a superscript numeral with its own tiny halo. Only the
-   active petal gets a full frosted plate and a coloured hairline. The track
-   and orb are the only solid geometry in the composition. */
-:root[data-mode="light"][data-variant="C"] {
-  --hud-text: #102329;
-  --hud-text-strong: #102329;
-  --hud-text-soft: #24363e;
-  --hud-text-faint: #3c4e56;
-  --hud-muted: #22343c;
-  --hud-hint: #22343c;
-  --hud-gauge-label: #22343c;
-  --hud-guide: rgba(10, 52, 50, 0.9);
-  --hud-guide-nested: rgba(44, 20, 80, 0.9);
-  --c-halo: rgba(252, 253, 253, 0.7);
-  --c-hairline: rgba(20, 38, 44, 0.9);
-}
-:root[data-mode="light"][data-variant="C"] .petal {
-  filter: none;
-}
-:root[data-mode="light"][data-variant="C"] .petal .edge {
-  background: transparent;
-  border: 1px solid transparent;
-  clip-path: none;
-  border-radius: 4px;
-}
-:root[data-mode="light"][data-variant="C"] .petal .face {
-  clip-path: none;
-  border-radius: 4px;
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-}
-:root[data-mode="light"][data-variant="C"] .petal .face::before {
-  content: "";
-  position: absolute;
-  left: 4px;
-  right: 20px;
-  top: 5px;
-  bottom: 5px;
-  border-radius: 6px;
-  background-color: var(--c-halo);
-  -webkit-backdrop-filter: blur(12px) saturate(1.15);
-  backdrop-filter: blur(12px) saturate(1.15);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 80%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 12%, #000 80%, transparent 100%);
-  pointer-events: none;
-}
-:root[data-mode="light"][data-variant="C"] .petal .face::after {
-  content: "";
-  position: absolute;
-  left: 38px;
-  right: 26px;
-  top: auto;
-  bottom: 5px;
-  height: 1px;
-  /* Mixed here, not on :root: each petal's underline keeps its own hue. */
-  background: color-mix(in srgb, var(--accent) 38%, #14242a);
-  opacity: 0.95;
-}
-:root[data-mode="light"][data-variant="C"] .petal--nested .face::before {
-  left: 2px;
-  right: 14px;
-  top: 4px;
-  bottom: 4px;
-}
-:root[data-mode="light"][data-variant="C"] .petal--nested .face::after {
-  left: 26px;
-  right: 22px;
-  bottom: 4px;
-}
-:root[data-mode="light"][data-variant="C"] .petal--session .face::before {
-  left: 2px;
-  right: 10px;
-}
-:root[data-mode="light"][data-variant="C"] .petal--session .face::after {
-  left: 8px;
-  right: 30px;
-}
-:root[data-mode="light"][data-variant="C"] .petal .glyph {
-  color: color-mix(in srgb, var(--accent) 42%, #12242b);
-  filter: none;
-}
-:root[data-mode="light"][data-variant="C"] .petal .label {
-  color: var(--hud-text);
-  text-shadow: none;
-}
-:root[data-mode="light"][data-variant="C"] .petal .key {
-  top: 0;
-  right: 7px;
-  padding: 1px 3px;
-  border-radius: 2px;
-  background: rgba(252, 253, 253, 0.78);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  color: var(--hud-muted);
-  opacity: 1;
-  font-size: 7px;
-}
-:root[data-mode="light"][data-variant="C"] .petal--nested .key {
-  right: 5px;
-}
-:root[data-mode="light"][data-variant="C"] .petal .when {
-  color: var(--hud-muted);
-  text-shadow: 0 0 5px rgba(255, 255, 255, 0.9), 0 0 9px rgba(255, 255, 255, 0.75);
-}
-:root[data-mode="light"][data-variant="C"] .petal:hover,
-:root[data-mode="light"][data-variant="C"] .petal:focus-visible {
-  /* The lift lives on the face (no filter ancestor, so the plate's glass
-     keeps sampling the wallpaper rather than the transparent window). */
-  filter: none;
-}
-:root[data-mode="light"][data-variant="C"] .petal:hover .edge,
-:root[data-mode="light"][data-variant="C"] .petal:focus-visible .edge {
-  background: transparent;
-  border-color: color-mix(in srgb, var(--accent) 58%, #1a3038);
-}
-:root[data-mode="light"][data-variant="C"] .petal:hover .face,
-:root[data-mode="light"][data-variant="C"] .petal:focus-visible .face {
-  background: rgba(255, 255, 255, 0.62);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  backdrop-filter: blur(16px) saturate(1.2);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
-    0 1px 2px rgba(16, 42, 46, 0.14),
-    0 6px 16px rgba(16, 42, 46, 0.08);
-}
-:root[data-mode="light"][data-variant="C"] .petal:hover .face::before,
-:root[data-mode="light"][data-variant="C"] .petal:focus-visible .face::before {
-  opacity: 0;
-}
-:root[data-mode="light"][data-variant="C"] .petal:hover .glyph,
-:root[data-mode="light"][data-variant="C"] .petal:focus-visible .glyph {
-  color: color-mix(in srgb, var(--accent) 58%, #102329);
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 30%, transparent));
-}
-:root[data-mode="light"][data-variant="C"] .petal[aria-disabled="true"] .face {
-  background: transparent;
-  box-shadow: none;
-}
-:root[data-mode="light"][data-variant="C"] .petal[aria-disabled="true"] .edge {
-  background: transparent;
-  border-color: transparent;
-}
-:root[data-mode="light"][data-variant="C"] .petal[aria-disabled="true"] .face::before {
-  background-color: rgba(250, 252, 252, 0.5);
-}
-:root[data-mode="light"][data-variant="C"] .petal[aria-disabled="true"] .glyph {
-  color: var(--hud-muted);
-  opacity: 0.5;
-  filter: none;
-}
-:root[data-mode="light"][data-variant="C"] .orb {
-  border-color: color-mix(in srgb, var(--hud-accent) 66%, transparent);
-  background: radial-gradient(circle at 48% 30%, #ffffff 0%, #f5f9f9 72%);
-  -webkit-backdrop-filter: blur(8px) saturate(1.02);
-  backdrop-filter: blur(8px) saturate(1.02);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.9),
-    0 2px 6px rgba(16, 42, 46, 0.16),
-    0 12px 30px rgba(16, 42, 46, 0.1),
-    inset 0 0 0 1px rgba(11, 124, 116, 0.18);
-}
-:root[data-mode="light"][data-variant="C"] .orb:hover,
-:root[data-mode="light"][data-variant="C"] .orb:focus-visible {
-  border-color: var(--hud-accent);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.95),
-    0 2px 6px rgba(16, 42, 46, 0.16),
-    0 12px 30px rgba(16, 42, 46, 0.1),
-    0 0 24px var(--hud-orb-hover-glow),
-    inset 0 0 0 1px var(--hud-accent-border);
-}
-:root[data-mode="light"][data-variant="C"] .orb.is-back {
-  border-color: rgba(76, 29, 149, 0.62);
-  background: radial-gradient(circle at 48% 30%, #ffffff 0%, #faf8ff 72%);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.9),
-    0 2px 6px rgba(16, 42, 46, 0.16),
-    0 12px 30px rgba(16, 42, 46, 0.1),
-    inset 0 0 0 1px rgba(76, 29, 149, 0.18);
-}
-:root[data-mode="light"][data-variant="C"] .running.is-session,
-:root[data-mode="light"][data-variant="C"] .sessions-overflow,
-:root[data-mode="light"][data-variant="C"] .session-retry {
-  border: 1px solid rgba(26, 44, 52, 0.55);
-  background: rgba(255, 255, 255, 0.66);
-  color: var(--hud-text);
-  -webkit-backdrop-filter: blur(10px) saturate(1.12);
-  backdrop-filter: blur(10px) saturate(1.12);
-  box-shadow: 0 1px 2px rgba(16, 42, 46, 0.12);
-}
-:root[data-mode="light"][data-variant="C"] .running.is-session:hover,
-:root[data-mode="light"][data-variant="C"] .running.is-session:focus-visible {
-  border-color: var(--hud-accent-border);
-  background: rgba(255, 255, 255, 0.8);
-}
-:root[data-mode="light"][data-variant="C"] .sessions-overflow:hover,
-:root[data-mode="light"][data-variant="C"] .sessions-overflow:focus-visible,
-:root[data-mode="light"][data-variant="C"] .session-retry:hover,
-:root[data-mode="light"][data-variant="C"] .session-retry:focus-visible {
-  border-color: var(--hud-accent-border-strong);
-  background: rgba(255, 255, 255, 0.82);
-}
-:root[data-mode="light"][data-variant="C"] .sessions-head,
-:root[data-mode="light"][data-variant="C"] .session-status {
-  padding: 2px 7px;
-  border-radius: 3px;
-  background: rgba(252, 253, 253, 0.7);
-  -webkit-backdrop-filter: blur(8px) saturate(1.1);
-  backdrop-filter: blur(8px) saturate(1.1);
-  color: var(--hud-muted);
-}
-
-/* ── Direction D — System window (SAO reference) ─────────────────────────
-   Built literally from the QWQCode/SAO-UI HP-bar reference:
-     • skewed parallelogram segments (the reference is skewX(-30deg); the
-       ring's radial angles need a milder -16deg outer / -12deg nested, with
-       the text counter-skewed so labels stay upright),
-     • a flat rgba(255,255,255,0.45) fill — not a gradient,
-     • depth from the reference's dark sheen overlay and 2px inset shadow,
-     • a 2px accent edge, 3px on the right,
-     • the key hint becomes the reference's filled, skewed badge.
-   One accent for the whole menu, as in the reference: the same cyan family
-   draws every segment, every level and every badge. State is carried by the
-   glyph and the label, never by a second hue. Dark mode keeps its own skin. */
-:root[data-mode="light"][data-variant="D"] {
-  --hud-text: #102329;
-  --hud-text-strong: #102329;
-  --hud-text-soft: #24363e;
-  --hud-text-faint: #3c4e56;
-  --hud-muted: #22343c;
-  --hud-hint: #22343c;
-  --hud-gauge-label: #22343c;
-  --hud-accent: #0a6b80;
-  --hud-accent-border-faint: rgba(10, 124, 149, 0.4);
-  --hud-accent-border-soft: rgba(10, 124, 149, 0.55);
-  --hud-accent-border: rgba(10, 124, 149, 0.72);
-  --hud-accent-border-strong: rgba(8, 100, 122, 0.9);
-  --hud-accent-glow: rgba(10, 140, 168, 0.22);
-  --hud-accent-glow-strong: rgba(10, 140, 168, 0.32);
-  --hud-orb-ring: rgba(10, 124, 149, 0.35);
-  --hud-orb-ring-top: rgba(10, 140, 168, 0.85);
-  --hud-orb-inset: rgba(10, 124, 149, 0.12);
-  --hud-orb-hover-inset: rgba(10, 124, 149, 0.18);
-  --hud-track: rgb(3, 52, 63);
-  --hud-track-sweep: rgba(10, 140, 168, 0.95);
-  --hud-track-nested: rgb(3, 52, 63);
-  --hud-track-nested-sweep: rgba(10, 140, 168, 0.95);
-  --hud-guide: rgb(3, 52, 63);
-  --hud-guide-nested: rgb(3, 52, 63);
-  /* The reference uses 0.45, which is right over anime footage but leaves text
-     at 4.91:1 and glyphs at 1.88:1 over a dark wallpaper. 0.58 keeps the glass
-     reading as glass while lifting both back over their thresholds. */
-  --d-face: rgba(234, 251, 255, 0.47);
-  --d-cyan: #00bfff;
-  --d-violet: #00bfff;
-  --d-edge-cyan: #1bd6f2;
-  --d-edge-violet: #1bd6f2;
-  --d-badge: #25d8f2;
-  --d-badge-ink: #041f27;
-  /* One instrument, one hue: the back orb is the same cyan, not the light
-     theme's violet navigation accent. */
-  --hud-back-border: rgba(10, 124, 149, 0.62);
-  --hud-back-border-strong: #0a7c95;
-  --hud-back-glow: rgba(10, 140, 168, 0.14);
-  --hud-back-ring: rgba(10, 124, 149, 0.22);
-  --hud-back-ring-top: rgba(10, 198, 224, 0.9);
-  --hud-back-tint: rgba(10, 140, 168, 0.16);
-  --hud-back-surface: #f7fdfd;
-}
-:root[data-mode="light"][data-variant="D"] .ring {
-  /* The reference sets its HUD in a squarish techno face, not a terminal
-     mono. Bahnschrift is the closest system face on Windows; the terminal
-     panel and dark ring keep Cascadia. */
-  font-family: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  font-stretch: semi-condensed;
-}
-:root[data-mode="light"][data-variant="D"] #petals .petal .label {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-  /* The outer plates have no .text wrapper (glyph, label and key are direct
-     children of the sheared face), so the label alone kept the face's -30deg
-     shear and read as fake italic. Nested and session labels already cancel
-     their slant; this restores the reference's upright HUD type on the ring
-     that carries the cut. */
-  transform: skewX(30deg);
-}
-:root[data-mode="light"][data-variant="D"] .petal .key {
-  font-family: Bahnschrift, "Segoe UI", sans-serif;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-:root[data-mode="light"][data-variant="D"] .petal {
-  /* No filter shadow on the translucent petal: a drop-shadow under a 52%
-     face casts the plate's own silhouette *through* the glass and turns it
-     grey. The reference bar is a pane set into the scene, not a card. */
-  filter: none;
-}
-/* The guide and its sweep are the instrument's live current. The dark ink
-   circle read as drafting construction; here the groove is a dim lit channel
-   and the rotating sector is a wide, glowing arc riding inside it. */
-:root[data-mode="light"][data-variant="D"] .track {
-  border-style: solid;
-  border-color: rgba(10, 198, 224, 0.66);
-  box-shadow:
-    0 0 8px rgba(10, 198, 224, 0.32),
-    /* A machined channel, not a drafting circle: the 1px lit border sits on a
-       2px dark cut with a 1px catch-light on the inner wall, the same layered
-       edge the plates use. The old single 1px inset read as pencil on light. */
-    inset 0 0 0 2px rgba(3, 32, 42, 0.5),
-    inset 0 0 0 3px rgba(255, 255, 255, 0.4),
-    inset 0 0 10px rgba(10, 198, 224, 0.1),
-    0 0 36px rgba(34, 211, 238, 0.14);
-}
-/* A second, dimmer concentric ring: the instrument has depth beyond the
-   groove the petals ride on, and the extra circle ties five separate plates
-   into one dial. */
-:root[data-mode="light"][data-variant="D"] .track::before {
-  content: "";
-  position: absolute;
-  inset: -11px;
-  border-radius: 50%;
-  border: 1px solid rgba(34, 211, 238, 0.2);
-  box-shadow: 0 0 14px rgba(34, 211, 238, 0.08);
-  pointer-events: none;
-}
-@keyframes dSweep { from { transform: rotate(138deg); } to { transform: rotate(498deg); } }
-:root[data-mode="light"][data-variant="D"] .track::after {
-  /* A hot white core inside a wide cyan comet, phased so it opens in the
-     lower-right gap rather than hidden under the top plate. The animation is
-     the same 5.5s orbit, only its starting angle moves. */
-  transform: rotate(138deg);
-  animation-name: dSweep;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0 62%,
-    rgba(10, 198, 224, 0.2) 72%,
-    #35e6ff 82%,
-    #e8fdff 85.5%,
-    rgba(232, 253, 255, 0) 91%,
-    transparent 100%
-  );
-  -webkit-mask: radial-gradient(circle, transparent 62%, #000 63.2%, #000 68.4%, transparent 69.4%);
-  mask: radial-gradient(circle, transparent 62%, #000 63.2%, #000 68.4%, transparent 69.4%);
-  filter: drop-shadow(0 0 6px rgba(60, 230, 255, 0.95));
-  opacity: 1;
-}
-:root[data-mode="light"][data-variant="D"] .petal .edge {
-  background: transparent;
-  border: 2px solid var(--d-edge-cyan);
-  border-right-width: 3px;
-  clip-path: none;
-  border-radius: 0;
-  transform: skewX(-30deg);
-  box-shadow:
-    0 0 3px rgba(60, 230, 255, 0.9),
-    0 0 8px rgba(34, 211, 238, 0.2);
-}
-:root[data-mode="light"][data-variant="D"] .petal .face {
-  inset: 2px 3px 2px 2px;
-  clip-path: none;
-  border-radius: 0;
-  transform: skewX(-30deg);
-  /* Flat glass, as the reference: the sheen and the lit rim carry the depth;
-     a tinted gradient inside the plate read as a web-card wash, not a fill. */
-  background: var(--d-face);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  /* Thin dark definition line plus a catch-light on the lower/right lip: the
-     reference's inset shadow gives the pane a machined thickness. */
-  box-shadow:
-    inset 0 0 0 1px rgba(3, 24, 32, 0.72),
-    inset -1px -1px 0 rgba(255, 255, 255, 0.55);
-}
-:root[data-mode="light"][data-variant="D"] .petal .face::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 16px;
-  pointer-events: none;
-  /* The reference's top third is a pane of darker glass with a soft but
-     readable lower edge, not a hairline shadow under the lip. A full third
-     of the plate and a held mid tone make the two layers read at a glance. */
-  background: linear-gradient(rgba(16, 42, 54, 0.64), rgba(16, 42, 54, 0.4) 60%, rgba(16, 42, 54, 0.12) 88%, rgba(16, 42, 54, 0));
-}
-:root[data-mode="light"][data-variant="D"] .petal .face::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 11px;
-  pointer-events: none;
-  /* The reference's top band is a dark sheen, not a window reflection. A
-     narrow white diagonal read as glossy web glass; a faint corner bloom is
-     all that survives from it. */
-  background:
-    radial-gradient(58% 190% at 8% 0%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.1) 42%, rgba(255, 255, 255, 0) 68%);
-  opacity: 0.5;
-  z-index: 0;
-}
-:root[data-mode="light"][data-variant="D"] .petal .glyph {
-  /* 28% cyan was measured at 2.77:1 on the darkest glass the plate can sit
-     over; 20% keeps the hue but lifts the stroke to ~3.3:1. */
-  color: color-mix(in srgb, var(--d-cyan) 20%, #0a2330);
-  filter: none;
-  transform: skewX(30deg);
-}
-:root[data-mode="light"][data-variant="D"] .petal .text {
-  transform: skewX(30deg);
-}
-:root[data-mode="light"][data-variant="D"] .petal .label {
-  color: var(--hud-text);
-  text-shadow: none;
-}
-/* The key hint is the reference's filled, skewed badge, hung on the cut. */
-:root[data-mode="light"][data-variant="D"] .petal .key {
-  top: -6px;
-  right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 3px;
-  border: 0;
-  border-radius: 0;
-  background: var(--d-badge);
-  color: var(--d-badge-ink);
-  box-shadow: 0 0 4px rgba(37, 216, 242, 0.7);
-  font-size: 8.5px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0;
-  opacity: 1;
-  transform: skewX(-14deg);
-}
-/* The outer plates are the reference's main bar, so their badge takes the
-   reference proportion (~48% of the plate height) and the cut's -30deg lean.
-   The tighter nested and session chips keep the smaller badge above. */
-:root[data-mode="light"][data-variant="D"] #petals .petal .key {
-  min-width: 22px;
-  height: 22px;
-  font-size: 9.5px;
-  transform: skewX(-30deg);
-}
-/* The nested and sessions rings share the outer ring's accent: one colour for
-   the whole instrument. The reference's -30deg segment cannot be used at this
-   tighter radius: seven 110px chips at 51.4deg already leave only ~3px of
-   clearance, and a skew would cross their corners. These two rings therefore
-   keep the glass fill, the 2px/3px edge and the -30deg badge, but stay
-   straight; the outer ring carries the skew. */
-:root[data-mode="light"][data-variant="D"] .petal--nested .edge {
-  background: transparent;
-  border-color: var(--d-edge-cyan);
-  /* The reference skews every segment; the earlier note feared corner clashes
-     at this tighter radius, but -16deg shifts a 36px chip by only +/-5px, well
-     inside the ~80px gap between neighbours. Skewing the children leaves the
-     button's hit box unchanged. */
-  transform: skewX(-16deg);
-  box-shadow:
-    0 0 3px rgba(60, 230, 255, 0.85),
-    0 0 7px rgba(34, 211, 238, 0.18);
-}
-:root[data-mode="light"][data-variant="D"] .petal--nested .face {
-  transform: skewX(-16deg);
-}
-/* The outer plates are 46px tall and the nested/session chips are 36px; the
-   16px sheen was therefore swallowing 44% of the smaller plates and reading
-   as a dark cap. Scale the band with the body so all three rings carry the
-   same top-third glass. */
-:root[data-mode="light"][data-variant="D"] .petal--nested .face::before {
-  height: 12px;
-  background: linear-gradient(rgba(16, 42, 54, 0.6), rgba(16, 42, 54, 0.36) 60%, rgba(16, 42, 54, 0.1) 88%, rgba(16, 42, 54, 0));
-}
-:root[data-mode="light"][data-variant="D"] .petal--nested .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 20%, #0a2330);
-  transform: skewX(16deg);
-}
-:root[data-mode="light"][data-variant="D"] .petal--nested .text {
-  transform: skewX(16deg);
-}
-/* Nested chips have no .text wrapper either — the label is a direct child of
-   the sheared face and was inheriting its -16deg, which read as fake italic
-   on seven plates at once. Counter-skew it the way the session chips do. */
-:root[data-mode="light"][data-variant="D"] .petal--nested .label {
-  transform: skewX(16deg);
-}
-/* Session chips carry no .text wrapper: their label and age are direct flex
-   children of the face, so they counter-skew themselves instead of inheriting
-   the slant. */
-:root[data-mode="light"][data-variant="D"] .petal--session .label,
-:root[data-mode="light"][data-variant="D"] .petal--session .when {
-  transform: skewX(16deg);
-}
-:root[data-mode="light"][data-variant="D"] .petal--nested .key {
-  top: -5px;
-  right: 0;
-  /* The nested plates are nearly the same height as the session plates, so
-     their badges now share the session ring's 18px key instead of stepping
-     down to 15px and reading as a timid tab. */
-  min-width: 18px;
-  height: 18px;
-  padding: 0 2px;
-  background: var(--d-badge);
-  color: var(--d-badge-ink);
-  box-shadow: 0 0 3px rgba(37, 216, 242, 0.65);
-  font-size: 8.5px;
-  transform: skewX(-30deg);
-}
-/* Silence is a state, not an identity: it reads through its bell glyph and its
-   Resume label, not through a second hue. One accent, as in the reference. */
-:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .edge {
-  background: transparent;
-  border-color: var(--d-edge-cyan);
-  box-shadow: 0 0 6px rgba(0, 191, 255, 0.35);
-}
-:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 20%, #0a2330);
-}
-:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .key {
-  background: var(--d-badge);
-  color: var(--d-badge-ink);
-  box-shadow: 0 0 7px rgba(37, 216, 242, 0.8);
-}
-:root[data-mode="light"][data-variant="D"] .petal:hover .edge,
-:root[data-mode="light"][data-variant="D"] .petal:focus-visible .edge {
-  background: transparent;
-  /* Hover is the same lit rim turned up, not a return to an ink frame. */
-  border-color: #5ce9ff;
-  box-shadow:
-    0 0 9px rgba(92, 233, 255, 0.95),
-    0 0 22px rgba(34, 211, 238, 0.32);
-}
-:root[data-mode="light"][data-variant="D"] .petal:hover .face,
-:root[data-mode="light"][data-variant="D"] .petal:focus-visible .face {
-  background: rgba(240, 253, 255, 0.54);
-  box-shadow:
-    inset 0 0 0 1px rgba(3, 24, 32, 0.55),
-    inset -1px -1px 0 rgba(255, 255, 255, 0.6);
-}
-:root[data-mode="light"][data-variant="D"] .petal:hover .glyph,
-:root[data-mode="light"][data-variant="D"] .petal:focus-visible .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 55%, #10242b);
-  filter: drop-shadow(0 0 5px rgba(0, 191, 255, 0.35));
-}
-:root[data-mode="light"][data-variant="D"] .petal:hover,
-:root[data-mode="light"][data-variant="D"] .petal:focus-visible {
-  filter: drop-shadow(0 0 10px rgba(60, 230, 255, 0.4));
-}
-:root[data-mode="light"][data-variant="D"] .petal--nested:hover .edge,
-:root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible .edge {
-  background: transparent;
-  border-color: #5ce9ff;
-  box-shadow:
-    0 0 8px rgba(92, 233, 255, 0.9),
-    0 0 18px rgba(34, 211, 238, 0.28);
-}
-:root[data-mode="light"][data-variant="D"] .petal--nested:hover .glyph,
-:root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 55%, #10242b);
-  filter: drop-shadow(0 0 5px rgba(0, 191, 255, 0.30));
-}
-:root[data-mode="light"][data-variant="D"] .petal--nested:hover,
-:root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible {
-  filter: drop-shadow(0 0 9px rgba(60, 230, 255, 0.34));
-}
-:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:hover .edge,
-:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:focus-visible .edge {
-  background: transparent;
-  border-color: #5ce9ff;
-  box-shadow:
-    0 0 9px rgba(92, 233, 255, 0.95),
-    0 0 22px rgba(34, 211, 238, 0.32);
-}
-:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:hover .glyph,
-:root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:focus-visible .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 55%, #10242b);
-}
-:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"] .face {
-  background: rgba(255, 255, 255, 0.28);
-  box-shadow: inset 0.3px 0 0 2px rgba(0, 0, 0, 0.24);
-}
-:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"] .edge {
-  background: transparent;
-  border-color: rgba(20, 38, 44, 0.3);
-  box-shadow: none;
-}
-:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"] .glyph {
-  color: var(--hud-muted);
-  opacity: 0.5;
-  filter: none;
-}
-:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"] .key {
-  display: none;
-}
-:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"]:hover,
-:root[data-mode="light"][data-variant="D"] .petal[aria-disabled="true"]:focus-visible {
-  filter: drop-shadow(0 1px 2px rgba(16, 42, 46, 0.12));
-}
-:root[data-mode="light"][data-variant="D"] .orb {
-  border-width: 2px;
-  border-color: rgba(27, 214, 242, 0.8);
-  box-shadow:
-    0 2px 5px rgba(16, 42, 46, 0.16),
-    0 12px 30px rgba(16, 42, 46, 0.1),
-    0 0 14px rgba(34, 211, 238, 0.22),
-    inset 0 0 18px rgba(10, 124, 149, 0.12),
-    /* The plates and the groove carry a dark cut inside their lit border;
-       the orb kept only a white hoop and read as a button resting on the
-       glass. This 1px inset is the same machined bezel, with the white lip
-       above it. */
-    inset 0 0 0 1px rgba(3, 24, 32, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-}
-:root[data-mode="light"][data-variant="D"] .orb-ring {
-  inset: 6px;
-  border-width: 2px;
-  border-color: rgba(10, 198, 224, 0.18);
-  border-top-color: #8af6ff;
-  filter: drop-shadow(0 0 5px rgba(90, 240, 255, 0.9));
-}
-/* Instrument ticks just inside the orb rim: the reference HUD reads as a
-   machined dial, not a round button. Paint only, behind the label. */
-:root[data-mode="light"][data-variant="D"] .orb::before {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border-radius: 50%;
-  background: repeating-conic-gradient(
-    from 0deg,
-    rgba(10, 124, 149, 0.6) 0deg 1.3deg,
-    transparent 1.3deg 12deg
-  );
-  -webkit-mask: radial-gradient(circle, transparent 68%, #000 69%, #000 72.5%, transparent 73.5%);
-  mask: radial-gradient(circle, transparent 68%, #000 69%, #000 72.5%, transparent 73.5%);
-  opacity: 0.75;
-  pointer-events: none;
-}
-:root[data-mode="light"][data-variant="D"] .orb.is-back {
-  background:
-    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.55) 10%, rgba(255, 255, 255, 0) 40%),
-    radial-gradient(circle at 50% 32%, #ffffff 0%, var(--hud-back-surface) 60%, #eefaff 100%);
-}
-/* The status dot is a lit indicator, not a drilled hole: the base light theme
-   fills it with the deep text accent, which reads as a dark blemish on the
-   white dial. Both orb states now light it with the badge cyan and a halo. */
-:root[data-mode="light"][data-variant="D"] .orb::after,
-:root[data-mode="light"][data-variant="D"] .orb.is-back::after {
-  /* The dial's live mark is a cut diamond, not a round LED: every other
-     indicator in the instrument is angular. */
-  top: 10px;
-  right: 12px;
-  width: 5px;
-  height: 5px;
-  border-radius: 0;
-  background: var(--d-badge);
-  transform: rotate(45deg);
-  box-shadow:
-    0 0 5px rgba(37, 216, 242, 0.85),
-    0 0 12px rgba(37, 216, 242, 0.3);
-}
-/* Small chrome follows the reference's sub-info tags and badges. */
-:root[data-mode="light"][data-variant="D"] .running.is-session {
-  /* The reference's sub-info tags are quiet glass with a hairline, not a
-     second bordered card: the run line should sit under the instrument, not
-     compete with the petals. */
-  border: 0;
-  border-radius: 0;
-  /* Denser than the petals on purpose: in the nested and sessions rings the
-     line sits across the bottom plates' corners, and at 45% their edges showed
-     through it and read as a collision. A near-opaque pane with its own
-     contact shadow reads as one tag laid over the instrument instead. */
-  background: rgba(252, 254, 254, 0.9);
-  color: var(--hud-text);
-  box-shadow:
-    inset 0 0 0 1px rgba(3, 52, 63, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 1px 2px rgba(16, 42, 46, 0.1),
-    0 4px 10px rgba(16, 42, 46, 0.08);
-}
-:root[data-mode="light"][data-variant="D"] .running.is-session:hover,
-:root[data-mode="light"][data-variant="D"] .running.is-session:focus-visible {
-  background: rgba(255, 255, 255, 0.55);
-  box-shadow:
-    inset 0 0 0 1px rgba(3, 52, 63, 0.38),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 1px 2px rgba(16, 42, 46, 0.08);
-}
-:root[data-mode="light"][data-variant="D"] .running .dot {
-  /* The reference's status caps are vertical lit blocks, not round LEDs;
-     this is the last dot on the instrument and now matches its key chips. */
-  width: 3px;
-  height: 9px;
-  border-radius: 0;
-  background: var(--d-badge);
-  box-shadow:
-    0 0 5px rgba(37, 216, 242, 0.75),
-    0 0 10px rgba(37, 216, 242, 0.28);
-}
-/* The shortcut hint becomes the reference's sub-info tag: 45% glass with a
-   hairline and no frame, so it sits under the instrument instead of drifting
-   as loose text over the wallpaper. */
-:root[data-mode="light"][data-variant="D"] .hint {
-  padding: 3px 9px;
-  background: rgba(255, 255, 255, 0.45);
-  box-shadow:
-    inset 0 0 0 1px rgba(3, 52, 63, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
-}
-/* Telemetry rides the same sub-info row as the hint. */
-:root[data-mode="light"][data-variant="D"] .telemetry {
-  padding: 2px 6px;
-  background: rgba(255, 255, 255, 0.45);
-  box-shadow:
-    inset 0 0 0 1px rgba(3, 52, 63, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
-}
-/* The hint and the gauges sit outside #ring, so they kept the base theme's
-   terminal mono while every label inside the instrument — including the
-   sessions head and status — uses the reference's squarish techno face. The
-   footer joins the instrument instead of reading as a console readout. */
-:root[data-mode="light"][data-variant="D"] .hint,
-:root[data-mode="light"][data-variant="D"] .telemetry {
-  font-family: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  font-stretch: semi-condensed;
-}
-/* The reading is HUD type, not a second status colour: the bar keeps its hue,
-   the number stays dark and crisp. */
-:root[data-mode="light"][data-variant="D"] .telemetry .gauge-value {
-  color: #10242b;
-  font-weight: 600;
-}
-/* A 3px hairline read as a browser meter beside the plates' 2-3px edges. The
-   footer gauge now has the same framed body: a 6px channel with a dark inset
-   and an upper lip, and the fill carries its own catch-light. */
-:root[data-mode="light"][data-variant="D"] .telemetry .gauge-track {
-  height: 6px;
-  background: rgba(255, 255, 255, 0.34);
-  box-shadow:
-    inset 0 0 0 1px rgba(3, 52, 63, 0.32),
-    inset 0 1px 0 rgba(255, 255, 255, 0.55);
-  clip-path: polygon(
-    0 0,
-    calc(100% - 5px) 0,
-    100% 5px,
-    100% 100%,
-    0 100%
-  );
-}
-:root[data-mode="light"][data-variant="D"] .telemetry .gauge-fill {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-:root[data-mode="light"][data-variant="D"] .sessions-head {
-  /* A sub-info tag under a lit rule, not a floating white label: the header
-     belongs to the ring it indexes. */
-  padding: 3px 8px 4px;
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.45);
-  box-shadow:
-    inset 0 -2px 0 var(--d-edge-cyan),
-    0 1px 6px rgba(34, 211, 238, 0.18);
-  color: #102329;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-}
-:root[data-mode="light"][data-variant="D"] .sessions-overflow {
-  border: 0;
-  border-radius: 0;
-  padding: 2px 5px;
-  background: var(--d-badge);
-  color: var(--d-badge-ink);
-  box-shadow: 0 0 6px rgba(37, 216, 242, 0.65);
-  transform: skewX(-12deg);
-}
-:root[data-mode="light"][data-variant="D"] .sessions-overflow:hover,
-:root[data-mode="light"][data-variant="D"] .sessions-overflow:focus-visible {
-  background: #5ce9ff;
-  color: var(--d-badge-ink);
-  filter: drop-shadow(0 0 6px rgba(0, 191, 255, 0.45));
-}
-:root[data-mode="light"][data-variant="D"] .session-status {
-  padding: 2px 7px;
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.45);
-  color: #22343c;
-}
-:root[data-mode="light"][data-variant="D"] .session-retry {
-  border: 2px solid var(--d-edge-cyan);
-  border-radius: 0;
-  background: rgba(255, 255, 255, 0.45);
-  color: #102329;
-  box-shadow: 0 0 4px rgba(0, 191, 255, 0.28);
-}
-:root[data-mode="light"][data-variant="D"] .session-retry:hover,
-:root[data-mode="light"][data-variant="D"] .session-retry:focus-visible {
-  border-color: #0a7c95;
-  color: #102329;
-  filter: drop-shadow(0 0 6px rgba(0, 191, 255, 0.45));
-}
-/* Red is absent from the system palette: the count badge is the reference's
-   amber warning square, not a red dot. */
-:root[data-mode="light"][data-variant="D"] .petal .pill {
-  border-radius: 0;
-  background: var(--d-badge);
-  color: var(--d-badge-ink);
-  box-shadow: 0 0 7px rgba(37, 216, 242, 0.75);
-  transform: skewX(-30deg);
-}
-
-/* Paint order for every variant: the decorative sheen/halo/band pseudo-element
-   sits at z 0, the glyph and text at z 1, the key badge at z 2. Without this a
-   positioned ::before paints over in-flow text and washes C's labels out. */
-:root[data-mode="light"][data-variant] .petal .face::before { z-index: 0; }
-:root[data-mode="light"][data-variant] .petal .glyph,
-:root[data-mode="light"][data-variant] .petal .text,
-:root[data-mode="light"][data-variant] .petal .label,
-:root[data-mode="light"][data-variant] .petal .when {
-  position: relative;
-  z-index: 1;
-}
-:root[data-mode="light"][data-variant] .petal .key,
-:root[data-mode="light"][data-variant] .petal .arc { z-index: 2; }
-
-/* Text that sits directly on the wallpaper (outside a chip) gets a quiet
-   white halo in all four directions so a busy desktop cannot swallow it. */
-:root[data-mode="light"][data-variant] .hint,
-:root[data-mode="light"][data-variant] .telemetry,
-:root[data-mode="light"][data-variant] .sessions-head,
-:root[data-mode="light"][data-variant] .session-status {
-  text-shadow: 0 0 4px rgba(255, 255, 255, 0.9), 0 0 10px rgba(255, 255, 255, 0.65);
-}
-/* D sets this type small: a tight halo keeps it crisp on a photographic
-   desktop, while the wide one above bloomed the 8px footer into white fuzz. */
-:root[data-mode="light"][data-variant="D"] .hint,
-:root[data-mode="light"][data-variant="D"] .telemetry,
-:root[data-mode="light"][data-variant="D"] .sessions-head,
-:root[data-mode="light"][data-variant="D"] .session-status {
-  text-shadow: 0 0 2px rgba(255, 255, 255, 0.9), 0 0 6px rgba(255, 255, 255, 0.45);
-}
-
+/* ── Root ─────────────────────────────────────────────────────────────────── */
 .ring {
   position: absolute;
   inset: 0;
   outline: none;
   opacity: 1;
-  transform: scale(1);
-  transition: opacity 120ms linear, transform 140ms var(--ease-out);
+  transition: opacity 110ms linear;
 }
-.ring.closing { opacity: 0; transform: scale(0.965); }
+.ring.closing { opacity: 0; }
 .ring:focus { outline: none; }
 
 /* ── Levels ──────────────────────────────────────────────────────────────── */
-/* Each level owns its track and its petals. The inactive one stays in the DOM
-   (fading out still needs to be painted) but is inert, so Tab and the
-   accessibility tree never land on a petal that is not on screen. */
+/* The list level owns its connector and its panel. An inactive level stays in
+   the DOM (fading out still needs to paint) but is inert, so Tab and the
+   accessibility tree never land on a row that is not on screen. */
 .layer {
   position: absolute;
   inset: 0;
   opacity: 0;
-  transform: scale(0.93);
   pointer-events: none;
-  transition: opacity 110ms linear, transform 110ms var(--ease-out);
+  transition: opacity 110ms linear;
 }
-.layer.is-active {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-/* The nested ring — and the session ring behind RECENT — arrives a beat slower
-   and with a little overshoot: it is the answer to a press, not the first thing
-   the user sees. */
-.layer--nested,
-.layer--sessions { transition: opacity 140ms linear, transform 140ms var(--ease-spring); }
+.layer.is-active { opacity: 1; pointer-events: auto; }
+.layer .panel { transform: translateX(-6px); transition: transform 160ms var(--ease-out); }
+.layer.is-active .panel { transform: none; }
 
-/* ── Track ───────────────────────────────────────────────────────────────── */
-.track {
+/* The connector: a 2px vertical rule that spans the list, and a 19x17
+   triangular arrowhead pointing back at the icon column. Both reference
+   values, both placed from the same anchor the layout script computes. */
+.rule {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 202px;
-  height: 202px;
-  margin: -101px 0 0 -101px;
-  border-radius: 50%;
-  border: 1px dashed var(--hud-track);
+  left: 101px;
+  width: 2px;
+  top: var(--rule-top, 40px);
+  height: var(--rule-height, 0);
+  background: linear-gradient(transparent, rgb(124, 124, 124) 15%, rgb(124, 124, 124) 85%, transparent);
   pointer-events: none;
 }
-.track::after {
-  content: "";
+.arrow {
   position: absolute;
-  inset: -1px;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent 0 74%, var(--hud-track-sweep) 86%, transparent 100%);
-  -webkit-mask: radial-gradient(circle, transparent 64%, #000 66%);
-  mask: radial-gradient(circle, transparent 64%, #000 66%);
-  animation: sweep 5.5s linear infinite;
-}
-/* The inner track borrows the colour of the petal that opened it (MORE is
-   violet), so the second ring visibly belongs to the first. */
-.track--nested {
-  width: 144px;
-  height: 144px;
-  margin: -72px 0 0 -72px;
-  border-color: var(--hud-track-nested);
-}
-.track--nested::after {
-  background: conic-gradient(from 0deg, transparent 0 74%, var(--hud-track-nested-sweep) 86%, transparent 100%);
+  left: 84px;
+  width: 19px;
+  height: 17px;
+  top: calc(var(--arrow-top, 80px) - 8.5px);
+  background: var(--arrow-fill);
+  clip-path: polygon(0 50%, 100% 100%, 100% 0);
+  pointer-events: none;
 }
 
-/* ── Petals ──────────────────────────────────────────────────────────────── */
-.petals { position: absolute; inset: 0; }
+.panel {
+  position: absolute;
+  left: var(--list-x);
+  top: 14px;
+  width: var(--list-w);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.16));
+}
+.panel .petals {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* ── Circles and rows ────────────────────────────────────────────────────── */
+/* One button shape for both: `.edge` is the 2px outline, `.face` is the fill.
+   Circles use it at 54px / 46px; rows stretch it to a 130x40 rectangle with
+   no radius. */
 .petal {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 128px;
-  height: 46px;
-  margin: -23px 0 0 -64px;
+  left: var(--col-x);
+  top: calc(var(--icons-top) + var(--row, 0) * var(--icon-step));
+  width: var(--col-w);
+  height: var(--col-w);
   padding: 0;
   border: 0;
   background: none;
-  color: var(--hud-text);
+  color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
   outline: none;
-  transform: translate(var(--x), var(--y));
-  animation: petalIn 240ms var(--ease-out) both;
-  animation-delay: calc(var(--i) * 28ms);
-  transition: filter 160ms ease;
+  animation: iconIn 220ms var(--ease-out) both;
+  animation-delay: calc(var(--i) * 26ms);
 }
-.petal:hover,
-.petal:focus-visible { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 50%, transparent)); }
+#petals { position: absolute; inset: 0; }
 
-/* Cut corners live on the children, not on the button: the button carries the
-   hover glow as a filter, and a parent clip-path would crop that glow away. */
 .petal .edge {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--accent) var(--hud-edge-mix), var(--hud-edge-base));
-  clip-path: polygon(
-    0 0,
-    calc(100% - 13px) 0,
-    100% 13px,
-    100% 100%,
-    13px 100%,
-    0 calc(100% - 13px)
-  );
-  transition: background 160ms ease;
+  border-radius: 50%;
+  border: 2px solid var(--col-border);
+  transition: border-color 130ms linear;
+  pointer-events: none;
 }
 .petal .face {
   position: absolute;
-  inset: 1px;
-  clip-path: polygon(
-    0 0,
-    calc(100% - 12px) 0,
-    100% 12px,
-    100% 100%,
-    12px 100%,
-    0 calc(100% - 12px)
-  );
+  inset: 4px;
+  border-radius: 50%;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 0 11px;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) var(--hud-face-tint), transparent), transparent 58%),
-    linear-gradient(180deg, var(--hud-surface-top), var(--hud-surface-bottom));
-  transition: background 160ms ease;
+  justify-content: center;
+  background: var(--col-disc);
+  transition: background 130ms linear;
+  pointer-events: none;
 }
-.petal .face::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  opacity: 0.35;
-}
-.petal:hover .edge,
-.petal:focus-visible .edge { background: var(--accent); }
-.petal:hover .face,
-.petal:focus-visible .face {
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) var(--hud-face-tint-hover), transparent), transparent 68%),
-    linear-gradient(180deg, var(--hud-surface-hover-top), var(--hud-surface-hover-bottom));
-}
-
 .petal .glyph {
   flex: none;
-  width: 20px;
-  height: 20px;
-  color: var(--accent);
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent));
+  width: 18px;
+  height: 18px;
+  color: var(--glyph);
+  transition: color 130ms linear;
 }
 .petal .glyph svg { display: block; width: 100%; height: 100%; }
-.petal .text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.petal .label {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: var(--hud-text);
-  text-shadow: 0 0 10px var(--hud-label-shadow);
-}
+
+/* The shortcut numeral rides the circle's top-right, quiet until the icon is
+   live; the count badge is the one filled mark on the column. */
 .petal .key {
   position: absolute;
-  top: 3px;
-  right: 7px;
+  bottom: 5px;
+  right: 6px;
   font-size: 7px;
   line-height: 1;
-  letter-spacing: 0.12em;
-  color: var(--hud-muted);
-  opacity: 0.65;
+  letter-spacing: 0.04em;
+  color: var(--faint);
+  opacity: 0.9;
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
-
-/* The silenced SILENCE petal carries a number on top of its label ("Resume ·
-   28m"). At 10.5px with 0.15em tracking that runs past the 77px of text a
-   128px chip leaves, and the label is set nowrap — so it steps down one size
-   while counting. */
-.petal.is-counting .label {
-  font-size: 9px;
-  letter-spacing: 0.08em;
+.petal .pill {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
+.petal .pill[hidden] { display: none; }
 
-/* Countdown rail on the silenced SILENCE petal: it starts full when the ring
-   opens and empties exactly when the silence lifts. Sized once at build time
-   as an animation duration — the menu only lives for seconds, so a per-frame
-   JS loop would spend a renderer tick to redraw the same two pixels. */
+/* The flyout label: SAO's icons are icon-only, so the word appears beside the
+   circle only while the pointer or the keyboard is on it. */
+.petal .label {
+  position: absolute;
+  left: 62px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 5px 8px;
+  border-left: 2px solid var(--amber);
+  background: var(--label-bg);
+  color: var(--label-text);
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms linear;
+}
+.petal:hover .label,
+.petal:focus-visible .label { opacity: 1; }
+
+/* Amber is the interaction colour in both skins. */
+.petal:hover .edge,
+.petal:focus-visible .edge { border-color: var(--amber); }
+.petal:hover .face,
+.petal:focus-visible .face { background: var(--amber); }
+.petal:hover .glyph,
+.petal:focus-visible .glyph { color: var(--ink); }
+/* The numeral is faint ink on the pale disc; over the amber fill that same
+   faint grey drops under 3:1, so it takes the ink the glyph uses. */
+.petal:hover .key,
+.petal:focus-visible .key { color: var(--ink); }
+.petal:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+
+/* A disabled petal keeps its place (STOP with no turn) but stops being an
+   offer: no amber fill, no pointer. */
+.petal[aria-disabled="true"] { cursor: not-allowed; }
+.petal[aria-disabled="true"] .glyph { color: var(--muted); opacity: 0.55; }
+.petal[aria-disabled="true"] .face,
+.petal[aria-disabled="true"]:hover .face,
+.petal[aria-disabled="true"]:focus-visible .face { background: var(--col-disc); }
+.petal[aria-disabled="true"] .edge,
+.petal[aria-disabled="true"]:hover .edge,
+.petal[aria-disabled="true"]:focus-visible .edge { border-color: var(--col-border); }
+.petal[aria-disabled="true"] .glyph,
+.petal[aria-disabled="true"]:hover .glyph,
+.petal[aria-disabled="true"]:focus-visible .glyph { color: var(--muted); opacity: 0.55; }
+
+/* The countdown rail on a silenced SILENCE icon: a 2px bar inside the disc
+   bottom that empties exactly when the silence lifts. */
 .petal .arc {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 10px;
+  right: 10px;
+  bottom: 4px;
   height: 2px;
-  background: var(--accent);
+  border-radius: 1px;
+  background: var(--accent, var(--amber));
   transform: scaleX(0);
   transform-origin: left center;
   opacity: 0;
@@ -1740,154 +322,365 @@ body { position: relative; }
   animation: arcDrain var(--arc-ms, 1000ms) linear forwards;
 }
 
-/* Unread count on MORE (outer) and NOTICES (nested): the outer pill is what
-   tells the user there is something behind the second level at all. */
-.petal .pill {
-  position: absolute;
-  top: -7px;
-  right: -7px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: #ff5d5d;
-  box-shadow: 0 0 10px rgba(255, 93, 93, 0.45);
-  color: #170809;
-  font-size: 8px;
+/* ── List rows ───────────────────────────────────────────────────────────── */
+/* 130x40, no radius, no skew. The 3px gap between rows is the reference's
+   margin; the desktop shows through it. */
+.petal--nested,
+.petal--session {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: var(--list-w);
+  height: 40px;
+  flex: none;
+  animation: rowIn 190ms var(--ease-out) both;
+  /* No per-row delay: a panel that arrives already open should read as one
+     sheet, and a delayed row would measure at opacity 0 for the connector. */
+}
+.petal--nested .edge,
+.petal--session .edge { border: 0; border-radius: 0; }
+.petal--nested .face,
+.petal--session .face {
+  inset: 0;
+  border-radius: 0;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 0 8px 0 9px;
+  background: var(--row-bg);
+  color: var(--row-text);
+}
+.petal--nested .glyph { width: 14px; height: 14px; color: var(--row-muted); }
+.petal--nested .label {
+  position: static;
+  transform: none;
+  opacity: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border-left: 0;
+  background: none;
+  color: var(--row-text);
+  font-size: 10px;
   font-weight: 700;
-  line-height: 1;
+  letter-spacing: 0.08em;
+}
+.petal--nested .key {
+  position: static;
+  flex: none;
+  margin-left: auto;
+  color: var(--row-muted);
+  opacity: 0.75;
+}
+.petal--nested:hover .edge,
+.petal--nested:focus-visible .edge,
+.petal--session:hover .edge,
+.petal--session:focus-visible .edge { border-color: transparent; }
+.petal--nested:hover .face,
+.petal--nested:focus-visible .face,
+.petal--session:hover .face,
+.petal--session:focus-visible .face { background: var(--amber-fill); }
+.petal--nested:hover .label,
+.petal--nested:focus-visible .label,
+.petal--nested:hover .glyph,
+.petal--nested:focus-visible .glyph,
+.petal--nested:hover .key,
+.petal--nested:focus-visible .key,
+.petal--session:hover .label,
+.petal--session:focus-visible .label,
+.petal--session:hover .when,
+.petal--session:focus-visible .when,
+.petal--session:hover .key,
+.petal--session:focus-visible .key { color: var(--ink); }
+.petal--nested:focus-visible,
+.petal--session:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 0;
+}
+.petal--nested[aria-disabled="true"] .face,
+.petal--nested[aria-disabled="true"]:hover .face { background: var(--row-bg); }
+.petal--nested[aria-disabled="true"] .label,
+.petal--nested[aria-disabled="true"]:hover .label { color: var(--row-muted); }
+.petal--nested[aria-disabled="true"] .glyph,
+.petal--nested[aria-disabled="true"]:hover .glyph { color: var(--row-muted); opacity: 0.55; }
+
+/* Conversation rows: same body, a prose label that ellipsizes, and the age as
+   a fixed muted suffix. */
+.petal--session .face { gap: 6px; }
+.petal--session .label {
+  position: static;
+  transform: none;
+  opacity: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border-left: 0;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--row-text);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.petal--session .when {
+  flex: none;
+  color: var(--row-muted);
+  font-size: 8px;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
+}
+.petal--session .key {
+  position: static;
+  flex: none;
+  color: var(--row-muted);
+  opacity: 0.75;
+}
+.petal--empty .when { display: none; }
+.petal[aria-disabled="true"] .when { opacity: 0.5; }
+
+/* ── The AIPA disc at the head of the column ─────────────────────────────── */
+/* It is the instrument's face and, on a level, the way back. Same circle as
+   the icons, one weight heavier. */
+.orb {
+  position: absolute;
+  left: var(--col-x);
+  top: var(--orb-top);
+  width: var(--col-w);
+  height: var(--col-w);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  animation: iconIn 220ms var(--ease-out) both;
+}
+.orb .edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--col-border);
+  transition: border-color 130ms linear;
   pointer-events: none;
 }
-.petal .pill[hidden] { display: none; }
+.orb .face {
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: var(--col-disc);
+  transition: background 130ms linear;
+  pointer-events: none;
+}
+.orb-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-indent: 0.12em;
+  color: var(--row-text);
+}
+.orb-hint {
+  font-size: 5.5px;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+  color: var(--faint);
+}
+.orb:hover .edge,
+.orb:focus-visible .edge { border-color: var(--amber); }
+.orb:hover .face,
+.orb:focus-visible .face { background: var(--amber); }
+.orb:hover .orb-label,
+.orb:focus-visible .orb-label,
+.orb:hover .orb-hint,
+.orb:focus-visible .orb-hint { color: var(--ink); }
+.orb:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+.orb.is-back .orb-label {
+  font-size: 18px;
+  line-height: 1;
+  letter-spacing: 0;
+  text-indent: 0;
+}
+.orb.is-back .orb-hint { display: none; }
 
-/* A petal whose callback is missing is not rendered at all; a petal that is
-   only disabled (STOP with no turn) keeps its place on the ring, dimmed. */
-.petal[aria-disabled="true"] { cursor: not-allowed; filter: none; }
-.petal[aria-disabled="true"] .edge { background: var(--hud-edge-disabled); }
-.petal[aria-disabled="true"] .face {
-  background: linear-gradient(180deg, var(--hud-surface-disabled-top), var(--hud-surface-disabled-bottom));
+/* ── The running line ────────────────────────────────────────────────────── */
+/* A quiet row under the column, not a chip over plates: a cyan status dot
+   (state, not interaction), the word, and — when a conversation is known —
+   its name as the click-through. */
+.running {
+  position: absolute;
+  left: var(--col-x);
+  top: var(--footer-top);
+  max-width: 236px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  appearance: none;
+  margin: 0;
+  padding: 3px 7px;
+  border: 0;
+  background: var(--footer-bg);
+  font-family: inherit;
+  font-size: 8px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-align: left;
+  color: var(--muted);
+  pointer-events: none;
+  animation: hintIn 260ms var(--ease-out) both;
 }
-.petal[aria-disabled="true"] .glyph { color: var(--hud-muted); opacity: 0.6; }
-.petal[aria-disabled="true"] .label { color: var(--hud-muted); opacity: 0.75; }
-.petal[aria-disabled="true"] .key { opacity: 0.4; }
-.petal[aria-disabled="true"]:hover,
-.petal[aria-disabled="true"]:focus-visible { filter: none; }
+.running[hidden] { display: none; }
+.running.is-session { pointer-events: auto; cursor: pointer; }
+.running.is-session:hover,
+.running.is-session:focus-visible {
+  outline: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--amber);
+  text-underline-offset: 3px;
+}
+.running.is-session:focus-visible {
+  filter: drop-shadow(0 0 6px rgba(243, 175, 18, 0.45));
+}
+.running-label {
+  min-width: 0;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.running-label[hidden] { display: none; }
+.running-label::before {
+  content: "·";
+  margin: 0 5px 0 2px;
+  color: var(--faint);
+}
+.running .dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0 0 6px var(--dot-glow);
+  animation: runningPulse 1.8s ease-in-out infinite;
+}
 
-/* ── Nested petals ───────────────────────────────────────────────────────── */
-/* One size down and pulled in to a 90px radius: the window is not resized for
-   the second level, so the whole nested ring has to fit the same square as the
-   outer one. Seven chips at 51.4° need 110x36 bodies — the previous 124x40
-   overlapped their neighbours three times — and reach ~201px against the
-   210px half-window, still clear of the orb. */
-.petal--nested {
-  width: 110px;
-  height: 36px;
-  margin: -18px 0 0 -55px;
-}
-.petal--nested .edge {
-  clip-path: polygon(
-    0 0,
-    calc(100% - 10px) 0,
-    100% 10px,
-    100% 100%,
-    10px 100%,
-    0 calc(100% - 10px)
-  );
-}
-.petal--nested .face {
-  clip-path: polygon(
-    0 0,
-    calc(100% - 9px) 0,
-    100% 9px,
-    100% 100%,
-    9px 100%,
-    0 calc(100% - 9px)
-  );
+/* ── Telemetry ───────────────────────────────────────────────────────────── */
+/* Two 3px gauges on the footer line, under the column. The box is fixed and a
+   failed reading only flips visibility, so the row never moves. */
+.telemetry {
+  --bar-color: var(--gauge-cpu);
+  position: absolute;
+  top: 424px;
+  width: 104px;
+  height: 12px;
+  display: flex;
+  align-items: center;
   gap: 5px;
-  padding: 0 8px;
+  padding: 3px 6px;
+  background: var(--footer-bg);
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  pointer-events: none;
+  animation: hintIn 320ms var(--ease-out) both;
 }
-.petal--nested .glyph { width: 14px; height: 14px; }
-/* "ALL COMMANDS" is the longest label and has to fit the 72px text column
-   left by the narrower 110px chip; 0.08em is the widest tracking that does on
-   a fallback font as well as Cascadia. */
-.petal--nested .label { font-size: 8.5px; letter-spacing: 0.08em; }
-.petal--nested .key { top: 2px; right: 5px; font-size: 7.5px; }
+.telemetry--cpu { left: 20px; }
+.telemetry--mem { left: 136px; --bar-color: var(--gauge-mem); }
+.telemetry[data-empty="true"] { visibility: hidden; }
+.telemetry .gauge-label {
+  flex: none;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.telemetry .gauge-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 3px;
+  background: color-mix(in srgb, var(--bar-color) 18%, transparent);
+}
+.telemetry .gauge-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--bar-color);
+  transform: scaleX(var(--bar-fill, 0));
+  transform-origin: left center;
+  transition: transform 480ms var(--ease-out);
+}
+.telemetry .gauge-value {
+  flex: none;
+  min-width: 20px;
+  text-align: right;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--bar-color);
+}
 
-/* ── Session petals (third ring) ─────────────────────────────────────────── */
-/* Same 110x36 chip and the same clearance as the nested ring: a conversation
-   title is longer than an action label, and letting the chip grow to fit it
-   would push the outer edge past the window. The label truncates instead; the
-   age stays a fixed-width muted suffix so the text column is predictable. */
-.petal--session .face {
-  gap: 5px;
-  padding: 0 8px;
+.hint {
+  position: absolute;
+  left: var(--col-x);
+  top: 450px;
+  padding: 3px 7px;
+  background: var(--footer-bg);
+  font-size: 7px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--hint);
+  white-space: nowrap;
+  animation: hintIn 380ms var(--ease-out) both;
+  animation-delay: 120ms;
+  pointer-events: none;
 }
-.petal--session .label {
+
+/* ── Sessions header, overflow and status ────────────────────────────────── */
+/* The list's first block, the same 130px column as the rows, so the heading
+   belongs to the list it indexes. */
+.sessions-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 6px 0 9px;
+  background: var(--head-bg);
+  color: var(--row-muted);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sessions-head[hidden] { display: none; }
+.sessions-head > span:first-child {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* The inherited 0.15em tracking is sized for two-word actions and spends
-     width a conversation title does not have; the chip ellipsizes the rest. */
-  letter-spacing: 0.04em;
-  font-size: 9.5px;
 }
-.petal--session .when {
-  flex: none;
-  font-size: 7.5px;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  color: var(--hud-muted);
-  opacity: 0.85;
-  font-variant-numeric: tabular-nums;
-}
-.petal--session .key { top: 2px; right: 6px; font-size: 7.5px; }
-/* The empty state is one disabled chip, not a blank ring: it keeps its place so
-   the level still reads as a ring and the way back is where the user left it. */
-.petal--empty .label { font-size: 8.5px; letter-spacing: 0.06em; }
-.petal--empty .when { display: none; }
-.petal[aria-disabled="true"] .when { opacity: 0.45; }
-
-/* ── Sessions heading and overflow ───────────────────────────────────────── */
-/* Above the orb, where the ring has no chips, so the count never sits on a
-   title. The +N is drawn in the quiet numeric style the task card uses for its
-   range line: the five chips are an index, and this says how much of the list
-   the index is hiding. It is a button because pressing it opens the full list
-   in AIPA rather than leaving the cap silent. */
-.sessions-head {
-  position: absolute;
-  left: 50%;
-  top: calc(50% - 78px);
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--hud-muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  animation: hintIn 300ms var(--ease-out) both;
-}
-.sessions-head[hidden] { display: none; }
 .sessions-overflow {
   appearance: none;
+  flex: none;
   margin: 0;
-  padding: 2px 5px;
-  border: 1px solid var(--hud-divider);
-  border-radius: 3px;
-  background: var(--hud-surface-soft);
-  color: inherit;
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--amber) 72%, transparent);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--row-text);
   font: inherit;
+  font-size: 8px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -1895,33 +688,31 @@ body { position: relative; }
 .sessions-overflow:hover,
 .sessions-overflow:focus-visible {
   outline: none;
-  color: var(--hud-text);
-  border-color: var(--hud-accent-border);
-  filter: drop-shadow(0 0 8px var(--hud-accent-glow));
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--ink);
 }
 
-/* A session list that is still loading or that failed is a line, not a chip:
-   a disabled chip has no key of its own and leaves arrows and digits with
-   nothing to do. Retry is a real button so Tab and Enter can ask again. */
+/* A list that is loading or failed is a line with a real Retry button, so the
+   digits and arrows never land on a disabled chip. */
 .session-status {
-  position: absolute;
-  left: 50%;
-  top: calc(50% + 92px);
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 8px;
-  max-width: 260px;
-  font-size: 8.5px;
+  gap: 6px;
+  width: var(--list-w);
+  min-height: 24px;
+  padding: 5px 6px 5px 9px;
+  background: var(--head-bg);
+  color: var(--row-muted);
+  font-size: 8px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--hud-muted);
-  white-space: nowrap;
-  animation: hintIn 300ms var(--ease-out) both;
+  animation: hintIn 220ms var(--ease-out) both;
 }
 .session-status[hidden] { display: none; }
 .session-status-text {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1930,15 +721,15 @@ body { position: relative; }
   appearance: none;
   flex: none;
   margin: 0;
-  padding: 3px 8px;
-  border: 1px solid var(--hud-accent-border-soft);
-  border-radius: 3px;
-  background: var(--hud-surface-raised);
-  color: var(--hud-text);
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--amber) 72%, transparent);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--row-text);
   font: inherit;
-  font-size: 8.5px;
+  font-size: 8px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
 }
@@ -1946,344 +737,88 @@ body { position: relative; }
 .session-retry:hover,
 .session-retry:focus-visible {
   outline: none;
-  border-color: var(--hud-accent-border-strong);
-  filter: drop-shadow(0 0 8px var(--hud-accent-glow-strong));
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--ink);
 }
 
-/* ── Centre orb ──────────────────────────────────────────────────────────── */
-.orb {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 78px;
-  height: 78px;
-  margin: -39px 0 0 -39px;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--hud-accent) 55%, transparent);
-  background: radial-gradient(circle at 50% 34%, var(--hud-orb-tint), var(--hud-orb-surface) 66%);
-  color: var(--hud-text);
-  font: inherit;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  cursor: pointer;
-  outline: none;
-  box-shadow: 0 0 24px var(--hud-orb-glow), inset 0 0 20px var(--hud-orb-inset);
-  animation: orbIn 300ms var(--ease-out) both;
-  animation-delay: 40ms;
-  transition: box-shadow 180ms ease, border-color 180ms ease;
+/* ── Motion ──────────────────────────────────────────────────────────────── */
+@keyframes iconIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.9); }
+  to   { opacity: 1; transform: none; }
 }
-.orb:hover,
-.orb:focus-visible {
-  border-color: var(--hud-accent);
-  box-shadow: 0 0 34px var(--hud-orb-hover-glow), inset 0 0 24px var(--hud-orb-hover-inset);
-}
-.orb-ring {
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  border: 1px solid var(--hud-orb-ring);
-  border-top-color: var(--hud-orb-ring-top);
-  animation: orbit 4.5s linear infinite;
-  pointer-events: none;
-}
-.orb-label {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-indent: 0.22em;
-}
-.orb-hint {
-  font-size: 8px;
-  letter-spacing: 0.2em;
-  text-indent: 0.2em;
-  color: var(--hud-muted);
-}
-
-/* Back affordance: on the second level the orb stops being "close" and
-   becomes "one level up", so it takes the violet of the petal that opened it. */
-.orb.is-back {
-  border-color: var(--hud-back-border);
-  background: radial-gradient(circle at 50% 34%, var(--hud-back-tint), var(--hud-back-surface) 66%);
-  box-shadow: 0 0 24px var(--hud-back-glow), inset 0 0 20px var(--hud-back-inset);
-}
-.orb.is-back:hover,
-.orb.is-back:focus-visible {
-  border-color: var(--hud-back-border-strong);
-  box-shadow: 0 0 34px var(--hud-back-hover-glow), inset 0 0 24px var(--hud-back-hover-inset);
-}
-.orb.is-back .orb-ring {
-  border-color: var(--hud-back-ring);
-  border-top-color: var(--hud-back-ring-top);
-}
-.orb.is-back .orb-label {
-  font-size: 22px;
-  line-height: 1;
-  letter-spacing: 0;
-  text-indent: 0;
-}
-
-.hint {
-  position: absolute;
-  left: 50%;
-  /* Just under the ring, not at the window edge: the window is larger than the
-     ring so the petals can glow, and a hint parked at the bottom read as
-     belonging to nothing. */
-  top: calc(50% + 152px);
-  transform: translateX(-50%);
-  font-size: 8px;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: var(--hud-hint);
-  white-space: nowrap;
-  animation: hintIn 420ms var(--ease-out) both;
-  animation-delay: 180ms;
-  pointer-events: none;
-}
-
-/* ── Telemetry ───────────────────────────────────────────────────────────── */
-/* Two gauges parked on the hint line's baseline, in the lower corners. The
-   lowest outer petal ends at y≈346 in a 420px window and these start at 360,
-   so no petal angle can ever sit on top of a reading. The box is fixed and a
-   failed reading only flips `visibility` (never `display`), so the corners
-   never move when the data comes and goes. */
-.telemetry {
-  --bar-color: var(--hud-accent);
-  position: absolute;
-  top: calc(50% + 150px);
-  width: 84px;
-  height: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 8px;
-  line-height: 1;
-  letter-spacing: 0.14em;
-  pointer-events: none;
-  animation: hintIn 420ms var(--ease-out) both;
-  animation-delay: 220ms;
-}
-.telemetry--cpu { left: 12px; }
-.telemetry--mem { right: 12px; --bar-color: #58a6ff; }
-.telemetry[data-empty="true"] { visibility: hidden; }
-.telemetry .gauge-label {
-  flex: none;
-  color: var(--hud-gauge-label);
-  text-transform: uppercase;
-}
-.telemetry .gauge-track {
-  position: relative;
-  flex: 1 1 auto;
-  height: 3px;
-  background: color-mix(in srgb, var(--bar-color) 16%, transparent);
-  clip-path: polygon(
-    0 0,
-    calc(100% - 3px) 0,
-    100% 3px,
-    100% 100%,
-    0 100%
-  );
-}
-.telemetry .gauge-fill {
-  position: absolute;
-  inset: 0;
-  background: var(--bar-color);
-  transform: scaleX(var(--bar-fill, 0));
-  transform-origin: left center;
-  transition: transform 520ms var(--ease-out);
-}
-.telemetry .gauge-value {
-  flex: none;
-  min-width: 22px;
-  text-align: right;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-  color: var(--bar-color);
-}
-/* The gauge keeps its accent meaning in daylight, but the raw neon would sit
-   at ~1.5:1 on the light panel. Deepen the reading and its fill instead. */
-:root[data-mode="light"] .telemetry .gauge-value {
-  color: color-mix(in srgb, var(--bar-color) 55%, #1d1d1f);
-}
-:root[data-mode="light"] .telemetry .gauge-fill {
-  background: color-mix(in srgb, var(--bar-color) 65%, #1d1d1f);
-}
-
-/* ── Running indicator ───────────────────────────────────────────────────── */
-/* One small line just above the orb. The enabled STOP petal already says a
-   turn is running; this is a glance-level confirmation, so it stays quieter
-   than the ring and never draws a petal's accent. */
-.running {
-  position: absolute;
-  left: 50%;
-  /* Below the orb rather than above it: that half of the ring is empty, while
-     the line above the orb runs straight into the MORE and OPEN AIPA petals
-     as soon as it carries a conversation name. */
-  top: calc(50% + 72px);
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  /* A button, not a div: the dot is a status line until a conversation name
-     is known, at which point it becomes the click-through to that turn. The
-     button reset keeps both states looking like the same HUD line. */
-  appearance: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  font-size: 8px;
-  line-height: 1;
-  letter-spacing: 0.22em;
-  color: var(--hud-text-soft);
-  pointer-events: none;
-  animation: hintIn 300ms var(--ease-out) both;
-  animation-delay: 120ms;
-}
-/* The author display rule above would otherwise beat the UA [hidden] rule. */
-.running[hidden] { display: none; }
-
-/* A named running conversation: same line, but now an offer. It stays quieter
-   than the ring — this is a shortcut, not a fifth petal. */
-.running.is-session {
-  pointer-events: auto;
-  cursor: pointer;
-  /* It sits inside the ring, below the orb, where the circle's chord is ~150 px
-     wide; a wider chip would reach out and overlap the SILENCE and STOP
-     petals. */
-  max-width: 168px;
-  padding: 3px 7px 3px 6px;
-  border: 1px solid var(--hud-accent-border-faint);
-  border-radius: 4px;
-  /* The ring's own glow runs underneath this line, and a 5% tint let it shine
-     straight through the name. The chip is a dark cut-out of the ring instead:
-     legible over the arc without becoming a fourth petal. */
-  background: var(--hud-surface-raised);
-  backdrop-filter: blur(3px);
-  z-index: 3;
-  transition: border-color 140ms linear, background 140ms linear;
-}
-.running.is-session:hover,
-.running.is-session:focus-visible {
-  border-color: var(--hud-accent-border);
-  background: var(--hud-surface-raised-hover);
-  outline: none;
-}
-/* Arrow navigation now reaches this chip. Draw its focus with the same accent
-   glow the petals use, so the highlight reads as one instrument. */
-.running.is-session:focus-visible {
-  filter: drop-shadow(0 0 10px var(--hud-accent-glow-focus));
-}
-.running-label {
-  min-width: 0;
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  /* A conversation name is prose, not HUD lettering: the wide tracking that
-     suits "RUNNING" turns a clipped prompt into a ribbon. */
-  letter-spacing: 0.04em;
-  color: var(--hud-text-strong);
-}
-.running-label[hidden] { display: none; }
-.running-label::before {
-  content: "·";
-  margin: 0 4px 0 2px;
-  color: var(--hud-text-faint);
-}
-.running .dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--hud-accent);
-  box-shadow: 0 0 8px var(--hud-dot-glow);
-  animation: runningPulse 1.8s ease-in-out infinite;
-}
-@keyframes runningPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.35; transform: scale(0.72); }
-}
-
-@keyframes petalIn {
-  from { opacity: 0; transform: translate(var(--x), var(--y)) scale(0.80); }
-  to   { opacity: 1; transform: translate(var(--x), var(--y)) scale(1); }
-}
-@keyframes orbIn {
-  from { opacity: 0; transform: scale(0.82); }
-  to   { opacity: 1; transform: scale(1); }
+@keyframes rowIn {
+  from { opacity: 0; transform: translateX(-8px); }
+  to   { opacity: 1; transform: none; }
 }
 @keyframes hintIn {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
-@keyframes orbit { to { transform: rotate(360deg); } }
-@keyframes sweep { to { transform: rotate(360deg); } }
+@keyframes runningPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.35; transform: scale(0.72); }
+}
 @keyframes arcDrain {
   from { transform: scaleX(1); }
   to   { transform: scaleX(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* No scale anywhere: levels appear and disappear by opacity alone. */
   .petal,
   .orb,
-  .hint,
+  .running,
   .telemetry,
-  .running { animation: none; }
-  .track::after,
-  .orb-ring { animation: none; }
-  /* A gauge that eases between readings is motion; a gauge that steps is not. */
-  .telemetry .gauge-fill { transition: none; }
-  /* The dot still reads as "live": it keeps its glow, just without the pulse. */
-  .running .dot { animation: none; }
-  /* The chip's hover/focus tint is a state change, not decoration; it may
-     stay, but easing it is motion. */
-  .running.is-session { transition: none; }
+  .hint,
+  .session-status { animation: none; }
+  .layer,
+  .layer .panel,
   .ring,
   .ring.closing { transition: opacity 80ms linear; transform: none; }
-  .layer { transition: opacity 60ms linear; transform: none; }
-  .petal,
-  .petal .edge,
-  .petal .face,
-  .orb { transition: none; }
-  /* The countdown rail is information, not decoration: with motion off it
-     stays a static line under the label instead of draining. */
   .petal .arc.is-running { animation: none; transform: scaleX(1); opacity: 0.55; }
+  .telemetry .gauge-fill { transition: none; }
+  .running .dot { animation: none; }
 }
 </style>
 </head>
 <body>
 <div class="ring" id="ring" tabindex="-1" role="menu" aria-label="AIPA quick menu">
   <div class="layer layer--outer is-active" id="outerLayer">
-    <div class="track" aria-hidden="true"></div>
     <div class="petals" id="petals"></div>
   </div>
-  <div class="layer layer--nested" id="nestedLayer" aria-hidden="true">
-    <div class="track track--nested" aria-hidden="true"></div>
-    <div class="petals" id="nestedPetals"></div>
-  </div>
-  <div class="layer layer--sessions" id="sessionsLayer" aria-hidden="true">
-    <!-- The third ring borrows the nested track: same radius, same violet
-         family. Only one layer is visible at a time, so reusing it is exact. -->
-    <div class="track track--nested track--sessions" aria-hidden="true"></div>
-    <div class="sessions-head" id="sessionsHead" hidden>
-      <span id="sessionsHeadLabel"></span>
-      <button class="sessions-overflow" id="sessionsOverflow" type="button" hidden></button>
-    </div>
-    <div class="petals" id="sessionPetals"></div>
-    <div class="session-status" id="sessionStatus" hidden>
-      <span class="session-status-text" id="sessionStatusText"></span>
-      <button class="session-retry" id="sessionRetry" type="button" hidden></button>
-    </div>
-  </div>
+
   <button class="orb" id="orb" type="button" aria-label="Close">
-    <span class="orb-ring" aria-hidden="true"></span>
-    <span class="orb-label" id="orbLabel">AIPA</span>
-    <span class="orb-hint" id="orbHint">ESC</span>
+    <span class="edge" aria-hidden="true"></span>
+    <span class="face">
+      <span class="orb-label" id="orbLabel">AIPA</span>
+      <span class="orb-hint" id="orbHint">ESC</span>
+    </span>
   </button>
+
+  <div class="layer layer--nested" id="nestedLayer" aria-hidden="true">
+    <div class="rule" aria-hidden="true"></div>
+    <div class="arrow" aria-hidden="true"></div>
+    <div class="panel" id="nestedPanel">
+      <div class="petals" id="nestedPetals"></div>
+    </div>
+  </div>
+
+  <div class="layer layer--sessions" id="sessionsLayer" aria-hidden="true">
+    <div class="rule" aria-hidden="true"></div>
+    <div class="arrow" aria-hidden="true"></div>
+    <div class="panel" id="sessionPanel">
+      <div class="sessions-head" id="sessionsHead" hidden>
+        <span id="sessionsHeadLabel"></span>
+        <button class="sessions-overflow" id="sessionsOverflow" type="button" hidden></button>
+      </div>
+      <div class="petals" id="sessionPetals"></div>
+      <div class="session-status" id="sessionStatus" hidden>
+        <span class="session-status-text" id="sessionStatusText"></span>
+        <button class="session-retry" id="sessionRetry" type="button" hidden></button>
+      </div>
+    </div>
+  </div>
+
   <button class="running" id="running" type="button" aria-hidden="true" tabindex="-1" hidden>
     <span class="dot" aria-hidden="true"></span>
     <span id="runningText">RUNNING</span>
@@ -2305,34 +840,13 @@ body { position: relative; }
 (function () {
   "use strict";
 
-  // Harness-only design preview: ?variant=A|B|C (or a data-variant attribute
-  // already on <html>) selects one of the alternate light-ring treatments
-  // scoped at the top of this file. Anything else — including production,
-  // which never passes the query — leaves the shipped design untouched. The
-  // dark theme ignores the attribute entirely.
-  (function pickVariant() {
-    var variant = "";
-    try {
-      variant = new URLSearchParams(window.location.search).get("variant") || "";
-    } catch (err) {
-      variant = "";
-    }
-    variant = String(variant).toUpperCase();
-    if (variant !== "A" && variant !== "B" && variant !== "C" && variant !== "D") {
-      variant = String(document.documentElement.dataset.variant || "").toUpperCase();
-    }
-    // D is the shipped light ring: the SAO reference's skewed segments, flat
-    // glass fill, 2/3px edge and badge, under the one-accent-per-level palette.
-    // A/B/C stay reachable by URL for comparison and future review.
-    if (variant !== "A" && variant !== "B" && variant !== "C") variant = "D";
-    document.documentElement.dataset.variant = variant;
-  })();
-
   var api = window.petMenuAPI || null;
   var ring = document.getElementById("ring");
   var outerLayer = document.getElementById("outerLayer");
   var nestedLayer = document.getElementById("nestedLayer");
   var sessionsLayer = document.getElementById("sessionsLayer");
+  var nestedPanel = document.getElementById("nestedPanel");
+  var sessionPanel = document.getElementById("sessionPanel");
   var layer = document.getElementById("petals");
   var nestedLayerPetals = document.getElementById("nestedPetals");
   var sessionPetalsLayer = document.getElementById("sessionPetals");
@@ -2354,28 +868,17 @@ body { position: relative; }
   var cpuValue = document.getElementById("cpuValue");
   var memValue = document.getElementById("memValue");
 
-  var RADIUS = 140;
-  // Second ring: a chip's centre cannot sit on a circle, or a wide chip tucks
-  // its inner corner under the orb. Its inner edge does, and the centre
-  // distance follows from the angle.
-  var NESTED_CLEARANCE = 90;
-  var CHIP_HALF_W = 55;
-  var CHIP_HALF_H = 18;
-  // Seven nested petals step by 360/7. Starting at MORE's angle keeps the petal
-  // the user just pressed under the cursor when the level opens.
-  var NESTED_START_ANGLE = 198;
-  var NESTED_STEP = 360 / 7;
-  // The session ring borrows the nested chips and starts at RECENT's angle
-  // (index 4 in NESTED_PETALS), so the two rings are aligned when it opens.
-  var SESSION_START_ANGLE = NESTED_START_ANGLE + 4 * NESTED_STEP;
-  var SESSION_STEP = 72;
+  // The list is laid out from the same numbers the stylesheet uses. The panel
+  // is vertically centred on the icon that opened it (MORE), then clamped
+  // between the window's top margin and the running row, so a long level can
+  // never cover the footer.
+  var PANEL_PAD = 14;
   var SESSION_LIMIT = 5;
-  var SESSION_ACCENT = "#b98cff";
 
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   // HUD chrome the factory does not translate. The running indicator is drawn
-  // here, so its word lives here too — keyed off the same `lang` the rings use,
+  // here, so its word lives here too — keyed off the same `lang` the list uses,
   // which means no extra payload key and no i18n import.
   var INLINE_LABELS = {
     en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry" },
@@ -2386,17 +889,21 @@ body { position: relative; }
   var MEM_ACCENT = "#58a6ff";
   var HOT_ACCENT = "#f0b429";
   var HOT_PERCENT = 85;
-  // The shipped light ring is one cyan instrument, but the footer gauges kept
-  // their dark-theme identities: CPU green-cyan and MEM blue. In light D both
-  // readings now spend the ring's own cyan (--d-cyan); dark mode keeps the
-  // per-gauge accents, and the >85% warning stays amber in both.
-  var LIGHT_D_GAUGE_ACCENT = "#00bfff";
 
+  function isLight() {
+    return document.documentElement.dataset.mode === "light";
+  }
+
+  // The gauges are HUD state, so they keep their cyan/blue identity in both
+  // skins; on white glass the neon would sit at ~1.4:1, so the light skin
+  // spends deepened readings instead of the raw accent.
   function gaugeAccent(accent) {
-    var root = document.documentElement;
-    return root.dataset.mode === "light" && root.dataset.variant === "D"
-      ? LIGHT_D_GAUGE_ACCENT
-      : accent;
+    if (!isLight()) return accent;
+    return accent === MEM_ACCENT ? "#1d5fbf" : "#0b7c74";
+  }
+
+  function hotAccent() {
+    return isLight() ? "#8a5b00" : HOT_ACCENT;
   }
 
   function inlineLabel(key, fallback) {
@@ -2405,7 +912,7 @@ body { position: relative; }
   }
 
   // Stroke-only glyphs: the accent colour is the only fill, so one icon set
-  // reads at 18px on every petal accent.
+  // reads at 18px on every circle.
   var GLYPH = {
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4.2H4v11.6h4.6L12 20l3.4-4.2H20z"/><path d="M12 7.4v5M9.5 9.9h5"/></svg>',
     open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 4.6H4.2v12.6h12.6v-3.4"/><path d="M11.4 12.6 20.2 3.8M14.8 3.8h5.4v5.4"/></svg>',
@@ -2422,37 +929,32 @@ body { position: relative; }
   };
 
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
-  // its petal is not rendered. Angles start at the top and step by 72 degrees.
+  // its icon is not rendered. The column stacks them top to bottom in this
+  // order; there are no angles any more.
   var PETALS = [
-    { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#3fe0c8", glyph: "chat", angle: -90, fallback: "New Task" },
-    { action: "open-aipa", key: "2", label: "openAipa", available: "openAipa", accent: "#58a6ff", glyph: "open", angle: -18, fallback: "Open AIPA" },
-    { action: "tasks", key: "3", label: "taskList", available: "taskList", accent: "#8ab4f8", glyph: "list", angle: 54, fallback: "Task List" },
-    { action: "silence", key: "4", label: "silence", available: "silence", accent: "#f0b429", glyph: "bellOff", angle: 126, fallback: "Silence", arc: true },
-    { action: "more", key: "5", label: "more", available: null, accent: "#b98cff", glyph: "more", angle: 198, fallback: "More" },
+    { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#f3af12", glyph: "chat", fallback: "New Task" },
+    { action: "open-aipa", key: "2", label: "openAipa", available: "openAipa", accent: "#f3af12", glyph: "open", fallback: "Open AIPA" },
+    { action: "tasks", key: "3", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
+    { action: "silence", key: "4", label: "silence", available: "silence", accent: "#f3af12", glyph: "bellOff", fallback: "Silence", arc: true },
+    { action: "more", key: "5", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
   ];
 
-  // Second ring behind MORE. The first nested petal takes MORE's own angle
-  // (198°); seven petals now step by ~51.43°, so the petal the user just pressed
-  // is still the one under the cursor — the level opens where it was asked to.
-  // Seven 110x36 chips at 90px clearance are the most that fit without
-  // overlap; the outer ring stays at five because its bottom slot would run
-  // into the telemetry/hint band. Existing actions keep their numbers, ASK
-  // stays sixth, and BRIEF takes the new seventh slot beside RECENT and ASK.
+  // The list behind MORE. Same contents, same numbers, same order as the old
+  // second ring; the layout is now a column of rows sliding out to the right.
   var NESTED_PETALS = [
-    { action: "notices", key: "1", label: "notices", available: "notices", accent: "#b98cff", glyph: "bell", angle: NESTED_START_ANGLE, fallback: "Notices", badge: true },
-    { action: "settings", key: "2", label: "settings", available: "settings", accent: "#3fe0c8", glyph: "gear", angle: NESTED_START_ANGLE + NESTED_STEP, fallback: "Settings" },
-    { action: "hide", key: "3", label: "hidePet", available: "hide", accent: "#58a6ff", glyph: "hide", angle: NESTED_START_ANGLE + 2 * NESTED_STEP, fallback: "Hide Pet" },
+    { action: "notices", key: "1", label: "notices", available: "notices", accent: "#f3af12", glyph: "bell", fallback: "Notices", badge: true },
+    { action: "settings", key: "2", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
+    { action: "hide", key: "3", label: "hidePet", available: "hide", accent: "#f3af12", glyph: "hide", fallback: "Hide Pet" },
     // The old MORE: the pet's own context menu, still complete.
-    { action: "native", key: "4", label: "allCommands", available: "native", accent: "#8b98a5", glyph: "more", angle: NESTED_START_ANGLE + 3 * NESTED_STEP, fallback: "All Commands" },
-    // RECENT is navigation like MORE, so it speaks the level-opener violet and
-    // its ring borrows the same colour.
-    { action: "recent", key: "5", label: "recent", available: "recent", accent: "#b98cff", glyph: "history", angle: NESTED_START_ANGLE + 4 * NESTED_STEP, fallback: "Recent" },
+    { action: "native", key: "4", label: "allCommands", available: "native", accent: "#f3af12", glyph: "more", fallback: "All Commands" },
+    // RECENT is navigation like MORE, so it opens the third level.
+    { action: "recent", key: "5", label: "recent", available: "recent", accent: "#f3af12", glyph: "history", fallback: "Recent" },
     // ASK opens the quick command bar: type a prompt, send it as a real Codex
-    // turn, and read the answer as a pet notice. Its accent matches the bar.
-    { action: "ask", key: "6", label: "ask", available: "ask", accent: "#3fe0c8", glyph: "ask", angle: NESTED_START_ANGLE + 5 * NESTED_STEP, fallback: "Ask" },
+    // turn, and read the answer as a pet notice.
+    { action: "ask", key: "6", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
     // BRIEF answers "what is on my desk?" without opening AIPA: up to four
     // tasks, ordered needs-you → in-progress → ready → inbox.
-    { action: "brief", key: "7", label: "brief", available: "brief", accent: "#57d98a", glyph: "brief", angle: NESTED_START_ANGLE + 6 * NESTED_STEP, fallback: "Brief" },
+    { action: "brief", key: "7", label: "brief", available: "brief", accent: "#f3af12", glyph: "brief", fallback: "Brief" },
   ];
 
   var labels = {};
@@ -2460,48 +962,71 @@ body { position: relative; }
   var nestedPetals = [];
   var sessionPetals = [];
   // "outer" | "nested" | "sessions". Escape depends on it: each step goes one
-  // level back, and only the outer ring closes the menu.
+  // level back, and only the outer level closes the menu.
   var view = "outer";
   var ready = false;
   var closing = false;
   // Instant (epoch ms) the current silence lifts, 0 when there is none. The
   // hint line is rebuilt on every level step, so it reads from here rather
-  // than from the payload the outer ring was built with.
+  // than from the payload the outer level was built with.
   var quietUntil = 0;
   // `{ id, label }` of the conversation the running turn belongs to, or null.
-  // Captured with the payload: the chip must keep pointing at the conversation
-  // the menu showed even if another turn starts while the ring is open.
   var runningSession = null;
   // Whether STOP is live, kept so a late label can repaint the same state.
   var canStopNow = false;
-  // The sessions ring is fetched on demand: listing conversations costs a walk
+  // The sessions list is fetched on demand: listing conversations costs a walk
   // of the session store in the main process, and that walk must not sit inside
-  // the menu's reveal budget. `sessionsBuilt` says the ring has real chips;
-  // `sessionsPending` keeps a second RECENT click from asking twice.
+  // the menu's reveal budget.
   var sessionsBuilt = false;
   var sessionsPending = false;
-  // True only when main said the list could not be read. An empty list is a
-  // successful answer and keeps the "no recent chats" chip.
   var sessionsFailed = false;
-  // The full conversation count behind the five chips, when main knows it.
+  // The full conversation count behind the five rows, when main knows it.
   var sessionsTotal = 0;
   // The summon chord main actually claimed, display-ready; "" names none.
   var shortcut = "";
 
-  function nestedDistance(angle) {
-    var rad = (angle * Math.PI) / 180;
-    return NESTED_CLEARANCE +
-      Math.abs(Math.cos(rad)) * CHIP_HALF_W +
-      Math.abs(Math.sin(rad)) * CHIP_HALF_H;
+  /** The vertical centre of MORE: the list is anchored on the icon that opened it. */
+  function moreAnchorY() {
+    for (var i = 0; i < petals.length; i++) {
+      if (petals[i].dataset.action === "more") {
+        var r = petals[i].getBoundingClientRect();
+        var base = ring.getBoundingClientRect();
+        return r.top - base.top + r.height / 2;
+      }
+    }
+    // MORE has no availability gate, so it is always drawn; this is only the
+    // fallback for the standalone page before the first layout.
+    return 365;
   }
 
-  function setPosition(el, angle, radius) {
-    var rad = (angle * Math.PI) / 180;
-    el.style.setProperty("--x", Math.round(Math.cos(rad) * radius) + "px");
-    el.style.setProperty("--y", Math.round(Math.sin(rad) * radius) + "px");
+  /**
+   * Place a level's list beside the icon column, its arrowhead pointing back
+   * at the icon that opened it, and stretch the rule across the list's height.
+   * The list is centred on MORE and clamped so it never covers the footer.
+   */
+  function layoutPanel(layerEl) {
+    var panel = layerEl.querySelector(".panel");
+    if (!panel) return;
+    var rule = layerEl.querySelector(".rule");
+    var arrow = layerEl.querySelector(".arrow");
+    var height = panel.offsetHeight;
+    var bottomLimit = 402 - 6;
+    var anchor = moreAnchorY();
+    var top = Math.round(Math.max(PANEL_PAD, Math.min(bottomLimit - height, anchor - height / 2)));
+    panel.style.top = top + "px";
+    if (rule) {
+      // The rule is inset at each end: the reference's 2px line fades through
+      // its top and bottom 15%, so the lit span is shorter than the panel.
+      rule.style.setProperty("--rule-top", (top + 12) + "px");
+      rule.style.setProperty("--rule-height", Math.max(0, height - 24) + "px");
+    }
+    if (arrow) {
+      var cy = Math.max(top + 12, Math.min(top + height - 12, anchor));
+      arrow.style.setProperty("--arrow-top", Math.round(cy) + "px");
+    }
   }
 
-  function makePetal(meta, radius, order, nested) {
+  function makePetal(meta, order, nested) {
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = nested ? "petal petal--nested" : "petal";
@@ -2510,10 +1035,10 @@ body { position: relative; }
     btn.setAttribute("role", "menuitem");
     btn.setAttribute("aria-keyshortcuts", meta.key);
     btn.style.setProperty("--i", String(order));
+    btn.style.setProperty("--row", String(order));
     btn.style.setProperty("--accent", meta.accent);
-    setPosition(btn, meta.angle, nested ? nestedDistance(meta.angle) : radius);
     // The countdown rail sits inside the face, not on the button: the face is
-    // what carries the cut corners, so it clips the rail to the chip's shape.
+    // the fill, so it paints over the rail rather than under it.
     btn.innerHTML =
       '<span class="edge"></span>' +
       '<span class="face">' +
@@ -2526,7 +1051,7 @@ body { position: relative; }
     var labelText = labels[meta.label] || meta.fallback || meta.action;
     btn.querySelector(".label").textContent = labelText;
     btn.querySelector(".key").textContent = meta.key;
-    // Labels longer than the chip are ellipsized; keep the full word on hover.
+    // Labels longer than the flyout are ellipsized; keep the full word on hover.
     if (labelText.length > 10) btn.title = labelText;
     btn.addEventListener("click", function (event) {
       event.preventDefault();
@@ -2535,7 +1060,7 @@ body { position: relative; }
     return btn;
   }
 
-  // A count is only ever a count: capping the pill keeps the chip readable and
+  // A count is only ever a count: capping the pill keeps the icon readable and
   // says "more than nine" just as clearly as the real number would.
   function setBadge(btn, count) {
     if (!btn) return;
@@ -2551,10 +1076,10 @@ body { position: relative; }
   }
 
   /**
-   * A session chip: the nested geometry without a glyph, so the conversation
-   * label gets the width, with the age as a muted suffix. The label lives in a
-   * flex child that may shrink; `overflow: hidden` + ellipsis in CSS is what
-   * keeps a long prompt from widening the chip past the ring.
+   * A conversation row: the nested row without a glyph, so the label gets the
+   * width, with the age as a muted suffix. The label lives in a flex child that
+   * may shrink; `overflow: hidden` + ellipsis in CSS keeps a long prompt from
+   * widening the row past the list.
    */
   function makeSessionPetal(meta, order) {
     var btn = document.createElement("button");
@@ -2564,7 +1089,6 @@ body { position: relative; }
     btn.setAttribute("role", "menuitem");
     btn.style.setProperty("--i", String(order));
     btn.style.setProperty("--accent", meta.accent);
-    setPosition(btn, meta.angle, nestedDistance(meta.angle));
     if (meta.key) {
       btn.dataset.key = meta.key;
       btn.setAttribute("aria-keyshortcuts", meta.key);
@@ -2580,7 +1104,7 @@ body { position: relative; }
     btn.querySelector(".when").textContent = meta.when || "";
     btn.querySelector(".key").textContent = meta.key || "";
     if (meta.disabled) {
-      // The empty state keeps its place on the ring but is not an offer.
+      // The empty state keeps its place in the list but is not an offer.
       btn.setAttribute("aria-disabled", "true");
     } else {
       // The full payload label is the tooltip: truncation is visual only.
@@ -2594,10 +1118,10 @@ body { position: relative; }
   }
 
   /**
-   * Paint the sessions ring. Newest-first order and the cap are repeated here
-   * so a stale or hand-built list can never overflow the ring or repeat a
+   * Paint the sessions list. Newest-first order and the cap are repeated here
+   * so a stale or hand-built list can never overflow the list or repeat a
    * thread. With nothing to show, `noteText` (or the localized empty state)
-   * claims one slot: an unexplained empty ring would look broken.
+   * claims one slot: an unexplained empty list would look broken.
    */
   function renderSessionChips(list, total) {
     sessionPetalsLayer.textContent = "";
@@ -2616,8 +1140,7 @@ body { position: relative; }
         key: String(sessionPetals.length + 1),
         label: typeof session.label === "string" && session.label ? session.label : session.id,
         when: typeof session.when === "string" ? session.when : "",
-        accent: SESSION_ACCENT,
-        angle: SESSION_START_ANGLE + sessionPetals.length * SESSION_STEP,
+        accent: "#f3af12",
       }, sessionPetals.length);
       sessionPetalsLayer.appendChild(chip);
       sessionPetals.push(chip);
@@ -2626,18 +1149,19 @@ body { position: relative; }
       ? Math.floor(total)
       : sessionPetals.length;
     paintSessionsOverflow();
-    if (sessionPetals.length) return;
-    var note = makeSessionPetal({
-      action: "none",
-      key: "",
-      label: labels.noRecentChats || "No recent chats",
-      when: "",
-      accent: "#8b98a5",
-      angle: SESSION_START_ANGLE,
-      disabled: true,
-    }, 0);
-    sessionPetalsLayer.appendChild(note);
-    sessionPetals.push(note);
+    if (!sessionPetals.length) {
+      var note = makeSessionPetal({
+        action: "none",
+        key: "",
+        label: labels.noRecentChats || "No recent chats",
+        when: "",
+        accent: "#a9c2be",
+        disabled: true,
+      }, 0);
+      sessionPetalsLayer.appendChild(note);
+      sessionPetals.push(note);
+    }
+    layoutPanel(sessionsLayer);
   }
 
   /**
@@ -2657,7 +1181,7 @@ body { position: relative; }
 
   /**
    * A list that cannot be read says so and offers Retry; a list still on its
-   * way says only that. Neither is a chip, so nothing here looks selectable by
+   * way says only that. Neither is a row, so nothing here looks selectable by
    * a number key and the failure does not block the rest of the menu.
    */
   function renderSessionStatus(kind) {
@@ -2672,11 +1196,12 @@ body { position: relative; }
       : inlineLabel("loading", "LOADING…");
     sessionRetry.textContent = inlineLabel("retry", "Retry");
     sessionRetry.hidden = kind !== "failed";
+    layoutPanel(sessionsLayer);
   }
 
   /**
    * Ask the main process for the session list. It walks the session store, so
-   * it happens on the deliberate click into RECENT rather than when the ring
+   * it happens on the deliberate click into RECENT rather than when the menu
    * opens — a right-click must never wait on the conversation history.
    */
   function requestSessions() {
@@ -2723,8 +1248,7 @@ body { position: relative; }
           .replace("{time}", formatClock(quietUntil)) + "  ·  ESC"
       : (labels.close || "Close") + "  ·  ESC";
     // The chord that actually opened this menu. Empty when every candidate was
-    // taken, in which case naming one would be a lie; the footer then stays
-    // exactly the close/escape line it always was.
+    // taken, in which case naming one would be a lie.
     return shortcut ? line + "  ·  " + shortcut : line;
   }
 
@@ -2738,7 +1262,7 @@ body { position: relative; }
   }
 
   // Round up: 61 seconds left is "2m", not "1m". Anything under a minute is
-  // "<1m" so the petal never claims a time that has already run out.
+  // "<1m" so the icon never claims a time that has already run out.
   function remainderText(ms) {
     if (!(ms > 0)) return "";
     if (ms < 60000) return "<1m";
@@ -2762,7 +1286,7 @@ body { position: relative; }
     var clamped = Math.max(0, Math.min(1, ratio));
     var pct = Math.round(clamped * 100);
     bar.setAttribute("data-empty", "false");
-    bar.style.setProperty("--bar-color", pct > HOT_PERCENT ? HOT_ACCENT : gaugeAccent(accent));
+    bar.style.setProperty("--bar-color", pct > HOT_PERCENT ? hotAccent() : gaugeAccent(accent));
     bar.style.setProperty("--bar-fill", String(clamped));
     valueEl.textContent = pct + "%";
   }
@@ -2775,9 +1299,9 @@ body { position: relative; }
   }
 
   /**
-   * SILENCE while silenced: green accent, the resume label plus the time left,
-   * and a rail that empties as the deadline approaches. With no deadline in the
-   * payload (an older main process) it stays exactly the pre-countdown petal.
+   * SILENCE while silenced: the resume label plus the time left, and a rail
+   * that empties as the deadline approaches. With no deadline in the payload
+   * (an older main process) it stays exactly the pre-countdown icon.
    */
   function paintSilence(btn, quiet, left) {
     var remainder = left > 0 ? remainderText(left) : "";
@@ -2786,7 +1310,7 @@ body { position: relative; }
       ? (labels.resume || "RESUME") + " · " + remainder
       : (quiet ? (labels.resume || "RESUME") : (labels.silence || "SILENCE"));
     btn.classList.toggle("is-counting", counting);
-    btn.style.setProperty("--accent", quiet ? "#57d98a" : "#f0b429");
+    btn.style.setProperty("--accent", quiet ? "#57d98a" : "#f3af12");
 
     var arc = btn.querySelector(".arc");
     if (!arc) return;
@@ -2814,14 +1338,14 @@ body { position: relative; }
 
   function build(payload) {
     var data = payload || {};
-    // The ring is recreated for every open, so the theme arrives with the
-    // payload. Anything but an explicit "light" keeps today's dark skin.
+    // The menu is recreated for every open, so the theme arrives with the
+    // payload. Anything but an explicit "light" keeps the dark skin.
     document.documentElement.dataset.mode = data.mode === "light" ? "light" : "dark";
     labels = data.labels || {};
     shortcut = typeof data.shortcut === "string" ? data.shortcut : "";
     var state = data.state || {};
     // `available` lives at the top level; the older spot under `state` is still
-    // honoured so a payload from a half-updated factory cannot hide the ring.
+    // honoured so a payload from a half-updated factory cannot hide the menu.
     var available = data.available || state.available || {};
     var badges = data.badges || {};
     var unread = typeof badges.notices === "number" && badges.notices > 0
@@ -2840,25 +1364,26 @@ body { position: relative; }
     var order = 0;
     for (var i = 0; i < PETALS.length; i++) {
       var meta = PETALS[i];
-      // A petal whose AIPA callback does not exist is omitted instead of
+      // An icon whose AIPA callback does not exist is omitted instead of
       // throwing on click or offering an action that cannot run.
       if (meta.available && available[meta.available] === false) continue;
-      var btn = makePetal(meta, RADIUS, order++, false);
+      var btn = makePetal(meta, order++, false);
       if (meta.action === "more") setBadge(btn, unread);
       layer.appendChild(btn);
       petals.push(btn);
     }
 
+    var nestedOrder = 0;
     for (var j = 0; j < NESTED_PETALS.length; j++) {
       var nested = NESTED_PETALS[j];
       if (nested.available && available[nested.available] === false) continue;
-      var nbtn = makePetal(nested, 0, j, true);
+      var nbtn = makePetal(nested, nestedOrder++, true);
       if (nested.badge) setBadge(nbtn, unread);
       nestedLayerPetals.appendChild(nbtn);
       nestedPetals.push(nbtn);
     }
 
-    // Third ring. The live menu fetches the list when RECENT is chosen (see
+    // Third level. The live menu fetches the list when RECENT is chosen (see
     // `requestSessions`), so the payload normally carries none; the standalone
     // page still embeds a sample, which is painted here.
     sessionsBuilt = false;
@@ -2867,7 +1392,7 @@ body { position: relative; }
     sessionsTotal = 0;
     sessionStatus.hidden = true;
     sessionRetry.hidden = true;
-    // The heading names the ring the same way the petals name themselves; the
+    // The heading names the list the same way the rows name themselves; the
     // count beside it is the only word the page adds to that line.
     sessionsHeadLabel.textContent = labels.recent || "Recent";
     sessionsHead.hidden = false;
@@ -2879,9 +1404,8 @@ body { position: relative; }
     }
 
     applyState(state);
-    // The RUNNING chip knows which conversation but not yet its name: naming it
-    // walks the session store, which this reveal must not wait on. Ask for the
-    // same listing the RECENT ring uses; the name fills in when it lands.
+    // The RUNNING line knows which conversation but not yet its name: naming it
+    // walks the session store, which this reveal must not wait on.
     if (runningSession && runningSession.id && !runningSession.label && !sessionsBuilt && !sessionsPending) {
       requestSessions();
     }
@@ -2895,10 +1419,12 @@ body { position: relative; }
     setOrbBack(false);
     hint.textContent = closeHint();
 
-    // The menu is revealed only after this tick, so the first thing the user
-    // sees is the finished ring, never an empty transparent window. A timer
-    // rather than requestAnimationFrame: the window is still hidden here and a
-    // hidden page may not run animation frames at all.
+    // The panel positions depend on rendered heights, so they are measured
+    // once the DOM exists. They are laid out while still hidden; the menu is
+    // revealed only after this tick, so nothing ever flashes unplaced.
+    layoutPanel(nestedLayer);
+    layoutPanel(sessionsLayer);
+
     window.setTimeout(function () {
       ready = true;
       if (api) api.ready();
@@ -2907,11 +1433,9 @@ body { position: relative; }
   }
 
   /**
-   * The line above the orb. It says "a turn is running" only while STOP is
+   * The line under the column. It says "a turn is running" only while STOP is
    * live — otherwise it would claim work the user cannot stop. When the main
-   * process also named the conversation, the line becomes a chip that opens
-   * it. With no name (an older payload, a session id not known yet) it stays
-   * the decorative status text it always was: no tab stop, no pointer target.
+   * process also named the conversation, the line becomes a click-through.
    */
   function paintRunning(canStop) {
     running.hidden = !canStop;
@@ -2935,12 +1459,11 @@ body { position: relative; }
     if (session.label) {
       runningLabel.textContent = session.label;
       runningLabel.hidden = false;
-      // The full name is the tooltip: the CSS ellipsis is visual only, the same
-      // rule the session chips follow.
+      // The full name is the tooltip: the CSS ellipsis is visual only.
       running.title = (labels.runningIn || "Running in this conversation") + " · " + session.label;
     } else {
       // The conversation is known, its name is still on its way (see
-      // `adoptRunningLabel`). The chip is already the click-through; only the
+      // `adoptRunningLabel`). The line is already the click-through; only the
       // word after it waits.
       runningLabel.hidden = true;
       runningLabel.textContent = "";
@@ -2950,11 +1473,9 @@ body { position: relative; }
   }
 
   /**
-   * Fill the RUNNING chip's name from the listing the RECENT ring asks for.
-   * Naming a conversation costs a walk of the session store, so the payload
-   * carries the id alone and this fills in the rest once the list lands. Only
-   * the label is taken: the id was fixed when the menu opened, so a turn that
-   * ended meanwhile cannot redirect the chip to a different conversation.
+   * Fill the RUNNING line's name from the listing the RECENT list asks for.
+   * Only the label is taken: the id was fixed when the menu opened, so a turn
+   * that ended meanwhile cannot redirect the line to a different conversation.
    */
   function adoptRunningLabel(list) {
     if (!runningSession || runningSession.label || !runningSession.id) return;
@@ -2975,7 +1496,7 @@ body { position: relative; }
     var canStop = !!data.canStop;
     canStopNow = canStop;
     // A payload from an older factory has no `quietUntil` at all. Anything that
-    // is not a usable instant reads as "unknown", so the petal falls back to
+    // is not a usable instant reads as "unknown", so the icon falls back to
     // exactly what it rendered before the countdown existed.
     var until = typeof data.quietUntil === "number" && isFinite(data.quietUntil) && data.quietUntil > 0
       ? data.quietUntil
@@ -2987,7 +1508,7 @@ body { position: relative; }
     }
     quietUntil = left > 0 ? until : 0;
     // The conversation name arrives with the state. Sanitized here too: the
-    // payload is another process's data and the chip writes it into the DOM.
+    // payload is another process's data and the line writes it into the DOM.
     var named = data.runningSession;
     runningSession = named && typeof named === "object"
       && typeof named.id === "string" && named.id
@@ -3022,43 +1543,42 @@ body { position: relative; }
   }
 
   /**
-   * MORE swaps levels in place instead of leaving the window. The outer ring
-   * fades out, the nested one fades in, and the orb turns into the way back.
+   * MORE slides the second list out to the right of the column instead of
+   * leaving the window. The orb becomes the way back.
    */
   function enterNested() {
     if (view !== "outer" || closing) return;
-    // A second ring with nothing on it is a dead end. Every nested action can
+    // A second level with nothing on it is a dead end. Every nested action can
     // be unwired except `native`; if even that is gone, hand the user the
-    // native menu rather than an empty ring.
+    // native menu rather than an empty list.
     if (!enabledPetals(nestedPetals).length) {
       dismiss("native");
       return;
     }
+    layoutPanel(nestedLayer);
     view = "nested";
     setLevel(nestedLayer, true);
     setOrbBack(true);
     hint.textContent = backHint();
-    // Focus moves off the MORE petal before the outer level goes aria-hidden:
-    // Chromium drops aria-hidden on an element that still contains focus. It
-    // lands on the ring, not on the first petal — the new level should arrive
-    // unlit, with the highlight following the user's own arrow keys.
+    // The icon column is the bar and stays on screen and live while a list is
+    // open, exactly as in the reference: the list slides out beside it rather
+    // than replacing it. Focus still lands on the ring, not on the first row.
     focusRing();
-    setLevel(outerLayer, false);
   }
 
   /**
-   * RECENT swaps in the third ring the same way MORE opened the second. The
-   * session chips already share the nested geometry, so this is only a level
-   * change: no re-measure, no second window, and the orb stays the way back.
+   * RECENT swaps in the conversations list the same way MORE opened the second
+   * level. Only a level change: no re-measure, no second window.
    */
   function enterSessions() {
     if (view !== "nested" || closing) return;
     if (!sessionsBuilt && !sessionsPending) requestSessions();
+    layoutPanel(sessionsLayer);
     view = "sessions";
     setLevel(sessionsLayer, true);
     setOrbBack(true);
     hint.textContent = backHint();
-    // Same focus ordering as enterNested(): leave the RECENT petal before the
+    // Same focus ordering as enterNested(): leave the RECENT row before the
     // nested level becomes inert, or Chromium refuses the aria-hidden.
     focusRing();
     setLevel(nestedLayer, false);
@@ -3067,12 +1587,11 @@ body { position: relative; }
   function stepBack() {
     if (view !== "nested" || closing) return;
     view = "outer";
-    setLevel(outerLayer, true);
     setOrbBack(false);
     hint.textContent = closeHint();
     focusRing();
     setLevel(nestedLayer, false);
-    // Defensive: the sessions layer is already inactive on this path, but a
+    // Defensive: the sessions level is already inactive on this path, but a
     // later edit must not leave two levels marked active.
     setLevel(sessionsLayer, false);
   }
@@ -3090,8 +1609,8 @@ body { position: relative; }
   function choose(btn) {
     if (closing || !btn) return;
     if (btn.getAttribute("aria-disabled") === "true") return;
-    // MORE and RECENT are navigation, not actions: each opens the next ring
-    // in place, and only a leaf petal ends the menu.
+    // MORE and RECENT are navigation, not actions: each opens the next level
+    // beside the column, and only a leaf row ends the menu.
     if (btn.dataset.action === "more") {
       enterNested();
       return;
@@ -3124,11 +1643,11 @@ body { position: relative; }
   }
 
   /**
-   * The RUNNING chip is outside the petal layers (it has no angle and no
-   * number), but it is as selectable as any petal when it names a
-   * conversation. Arrow navigation walks it last on the outer ring; Tab keeps
-   * reaching it through the normal focus order either way. The chip carries no
-   * `data-key`, so the number keys ignore it and keep their old meaning.
+   * The RUNNING line is outside the levels (it has no row and no number), but
+   * it is as selectable as any icon when it names a conversation. Arrow
+   * navigation walks it last on the outer level; Tab keeps reaching it through
+   * the normal focus order either way. It carries no `data-key`, so the number
+   * keys ignore it and keep their old meaning.
    */
   function focusableRunning() {
     if (running.hidden || closing) return null;
@@ -3167,7 +1686,7 @@ body { position: relative; }
       // A held Escape must not walk the whole level stack on key repeat.
       if (event.repeat) return;
       // Escape means "one level up": sessions → nested → outer, and from the
-      // outer ring it closes the menu.
+      // outer level it closes the menu.
       if (view === "outer") dismiss(null);
       else stepBackOne();
       return;
@@ -3180,7 +1699,7 @@ body { position: relative; }
     }
     if (event.key >= "0" && event.key <= "9") {
       // The same repeat rule matters here: holding the digit that opened a
-      // level would otherwise pick a chip on the level it just opened.
+      // level would otherwise pick a row on the level it just opened.
       if (event.repeat) return;
       var list = activePetals();
       for (var i = 0; i < list.length; i++) {
@@ -3202,8 +1721,9 @@ body { position: relative; }
   });
 
   // Click-away inside the window: the ring occupies the whole transparent
-  // surface, so anything that is not a petal or the orb means "close". That
-  // holds on the nested ring too — only Escape / the orb step back.
+  // surface, so anything that is not an icon, a row, the orb or the footer
+  // means "close". That holds on the second level too — only Escape / the orb
+  // step back.
   document.addEventListener("pointerdown", function (event) {
     if (event.button !== 0 || !ready) return;
     var target = event.target;
@@ -3225,7 +1745,7 @@ body { position: relative; }
     else stepBackOne();
   });
 
-  // The RUNNING chip is a click-through, not a level: close the menu and let
+  // The RUNNING line is a click-through, not a level: close the menu and let
   // the factory open the conversation it named. `dataset.action` is empty in
   // the status-only state, which the pointer-events rule already makes inert.
   running.addEventListener("click", function (event) {
@@ -3234,7 +1754,7 @@ body { position: relative; }
     dismiss(running.dataset.action);
   });
 
-  // "+N": the five chips are the finger index, not the whole list. Pressing it
+  // "+N": the five rows are the finger index, not the whole list. Pressing it
   // closes the menu and opens AIPA where the rest of the conversations live.
   sessionsOverflow.addEventListener("click", function (event) {
     event.preventDefault();
@@ -3243,7 +1763,7 @@ body { position: relative; }
   });
 
   // Retry is a real IPC round trip, not a repaint of the same failure. While it
-  // runs the line says "loading"; a success replaces it with the chips.
+  // runs the line says "loading"; a success replaces it with the rows.
   sessionRetry.addEventListener("click", function (event) {
     event.preventDefault();
     if (closing || sessionsPending) return;
@@ -3255,9 +1775,9 @@ body { position: relative; }
     if (document.activeElement === document.body) focusRing();
   });
 
-  // Main pushes a refreshed reading after the ring has been up a few seconds.
+  // Main pushes a refreshed reading after the menu has been up a few seconds.
   // Its own channel rather than a second `pet-menu-show`: a full payload would
-  // make the ring rebuild and drop back to the outer level mid-use.
+  // make the menu rebuild and drop back to the outer level mid-use.
   if (api && api.onTelemetry) {
     api.onTelemetry(function (telemetry) {
       if (!ready || closing) return;
@@ -3272,13 +1792,12 @@ body { position: relative; }
       sessionsPending = false;
       if (!result.ok) {
         // A failed read is not an empty shelf. Say so and leave a button that
-        // asks main again; the rest of the menu (Escape, the levels, the
-        // number keys on the petals) is untouched by this state.
+        // asks main again; the rest of the menu is untouched by this state.
         sessionsFailed = true;
         sessionsBuilt = false;
         renderSessionStatus("failed");
         if (view === "sessions") {
-          // The line just appeared where a chip used to be; make Retry the
+          // The line just appeared where a row used to be; make Retry the
           // keyboard's next stop so Enter can retry without hunting for Tab.
           try { sessionRetry.focus(); } catch (err) { focusRing(); }
         }
@@ -3290,7 +1809,7 @@ body { position: relative; }
       // The same reply names the running conversation, when this payload was
       // the one that asked for it.
       adoptRunningLabel(result.list);
-      // The ring just gained its real chips. Keep the level the user is on and
+      // The list just gained its real rows. Keep the level the user is on and
       // hand the keyboard back to the ring so arrows and number keys work.
       if (view === "sessions") focusRing();
     });
@@ -3300,7 +1819,7 @@ body { position: relative; }
     api.onShow(build);
   } else {
     // Loaded outside Electron (screenshot harness): render a stand-in payload
-    // so the ring can still be inspected without the factory.
+    // so the menu can still be inspected without the factory.
     build({
       lang: "en",
       labels: {
@@ -3311,10 +1830,10 @@ body { position: relative; }
         noRecentChats: "No recent chats", back: "Back",
         close: "Close", nothingRunning: "No turn running",
       },
-      // Three rows so the third ring is inspectable without the factory; the
+      // Three rows so the third level is inspectable without the factory; the
       // real payload comes from AIPA's Codex session reader.
       sessions: [
-        { id: "preview-1", label: "Refactor the pet menu ring", when: "5m" },
+        { id: "preview-1", label: "Refactor the pet menu", when: "5m" },
         { id: "preview-2", label: "Investigate session resume", when: "2h" },
         { id: "preview-3", label: "Polish notification centre", when: "3d" },
       ],
@@ -3325,7 +1844,6 @@ body { position: relative; }
       telemetry: { cpu: 0.23, mem: 0.61 },
     });
   }
-})();
-</script>
+})();</script>
 </body>
 </html>
