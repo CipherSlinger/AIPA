@@ -932,16 +932,90 @@ body { position: relative; }
   /* The reference uses 0.45, which is right over anime footage but leaves text
      at 4.91:1 and glyphs at 1.88:1 over a dark wallpaper. 0.58 keeps the glass
      reading as glass while lifting both back over their thresholds. */
-  --d-face: rgba(255, 255, 255, 0.58);
+  --d-face: rgba(234, 251, 255, 0.47);
   --d-cyan: #00bfff;
   --d-violet: #00bfff;
-  --d-edge-cyan: #075f70;
-  --d-edge-violet: #075f70;
+  --d-edge-cyan: #1bd6f2;
+  --d-edge-violet: #1bd6f2;
+  --d-badge: #25d8f2;
+  --d-badge-ink: #041f27;
+  /* One instrument, one hue: the back orb is the same cyan, not the light
+     theme's violet navigation accent. */
+  --hud-back-border: rgba(10, 124, 149, 0.62);
+  --hud-back-border-strong: #0a7c95;
+  --hud-back-glow: rgba(10, 140, 168, 0.14);
+  --hud-back-ring: rgba(10, 124, 149, 0.22);
+  --hud-back-ring-top: rgba(10, 198, 224, 0.9);
+  --hud-back-tint: rgba(10, 140, 168, 0.16);
+  --hud-back-surface: #f7fdfd;
+}
+:root[data-mode="light"][data-variant="D"] .ring {
+  /* The reference sets its HUD in a squarish techno face, not a terminal
+     mono. Bahnschrift is the closest system face on Windows; the terminal
+     panel and dark ring keep Cascadia. */
+  font-family: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font-stretch: semi-condensed;
+}
+:root[data-mode="light"][data-variant="D"] #petals .petal .label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+:root[data-mode="light"][data-variant="D"] .petal .key {
+  font-family: Bahnschrift, "Segoe UI", sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 :root[data-mode="light"][data-variant="D"] .petal {
-  filter:
-    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.16))
-    drop-shadow(0 4px 10px rgba(16, 42, 46, 0.07));
+  /* No filter shadow on the translucent petal: a drop-shadow under a 52%
+     face casts the plate's own silhouette *through* the glass and turns it
+     grey. The reference bar is a pane set into the scene, not a card. */
+  filter: none;
+}
+/* The guide and its sweep are the instrument's live current. The dark ink
+   circle read as drafting construction; here the groove is a dim lit channel
+   and the rotating sector is a wide, glowing arc riding inside it. */
+:root[data-mode="light"][data-variant="D"] .track {
+  border-style: solid;
+  border-color: rgba(10, 198, 224, 0.42);
+  box-shadow:
+    0 0 8px rgba(10, 198, 224, 0.35),
+    inset 0 0 0 1px rgba(3, 52, 63, 0.6),
+    inset 0 0 10px rgba(10, 198, 224, 0.12),
+    0 0 36px rgba(34, 211, 238, 0.14);
+}
+/* A second, dimmer concentric ring: the instrument has depth beyond the
+   groove the petals ride on, and the extra circle ties five separate plates
+   into one dial. */
+:root[data-mode="light"][data-variant="D"] .track::before {
+  content: "";
+  position: absolute;
+  inset: -11px;
+  border-radius: 50%;
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.08);
+  pointer-events: none;
+}
+@keyframes dSweep { from { transform: rotate(138deg); } to { transform: rotate(498deg); } }
+:root[data-mode="light"][data-variant="D"] .track::after {
+  /* A hot white core inside a wide cyan comet, phased so it opens in the
+     lower-right gap rather than hidden under the top plate. The animation is
+     the same 5.5s orbit, only its starting angle moves. */
+  transform: rotate(138deg);
+  animation-name: dSweep;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 62%,
+    rgba(10, 198, 224, 0.2) 72%,
+    #35e6ff 82%,
+    #e8fdff 85.5%,
+    rgba(232, 253, 255, 0) 91%,
+    transparent 100%
+  );
+  -webkit-mask: radial-gradient(circle, transparent 62%, #000 63.2%, #000 68.4%, transparent 69.4%);
+  mask: radial-gradient(circle, transparent 62%, #000 63.2%, #000 68.4%, transparent 69.4%);
+  filter: drop-shadow(0 0 6px rgba(60, 230, 255, 0.95));
+  opacity: 1;
 }
 :root[data-mode="light"][data-variant="D"] .petal .edge {
   background: transparent;
@@ -949,18 +1023,26 @@ body { position: relative; }
   border-right-width: 3px;
   clip-path: none;
   border-radius: 0;
-  transform: skewX(-16deg);
-  box-shadow: 0 0 6px rgba(0, 191, 255, 0.35);
+  transform: skewX(-24deg);
+  box-shadow:
+    0 0 3px rgba(60, 230, 255, 0.9),
+    0 0 8px rgba(34, 211, 238, 0.2);
 }
 :root[data-mode="light"][data-variant="D"] .petal .face {
   inset: 2px 3px 2px 2px;
   clip-path: none;
   border-radius: 0;
-  transform: skewX(-16deg);
+  transform: skewX(-24deg);
+  /* Flat glass, as the reference: the sheen and the lit rim carry the depth;
+     a tinted gradient inside the plate read as a web-card wash, not a fill. */
   background: var(--d-face);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: inset 0.3px 0 0 2px rgba(0, 0, 0, 0.53);
+  /* Thin dark definition line plus a catch-light on the lower/right lip: the
+     reference's inset shadow gives the pane a machined thickness. */
+  box-shadow:
+    inset 0 0 0 1px rgba(3, 24, 32, 0.55),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.55);
 }
 :root[data-mode="light"][data-variant="D"] .petal .face::before {
   content: "";
@@ -968,22 +1050,33 @@ body { position: relative; }
   left: 0;
   right: 0;
   top: 0;
-  height: 13px;
+  height: 11px;
   pointer-events: none;
-  background: linear-gradient(rgba(74, 74, 74, 0.5), rgba(74, 74, 74, 0.24), transparent);
+  background: linear-gradient(rgba(18, 45, 58, 0.62), rgba(18, 45, 58, 0.28) 55%, transparent);
 }
 :root[data-mode="light"][data-variant="D"] .petal .face::after {
   content: "";
-  background: transparent;
-  opacity: 0;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 11px;
+  pointer-events: none;
+  /* Window reflection: a corner hotspot plus a narrow diagonal streak. It
+     lives inside the dark gloss band, where white light can actually read. */
+  background:
+    radial-gradient(58% 190% at 8% 0%, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0.18) 42%, rgba(255, 255, 255, 0) 68%),
+    linear-gradient(104deg, transparent 32%, rgba(255, 255, 255, 0.78) 46%, rgba(255, 255, 255, 0) 60%);
+  opacity: 0.7;
+  z-index: 0;
 }
 :root[data-mode="light"][data-variant="D"] .petal .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 42%, #10242b);
+  color: color-mix(in srgb, var(--d-cyan) 28%, #10242b);
   filter: none;
-  transform: skewX(16deg);
+  transform: skewX(24deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal .text {
-  transform: skewX(16deg);
+  transform: skewX(24deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal .label {
   color: var(--hud-text);
@@ -996,15 +1089,15 @@ body { position: relative; }
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 13px;
-  height: 13px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 3px;
   border: 0;
   border-radius: 0;
-  background: #0a7c95;
-  color: #ffffff;
-  box-shadow: 0 0 4px #0a7c95;
-  font-size: 7px;
+  background: var(--d-badge);
+  color: var(--d-badge-ink);
+  box-shadow: 0 0 4px rgba(37, 216, 242, 0.7);
+  font-size: 8.5px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0;
@@ -1020,33 +1113,42 @@ body { position: relative; }
 :root[data-mode="light"][data-variant="D"] .petal--nested .edge {
   background: transparent;
   border-color: var(--d-edge-cyan);
-  transform: none;
-  box-shadow: 0 0 6px rgba(0, 191, 255, 0.30);
+  /* The reference skews every segment; the earlier note feared corner clashes
+     at this tighter radius, but -16deg shifts a 36px chip by only +/-5px, well
+     inside the ~80px gap between neighbours. Skewing the children leaves the
+     button's hit box unchanged. */
+  transform: skewX(-16deg);
+  box-shadow:
+    0 0 3px rgba(60, 230, 255, 0.85),
+    0 0 7px rgba(34, 211, 238, 0.18);
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested .face {
-  transform: none;
+  transform: skewX(-16deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 42%, #10242b);
-  transform: none;
+  color: color-mix(in srgb, var(--d-cyan) 28%, #10242b);
+  transform: skewX(16deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested .text {
-  transform: none;
+  transform: skewX(16deg);
 }
+/* Session chips carry no .text wrapper: their label and age are direct flex
+   children of the face, so they counter-skew themselves instead of inheriting
+   the slant. */
 :root[data-mode="light"][data-variant="D"] .petal--session .label,
 :root[data-mode="light"][data-variant="D"] .petal--session .when {
-  transform: none;
+  transform: skewX(16deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested .key {
   top: -5px;
   right: 0;
-  min-width: 12px;
-  height: 12px;
+  min-width: 15px;
+  height: 15px;
   padding: 0 2px;
-  background: var(--d-edge-cyan);
-  color: #ffffff;
-  box-shadow: 0 0 4px var(--d-edge-cyan);
-  font-size: 6.5px;
+  background: var(--d-badge);
+  color: var(--d-badge-ink);
+  box-shadow: 0 0 3px rgba(37, 216, 242, 0.65);
+  font-size: 8px;
   transform: skewX(-30deg);
 }
 /* Silence is a state, not an identity: it reads through its bell glyph and its
@@ -1057,23 +1159,28 @@ body { position: relative; }
   box-shadow: 0 0 6px rgba(0, 191, 255, 0.35);
 }
 :root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .glyph {
-  color: color-mix(in srgb, var(--d-cyan) 42%, #10242b);
+  color: color-mix(in srgb, var(--d-cyan) 28%, #10242b);
 }
 :root[data-mode="light"][data-variant="D"] .petal[data-action="silence"] .key {
-  background: #0a7c95;
-  color: #ffffff;
-  box-shadow: 0 0 4px #0a7c95;
+  background: var(--d-badge);
+  color: var(--d-badge-ink);
+  box-shadow: 0 0 7px rgba(37, 216, 242, 0.8);
 }
 :root[data-mode="light"][data-variant="D"] .petal:hover .edge,
 :root[data-mode="light"][data-variant="D"] .petal:focus-visible .edge {
   background: transparent;
-  border-color: #0a7c95;
-  box-shadow: 0 0 10px rgba(0, 191, 255, 0.6);
+  /* Hover is the same lit rim turned up, not a return to an ink frame. */
+  border-color: #5ce9ff;
+  box-shadow:
+    0 0 9px rgba(92, 233, 255, 0.95),
+    0 0 22px rgba(34, 211, 238, 0.32);
 }
 :root[data-mode="light"][data-variant="D"] .petal:hover .face,
 :root[data-mode="light"][data-variant="D"] .petal:focus-visible .face {
-  background: rgba(255, 255, 255, 0.58);
-  box-shadow: inset 0.3px 0 0 2px rgba(0, 0, 0, 0.45);
+  background: rgba(240, 253, 255, 0.54);
+  box-shadow:
+    inset 0 0 0 1px rgba(3, 24, 32, 0.55),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.6);
 }
 :root[data-mode="light"][data-variant="D"] .petal:hover .glyph,
 :root[data-mode="light"][data-variant="D"] .petal:focus-visible .glyph {
@@ -1082,15 +1189,15 @@ body { position: relative; }
 }
 :root[data-mode="light"][data-variant="D"] .petal:hover,
 :root[data-mode="light"][data-variant="D"] .petal:focus-visible {
-  filter:
-    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.16))
-    drop-shadow(0 0 10px rgba(0, 191, 255, 0.4));
+  filter: drop-shadow(0 0 10px rgba(60, 230, 255, 0.4));
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested:hover .edge,
 :root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible .edge {
   background: transparent;
-  border-color: #0a7c95;
-  box-shadow: 0 0 10px rgba(0, 191, 255, 0.45);
+  border-color: #5ce9ff;
+  box-shadow:
+    0 0 8px rgba(92, 233, 255, 0.9),
+    0 0 18px rgba(34, 211, 238, 0.28);
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested:hover .glyph,
 :root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible .glyph {
@@ -1099,15 +1206,15 @@ body { position: relative; }
 }
 :root[data-mode="light"][data-variant="D"] .petal--nested:hover,
 :root[data-mode="light"][data-variant="D"] .petal--nested:focus-visible {
-  filter:
-    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.16))
-    drop-shadow(0 0 10px rgba(0, 191, 255, 0.30));
+  filter: drop-shadow(0 0 9px rgba(60, 230, 255, 0.34));
 }
 :root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:hover .edge,
 :root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:focus-visible .edge {
   background: transparent;
-  border-color: #0a7c95;
-  box-shadow: 0 0 10px rgba(0, 191, 255, 0.6);
+  border-color: #5ce9ff;
+  box-shadow:
+    0 0 9px rgba(92, 233, 255, 0.95),
+    0 0 22px rgba(34, 211, 238, 0.32);
 }
 :root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:hover .glyph,
 :root[data-mode="light"][data-variant="D"] .petal[data-action="silence"]:focus-visible .glyph {
@@ -1135,40 +1242,125 @@ body { position: relative; }
   filter: drop-shadow(0 1px 2px rgba(16, 42, 46, 0.12));
 }
 :root[data-mode="light"][data-variant="D"] .orb {
-  border-color: color-mix(in srgb, var(--hud-accent) 78%, transparent);
+  border-width: 2px;
+  border-color: rgba(27, 214, 242, 0.8);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.95),
+    0 2px 5px rgba(16, 42, 46, 0.16),
+    0 12px 30px rgba(16, 42, 46, 0.1),
+    0 0 14px rgba(34, 211, 238, 0.22),
+    inset 0 0 18px rgba(10, 124, 149, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+:root[data-mode="light"][data-variant="D"] .orb-ring {
+  inset: 6px;
+  border-width: 2px;
+  border-color: rgba(10, 198, 224, 0.18);
+  border-top-color: #8af6ff;
+  filter: drop-shadow(0 0 5px rgba(90, 240, 255, 0.9));
+}
+/* Instrument ticks just inside the orb rim: the reference HUD reads as a
+   machined dial, not a round button. Paint only, behind the label. */
+:root[data-mode="light"][data-variant="D"] .orb::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(10, 124, 149, 0.55) 0deg 1.8deg,
+    transparent 1.8deg 15deg
+  );
+  -webkit-mask: radial-gradient(circle, transparent 68%, #000 69%, #000 72.5%, transparent 73.5%);
+  mask: radial-gradient(circle, transparent 68%, #000 69%, #000 72.5%, transparent 73.5%);
+  opacity: 0.75;
+  pointer-events: none;
+}
+:root[data-mode="light"][data-variant="D"] .orb.is-back {
+  background:
+    radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.55) 10%, rgba(255, 255, 255, 0) 40%),
+    radial-gradient(circle at 50% 32%, #ffffff 0%, var(--hud-back-surface) 60%, #eefaff 100%);
+}
+:root[data-mode="light"][data-variant="D"] .orb.is-back::after {
+  background: var(--hud-back-border-strong);
+  box-shadow: 0 0 6px rgba(10, 140, 168, 0.5);
 }
 /* Small chrome follows the reference's sub-info tags and badges. */
 :root[data-mode="light"][data-variant="D"] .running.is-session {
-  border: 2px solid var(--d-edge-cyan);
+  /* The reference's sub-info tags are quiet glass with a hairline, not a
+     second bordered card: the run line should sit under the instrument, not
+     compete with the petals. */
+  border: 0;
   border-radius: 0;
   background: rgba(255, 255, 255, 0.45);
   color: var(--hud-text);
-  box-shadow: 0 0 4px rgba(0, 191, 255, 0.3);
+  box-shadow:
+    inset 0 0 0 1px rgba(3, 52, 63, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 1px 2px rgba(16, 42, 46, 0.08);
 }
 :root[data-mode="light"][data-variant="D"] .running.is-session:hover,
 :root[data-mode="light"][data-variant="D"] .running.is-session:focus-visible {
-  border-color: #0a7c95;
   background: rgba(255, 255, 255, 0.55);
+  box-shadow:
+    inset 0 0 0 1px rgba(3, 52, 63, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 1px 2px rgba(16, 42, 46, 0.08);
+}
+:root[data-mode="light"][data-variant="D"] .running .dot {
+  background: var(--d-badge);
+  box-shadow: 0 0 6px rgba(37, 216, 242, 0.75);
+}
+/* The shortcut hint becomes the reference's sub-info tag: 45% glass with a
+   hairline and no frame, so it sits under the instrument instead of drifting
+   as loose text over the wallpaper. */
+:root[data-mode="light"][data-variant="D"] .hint {
+  padding: 3px 9px;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow:
+    inset 0 0 0 1px rgba(3, 52, 63, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+/* Telemetry rides the same sub-info row as the hint. */
+:root[data-mode="light"][data-variant="D"] .telemetry {
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow:
+    inset 0 0 0 1px rgba(3, 52, 63, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+/* The reading is HUD type, not a second status colour: the bar keeps its hue,
+   the number stays dark and crisp. */
+:root[data-mode="light"][data-variant="D"] .telemetry .gauge-value {
+  color: #10242b;
+  font-weight: 600;
 }
 :root[data-mode="light"][data-variant="D"] .sessions-head {
-  padding: 2px 7px;
+  /* A sub-info tag under a lit rule, not a floating white label: the header
+     belongs to the ring it indexes. */
+  padding: 3px 8px 4px;
   border-radius: 0;
   background: rgba(255, 255, 255, 0.45);
+  box-shadow:
+    inset 0 -2px 0 var(--d-edge-cyan),
+    0 1px 6px rgba(34, 211, 238, 0.18);
   color: #102329;
+  font-weight: 600;
+  letter-spacing: 0.14em;
 }
 :root[data-mode="light"][data-variant="D"] .sessions-overflow {
   border: 0;
   border-radius: 0;
   padding: 2px 5px;
-  background: var(--d-edge-cyan);
-  color: #ffffff;
-  box-shadow: 0 0 4px rgba(0, 191, 255, 0.45);
+  background: var(--d-badge);
+  color: var(--d-badge-ink);
+  box-shadow: 0 0 6px rgba(37, 216, 242, 0.65);
   transform: skewX(-12deg);
 }
 :root[data-mode="light"][data-variant="D"] .sessions-overflow:hover,
 :root[data-mode="light"][data-variant="D"] .sessions-overflow:focus-visible {
-  background: #0a7c95;
-  color: #ffffff;
+  background: #5ce9ff;
+  color: var(--d-badge-ink);
   filter: drop-shadow(0 0 6px rgba(0, 191, 255, 0.45));
 }
 :root[data-mode="light"][data-variant="D"] .session-status {
@@ -1194,9 +1386,9 @@ body { position: relative; }
    amber warning square, not a red dot. */
 :root[data-mode="light"][data-variant="D"] .petal .pill {
   border-radius: 0;
-  background: #0a7c95;
-  color: #ffffff;
-  box-shadow: 0 0 4px #0a7c95;
+  background: var(--d-badge);
+  color: var(--d-badge-ink);
+  box-shadow: 0 0 7px rgba(37, 216, 242, 0.75);
   transform: skewX(-30deg);
 }
 
@@ -1221,6 +1413,14 @@ body { position: relative; }
 :root[data-mode="light"][data-variant] .sessions-head,
 :root[data-mode="light"][data-variant] .session-status {
   text-shadow: 0 0 4px rgba(255, 255, 255, 0.9), 0 0 10px rgba(255, 255, 255, 0.65);
+}
+/* D sets this type small: a tight halo keeps it crisp on a photographic
+   desktop, while the wide one above bloomed the 8px footer into white fuzz. */
+:root[data-mode="light"][data-variant="D"] .hint,
+:root[data-mode="light"][data-variant="D"] .telemetry,
+:root[data-mode="light"][data-variant="D"] .sessions-head,
+:root[data-mode="light"][data-variant="D"] .session-status {
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.9), 0 0 6px rgba(255, 255, 255, 0.45);
 }
 
 .ring {
@@ -1373,8 +1573,8 @@ body { position: relative; }
 
 .petal .glyph {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   color: var(--accent);
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent));
 }
@@ -1511,7 +1711,7 @@ body { position: relative; }
   gap: 5px;
   padding: 0 8px;
 }
-.petal--nested .glyph { width: 13px; height: 13px; }
+.petal--nested .glyph { width: 14px; height: 14px; }
 /* "ALL COMMANDS" is the longest label and has to fit the 72px text column
    left by the narrower 110px chip; 0.08em is the widest tracking that does on
    a fallback font as well as Cascadia. */
@@ -1690,13 +1890,13 @@ body { position: relative; }
   pointer-events: none;
 }
 .orb-label {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.22em;
   text-indent: 0.22em;
 }
 .orb-hint {
-  font-size: 7.5px;
+  font-size: 8px;
   letter-spacing: 0.2em;
   text-indent: 0.2em;
   color: var(--hud-muted);
@@ -1719,7 +1919,7 @@ body { position: relative; }
   border-top-color: var(--hud-back-ring-top);
 }
 .orb.is-back .orb-label {
-  font-size: 19px;
+  font-size: 22px;
   line-height: 1;
   letter-spacing: 0;
   text-indent: 0;
