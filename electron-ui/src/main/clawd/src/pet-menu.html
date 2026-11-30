@@ -43,14 +43,22 @@ body { position: relative; }
      size this menu uses, so the list takes the 18px the window has left. */
   --list-w: 148px;
   --footer-top: 402px;
+  /* One width for the footer's three rows: it ends where the list does, so the
+     status, gauges and hint read as one instrument rather than three chips. */
+  --footer-w: 234px;
 
   /* Dark is the default skin: a dark column of dark glass circles with amber
      interaction. The light skin below is the same geometry in daylight. */
   --text: #eaf6f4;
   --muted: #a9c2be;
   --faint: #708684;
-  --col-border: rgba(150, 160, 164, 0.42);
-  --col-disc: rgba(10, 22, 26, 0.92);
+  /* The ring is one hairline plus one lit inner edge, not a flat 2px stroke: at
+     1:1 the old weight read as a sticker outline. The outer highlight is a
+     whisper of glass against a dark desktop. */
+  --col-border: rgba(158, 172, 176, 0.38);
+  --col-rim: rgba(214, 232, 230, 0.08);
+  --col-outer: rgba(170, 200, 200, 0.10);
+  --col-disc: rgba(26, 42, 48, 0.90);
   --glyph: #dbe9e8;
   --row-bg: rgba(12, 24, 28, 0.94);
   --row-text: #eaf6f4;
@@ -71,13 +79,18 @@ body { position: relative; }
 /* Daylight: pale glass circles, white rows, the same amber. The reference
    glyph rgb(185,183,183) measures 1.7:1 on its own disc and the reference
    hover ink (cream on amber) measures 2.0:1, so both inks are deepened until
-   they pass their floor; every surface, border and fill is the reference's. */
+   they pass their floor. The reference's flat 2px border is recomposed into
+   a 1px stroke plus a 1px inner rim so the ring stays a hairline at 1:1. */
 :root[data-mode="light"] {
   --text: #202a2f;
   --muted: #48565c;
   --faint: #66757b;
-  --col-border: rgba(118, 126, 130, 0.72);
-  --col-disc: rgba(255, 255, 255, 0.86);
+  /* Daylight glass: a thin cool ring, a white inner rim, and a disc lifted
+     clear of the pale wallpaper. */
+  --col-border: rgba(108, 118, 122, 0.60);
+  --col-rim: rgba(255, 255, 255, 0.60);
+  --col-outer: rgba(255, 255, 255, 0.50);
+  --col-disc: rgba(255, 255, 255, 0.92);
   --glyph: #58636a;
   --row-bg: rgba(255, 255, 255, 0.9);
   --row-text: #202a2f;
@@ -124,16 +137,17 @@ body { position: relative; }
 .layer .panel { transform: translateX(-6px); transition: transform 160ms var(--ease-out); }
 .layer.is-active .panel { transform: none; }
 
-/* The connector: a 2px vertical rule that spans the list, and a 19x17
-   triangular arrowhead pointing back at the icon column. Both reference
-   values, both placed from the same anchor the layout script computes. */
+/* The connector is a pointer, not a divider: a short 2px rule spanning the
+   opened icon's row and a 19x17 triangular arrowhead aimed at that icon's
+   centre. The layout script drives --rule-top / --rule-height / --arrow-top
+   from the active icon, so the rule never runs the list's full height. */
 .rule {
   position: absolute;
   left: 101px;
   width: 2px;
   top: var(--rule-top, 40px);
   height: var(--rule-height, 0);
-  background: linear-gradient(transparent, rgb(124, 124, 124) 15%, rgb(124, 124, 124) 85%, transparent);
+  background: linear-gradient(transparent, rgb(124, 124, 124) 16%, rgb(124, 124, 124) 84%, transparent);
   pointer-events: none;
 }
 .arrow {
@@ -164,9 +178,10 @@ body { position: relative; }
 }
 
 /* ── Circles and rows ────────────────────────────────────────────────────── */
-/* One button shape for both: `.edge` is the 2px outline, `.face` is the fill.
+/* One button shape for both: `.edge` is the ring, `.face` is the fill.
    Circles use it at 54px / 46px; rows stretch it to a 130x40 rectangle with
-   no radius. */
+   no radius. The ring is a 1px stroke plus a 1px lit inner edge (and a 1px
+   outer halo), so it stays a hairline at 1:1 instead of a 2px sticker border. */
 .petal {
   position: absolute;
   left: var(--col-x);
@@ -190,8 +205,9 @@ body { position: relative; }
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid var(--col-border);
-  transition: border-color 130ms linear;
+  border: 1px solid var(--col-border);
+  box-shadow: inset 0 0 0 1px var(--col-rim), 0 0 0 1px var(--col-outer);
+  transition: border-color 130ms linear, box-shadow 130ms linear;
   pointer-events: none;
 }
 .petal .face {
@@ -230,8 +246,8 @@ body { position: relative; }
 }
 .petal .pill {
   position: absolute;
-  top: -5px;
-  right: -5px;
+  top: 0;
+  right: 0;
   min-width: 15px;
   height: 15px;
   padding: 0 3px;
@@ -246,6 +262,12 @@ body { position: relative; }
   line-height: 1;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+/* On a circle the badge sits on the ring's upper-right arc instead of
+   hovering in the transparent corner of its box. */
+.petal:not(.petal--nested):not(.petal--session) .pill {
+  top: 2px;
+  right: 2px;
 }
 .petal .pill[hidden] { display: none; }
 
@@ -443,8 +465,9 @@ body { position: relative; }
 .petal[aria-disabled="true"] .when { opacity: 0.5; }
 
 /* ── The AIPA disc at the head of the column ─────────────────────────────── */
-/* It is the instrument's face and, on a level, the way back. Same circle as
-   the icons, one weight heavier. */
+/* It is the instrument's face and, on a level, the way back. The reference's
+   top slot is just another icon, so this gets the same ring and a single short
+   mark; RUNNING is carried by the footer dot, not by a louder orb. */
 .orb {
   position: absolute;
   left: var(--col-x);
@@ -464,8 +487,9 @@ body { position: relative; }
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 2px solid var(--col-border);
-  transition: border-color 130ms linear;
+  border: 1px solid var(--col-border);
+  box-shadow: inset 0 0 0 1px var(--col-rim), 0 0 0 1px var(--col-outer);
+  transition: border-color 130ms linear, box-shadow 130ms linear;
   pointer-events: none;
 }
 .orb .face {
@@ -473,35 +497,25 @@ body { position: relative; }
   inset: 4px;
   border-radius: 50%;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
   background: var(--col-disc);
   transition: background 130ms linear;
   pointer-events: none;
 }
 .orb-label {
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  text-indent: 0.12em;
-  color: var(--row-text);
-}
-.orb-hint {
-  font-size: 5.5px;
-  letter-spacing: 0.14em;
-  text-indent: 0.14em;
-  color: var(--faint);
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
+  color: var(--glyph);
 }
 .orb:hover .edge,
 .orb:focus-visible .edge { border-color: var(--amber); }
 .orb:hover .face,
 .orb:focus-visible .face { background: var(--amber); }
 .orb:hover .orb-label,
-.orb:focus-visible .orb-label,
-.orb:hover .orb-hint,
-.orb:focus-visible .orb-hint { color: var(--ink); }
+.orb:focus-visible .orb-label { color: var(--ink); }
 .orb:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 .orb.is-back .orb-label {
   font-size: 18px;
@@ -509,7 +523,6 @@ body { position: relative; }
   letter-spacing: 0;
   text-indent: 0;
 }
-.orb.is-back .orb-hint { display: none; }
 
 /* ── The running line ────────────────────────────────────────────────────── */
 /* A quiet row under the column, not a chip over plates: a cyan status dot
@@ -519,8 +532,8 @@ body { position: relative; }
   position: absolute;
   left: var(--col-x);
   top: var(--footer-top);
-  max-width: 236px;
-  height: 16px;
+  width: var(--footer-w);
+  height: 14px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -577,27 +590,38 @@ body { position: relative; }
 }
 
 /* ── Telemetry ───────────────────────────────────────────────────────────── */
-/* Two 3px gauges on the footer line, under the column. The box is fixed and a
-   failed reading only flips visibility, so the row never moves. */
-.telemetry {
-  --bar-color: var(--gauge-cpu);
+/* Two 3px gauges sharing one plate on the footer line, under the column. The
+   box is fixed and a failed reading only flips visibility, so the row never
+   moves; when both readings are missing the whole plate disappears. */
+.telemetry-row {
   position: absolute;
-  top: 424px;
-  width: 104px;
-  height: 12px;
+  left: var(--col-x);
+  top: 422px;
+  width: var(--footer-w);
+  height: 14px;
   display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 6px;
+  gap: 12px;
   background: var(--footer-bg);
-  font-size: 7px;
-  line-height: 1;
-  letter-spacing: 0.1em;
   pointer-events: none;
   animation: hintIn 320ms var(--ease-out) both;
 }
-.telemetry--cpu { left: 20px; }
-.telemetry--mem { left: 136px; --bar-color: var(--gauge-mem); }
+.telemetry-row:has(> .telemetry[data-empty="true"] + .telemetry[data-empty="true"]) {
+  visibility: hidden;
+}
+.telemetry {
+  --bar-color: var(--gauge-cpu);
+  flex: 1 1 0;
+  min-width: 0;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+}
+.telemetry--mem { --bar-color: var(--gauge-mem); }
 .telemetry[data-empty="true"] { visibility: hidden; }
 .telemetry .gauge-label {
   flex: none;
@@ -630,10 +654,15 @@ body { position: relative; }
 .hint {
   position: absolute;
   left: var(--col-x);
-  top: 450px;
-  padding: 3px 7px;
+  top: 442px;
+  width: var(--footer-w);
+  height: 14px;
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
   background: var(--footer-bg);
   font-size: 7px;
+  line-height: 1;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--hint);
@@ -768,7 +797,7 @@ body { position: relative; }
   .petal,
   .orb,
   .running,
-  .telemetry,
+  .telemetry-row,
   .hint,
   .session-status { animation: none; }
   .layer,
@@ -791,7 +820,6 @@ body { position: relative; }
     <span class="edge" aria-hidden="true"></span>
     <span class="face">
       <span class="orb-label" id="orbLabel">AIPA</span>
-      <span class="orb-hint" id="orbHint">ESC</span>
     </span>
   </button>
 
@@ -824,15 +852,17 @@ body { position: relative; }
     <span id="runningText">RUNNING</span>
     <span class="running-label" id="runningLabel" hidden></span>
   </button>
-  <div class="telemetry telemetry--cpu" id="telemetryCpu" data-empty="true" aria-hidden="true">
-    <span class="gauge-label">CPU</span>
-    <span class="gauge-track"><span class="gauge-fill"></span></span>
-    <span class="gauge-value" id="cpuValue">--</span>
-  </div>
-  <div class="telemetry telemetry--mem" id="telemetryMem" data-empty="true" aria-hidden="true">
-    <span class="gauge-label">MEM</span>
-    <span class="gauge-track"><span class="gauge-fill"></span></span>
-    <span class="gauge-value" id="memValue">--</span>
+  <div class="telemetry-row" id="telemetryRow" aria-hidden="true">
+    <div class="telemetry telemetry--cpu" id="telemetryCpu" data-empty="true">
+      <span class="gauge-label">CPU</span>
+      <span class="gauge-track"><span class="gauge-fill"></span></span>
+      <span class="gauge-value" id="cpuValue">--</span>
+    </div>
+    <div class="telemetry telemetry--mem" id="telemetryMem" data-empty="true">
+      <span class="gauge-label">MEM</span>
+      <span class="gauge-track"><span class="gauge-fill"></span></span>
+      <span class="gauge-value" id="memValue">--</span>
+    </div>
   </div>
   <div class="hint" id="hint"></div>
 </div>
@@ -858,7 +888,6 @@ body { position: relative; }
   var sessionRetry = document.getElementById("sessionRetry");
   var orb = document.getElementById("orb");
   var orbLabel = document.getElementById("orbLabel");
-  var orbHint = document.getElementById("orbHint");
   var hint = document.getElementById("hint");
   var running = document.getElementById("running");
   var runningText = document.getElementById("runningText");
@@ -894,12 +923,13 @@ body { position: relative; }
     return document.documentElement.dataset.mode === "light";
   }
 
-  // The gauges are HUD state, so they keep their cyan/blue identity in both
-  // skins; on white glass the neon would sit at ~1.4:1, so the light skin
-  // spends deepened readings instead of the raw accent.
-  function gaugeAccent(accent) {
-    if (!isLight()) return accent;
-    return accent === MEM_ACCENT ? "#1d5fbf" : "#0b7c74";
+  // One reading colour for both gauges. They used to be cyan and blue — a
+  // distinction that carried no meaning (CPU vs MEM), and on a light panel it
+  // read as two widgets that happened to share a plate. The menu's interaction
+  // colour is amber, so the gauges stay a neutral instrument ink: deepened on
+  // white glass, where the neon would sit at ~1.4:1.
+  function gaugeAccent() {
+    return isLight() ? "#0b7c74" : CPU_ACCENT;
   }
 
   function hotAccent() {
@@ -1000,8 +1030,9 @@ body { position: relative; }
   }
 
   /**
-   * Place a level's list beside the icon column, its arrowhead pointing back
-   * at the icon that opened it, and stretch the rule across the list's height.
+   * Place a level's list beside the icon column, the arrowhead aimed at the
+   * centre of the icon that opened it and the rule spanning that icon's row.
+   * The connector is a pointer, so it never stretches across the whole list.
    * The list is centred on MORE and clamped so it never covers the footer.
    */
   function layoutPanel(layerEl) {
@@ -1011,18 +1042,18 @@ body { position: relative; }
     var arrow = layerEl.querySelector(".arrow");
     var height = panel.offsetHeight;
     var bottomLimit = 402 - 6;
-    var anchor = moreAnchorY();
+    var anchor = Math.round(moreAnchorY());
     var top = Math.round(Math.max(PANEL_PAD, Math.min(bottomLimit - height, anchor - height / 2)));
     panel.style.top = top + "px";
     if (rule) {
-      // The rule is inset at each end: the reference's 2px line fades through
-      // its top and bottom 15%, so the lit span is shorter than the panel.
-      rule.style.setProperty("--rule-top", (top + 12) + "px");
-      rule.style.setProperty("--rule-height", Math.max(0, height - 24) + "px");
+      // The rule matches the 54px icon row it points from, with the stylesheet
+      // fading both ends; it is evidence of the opener, not a column divider.
+      var span = 54;
+      rule.style.setProperty("--rule-top", (anchor - span / 2) + "px");
+      rule.style.setProperty("--rule-height", span + "px");
     }
     if (arrow) {
-      var cy = Math.max(top + 12, Math.min(top + height - 12, anchor));
-      arrow.style.setProperty("--arrow-top", Math.round(cy) + "px");
+      arrow.style.setProperty("--arrow-top", anchor + "px");
     }
   }
 
@@ -1332,7 +1363,6 @@ body { position: relative; }
   function setOrbBack(back) {
     orb.classList.toggle("is-back", back);
     orbLabel.textContent = back ? "←" : "AIPA";
-    orbHint.textContent = "ESC";
     orb.setAttribute("aria-label", back ? (labels.back || "Back") : (labels.close || "Close"));
   }
 
