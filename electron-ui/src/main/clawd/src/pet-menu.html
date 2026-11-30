@@ -960,6 +960,12 @@ body { position: relative; }
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.15em;
+  /* The outer plates have no .text wrapper (glyph, label and key are direct
+     children of the sheared face), so the label alone kept the face's -30deg
+     shear and read as fake italic. Nested and session labels already cancel
+     their slant; this restores the reference's upright HUD type on the ring
+     that carries the cut. */
+  transform: skewX(30deg);
 }
 :root[data-mode="light"][data-variant="D"] .petal .key {
   font-family: Bahnschrift, "Segoe UI", sans-serif;
@@ -1050,9 +1056,12 @@ body { position: relative; }
   left: 0;
   right: 0;
   top: 0;
-  height: 11px;
+  height: 16px;
   pointer-events: none;
-  background: linear-gradient(rgba(18, 45, 58, 0.62), rgba(18, 45, 58, 0.28) 55%, transparent);
+  /* The reference's top third is a pane of darker glass with a soft but
+     readable lower edge, not a hairline shadow under the lip. A full third
+     of the plate and a held mid tone make the two layers read at a glance. */
+  background: linear-gradient(rgba(16, 42, 54, 0.64), rgba(16, 42, 54, 0.4) 60%, rgba(16, 42, 54, 0.12) 88%, rgba(16, 42, 54, 0));
 }
 :root[data-mode="light"][data-variant="D"] .petal .face::after {
   content: "";
@@ -1143,6 +1152,12 @@ body { position: relative; }
 :root[data-mode="light"][data-variant="D"] .petal--nested .text {
   transform: skewX(16deg);
 }
+/* Nested chips have no .text wrapper either — the label is a direct child of
+   the sheared face and was inheriting its -16deg, which read as fake italic
+   on seven plates at once. Counter-skew it the way the session chips do. */
+:root[data-mode="light"][data-variant="D"] .petal--nested .label {
+  transform: skewX(16deg);
+}
 /* Session chips carry no .text wrapper: their label and age are direct flex
    children of the face, so they counter-skew themselves instead of inheriting
    the slant. */
@@ -1153,13 +1168,16 @@ body { position: relative; }
 :root[data-mode="light"][data-variant="D"] .petal--nested .key {
   top: -5px;
   right: 0;
-  min-width: 15px;
-  height: 15px;
+  /* The nested plates are nearly the same height as the session plates, so
+     their badges now share the session ring's 18px key instead of stepping
+     down to 15px and reading as a timid tab. */
+  min-width: 18px;
+  height: 18px;
   padding: 0 2px;
   background: var(--d-badge);
   color: var(--d-badge-ink);
   box-shadow: 0 0 3px rgba(37, 216, 242, 0.65);
-  font-size: 8px;
+  font-size: 8.5px;
   transform: skewX(-30deg);
 }
 /* Silence is a state, not an identity: it reads through its bell glyph and its
@@ -1291,9 +1309,15 @@ body { position: relative; }
     radial-gradient(circle at 30% 22%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.55) 10%, rgba(255, 255, 255, 0) 40%),
     radial-gradient(circle at 50% 32%, #ffffff 0%, var(--hud-back-surface) 60%, #eefaff 100%);
 }
+/* The status dot is a lit indicator, not a drilled hole: the base light theme
+   fills it with the deep text accent, which reads as a dark blemish on the
+   white dial. Both orb states now light it with the badge cyan and a halo. */
+:root[data-mode="light"][data-variant="D"] .orb::after,
 :root[data-mode="light"][data-variant="D"] .orb.is-back::after {
-  background: var(--hud-back-border-strong);
-  box-shadow: 0 0 6px rgba(10, 140, 168, 0.5);
+  background: var(--d-badge);
+  box-shadow:
+    0 0 6px rgba(37, 216, 242, 0.85),
+    0 0 14px rgba(37, 216, 242, 0.35);
 }
 /* Small chrome follows the reference's sub-info tags and badges. */
 :root[data-mode="light"][data-variant="D"] .running.is-session {
@@ -1302,12 +1326,17 @@ body { position: relative; }
      compete with the petals. */
   border: 0;
   border-radius: 0;
-  background: rgba(255, 255, 255, 0.45);
+  /* Denser than the petals on purpose: in the nested and sessions rings the
+     line sits across the bottom plates' corners, and at 45% their edges showed
+     through it and read as a collision. A near-opaque pane with its own
+     contact shadow reads as one tag laid over the instrument instead. */
+  background: rgba(252, 254, 254, 0.9);
   color: var(--hud-text);
   box-shadow:
     inset 0 0 0 1px rgba(3, 52, 63, 0.24),
     inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 1px 2px rgba(16, 42, 46, 0.08);
+    0 1px 2px rgba(16, 42, 46, 0.1),
+    0 4px 10px rgba(16, 42, 46, 0.08);
 }
 :root[data-mode="light"][data-variant="D"] .running.is-session:hover,
 :root[data-mode="light"][data-variant="D"] .running.is-session:focus-visible {
@@ -1338,6 +1367,15 @@ body { position: relative; }
   box-shadow:
     inset 0 0 0 1px rgba(3, 52, 63, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+/* The hint and the gauges sit outside #ring, so they kept the base theme's
+   terminal mono while every label inside the instrument — including the
+   sessions head and status — uses the reference's squarish techno face. The
+   footer joins the instrument instead of reading as a console readout. */
+:root[data-mode="light"][data-variant="D"] .hint,
+:root[data-mode="light"][data-variant="D"] .telemetry {
+  font-family: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  font-stretch: semi-condensed;
 }
 /* The reading is HUD type, not a second status colour: the bar keeps its hue,
    the number stays dark and crisp. */
