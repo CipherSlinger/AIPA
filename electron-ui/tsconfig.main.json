@@ -11,5 +11,9 @@
     "rootDir": "src/main",
     "resolveJsonModule": true
   },
-  "include": ["src/main/**/*"]
+  "include": ["src/main/**/*"],
+  "exclude": [
+    "src/main/clawd/hooks/omp-extension.ts",
+    "src/main/clawd/hooks/pi-extension.ts"
+  ]
 }

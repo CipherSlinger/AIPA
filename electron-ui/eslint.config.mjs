@@ -7,6 +7,17 @@ export default [
     ignores: ['dist/**', 'node_modules/**'],
   },
   {
+    // Upstream 1.7's standalone Clawd entry (not used by AIPA's factory) exits
+    // early with a top-level `return`, which is legal inside CommonJS's module
+    // wrapper. The flat-config default parses .js as ESM, where that is a
+    // syntax error, so parse this one entry as CommonJS.
+    files: ['src/main/clawd/src/main.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs',
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: {
       parser: tsParser,
