@@ -226,6 +226,13 @@ const STATUS_ORDER: Partial<Record<TaskStatus, number>> = {
 }
 
 let briefWin: BrowserWindow | null = null
+/**
+ * A menu window that is hosting the brief in its panel slot. The brief's IPC
+ * is unchanged — same channels, same action ids — but a hosted panel has no
+ * window of its own, so its sender is admitted here and an action that would
+ * have closed the brief window closes the menu instead.
+ */
+let briefHost: { webContents: Electron.WebContents; onClose: () => void } | null = null
 let revealTimer: NodeJS.Timeout | null = null
 let blurArmedAt = 0
 let ipcRegistered = false
@@ -619,8 +626,45 @@ function emptyPayload(): ClawdTaskBriefPayload {
 // ── Geometry ────────────────────────────────────────────────────────────────
 
 function isSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
-  if (!briefWin || briefWin.isDestroyed()) return false
-  return BrowserWindow.fromWebContents(event.sender) === briefWin
+  if (briefWin && !briefWin.isDestroyed() && event.sender === briefWin.webContents) return true
+  return !!briefHost && !briefHost.webContents.isDestroyed() && event.sender === briefHost.webContents
+}
+
+/**
+ * Admit one menu window as a brief host. Called when the pet menu opens, before
+ * its page can mount the brief panel. `onClose` is how an action that would
+ * have destroyed the standalone brief window closes the menu that hosts it.
+ * The IPC handlers are registered here too, so hosting does not depend on the
+ * standalone window ever having been opened.
+ */
+export function setClawdTaskBriefHost(webContents: Electron.WebContents, onClose: () => void): void {
+  ensureIpc()
+  briefHost = { webContents, onClose }
+}
+
+/** Release the host. Safe to call with a window that has already gone. */
+export function clearClawdTaskBriefHost(webContents?: Electron.WebContents): void {
+  if (!webContents || (briefHost && briefHost.webContents === webContents)) briefHost = null
+}
+
+/**
+ * Close whichever surface is showing the brief: its own window, or the menu
+ * panel that hosts it. Window lifecycle stays in `destroyWindow`; hosting only
+ * borrows the same gesture.
+ */
+function closeBriefSurface(restoreFocus: boolean): void {
+  if (briefWin && !briefWin.isDestroyed()) {
+    destroyWindow(restoreFocus)
+    return
+  }
+  const host = briefHost
+  if (!host || host.webContents.isDestroyed()) return
+  // The action's hand-off is complete. Reset the window-path guard too, or a
+  // later standalone brief would start out ignoring click-away.
+  actionInFlight = false
+  try { host.onClose() } catch (err) {
+    log.warn('Could not close the hosting menu:', err)
+  }
 }
 
 function toRect(anchor: ClawdTaskBriefAnchor): Electron.Rectangle {
@@ -742,7 +786,9 @@ function computeBounds(
 // ── Window lifecycle ─────────────────────────────────────────────────────────
 
 function isOpen(): boolean {
-  return !!(briefWin && !briefWin.isDestroyed() && briefWin.isVisible())
+  if (briefWin && !briefWin.isDestroyed() && briefWin.isVisible()) return true
+  // A hosted panel is visible as part of the menu that owns it.
+  return !!briefHost && !briefHost.webContents.isDestroyed()
 }
 
 /** The assets live next to the compiled factory: dist/main/clawd/src/. */
@@ -1332,7 +1378,7 @@ function handleAction(action: unknown): ClawdTaskBriefPayload {
       // you clicked under the cursor, and still opens no draft — a glance at the
       // card must not turn into an unsent message.
       const focused = focusAipa({ taskId: task.id })
-      if (focused) destroyWindow(false)
+      if (focused) closeBriefSurface(false)
       else { actionInFlight = false; emitUpdate() }
       return buildPayload()
     }
@@ -1353,7 +1399,7 @@ function handleAction(action: unknown): ClawdTaskBriefPayload {
       // Starting work is Dispatch from the card: the renderer opens a task chat
       // tab with the brief in the composer and sends nothing. The card closes
       // only once AIPA actually accepted the hand-off.
-      if (focusAipa({ startTaskId: task.id })) destroyWindow(false)
+      if (focusAipa({ startTaskId: task.id })) closeBriefSurface(false)
       else { actionInFlight = false; emitUpdate() }
       return buildPayload()
     }
@@ -1462,12 +1508,12 @@ function handleAction(action: unknown): ClawdTaskBriefPayload {
       return handleCreate(input)
     case 'open-tasks': {
       actionInFlight = true
-      if (focusAipa({ openTasks: true })) destroyWindow(false)
+      if (focusAipa({ openTasks: true })) closeBriefSurface(false)
       else { actionInFlight = false; emitUpdate() }
       return buildPayload()
     }
     case 'close':
-      destroyWindow(true)
+      closeBriefSurface(true)
       return buildPayload()
     default:
       return buildPayload()
@@ -1477,6 +1523,11 @@ function handleAction(action: unknown): ClawdTaskBriefPayload {
 function emitUpdate(payload: ClawdTaskBriefPayload = buildPayload()): ClawdTaskBriefPayload {
   if (briefWin && !briefWin.isDestroyed()) {
     try { briefWin.webContents.send('task-brief:update', payload) } catch { /* closing */ }
+  }
+  // The hosted panel subscribes to the same channel through the menu preload;
+  // a menu without the brief panel simply has no listener on the other side.
+  if (briefHost && !briefHost.webContents.isDestroyed()) {
+    try { briefHost.webContents.send('task-brief:update', payload) } catch { /* closing */ }
   }
   return payload
 }

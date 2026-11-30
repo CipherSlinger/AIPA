@@ -27,6 +27,11 @@ const path = require("path");
 // The window is sized to that content rather than to the old ring's square.
 const MENU_WIDTH = 272;
 const MENU_HEIGHT = 480;
+// A hosted panel widens the window past the column instrument: the column-only
+// 272px, the 384px panel lane, and an 8px edge. The page's --panel-x/gap/w and
+// its controller use the same numbers.
+const HOSTED_WIDTH = 664;
+const HOSTED_MAX_HEIGHT = 620;
 const EDGE_MARGIN = 8;
 const isMac = process.platform === "darwin";
 const isWin = process.platform === "win32";
@@ -52,6 +57,9 @@ module.exports = function initPetMenu(ctx) {
   let revealTimer = null;
   let blurArmedAt = 0;
   let fallbackFired = false;
+  // A hosted panel changes the window's aspect. The page owns the panel's
+  // content height; this side owns the screen geometry.
+  let hosted = false;
 
   function isOpen() {
     return !!(menuWin && !menuWin.isDestroyed() && menuWin.isVisible());
@@ -84,7 +92,7 @@ module.exports = function initPetMenu(ctx) {
    */
   const COLUMN_CENTRE_X = 47;
   const COLUMN_CENTRE_Y = 365;
-  function computeBounds() {
+  function computeBounds(width = MENU_WIDTH, height = MENU_HEIGHT) {
     if (!ctx.win || ctx.win.isDestroyed()) return null;
     const bounds = ctx.win.getBounds();
     const hit = typeof ctx.getHitRectScreen === "function" ? ctx.getHitRectScreen(bounds) : null;
@@ -94,9 +102,70 @@ module.exports = function initPetMenu(ctx) {
     const spriteRight = hit ? Math.round(hit.right) : Math.round(bounds.x + bounds.width);
     const desiredX = spriteRight + 6 - COLUMN_CENTRE_X;
     const desiredY = cy - COLUMN_CENTRE_Y;
-    const x = clamp(desiredX, wa.x + EDGE_MARGIN, wa.x + wa.width - MENU_WIDTH - EDGE_MARGIN);
-    const y = clamp(desiredY, wa.y + EDGE_MARGIN, wa.y + wa.height - MENU_HEIGHT - EDGE_MARGIN);
-    return { x, y, width: MENU_WIDTH, height: MENU_HEIGHT };
+    // A hosted panel keeps the column where the column-only menu had it and
+    // grows to the right; it only slides left when the display's edge is
+    // closer than the panel. The column returns to its anchored position when
+    // the panel closes, because that is recomputed from the sprite each time.
+    const targetWidth = Math.max(MENU_WIDTH, Math.min(width, wa.width - EDGE_MARGIN * 2));
+    const targetHeight = Math.max(MENU_HEIGHT, Math.min(height, wa.height - EDGE_MARGIN * 2));
+    const x = clamp(desiredX, wa.x + EDGE_MARGIN, wa.x + wa.width - targetWidth - EDGE_MARGIN);
+    const y = clamp(desiredY, wa.y + EDGE_MARGIN, wa.y + wa.height - targetHeight - EDGE_MARGIN);
+    return { x, y, width: targetWidth, height: targetHeight };
+  }
+
+  /**
+   * Resize between the column-only aspect and a hosted panel's. Called by the
+   * page, which knows what it is showing and how tall the panel's content
+   * wants to be. The bounds are rebuilt from the sprite anchor rather than from
+   * the current rect, so closing a panel puts the column back exactly where a
+   * right-click would have put it.
+   */
+  function setHosted(nextHosted, height) {
+    if (!menuWin || menuWin.isDestroyed()) return;
+    hosted = nextHosted === true;
+    const rawHeight = typeof height === "number" && Number.isFinite(height) ? height : MENU_HEIGHT;
+    const wantedHeight = hosted
+      ? clamp(Math.round(rawHeight), MENU_HEIGHT, HOSTED_MAX_HEIGHT)
+      : MENU_HEIGHT;
+    const wantedWidth = hosted ? HOSTED_WIDTH : MENU_WIDTH;
+    const next = computeBounds(wantedWidth, wantedHeight);
+    if (!next) return;
+    const current = menuWin.getBounds();
+    if (current.x === next.x && current.y === next.y &&
+        current.width === next.width && current.height === next.height) return;
+    try {
+      menuWin.setBounds(next);
+    } catch (err) {
+      console.warn("Clawd: pet menu resize failed:", err.message);
+    }
+  }
+
+  /**
+   * Let the task brief's existing IPC answer requests from this menu window.
+   * The channels, action ids and payloads are unchanged; only the sender is
+   * admitted, and an action that would otherwise close the brief window closes
+   * the menu instead. The standalone brief keeps its own window path.
+   */
+  function attachBriefHost(win) {
+    try {
+      const brief = require("../../clawd-task-brief");
+      if (brief && typeof brief.setClawdTaskBriefHost === "function") {
+        brief.setClawdTaskBriefHost(win.webContents, () => {
+          if (menuWin === win) close(false);
+        });
+        return () => {
+          try {
+            if (typeof brief.clearClawdTaskBriefHost === "function") {
+              brief.clearClawdTaskBriefHost(win.webContents);
+            }
+          } catch { /* the module may already be gone */ }
+        };
+      }
+    } catch {
+      // A standalone pet build without AIPA's task brief has nothing to host;
+      // the BRIEF row is not offered there either.
+    }
+    return () => {};
   }
 
   function reveal() {
@@ -126,6 +195,7 @@ module.exports = function initPetMenu(ctx) {
   function close(restoreFocus = true) {
     clearRevealTimer();
     blurArmedAt = 0;
+    hosted = false;
     const win = menuWin;
     menuWin = null;
     if (win && !win.isDestroyed()) {
@@ -149,8 +219,26 @@ module.exports = function initPetMenu(ctx) {
     if (typeof ctx.onUnavailable === "function") ctx.onUnavailable();
   }
 
-  function open() {
+  /**
+   * `options.panel` opens a hosted panel as part of this menu: the page mounts
+   * it before reporting ready, and main resizes before showing. On an already
+   * open menu the same request means "show this panel here" rather than the
+   * usual toggle-closed.
+   */
+  function open(options) {
+    const panelId = options && typeof options.panel === "string" ? options.panel : "";
     if (isOpen()) {
+      if (panelId) {
+        try {
+          menuWin.webContents.send("pet-menu-open-panel", panelId);
+          if (isWin) menuWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
+          menuWin.show();
+          menuWin.focus();
+        } catch (err) {
+          return false;
+        }
+        return true;
+      }
       close();
       return true;
     }
@@ -164,6 +252,7 @@ module.exports = function initPetMenu(ctx) {
       return false;
     }
 
+    hosted = false;
     fallbackFired = false;
     try {
       menuWin = new BrowserWindow({
@@ -201,6 +290,10 @@ module.exports = function initPetMenu(ctx) {
     // "closed" or reveal-timeout handler fire against the *new* window.
     const win = menuWin;
     const isCurrent = () => menuWin === win;
+    // The brief's IPC registers once for the app's lifetime; this window is
+    // the sender it accepts while the menu is up. The callback closes this menu
+    // when a brief action (open task, start, open tasks) hands off to AIPA.
+    const detachBriefHost = attachBriefHost(win);
 
     if (isWin) win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
     if (isLinux) win.setSkipTaskbar(true);
@@ -214,15 +307,22 @@ module.exports = function initPetMenu(ctx) {
       close(false);
     });
     win.on("closed", () => {
+      // The host registration is per-window, not per-menu-instance; clear it
+      // even when a newer menu has already replaced this one.
+      detachBriefHost();
       if (!isCurrent()) return;
       clearRevealTimer();
       menuWin = null;
       previousFocus = null;
+      hosted = false;
     });
 
     win.webContents.once("did-finish-load", () => {
       if (!isCurrent() || win.isDestroyed()) return;
-      win.webContents.send("pet-menu-show", ctx.getPayload());
+      const base = ctx.getPayload();
+      const payload = base && typeof base === "object" ? { ...base } : {};
+      if (panelId) payload.initialPanel = panelId;
+      win.webContents.send("pet-menu-show", payload);
     });
     win.webContents.on("did-fail-load", (_event, _code, _desc, _url, isMainFrame) => {
       if (isMainFrame === false || !isCurrent()) return;
@@ -280,6 +380,20 @@ module.exports = function initPetMenu(ctx) {
     close();
   };
   /**
+   * The page's panel slot tells main its aspect: `hosted` for the wide panel
+   * window, and the content height the current panel asked for. Main clamps
+   * both to the display, so a short work area scrolls the panel rather than
+   * pushing it off-screen.
+   */
+  const handleHosted = (event, nextHosted, height) => {
+    if (!isSender(event)) return;
+    setHosted(nextHosted === true, height);
+  };
+  const handlePanelHeight = (event, height) => {
+    if (!isSender(event)) return;
+    if (hosted) setHosted(true, height);
+  };
+  /**
    * The RECENT ring asks for the conversation list on demand. Building it into
    * every payload would put a session-store walk between the page loading and
    * the menu appearing, inside the reveal budget. A reply that arrives after
@@ -321,6 +435,8 @@ module.exports = function initPetMenu(ctx) {
   ipcMain.on("pet-menu-action", handleAction);
   ipcMain.on("pet-menu-close", handleClose);
   ipcMain.on("pet-menu-sessions", handleSessions);
+  ipcMain.on("pet-menu-hosted", handleHosted);
+  ipcMain.on("pet-menu-panel-height", handlePanelHeight);
 
   function cleanup() {
     close(false);
@@ -328,6 +444,8 @@ module.exports = function initPetMenu(ctx) {
     ipcMain.removeListener("pet-menu-action", handleAction);
     ipcMain.removeListener("pet-menu-close", handleClose);
     ipcMain.removeListener("pet-menu-sessions", handleSessions);
+    ipcMain.removeListener("pet-menu-hosted", handleHosted);
+    ipcMain.removeListener("pet-menu-panel-height", handlePanelHeight);
   }
 
   return {

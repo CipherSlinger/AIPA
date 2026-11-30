@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' 'self'; script-src 'unsafe-inline' 'self'">
 <style>
 /* SAO menu grammar, taken from the three reference recreations rather than
    invented: a vertical column of circular icon buttons on the left, and a
@@ -46,6 +46,13 @@ body { position: relative; }
   /* One width for the footer's three rows: it ends where the list does, so the
      status, gauges and hint read as one instrument rather than three chips. */
   --footer-w: 234px;
+  /* A hosted panel is a second surface beside the whole column instrument, not
+     inside the 148px list lane: it starts where the column-only window ends,
+     so a tall panel never covers the footer. These numbers are mirrored in
+     pet-menu.js and the panel controller in the page script. */
+  --panel-x: 272px;
+  --panel-gap: 8px;
+  --panel-w: 384px;
 
   /* Dark is the default skin: a dark column of dark glass circles with amber
      interaction. The light skin below is the same geometry in daylight. */
@@ -175,6 +182,27 @@ body { position: relative; }
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+/* The panel slot: the same right-hand surface as the level list, but sized for
+   a hosted panel and clear of the footer. The window widens to reach it; the
+   page never stretches the slot beyond the panel's own width. */
+.panel-slot {
+  position: absolute;
+  left: var(--panel-x);
+  top: 14px;
+  width: clamp(120px, calc(100vw - var(--panel-x) - var(--panel-gap)), var(--panel-w));
+  height: calc(100% - 26px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* One fresh host per mount, so a closed panel leaves no shadow tree behind.
+   The panel module lives entirely inside it. */
+.brief-panel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
 }
 
 /* ── Circles and rows ────────────────────────────────────────────────────── */
@@ -847,6 +875,13 @@ body { position: relative; }
     </div>
   </div>
 
+  <!-- The hosted-panel level. It replaces the level list in the slot beside the
+       column; the column itself stays in the outer layer and remains livable.
+       The panel is mounted into this slot by the registry in the page script. -->
+  <div class="layer layer--panel" id="panelLayer" aria-hidden="true">
+    <div class="panel-slot" id="panelSlot"></div>
+  </div>
+
   <button class="running" id="running" type="button" aria-hidden="true" tabindex="-1" hidden>
     <span class="dot" aria-hidden="true"></span>
     <span id="runningText">RUNNING</span>
@@ -866,6 +901,9 @@ body { position: relative; }
   </div>
   <div class="hint" id="hint"></div>
 </div>
+<!-- Hosted panel modules. Each one registers itself on window.PetBriefPanel /
+     the slot registry below; only the ones the menu can host are loaded. -->
+<script src="pet-brief-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -875,6 +913,8 @@ body { position: relative; }
   var outerLayer = document.getElementById("outerLayer");
   var nestedLayer = document.getElementById("nestedLayer");
   var sessionsLayer = document.getElementById("sessionsLayer");
+  var panelLayer = document.getElementById("panelLayer");
+  var panelSlot = document.getElementById("panelSlot");
   var nestedPanel = document.getElementById("nestedPanel");
   var sessionPanel = document.getElementById("sessionPanel");
   var layer = document.getElementById("petals");
@@ -903,6 +943,36 @@ body { position: relative; }
   // never cover the footer.
   var PANEL_PAD = 14;
   var SESSION_LIMIT = 5;
+
+  // ── Hosted panels ──────────────────────────────────────────────────────────
+  // The slot beside the column renders either a level list or one of these.
+  // The registry is the whole point of the seam: the notice centre, the week
+  // review and task capture each become one entry plus their own module, never
+  // another bespoke branch here. A module returns a controller with
+  // `{ focus, destroy }`; it owns its markup and IPC, the menu owns the slot.
+  var PANELS = {
+    brief: {
+      id: "brief",
+      mount: function (host, hostApi) {
+        if (!window.PetBriefPanel || typeof window.PetBriefPanel.mount !== "function") return null;
+        return window.PetBriefPanel.mount(host, hostApi);
+      },
+    },
+  };
+  // The hosted window is the column-only 272px plus the panel lane and its
+  // margin; the panel's own height is reported by its module and clamped here.
+  // Keep these in step with pet-menu.js's HOSTED_* constants and the
+  // --panel-x/--panel-gap/--panel-w variables.
+  var PANEL_TOP = 14;
+  var PANEL_BOTTOM = 12;
+  var PANEL_MIN_HEIGHT = 480;
+  var PANEL_MAX_HEIGHT = 620;
+  var panel = null;
+  var pendingPanel = "";
+  var briefShortcut = "";
+  // The factory's internal flag. False keeps the BRIEF row on the standalone
+  // window path (its old behaviour) while the panel module stays loaded.
+  var hostBrief = true;
 
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -1055,6 +1125,120 @@ body { position: relative; }
     if (arrow) {
       arrow.style.setProperty("--arrow-top", anchor + "px");
     }
+  }
+
+  /**
+   * Open a registered panel in the slot. The column stays visible and live:
+   * only the level layers step aside, so Escape (or the orb) returns to the
+   * column, and a later panel is one click away without closing the window.
+   *
+   * A fresh host element is created for each mount. A shadow root cannot be
+   * re-attached to the same host, and this is also what makes a reopened panel
+   * as clean as the standalone window that used to be destroyed each time.
+   */
+  function openPanel(id) {
+    if (closing) return false;
+    var meta = PANELS[id];
+    if (!meta) return false;
+    if (!ready) {
+      pendingPanel = id;
+      return false;
+    }
+    if (view === "panel" && panel && panel.id === id) {
+      if (panel.controller && typeof panel.controller.focus === "function") panel.controller.focus();
+      return true;
+    }
+
+    var previous = panel;
+    panel = null;
+    if (previous && previous.controller) {
+      try { previous.controller.destroy(); } catch (err) { /* already gone */ }
+    }
+    panelSlot.textContent = "";
+
+    panel = { id: id, controller: null, height: PANEL_MIN_HEIGHT };
+    var hostEl = document.createElement("div");
+    hostEl.className = "brief-panel";
+    panelSlot.appendChild(hostEl);
+
+    var controller = null;
+    try {
+      controller = meta.mount(hostEl, {
+        mode: isLight() ? "light" : "dark",
+        shortcut: briefShortcut,
+        // The panel reports what its whole content wants; the menu turns that
+        // into a window height, since it (not the panel) owns the window.
+        reportHeight: function (contentHeight) {
+          if (view !== "panel" || !panel || panel.id !== id) return;
+          var wanted = Math.ceil(contentHeight) + PANEL_TOP + PANEL_BOTTOM;
+          wanted = Math.max(PANEL_MIN_HEIGHT, Math.min(PANEL_MAX_HEIGHT, wanted));
+          if (wanted === panel.height) return;
+          panel.height = wanted;
+          if (api && api.setHosted) api.setHosted(true, wanted);
+        },
+        // The panel's own idea of "close" is the slot's: back to the column.
+        close: function () { closePanel(true); },
+      });
+    } catch (err) {
+      console.warn("Clawd: pet menu panel failed to mount:", err && err.message);
+      controller = null;
+    }
+
+    if (!controller) {
+      panel = null;
+      panelSlot.textContent = "";
+      // A failed mount must not leave the slot marked active with nothing in
+      // it. (The current panel cannot fail this way, but a later one can.)
+      if (view === "panel") {
+        view = "outer";
+        setLevel(panelLayer, false);
+        setLevel(outerLayer, true);
+        setOrbBack(false);
+        hint.textContent = closeHint();
+        if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
+      }
+      return false;
+    }
+    panel.controller = controller;
+
+    view = "panel";
+    // The icon column lives in the outer layer; it must stay active. Only the
+    // level lists and their connector step aside.
+    setLevel(outerLayer, true);
+    setLevel(nestedLayer, false);
+    setLevel(sessionsLayer, false);
+    setLevel(panelLayer, true);
+    setOrbBack(true);
+    hint.textContent = backHint();
+    // Widen immediately, before the panel's first measurement: the slot starts
+    // at 272px and would otherwise be outside the window for a frame.
+    if (api && api.setHosted) api.setHosted(true, PANEL_MIN_HEIGHT);
+    return true;
+  }
+
+  /**
+   * Leave the hosted panel and return to the icon column. The window shrinks
+   * back to the column's own aspect; a second Escape then closes the window.
+   * `restoreFocus` is false when the caller is switching straight to a level
+   * list (MORE), because that path moves focus itself.
+   */
+  function closePanel(restoreFocus) {
+    if (view !== "panel") return;
+    var current = panel;
+    panel = null;
+    view = "outer";
+    if (current && current.controller) {
+      try { current.controller.destroy(); } catch (err) { /* already gone */ }
+    }
+    panelSlot.textContent = "";
+    setLevel(panelLayer, false);
+    setLevel(outerLayer, true);
+    setLevel(nestedLayer, false);
+    setLevel(sessionsLayer, false);
+    setOrbBack(false);
+    hint.textContent = closeHint();
+    if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
+    if (restoreFocus) focusRing();
   }
 
   function makePetal(meta, order, nested) {
@@ -1373,6 +1557,11 @@ body { position: relative; }
     document.documentElement.dataset.mode = data.mode === "light" ? "light" : "dark";
     labels = data.labels || {};
     shortcut = typeof data.shortcut === "string" ? data.shortcut : "";
+    // The brief's own summon chord, when the factory knows it. The hosted
+    // brief has no window of its own to be told; this keeps its footer hint
+    // naming a chord that works.
+    briefShortcut = typeof data.briefShortcut === "string" ? data.briefShortcut : "";
+    hostBrief = data.hostBrief !== false;
     var state = data.state || {};
     // `available` lives at the top level; the older spot under `state` is still
     // honoured so a payload from a half-updated factory cannot hide the menu.
@@ -1443,9 +1632,18 @@ body { position: relative; }
     paintTelemetry(data.telemetry);
 
     view = "outer";
+    // A build is a fresh menu. Any panel from a previous render is gone; its
+    // clocks and observers must go with it.
+    if (panel && panel.controller) {
+      try { panel.controller.destroy(); } catch (err) { /* already gone */ }
+    }
+    panel = null;
+    pendingPanel = "";
+    panelSlot.textContent = "";
     setLevel(outerLayer, true);
     setLevel(nestedLayer, false);
     setLevel(sessionsLayer, false);
+    setLevel(panelLayer, false);
     setOrbBack(false);
     hint.textContent = closeHint();
 
@@ -1455,8 +1653,27 @@ body { position: relative; }
     layoutPanel(nestedLayer);
     layoutPanel(sessionsLayer);
 
+    // A chord that opens "the menu with the brief" asks for the panel as part
+    // of the same reveal. It is mounted before the ready handshake, so main
+    // resizes the window before it is ever shown.
+    if (typeof data.initialPanel === "string" && PANELS[data.initialPanel]) {
+      pendingPanel = data.initialPanel;
+    }
+
     window.setTimeout(function () {
       ready = true;
+      var startPanel = pendingPanel;
+      pendingPanel = "";
+      if (startPanel) {
+        // If the slot cannot host it (an older build, a missing module), the
+        // chord falls back to the standalone brief window exactly as before.
+        if (!openPanel(startPanel)) {
+          // Only the brief has a standalone window to fall back to; any later
+          // panel without its module simply closes the menu it could not fill.
+          dismiss(startPanel === "brief" ? "brief" : null);
+          return;
+        }
+      }
       if (api) api.ready();
       focusRing();
     }, 0);
@@ -1577,7 +1794,11 @@ body { position: relative; }
    * leaving the window. The orb becomes the way back.
    */
   function enterNested() {
-    if (view !== "outer" || closing) return;
+    if (closing) return;
+    // From a hosted panel, MORE is "show me the list again": leave the panel
+    // first, then open the second level over the column.
+    if (view === "panel") closePanel(false);
+    if (view !== "outer") return;
     // A second level with nothing on it is a dead end. Every nested action can
     // be unwired except `native`; if even that is gone, hand the user the
     // native menu rather than an empty list.
@@ -1649,6 +1870,12 @@ body { position: relative; }
       enterSessions();
       return;
     }
+    // BRIEF is hosted in place. If the slot cannot take it (an older build with
+    // no panel module), the legacy path — close the menu and open the
+    // standalone window — is kept.
+    if (hostBrief && btn.dataset.action === "brief" && view === "nested") {
+      if (openPanel("brief")) return;
+    }
     dismiss(btn.dataset.action);
   }
 
@@ -1697,7 +1924,8 @@ body { position: relative; }
 
   /** Escape / 0 / the orb move exactly one level back. */
   function stepBackOne() {
-    if (view === "sessions") stepBackSessions();
+    if (view === "panel") closePanel(true);
+    else if (view === "sessions") stepBackSessions();
     else if (view === "nested") stepBack();
   }
 
@@ -1709,15 +1937,35 @@ body { position: relative; }
     list[index].focus();
   }
 
+  /**
+   * True when the key event came from a text field inside a hosted panel.
+   * Shadow DOM retargets the event to the panel host by the time it reaches
+   * this document handler, so the composed path is the only place the field
+   * is still visible. A digit or arrow typed into the brief's filter or
+   * capture line must stay a character, not become a column chord.
+   */
+  function eventIsEditable(event) {
+    var path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
+    for (var i = 0; i < path.length; i++) {
+      var el = path[i];
+      if (!el || !el.tagName) continue;
+      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" ||
+          el.isContentEditable === true) return true;
+    }
+    return false;
+  }
+
   document.addEventListener("keydown", function (event) {
     if (!ready) return;
     if (event.key === "Escape") {
       event.preventDefault();
       // A held Escape must not walk the whole level stack on key repeat.
       if (event.repeat) return;
-      // Escape means "one level up": sessions → nested → outer, and from the
-      // outer level it closes the menu.
+      // Escape means "one layer up": a panel returns to the column, sessions
+      // → nested → outer, and from the outer level it closes the menu. The
+      // panel's own internal Escape layers stop the event before it gets here.
       if (view === "outer") dismiss(null);
+      else if (view === "panel") closePanel(true);
       else stepBackOne();
       return;
     }
@@ -1731,6 +1979,12 @@ body { position: relative; }
       // The same repeat rule matters here: holding the digit that opened a
       // level would otherwise pick a row on the level it just opened.
       if (event.repeat) return;
+      // A digit typed into a hosted panel's field is text, not a chord.
+      if (eventIsEditable(event)) return;
+      // With a panel open, the bare 1–5 row keeps addressing the icon column.
+      // The modified digits are the brief's own row chords (Shift start, Alt
+      // done), so the menu leaves those to the panel.
+      if (view === "panel" && (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey)) return;
       var list = activePetals();
       for (var i = 0; i < list.length; i++) {
         if (list[i].dataset.key === event.key) {
@@ -1741,6 +1995,7 @@ body { position: relative; }
       }
       return;
     }
+    if (eventIsEditable(event)) return;
     if (event.key === "ArrowRight" || event.key === "ArrowDown") {
       event.preventDefault();
       focusStep(1);
@@ -1762,7 +2017,8 @@ body { position: relative; }
       target.closest(".orb") ||
       target.closest(".running") ||
       target.closest(".sessions-head") ||
-      target.closest(".session-status")
+      target.closest(".session-status") ||
+      target.closest("#panelSlot")
     )) return;
     dismiss(null);
   });
@@ -1771,7 +2027,8 @@ body { position: relative; }
 
   orb.addEventListener("click", function (event) {
     event.preventDefault();
-    if (view === "outer") dismiss(null);
+    if (view === "panel") closePanel(true);
+    else if (view === "outer") dismiss(null);
     else stepBackOne();
   });
 
@@ -1812,6 +2069,16 @@ body { position: relative; }
     api.onTelemetry(function (telemetry) {
       if (!ready || closing) return;
       paintTelemetry(telemetry);
+    });
+  }
+
+  // The brief's summon chord while this menu is already up means "brief", not
+  // "open a second menu". Main asks for the panel on the menu it already owns.
+  if (api && api.onOpenPanel) {
+    api.onOpenPanel(function (id) {
+      if (closing || typeof id !== "string" || !PANELS[id]) return;
+      if (!ready) { pendingPanel = id; return; }
+      openPanel(id);
     });
   }
 

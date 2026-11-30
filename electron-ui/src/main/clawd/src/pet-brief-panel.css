@@ -1,0 +1,770 @@
+/* pet-brief-panel.css — the task brief, hosted in the pet menu.
+ *
+ * The brief's own layout, with its window frame removed: no background plate,
+ * no border, no cut corners, no scan sweep and no close button. The panel is a
+ * shadow tree, so these selectors cannot leak into the menu; the custom
+ * properties it reads (--amber, --text, --muted, --faint, --row-bg,
+ * --col-border, --panel-shadow) are the menu's own tokens, inherited through
+ * the shadow boundary. Light/dark follows the menu's `data-mode`, not the
+ * pet's separate SAO/Clawd skins: a hosted panel belongs to the menu it sits
+ * in.
+ */
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --accent: var(--amber, #f3af12);
+  --line: var(--col-border, rgba(158, 172, 176, 0.38));
+  --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  --hover: color-mix(in srgb, var(--accent) 12%, transparent);
+  --key-border: color-mix(in srgb, var(--text) 24%, transparent);
+  --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  --k-needs: #ffb454;
+  --k-progress: #3fe0c8;
+  --k-assigned: #58a6ff;
+  --k-ready: #57d98a;
+  --k-inbox: var(--muted, #a9c2be);
+  color: var(--text);
+}
+:host([data-mode="light"]) {
+  --k-needs: #9a5400;
+  --k-progress: #0b7c74;
+  --k-assigned: #1d5fbf;
+  --k-ready: #1a7f4b;
+  --k-inbox: var(--muted, #4b565c);
+}
+:host([data-mode="light"]) .due-menu { background: #ffffff; }
+
+/* ── Panel ────────────────────────────────────────────────────────────────── */
+/* No frame: the menu's surface is the surface. The card fills the slot and
+   lets the list scroll, so a long desk never pushes the footer out. */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 12px 10px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  filter: none;
+  box-shadow: none;
+  clip-path: none;
+  text-shadow: none;
+  opacity: 0;
+  transition: opacity 120ms linear;
+  outline: none;
+  font-family: var(--ui-font);
+}
+.panel.visible { opacity: 1; }
+
+.head,
+.list,
+.empty,
+.foot { position: relative; z-index: 1; }
+
+/* Only the list may shrink when the card is at its height cap; everything else
+   keeps its intrinsic size so the footer and the Undo line stay reachable. */
+.head,
+.empty,
+.error,
+.undo,
+.capture,
+.foot { flex: none; }
+
+/* ── Title bar ────────────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px 9px;
+  border-bottom: 1px solid var(--hairline);
+  /* The menu's header surface, so the eyebrow, count and date stay legible
+     over a photograph, not just a flat desktop. */
+  background: var(--head-bg);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.eyebrow::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: currentColor;
+  flex: none;
+}
+.count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 1px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.count[data-zero="true"] { opacity: 0.55; }
+.range {
+  flex: none;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.spacer { flex: 1; }
+.date {
+  flex: none;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Filter and capture ───────────────────────────────────────────────────── */
+/* Both are slim in-flow lines under the eyebrow row. Same hairline, square
+   geometry and amber focus as the menu's rows. */
+.filter { flex: 0 0 100%; }
+.filter,
+.capture {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--hairline);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 3.5%, transparent), color-mix(in srgb, var(--accent) 3.5%, transparent)),
+    var(--row-bg);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.capture { margin-top: 7px; }
+.filter:focus-within,
+.capture:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)),
+    var(--row-bg);
+}
+.filter-glyph,
+.capture-glyph {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  color: var(--muted);
+  transition: color 140ms ease;
+}
+.filter:focus-within .filter-glyph,
+.capture:focus-within .capture-glyph { color: var(--accent); }
+.filter-glyph svg,
+.capture-glyph svg { display: block; width: 100%; height: 100%; }
+.filter-input,
+.capture-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  outline: none;
+  caret-color: var(--accent);
+  user-select: text;
+}
+.filter-input::-webkit-search-cancel-button,
+.filter-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+.filter-input::placeholder,
+.capture-input::placeholder {
+  color: var(--muted);
+  opacity: 0.75;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.capture-hint,
+.filter-hint {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--key-border);
+  border-radius: 1px;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 13px;
+  opacity: 0.7;
+}
+.capture:focus-within .capture-hint,
+.filter:focus-within .filter-hint,
+.filter.has-query .filter-hint { display: none; }
+.filter-clear {
+  appearance: none;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid var(--key-border);
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.filter.has-query .filter-clear { display: inline-flex; }
+.filter-clear:hover,
+.filter-clear:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ── Rows ─────────────────────────────────────────────────────────────────── */
+/* The list takes the card's remaining height and scrolls; the scrollbar lane is
+   reserved so trailing buttons never shift. */
+.list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding-top: 7px;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+}
+.list::-webkit-scrollbar { width: 3px; }
+.list::-webkit-scrollbar-track { background: transparent; }
+.list::-webkit-scrollbar-thumb {
+  border-radius: 2px;
+  background: transparent;
+  transition: background 200ms linear;
+}
+.list.scrolling::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+.row-wrap { position: relative; }
+.row {
+  --k: var(--k-inbox);
+  appearance: none;
+  position: relative;
+  display: grid;
+  grid-template-columns: 13px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 52px 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  /* The menu's row surface under the status tint: a panel paints no frame of
+     its own, but its rows keep the same readable slab the level list uses,
+     whatever the desktop behind them. */
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--k) 6%, transparent), transparent 62%),
+    var(--row-bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+/* Status rail: the row's own colour, the one non-menu hue; it says why the row
+   is here, not what the surface is. */
+.row::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  background: var(--k);
+  opacity: 0.55;
+}
+.row:hover {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%),
+    var(--row-bg);
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 78%),
+    var(--row-bg);
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  border: 1px solid var(--key-border);
+  border-radius: 1px;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted);
+}
+.key.blank { border-color: transparent; }
+
+.body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.statusline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--k);
+  white-space: nowrap;
+}
+.dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--k);
+}
+.title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.meta {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8.5px;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.meta .sep { opacity: 0.55; margin: 0 4px; }
+.meta .due {
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.meta .due.due-warn { color: var(--k-needs); }
+.meta .due.due-none { opacity: 0.62; }
+.meta .due.defer {
+  appearance: none;
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-style: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+}
+.meta .due.defer.due-warn { color: var(--k-needs); }
+.meta .due.defer:hover,
+.meta .due.defer:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.meta .due.defer:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
+}
+
+/* ── Due chooser ───────────────────────────────────────────────────────────── */
+/* Outside the scrolling list and clamped to the slot. The menu's row surface,
+   hairline and amber hover; no plate of its own. */
+.due-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 148px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  /* The menu's surfaces are translucent over the desktop; this box floats over
+     rows, so it needs an opaque layer under it or their words read through. */
+  background: #0c181c;
+  box-shadow: var(--panel-shadow);
+  color: var(--row-text);
+  font-family: var(--ui-font);
+  animation: dueMenuIn 160ms linear;
+}
+.due-option {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--row-text);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  white-space: nowrap;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+}
+.due-option:hover,
+.due-option.is-active {
+  background: var(--amber-fill);
+  color: var(--ink);
+}
+.due-option:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.due-tick {
+  flex: none;
+  width: 10px;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--accent);
+  opacity: 0;
+}
+.due-option:hover .due-tick,
+.due-option.is-active .due-tick,
+.due-option:hover .due-option-text,
+.due-option.is-active .due-option-text { color: inherit; }
+.due-option.is-current .due-tick { opacity: 1; }
+.due-option.is-current .due-option-text { color: var(--accent); }
+/* On the amber fill the accent text would vanish into its own background; the
+   active answer, tick included, takes the same ink the menu's rows use. */
+.due-option:hover .due-option-text,
+.due-option.is-active .due-option-text,
+.due-option:hover .due-tick,
+.due-option.is-active .due-tick { color: var(--ink); }
+.due-option-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes dueMenuIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.reason {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8.5px;
+  line-height: 1.35;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  opacity: 0.82;
+}
+.age {
+  padding-top: 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Start and Done: the row's trailing affordances, quiet until the row is live. */
+.start,
+.done {
+  appearance: none;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: pointer;
+  outline: none;
+  transition: opacity 140ms ease, color 140ms ease,
+    background 140ms ease, border-color 140ms ease;
+}
+.start { right: 4px; }
+.done { right: 28px; }
+.start svg { width: 9px; height: 9px; display: block; }
+.done svg { width: 10px; height: 10px; display: block; }
+.row-wrap:hover .start,
+.row-wrap:hover .done,
+.row-wrap:focus-within .start,
+.row-wrap:focus-within .done { opacity: 1; color: var(--text); }
+.start:hover,
+.start:focus-visible,
+.done:hover,
+.done:focus-visible {
+  opacity: 1;
+  color: var(--ink);
+  border-color: var(--accent);
+  background: var(--amber-fill);
+}
+.row-wrap.leaving {
+  opacity: 0;
+  transition: height 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+}
+
+.row[data-status="needs_you"]   { --k: var(--k-needs); }
+.row[data-status="in_progress"] { --k: var(--k-progress); }
+.row[data-status="assigned"]    { --k: var(--k-assigned); }
+.row[data-status="ready"]       { --k: var(--k-ready); }
+.row[data-status="inbox"]       { --k: var(--k-inbox); }
+
+/* ── Empty, error and Undo ─────────────────────────────────────────────────── */
+.empty {
+  padding: 30px 0 32px;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--row-bg);
+  opacity: 0.82;
+}
+.error {
+  position: relative;
+  z-index: 1;
+  margin-top: 7px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--k-needs) 34%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, var(--k-needs) 7%, transparent), color-mix(in srgb, var(--k-needs) 7%, transparent)),
+    var(--row-bg);
+  color: var(--k-needs);
+  font-size: 8.5px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+}
+.undo {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+  padding: 4px 8px;
+  border: 1px solid var(--hairline);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 5%, transparent), color-mix(in srgb, var(--accent) 5%, transparent)),
+    var(--row-bg);
+  color: var(--muted);
+  font-size: 8.5px;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  animation: undoIn 160ms linear;
+}
+@keyframes undoIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.undo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.undo-sep { flex: none; opacity: 0.55; }
+.undo-btn {
+  appearance: none;
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+.undo-btn:hover,
+.undo-btn:focus-visible {
+  color: var(--ink);
+  background: var(--amber-fill);
+  border-color: var(--accent);
+}
+.undo-btn[disabled] { opacity: 0.55; cursor: default; }
+.undo-btn[disabled]:hover {
+  color: var(--accent);
+  background: none;
+  border-color: transparent;
+}
+
+/* ── Footer ───────────────────────────────────────────────────────────────── */
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  padding: 7px 8px;
+  border-top: 1px solid var(--hairline);
+  background: var(--footer-bg);
+}
+.open-tasks,
+.new-task { white-space: nowrap; }
+.open-tasks {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.open-tasks:hover,
+.open-tasks:focus-visible {
+  color: var(--ink);
+  background: var(--amber-fill);
+  border-color: var(--accent);
+}
+.open-tasks svg { width: 10px; height: 10px; display: block; }
+.new-task {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.new-task:hover,
+.new-task:focus-visible {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.new-task svg { display: none; }
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.hint kbd {
+  padding: 1px 3px;
+  border: 1px solid var(--key-border);
+  border-radius: 1px;
+  font: inherit;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  .undo,
+  .due-menu { animation: none; }
+  .row,
+  .filter,
+  .filter-glyph,
+  .filter-input,
+  .filter-clear,
+  .capture,
+  .capture-glyph,
+  .capture-input,
+  .start,
+  .done,
+  .undo-btn,
+  .open-tasks,
+  .new-task,
+  .row-wrap.leaving { transition: none; }
+  .list::-webkit-scrollbar-thumb { transition: none; }
+}

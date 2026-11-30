@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
+function subscribe(channel, cb) {
+  if (typeof cb !== "function") return () => {};
+  const handler = (_event, payload) => cb(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
 // The radial menu owns no state: it renders the payload it is handed, reports
 // that it painted (so the window is not shown empty), and sends one action id
 // back. Everything else — positioning, focus, fallback — stays in pet-menu.js.
@@ -14,7 +21,27 @@ contextBridge.exposeInMainWorld("petMenuAPI", {
   // of the menu appearing.
   requestSessions: () => ipcRenderer.send("pet-menu-sessions"),
   onSessions: (cb) => ipcRenderer.on("pet-menu-sessions", (_, list) => cb(list)),
+  // A summon chord pressed while the menu is already up asks for one of the
+  // hosted panels instead of opening a second menu.
+  onOpenPanel: (cb) => ipcRenderer.on("pet-menu-open-panel", (_, id) => cb(id)),
+  // The panel slot tells main which aspect to use: column-only or the wide
+  // panel window, and how tall the current panel's content wants to be.
+  setHosted: (hosted, height) => ipcRenderer.send("pet-menu-hosted", !!hosted, height),
   ready: () => ipcRenderer.send("pet-menu-ready"),
   choose: (actionId) => ipcRenderer.send("pet-menu-action", actionId),
   close: () => ipcRenderer.send("pet-menu-close"),
+});
+
+// The same surface the standalone brief page gets from preload-task-brief.js.
+// The brief module inside the menu is the same render path, so its load/action
+// channels, action ids and height report stay unchanged. A hosted panel has no
+// window of its own: closing is the menu's job (the page's slot controller
+// calls pet-menu-close only if it ever needs to), and the height report goes to
+// the menu's own geometry rather than to the standalone window.
+contextBridge.exposeInMainWorld("taskBriefAPI", {
+  load: () => ipcRenderer.invoke("task-brief:load"),
+  action: (action) => ipcRenderer.invoke("task-brief:action", action),
+  onUpdate: (cb) => subscribe("task-brief:update", cb),
+  close: () => ipcRenderer.send("pet-menu-close"),
+  reportHeight: (height) => ipcRenderer.send("pet-menu-panel-height", height),
 });

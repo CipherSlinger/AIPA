@@ -555,11 +555,18 @@ const TASK_BRIEF_CHORDS = [
   "CommandOrControl+Alt+B",
 ];
 
+// The brief lives in the pet menu's panel slot now. The standalone window is
+// kept alive behind this flag for the rollback path (and for a standalone pet
+// without the menu module); flipping it is the whole revert.
+const PET_BRIEF_IN_MENU = true;
+
 function openTaskBriefFromShortcut() {
   if (isQuitting || petHidden || !win || win.isDestroyed()) return;
   // The ring and the brief both own the keyboard while up. Opening the brief
-  // from the shortcut while the ring is open means "brief", so close the ring
-  // first and let the card anchor to the pet.
+  // from the shortcut while the ring is open means "brief", so open the menu's
+  // panel in the same window rather than closing the ring and opening a second
+  // surface. If the menu cannot open at all, the standalone window still does.
+  if (PET_BRIEF_IN_MENU && openPetMenu("brief")) return;
   closePetMenu();
   // Pass the chord along so the card's footer hints at a shortcut that works.
   callPetMenuCallback("openTaskBrief", _taskBriefChord || "");
@@ -1449,6 +1456,12 @@ function getPetMenuPayload() {
     // The chord that actually opened the keyboard path, display-ready; empty
     // when every candidate was taken, in which case the footer names none.
     shortcut: formatPetMenuChord(_petMenuChord),
+    // The brief's own summon chord. The hosted brief has no window of its own
+    // to be told, so the menu's payload carries it for the panel's footer hint.
+    briefShortcut: formatPetMenuChord(_taskBriefChord),
+    // The same flag that routes the B chord: when false, the menu's BRIEF row
+    // closes the menu and opens the standalone brief window, exactly as before.
+    hostBrief: PET_BRIEF_IN_MENU,
     // Deliberately not part of the payload: the session list costs a walk of
     // the conversation store, and the menu must appear before that walk can
     // time the reveal out. The renderer asks for it (`pet-menu-sessions`) only
@@ -1709,9 +1722,11 @@ function startPetMenuTelemetryRefresh() {
   _petMenuTelemetryTimer.unref?.();
 }
 
-function openPetMenu() {
+function openPetMenu(panelId) {
   try {
-    const opened = getPetMenu().open();
+    const opened = getPetMenu().open(
+      typeof panelId === "string" && panelId ? { panel: panelId } : undefined
+    );
     // `open()` also returns true when it just toggled an open menu shut; the
     // refresh then has no window and stops itself.
     if (opened) startPetMenuTelemetryRefresh();
