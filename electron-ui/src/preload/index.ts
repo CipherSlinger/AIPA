@@ -2722,8 +2722,14 @@ const electronAPI = {
   tasksLinkSession: (id: string, input: TaskSessionLinkData) =>
     ipcRenderer.invoke('tasks:linkSession', id, input) as Promise<TaskMutationData>,
   // Attribution only: `null` clears the filing. The task folder is untouched.
-  tasksRoute: (id: string, departmentId: string | null) =>
-    ipcRenderer.invoke('tasks:route', id, departmentId) as Promise<TaskMutationData>,
+  // `routedBy` is who chose the department; main validates it against the
+  // closed set and defaults to `'user'` when omitted.
+  tasksRoute: (
+    id: string,
+    departmentId: string | null,
+    routedBy?: TaskRecordData['routedBy'],
+  ) =>
+    ipcRenderer.invoke('tasks:route', id, departmentId, routedBy) as Promise<TaskMutationData>,
   // Turn a remembered automation run into a task whose material is the run's
   // own transcript output. Idempotent: a second save reopens the same task.
   tasksSaveAutomationRun: (input: TaskSaveAutomationRunData) =>

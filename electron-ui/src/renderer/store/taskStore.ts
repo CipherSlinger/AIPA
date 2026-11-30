@@ -51,11 +51,11 @@ interface TaskState {
   /**
    * File the task under a department (or clear it); attribution only.
    *
-   * `routedBy` is the attribution the caller wants the renderer mirror to
-   * show after the write. It exists for the org organiser: main's `tasks:route`
-   * still records the wire-level attribution as `user`, and the organiser must
-   * be able to say `auto` (and undo back to the exact previous value) in the
-   * cache the UI reads. Omitted means "keep exactly what main returned".
+   * `routedBy` is who chose the department. Main persists it (validated
+   * against `'user' | 'suggestion' | 'auto'`, defaulting to `'user'`), so the
+   * auto-organiser's `auto` tag survives the next `tasks:changed` reload. Undo
+   * passes the task's previous value to restore it exactly. Omitted keeps the
+   * pre-existing `'user'` behaviour.
    */
   routeTask: (id: string, departmentId: string | null, routedBy?: TaskRecordData['routedBy']) => Promise<TaskMutationData>
   /** Save an automation run's output as a task; a second save reopens it. */
@@ -225,14 +225,12 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
   routeTask: async (id, departmentId, routedBy) => {
     try {
-      const result = await window.electronAPI.tasksRoute(id, departmentId)
+      const result = await window.electronAPI.tasksRoute(id, departmentId, routedBy)
       if (result.ok && result.task) {
-        // The mirror, not the wire record: main owns the persisted attribution
-        // and this keeps the organiser's `auto` / restore intent visible to the
-        // UI until the next task reload.
-        const task = routedBy === undefined ? result.task : { ...result.task, routedBy }
-        set(state => ({ tasks: replaceTask(state.tasks, task) }))
-        return { ...result, task }
+        // Main persists the attribution, so its record is the source of truth;
+        // no renderer-side mirror is needed, and a rejected `routedBy` shows
+        // main's `'user'` fallback rather than a value that was never saved.
+        set(state => ({ tasks: replaceTask(state.tasks, result.task!) }))
       }
       return result
     } catch (err) {

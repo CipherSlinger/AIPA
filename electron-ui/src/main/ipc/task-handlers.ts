@@ -32,6 +32,7 @@ import {
   restoreTask,
   routeTask,
   updateTask,
+  type RouteTaskOptions,
 } from '../tasks/task-store'
 import { saveAutomationRunAsTask } from '../tasks/automation-intake'
 
@@ -202,9 +203,12 @@ export function registerTaskHandlers(send: Send): void {
   })
 
   // Explicit department routing. `null` clears the filing; the task folder and
-  // status are deliberately not touched.
-  safeHandle('tasks:route', (_event, id: unknown, departmentId: unknown) => {
-    const result = routeTask(id, departmentId === undefined ? null : departmentId)
+  // status are deliberately not touched. The optional third argument is the
+  // attribution (`'user' | 'suggestion' | 'auto'`); the store validates it and
+  // defaults to `'user'`, so an older caller that omits it is unchanged.
+  safeHandle('tasks:route', (_event, id: unknown, departmentId: unknown, routedBy: unknown) => {
+    const options: RouteTaskOptions = { routedBy }
+    const result = routeTask(id, departmentId === undefined ? null : departmentId, options)
     if (result.ok) changed()
     return result
   })

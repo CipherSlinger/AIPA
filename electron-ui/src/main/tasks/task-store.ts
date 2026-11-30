@@ -128,8 +128,8 @@ export interface TaskRecord {
    * state — a task never has to belong to a department.
    */
   departmentId: string | null
-  /** How `departmentId` was chosen. Increment 2 only writes 'user'. */
-  routedBy: 'user' | 'suggestion' | 'auto' | null
+  /** How `departmentId` was chosen. Null until the task is filed. */
+  routedBy: TaskRoutedBy | null
   /**
    * The local calendar day work is owed, `YYYY-MM-DD`, never a timestamp. A
    * deadline is a day, not an instant: the string compares correctly
@@ -152,6 +152,13 @@ export interface TaskRecord {
   createdAt: number
   updatedAt: number
 }
+
+/**
+ * Who chose a task's department: the user, a suggestion the user accepted, or
+ * the auto-organiser. This is a closed set — an unknown value from a caller is
+ * never persisted, because a wrong attribution is worse than a missing one.
+ */
+export type TaskRoutedBy = 'user' | 'suggestion' | 'auto'
 
 /** A record plus the filesystem fact the renderer needs to draw honestly. */
 export interface TaskView extends TaskRecord {
@@ -501,6 +508,10 @@ function isStatus(value: unknown): value is TaskStatus {
   return typeof value === 'string' && (TASK_STATUSES as readonly string[]).includes(value)
 }
 
+function isRoutedBy(value: unknown): value is TaskRoutedBy {
+  return value === 'user' || value === 'suggestion' || value === 'auto'
+}
+
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
@@ -617,9 +628,7 @@ export function normalizeTask(raw: unknown): TaskRecord | null {
     directory: path.normalize(directory),
     status: isStatus(task.status) ? task.status : 'inbox',
     departmentId: nonEmptyString(task.departmentId),
-    routedBy: task.routedBy === 'user' || task.routedBy === 'suggestion' || task.routedBy === 'auto'
-      ? task.routedBy
-      : null,
+    routedBy: isRoutedBy(task.routedBy) ? task.routedBy : null,
     ...(dueOn ? { dueOn } : {}),
     ...(repeat ? { repeat } : {}),
     ...(repeatEvery ? { repeatEvery } : {}),
@@ -1047,8 +1056,17 @@ export function updateTask(
  * `routed` is the first filing, `reassigned` every later change (including
  * clearing). Re-choosing the current department is a no-op, so the history
  * cannot fill with rows that did not change anything.
+ *
+ * `opts.routedBy` records who made the choice. It defaults to `'user'` and is
+ * checked against the closed set on every call: the auto-organiser is the only
+ * caller that passes `'auto'`, and a malformed value must never reach disk.
+ * Clearing a filing always clears the attribution, whatever the caller sent.
  */
-export function routeTask(id: unknown, departmentId: unknown): TaskMutation {
+export interface RouteTaskOptions {
+  routedBy?: unknown
+}
+
+export function routeTask(id: unknown, departmentId: unknown, opts?: RouteTaskOptions | null): TaskMutation {
   if (typeof id !== 'string' || !id) return failure('invalid_id', 'Unknown task')
   let nextDepartmentId: string | null
   if (departmentId === null || departmentId === undefined) {
@@ -1064,11 +1082,12 @@ export function routeTask(id: unknown, departmentId: unknown): TaskMutation {
   if (!current) return failure('not_found', 'Unknown task')
   if (current.departmentId === nextDepartmentId) return { ok: true, task: taskView(current) }
 
+  const routedBy: TaskRoutedBy = isRoutedBy(opts?.routedBy) ? opts.routedBy : 'user'
   const kind: TaskEventKind = nextDepartmentId && !current.departmentId ? 'routed' : 'reassigned'
   const next = appendEvent({
     ...current,
     departmentId: nextDepartmentId,
-    routedBy: nextDepartmentId ? 'user' : null,
+    routedBy: nextDepartmentId ? routedBy : null,
   }, kind, nextDepartmentId ?? undefined)
 
   replaceTask(store, next)
