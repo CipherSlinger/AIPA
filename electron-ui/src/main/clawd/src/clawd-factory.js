@@ -21,6 +21,16 @@ const hitGeometry = require("./hit-geometry");
 const animationCycle = require("./animation-cycle");
 const { findNearestWorkArea, computeLooseClamp, SYNTHETIC_WORK_AREA } = require("./work-area");
 const { getLaunchSizingWorkArea, getProportionalPixelSize } = require("./size-utils");
+const { createRendererConfigChannel } = require("./renderer-config-channel");
+
+// Upstream 1.7 delivers the theme config to the sandboxed preloads over
+// synchronous IPC (`renderer-config:get-pet` / `renderer-config:get-hit`)
+// instead of `--theme-config=` command-line arguments, which could exceed the
+// Windows 32,767-character command-line limit. Register the channels before
+// any window loads so the preload's first sendSync finds a listener. The
+// factory previously passed the config only via additionalArguments, leaving
+// these channels unhandled.
+const rendererConfigChannel = createRendererConfigChannel({ ipcMain });
 
 const isMac = process.platform === "darwin";
 const isLinux = process.platform === "linux";
@@ -283,6 +293,24 @@ if (activeTheme._id !== _requestedThemeId || activeTheme._variantId !== _request
     console.warn("Clawd: theme hydrate after fallback failed:", result.message);
   }
 }
+
+// Upstream 1.7 moved active-theme ownership into theme-runtime; theme-loader's
+// facades (getRendererConfig / getHitRendererConfig / getAssetPath /
+// getSoundUrl) now delegate to a bound runtime owner. This factory owns
+// `activeTheme` directly, so bind it back — otherwise the facades return null
+// and the pet preload receives a null config.
+let _activeThemeContextCache = null;
+function _getFactoryThemeContext() {
+  if (!activeTheme) return null;
+  if (!_activeThemeContextCache) {
+    _activeThemeContextCache = themeLoader.createThemeContext(activeTheme);
+  }
+  return _activeThemeContextCache;
+}
+themeLoader.bindActiveThemeRuntime({
+  getActiveTheme: () => activeTheme,
+  getActiveThemeContext: _getFactoryThemeContext,
+});
 
 function getObjRect(bounds) {
   const state = _state.getCurrentState();
@@ -1772,9 +1800,12 @@ function wireSettingsSubscribers() {
     try {
       for (const bw of BrowserWindow.getAllWindows()) {
         if (!bw.isDestroyed() && bw.webContents && !bw.webContents.isDestroyed()) {
+          // Upstream 1.7 dropped the derived `hooksInstalled` field from the
+          // settings snapshot; hook health is now reported separately through
+          // doctor:claude-hook-health (server.getClaudeHookHealthStatus).
           bw.webContents.send("settings-changed", {
             changes,
-            snapshot: { ..._settingsController.getSnapshot(), hooksInstalled: _server.areClaudeHooksInstalled() },
+            snapshot: _settingsController.getSnapshot(),
           });
         }
       }
@@ -2003,11 +2034,7 @@ function _previewAnimationOverride(payload) {
 }
 
 // ── IPC: settings panel write entry points ──
-ipcMain.handle("settings:get-snapshot", () => ({
-  ..._settingsController.getSnapshot(),
-  // Derived status, not a stored pref: false until the user opts in.
-  hooksInstalled: _server.areClaudeHooksInstalled(),
-}));
+ipcMain.handle("settings:get-snapshot", () => _settingsController.getSnapshot());
 ipcMain.handle("settings:update", (_event, payload) => {
   if (!payload || typeof payload !== "object") {
     return { status: "error", message: "settings:update payload must be { key, value }" };
@@ -2196,6 +2223,10 @@ function createWindow() {
     startY = workArea.y + workArea.height - size.height - 20;
   }
 
+  // Publish the config for the preload's synchronous read before the window
+  // loads; the JSON no longer rides in argv (see rendererConfigChannel).
+  rendererConfigChannel.setPetConfig(themeLoader.getRendererConfig());
+
   win = new BrowserWindow({
     width: size.width, height: size.height, x: startX, y: startY,
     frame: false, transparent: true, resizable: false,
@@ -2207,9 +2238,6 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       backgroundThrottling: false,
-      additionalArguments: [
-        "--theme-config=" + JSON.stringify(themeLoader.getRendererConfig()),
-      ],
     },
   });
 
@@ -2264,6 +2292,8 @@ function createWindow() {
     const hw = Math.round(initHit.right - initHit.left);
     const hh = Math.round(initHit.bottom - initHit.top);
 
+    rendererConfigChannel.setHitConfig(themeLoader.getHitRendererConfig());
+
     hitWin = new BrowserWindow({
       width: hw, height: hh, x: hx, y: hy,
       frame: false, transparent: true, resizable: false,
@@ -2276,9 +2306,6 @@ function createWindow() {
       webPreferences: {
         preload: path.join(__dirname, "preload-hit.js"),
         backgroundThrottling: false,
-        additionalArguments: [
-          "--hit-theme-config=" + JSON.stringify(themeLoader.getHitRendererConfig()),
-        ],
       },
     });
     hitWin.setShape([{ x: 0, y: 0, width: hw, height: hh }]);
@@ -2309,7 +2336,9 @@ function createWindow() {
     win.on("resize", syncFloatingWindows);
 
     hitWin.webContents.on("did-finish-load", () => {
-      sendToHitWin("theme-config", themeLoader.getHitRendererConfig());
+      const hitThemeConfig = themeLoader.getHitRendererConfig();
+      rendererConfigChannel.setHitConfig(hitThemeConfig);
+      sendToHitWin("theme-config", hitThemeConfig);
       if (themeReloadInProgress) return;
       syncHitStateAfterLoad();
     });
@@ -2413,7 +2442,9 @@ function createWindow() {
   startStaleCleanup();
 
   win.webContents.on("did-finish-load", () => {
-    sendToRenderer("theme-config", themeLoader.getRendererConfig());
+    const petThemeConfig = themeLoader.getRendererConfig();
+    rendererConfigChannel.setPetConfig(petThemeConfig);
+    sendToRenderer("theme-config", petThemeConfig);
     if (themeReloadInProgress) return;
     syncRendererStateAfterLoad();
   });
@@ -2543,12 +2574,17 @@ function activateTheme(themeId, variantId) {
   }
 
   activeTheme = newTheme;
+  _activeThemeContextCache = null;
   _mini.refreshTheme();
   _state.refreshTheme();
   _tick.refreshTheme();
   if (_mini.getMiniMode()) _mini.handleDisplayChange();
 
   themeReloadInProgress = true;
+  // Refresh the sync-IPC source before the preloads re-read it on reload, so
+  // the new document's first paint uses the new theme rather than the old one.
+  rendererConfigChannel.setPetConfig(themeLoader.getRendererConfig());
+  rendererConfigChannel.setHitConfig(themeLoader.getHitRendererConfig());
   win.webContents.reload();
   hitWin.webContents.reload();
 
@@ -2745,11 +2781,17 @@ module.exports = function createClawdIntegration(aipaContext) {
   try {
     const GeminiLogMonitor = require("../agents/gemini-log-monitor");
     const geminiAgent = require("../agents/gemini-cli");
-    _geminiMonitor = new GeminiLogMonitor(geminiAgent, (sid, state, event, extra) => {
-      updateSession(sid, state, event, null, extra.cwd, null, null, null, "gemini-cli");
-    });
-    if (_isAgentEnabled(_settingsController.getSnapshot(), "gemini-cli")) {
-      _geminiMonitor.start();
+    // Upstream 1.7 made the Gemini CLI integration hook-only: gemini-cli.js no
+    // longer ships a `logConfig`, and upstream main.js never constructs this
+    // legacy JSON monitor. Only start it if an agent config ever reintroduces
+    // logConfig.sessionDir, so a missing setting disables it quietly.
+    if (geminiAgent && geminiAgent.logConfig && geminiAgent.logConfig.sessionDir) {
+      _geminiMonitor = new GeminiLogMonitor(geminiAgent, (sid, state, event, extra) => {
+        updateSession(sid, state, event, null, extra.cwd, null, null, null, "gemini-cli");
+      });
+      if (_isAgentEnabled(_settingsController.getSnapshot(), "gemini-cli")) {
+        _geminiMonitor.start();
+      }
     }
   } catch (err) {
     console.warn("Clawd: Gemini log monitor not started:", err.message);

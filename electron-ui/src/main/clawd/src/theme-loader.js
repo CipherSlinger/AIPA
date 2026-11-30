@@ -3,102 +3,62 @@
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
-
-// ── Defaults (used when theme.json omits optional fields) ──
-
-const DEFAULT_SOUNDS = {
-  complete: "complete.mp3",
-  confirm:  "confirm.mp3",
-};
-
-const DEFAULT_TIMINGS = {
-  minDisplay: {
-    attention: 4000, error: 5000, sweeping: 5500,
-    notification: 2500, carrying: 3000, working: 1000, thinking: 1000,
-  },
-  autoReturn: {
-    attention: 4000, error: 5000, sweeping: 300000,
-    notification: 2500, carrying: 3000,
-  },
-  yawnDuration: 3000,
-  wakeDuration: 1500,
-  deepSleepTimeout: 600000,
-  mouseIdleTimeout: 20000,
-  mouseSleepTimeout: 60000,
-};
-
-const DEFAULT_HITBOXES = {
-  default:  { x: -1, y: 5, w: 17, h: 12 },
-  sleeping: { x: -2, y: 9, w: 19, h: 7 },
-  wide:     { x: -3, y: 3, w: 21, h: 14 },
-};
-
-const DEFAULT_OBJECT_SCALE = {
-  widthRatio: 1.9, heightRatio: 1.3,
-  offsetX: -0.45, offsetY: -0.25,
-};
-const DEFAULT_LAYOUT = {
-  centerXRatio: 0.5,
-  baselineBottomRatio: 0.05,
-  visibleHeightRatio: 0.58,
-};
-
-const DEFAULT_EYE_TRACKING = {
-  enabled: false,
-  states: [],
-  eyeRatioX: 0.5,
-  eyeRatioY: 0.5,
-  maxOffset: 3,
-  bodyScale: 0.33,
-  shadowStretch: 0.15,
-  shadowShift: 0.3,
-  ids: { eyes: "eyes-js", body: "body-js", shadow: "shadow-js", dozeEyes: "eyes-doze" },
-  shadowOrigin: "7.5px 15px",
-};
-
-const REQUIRED_STATES = ["idle", "working", "thinking", "sleeping", "waking"];
-
-// ── Variant support (Phase 3b-swap) ──
-// Allow-list of fields a variant may override. Anything else → ignored + warned
-// (see docs/plan-settings-panel-3b-swap.md §6.4 Validator Spec rule 1).
-const VARIANT_ALLOWED_KEYS = new Set([
-  // Metadata (not merged into runtime theme)
-  "name", "description", "preview",
-  // Runtime fields (see §6.1 allow-list table)
-  "workingTiers", "jugglingTiers", "idleAnimations",
-  "wideHitboxFiles", "sleepingHitboxFiles",
-  "hitBoxes", "timings", "transitions",
-  "objectScale", "displayHintMap",
-]);
-// Fields that replace wholesale instead of deep-merge.
-// Arrays always replace; `displayHintMap` is explicitly replace per §6.1
-// (deep-merge can't express "remove a hint").
-const VARIANT_REPLACE_FIELDS = new Set([
-  "workingTiers", "jugglingTiers", "idleAnimations",
-  "wideHitboxFiles", "sleepingHitboxFiles",
-  "displayHintMap",
-]);
-
-// ── SVG sanitization config ──
-const DANGEROUS_TAGS = new Set([
-  "script", "foreignobject", "iframe", "embed", "object", "applet",
-  "meta", "link", "base", "form", "input", "textarea", "button",
-]);
-const DANGEROUS_ATTR_RE = /^on/i;
-const DANGEROUS_HREF_RE = /^\s*javascript\s*:/i;
-const EXTERNAL_RESOURCE_RE = /^\s*(https?|data|file|ftp)\s*:/i;
-const PATH_TRAVERSAL_RE = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
-const HREF_ATTRS = new Set(["href", "xlink:href", "src", "action", "formaction"]);
+const createThemeContext = require("./theme-context");
+const {
+  resolveExternalAssetsDir: _resolveExternalAssetsDir,
+  externalAssetsSourceDir: _externalAssetsSourceDir,
+  isPathInsideDir: _isPathInsideDir,
+} = require("./theme-assets-cache");
+const {
+  getThemeMetadata: _getThemeMetadata,
+  listThemesWithMetadata: _listThemesWithMetadata,
+} = require("./theme-metadata");
+const { inspectDarkAppearance: _inspectDarkAppearance } = require("./theme-appearance");
+const {
+  REQUIRED_STATES,
+  FULL_SLEEP_REQUIRED_STATES,
+  MINI_REQUIRED_STATES,
+  MINI_OPTIONAL_PEEK_STATES,
+  VISUAL_FALLBACK_STATES,
+  validateTheme,
+  mergeDefaults,
+  isPlainObject: _isPlainObject,
+  hasNonEmptyArray: _hasNonEmptyArray,
+  getStateBindingEntry: _getStateBindingEntry,
+  getStateFiles: _getStateFiles,
+  hasStateFiles: _hasStateFiles,
+  hasStateBinding: _hasStateBinding,
+  normalizeStateBindings: _normalizeStateBindings,
+  hasReactionBindings: _hasReactionBindings,
+  supportsIdleTracking: _supportsIdleTracking,
+  deriveIdleMode: _deriveIdleMode,
+  deriveSleepMode: _deriveSleepMode,
+  buildCapabilities: _buildCapabilities,
+  deriveAccessoryCapability: _deriveAccessoryCapability,
+  deriveMouthAccessoryCapability: _deriveMouthAccessoryCapability,
+  resolveEffectiveAccessoryAttachments: _resolveEffectiveAccessoryAttachments,
+  resolveEffectiveMouthAccessoryAttachments: _resolveEffectiveMouthAccessoryAttachments,
+  collectRequiredAssetFiles: _collectRequiredAssetFiles,
+  filterIdleVisualOptionsByAsset: _filterIdleVisualOptionsByAsset,
+  basenameOnly: _basenameOnly,
+} = require("./theme-schema");
+const {
+  resolveVariant: _resolveVariant,
+  applyVariantPatch: _applyVariantPatch,
+  buildBaseBindingMetadata: _buildBaseBindingMetadata,
+  applyUserOverridesPatch: _applyUserOverridesPatch,
+} = require("./theme-variants");
 
 // ── State ──
 
-let activeTheme = null;
+let runtimeOwner = null;
 let builtinThemesDir = null;   // set by init()
 let assetsSvgDir = null;       // assets/svg/ for built-in theme
 let assetsSoundsDir = null;    // assets/sounds/ for built-in theme
 let userDataDir = null;        // app.getPath("userData") — set by init()
 let userThemesDir = null;      // {userData}/themes/
 let themeCacheDir = null;      // {userData}/theme-cache/
+let soundOverridesRoot = null; // {userData}/sound-overrides/ — per-theme copied audio
 
 // ── Public API ──
 
@@ -115,7 +75,35 @@ function init(appDir, userData) {
     userDataDir = userData;
     userThemesDir = path.join(userData, "themes");
     themeCacheDir = path.join(userData, "theme-cache");
+    soundOverridesRoot = path.join(userData, "sound-overrides");
   }
+}
+
+// Directory where sound-override files for `themeId` live. main.js creates /
+// reads files here when the user picks a custom audio file. Returns null when
+// userData hasn't been wired up yet (test harnesses that call init() without it).
+function getSoundOverridesDir(themeId) {
+  if (!soundOverridesRoot || typeof themeId !== "string" || !themeId) return null;
+  return path.join(soundOverridesRoot, themeId);
+}
+
+function _createThemeContext(theme) {
+  return createThemeContext(theme, {
+    assetsSvgDir,
+    assetsSoundsDir,
+  });
+}
+
+function bindActiveThemeRuntime(owner) {
+  runtimeOwner = owner || null;
+}
+
+function _getActiveThemeContext() {
+  if (!runtimeOwner) return null;
+  if (typeof runtimeOwner.getActiveThemeContext === "function") {
+    return runtimeOwner.getActiveThemeContext();
+  }
+  throw new Error("theme-loader active facade requires runtimeOwner.getActiveThemeContext()");
 }
 
 /**
@@ -140,24 +128,34 @@ function discoverThemes() {
   return themes;
 }
 
+// Any direct child whose name starts with "." is manager-owned scratch
+// (staging, backups, lock files), never a real theme. Enforced symmetrically in
+// _scanThemesDir, theme-metadata.scanMetadata and _readThemeJson so a dotted
+// directory can be neither scanned, selected by id, nor read directly.
+function isScannableThemeDirName(name) {
+  return typeof name === "string" && name.length > 0 && !name.startsWith(".");
+}
+
 function _scanThemesDir(dir, builtin, themes, seen) {
   try {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
+      if (!isScannableThemeDirName(entry.name)) continue;
       if (seen.has(entry.name)) continue;
       const jsonPath = path.join(dir, entry.name, "theme.json");
-      if (!fs.existsSync(jsonPath)) continue;
+      let cfg;
       try {
-        const cfg = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-        themes.push({ id: entry.name, name: cfg.name || entry.name, path: jsonPath, builtin });
-        seen.add(entry.name);
-      } catch { /* skip malformed */ }
+        cfg = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+      } catch { continue; }
+      if (builtin && cfg && cfg._scaffoldOnly === true) continue;
+      themes.push({ id: entry.name, name: cfg.name || entry.name, path: jsonPath, builtin });
+      seen.add(entry.name);
     }
   } catch { /* dir not found */ }
 }
 
 /**
- * Load and activate a theme by ID.
+ * Load a theme by ID without activating it.
  *
  * Strict mode throws on missing/invalid; lenient falls back to "clawd".
  * Callers detect fallback by comparing the requested id against
@@ -166,22 +164,32 @@ function _scanThemesDir(dir, builtin, themes, seen) {
  * Unknown variant ids always fall back to "default" (even in strict mode) —
  * a missing variant is a UX concern, not a theme-breaking condition.
  *
+ * Reads once by default. The retry budget applies per theme read, so an
+ * unreadable requested theme and fallback "clawd" can each use the budget.
+ *
  * @param {string} themeId
- * @param {{ strict?: boolean, variant?: string, overrides?: object|null }} [opts]
+ * @param {{ strict?: boolean, variant?: string, overrides?: object|null, readAttempts?: number, retryDelaysMs?: number[] }} [opts]
  * @returns {object} merged theme config
  */
 function loadTheme(themeId, opts = {}) {
+  // The retry budget carries over to either fallback read; variant/overrides
+  // are keyed per theme and must not leak onto "clawd".
+  const retryOpts = { readAttempts: opts.readAttempts, retryDelaysMs: opts.retryDelaysMs };
   const strict = !!opts.strict;
   const requestedVariant = typeof opts.variant === "string" && opts.variant ? opts.variant : "default";
   const userOverrides = _isPlainObject(opts.overrides) ? opts.overrides : null;
-  const { raw, isBuiltin, themeDir } = _readThemeJson(themeId);
+  const { raw, isBuiltin, themeDir, lastError } = _readThemeJson(themeId, retryOpts);
 
   if (!raw) {
-    const msg = `Theme "${themeId}" not found`;
+    const diag = _formatReadDiagnostic(lastError);
+    const msg = `Theme "${themeId}" not found${_isMissingFileError(lastError) ? "" : diag}`;
     if (strict) throw new Error(msg);
     console.error(`[theme-loader] ${msg}`);
-    if (themeId !== "clawd") return loadTheme("clawd");
-    throw new Error("Default theme 'clawd' not found");
+    if (themeId !== "clawd") {
+      return loadTheme("clawd", retryOpts);
+    }
+    // A missing default is fatal: retain diagnostics even for ENOENT/ENOTDIR.
+    throw new Error(`Default theme 'clawd' not found${diag}`);
   }
 
   const errors = validateTheme(raw);
@@ -189,7 +197,7 @@ function loadTheme(themeId, opts = {}) {
     const msg = `Theme "${themeId}" validation errors: ${errors.join("; ")}`;
     if (strict) throw new Error(msg);
     console.error(`[theme-loader] ${msg}`);
-    if (themeId !== "clawd") return loadTheme("clawd");
+    if (themeId !== "clawd") return loadTheme("clawd", retryOpts);
   }
 
   // Resolve variant + apply patch BEFORE mergeDefaults so that geometry
@@ -197,18 +205,93 @@ function loadTheme(themeId, opts = {}) {
   // basename sanitization all run on the patched raw.
   const { resolvedId, spec: variantSpec } = _resolveVariant(raw, requestedVariant);
   const afterVariant = variantSpec ? _applyVariantPatch(raw, variantSpec, themeId, resolvedId) : raw;
+  // Wardrobe support belongs to the authored, selected variant. User animation
+  // overrides may replace a described file, but must not disable the theme-wide
+  // customization capability merely by making that authored descriptor stale
+  // in the effective visual projection.
   const patchedRaw = userOverrides ? _applyUserOverridesPatch(afterVariant, userOverrides) : afterVariant;
 
   // Merge defaults for optional fields
   const theme = mergeDefaults(patchedRaw, themeId, isBuiltin);
   theme._themeDir = themeDir;
+  // Appearance has to be resolved before idle-visual filtering: the filter
+  // checks the same asset directory the renderer will later use. The cache
+  // failure fallback re-enters this function with dark disabled, so no field
+  // is patched after filtering.
+  const darkAppearance = (isBuiltin || opts._darkAppearanceUnavailable === true)
+    ? { ok: false, reason: null, dir: null }
+    : _inspectDarkAppearance(themeDir, raw.appearance);
+  if (opts._darkAppearanceUnavailable === true) theme._darkAppearanceUnavailable = true;
+  theme._appearance = opts.appearance === "dark" && darkAppearance.ok ? "dark" : "light";
+  theme._assetsSourceDir = isBuiltin
+    ? null
+    : (theme._appearance === "dark" ? darkAppearance.dir : _externalAssetsSourceDir(themeDir));
+  _filterIdleVisualOptionsByAsset(theme, (file) => {
+    try { return fs.statSync(_resolveAssetPath(theme, file)).isFile(); } catch { return false; }
+  });
+  const authoredVisuals = Object.prototype.hasOwnProperty.call(afterVariant, "idleVisualOptions")
+    ? { ...afterVariant, idleVisualOptions: theme.idleVisualOptions }
+    : afterVariant;
+  const authoredAccessorySupported = _deriveAccessoryCapability(authoredVisuals);
+  const authoredMouthAccessorySupported = _deriveMouthAccessoryCapability(authoredVisuals);
   theme._variantId = resolvedId;
   theme._userOverrides = userOverrides;
   theme._bindingBase = _buildBaseBindingMetadata(afterVariant);
+  theme._baseTransitions = {};
+  if (afterVariant.transitions && typeof afterVariant.transitions === "object") {
+    for (const [file, transition] of Object.entries(afterVariant.transitions)) {
+      const name = _basenameOnly(file);
+      if (!name || !transition || typeof transition !== "object") continue;
+      const clean = {};
+      if (Number.isFinite(transition.in)) clean.in = transition.in;
+      if (Number.isFinite(transition.out)) clean.out = transition.out;
+      if (Object.keys(clean).length > 0) theme._baseTransitions[name] = clean;
+    }
+  }
+  theme._baseWideHitboxFiles = Array.isArray(afterVariant.wideHitboxFiles)
+    ? [...new Set(afterVariant.wideHitboxFiles.map((file) => _basenameOnly(file)).filter(Boolean))]
+    : [];
+  theme._capabilities = _buildCapabilities(theme, { trustedRuntimeAllowed: !!theme._builtin });
+  theme._capabilities.accessories = authoredAccessorySupported;
+  theme._capabilities.mouthAccessories = authoredMouthAccessorySupported;
+  theme._capabilities.darkAppearance = darkAppearance.ok;
+  if (!isBuiltin && !darkAppearance.ok && darkAppearance.reason) {
+    console.warn(
+      `[theme-loader] Theme "${themeId}" dark appearance unavailable: ${darkAppearance.reason}`
+    );
+  }
+  theme.customization.accessories = authoredAccessorySupported
+    ? _resolveEffectiveAccessoryAttachments(authoredVisuals, theme)
+    : null;
+  theme.customization.mouthAccessories = authoredMouthAccessorySupported
+    ? _resolveEffectiveMouthAccessoryAttachments(authoredVisuals, theme)
+    : null;
 
   // For external themes: sanitize SVGs + resolve asset paths
   if (!isBuiltin) {
-    const assetsDir = _resolveExternalAssetsDir(themeId, themeDir);
+    let assetsDir;
+    try {
+      assetsDir = _resolveExternalAssetsDir(themeId, themeDir, {
+        strict,
+        themeCacheDir,
+        sourceAssetsDir: theme._assetsSourceDir,
+        cacheSubdir: theme._appearance === "dark" ? path.basename(theme._assetsSourceDir) : "assets",
+        requireCompleteAssets: theme._appearance === "dark",
+      });
+    } catch (err) {
+      if (theme._appearance !== "dark") throw err;
+      const code = err?.code ? ` (${err.code})` : "";
+      console.warn(
+        `[theme-loader] Theme "${themeId}" dark appearance unavailable${code}: ${err?.message ?? String(err)}`
+      );
+      // Re-run the whole load against the light resources so idle-visual
+      // filtering and every derived field match a normal light load.
+      return loadTheme(themeId, {
+        ...opts,
+        appearance: "light",
+        _darkAppearanceUnavailable: true,
+      });
+    }
     theme._assetsDir = assetsDir;
     theme._assetsFileUrl = pathToFileURL(assetsDir).href;
   } else {
@@ -216,199 +299,177 @@ function loadTheme(themeId, opts = {}) {
     theme._assetsFileUrl = null; // built-in uses relative path
   }
 
-  activeTheme = theme;
+  theme._soundOverrideFiles = _resolveSoundOverrideFiles(themeId, userOverrides);
+
   return theme;
+}
+
+// Turn prefs.themeOverrides[themeId].sounds into an absolute-path map. Missing
+// files are dropped silently so playback falls back to the theme's default
+// without spamming the console every time a user deletes an override file by
+// hand. main.js is responsible for copying picked audio into this directory.
+function _resolveSoundOverrideFiles(themeId, userOverrides) {
+  if (!_isPlainObject(userOverrides)) return null;
+  const soundMap = _isPlainObject(userOverrides.sounds) ? userOverrides.sounds : null;
+  if (!soundMap) return null;
+  const dir = getSoundOverridesDir(themeId);
+  if (!dir) return null;
+  const out = {};
+  for (const [soundName, entry] of Object.entries(soundMap)) {
+    if (!_isPlainObject(entry)) continue;
+    const filename = typeof entry.file === "string" ? _basenameOnly(entry.file) : null;
+    if (!filename) continue;
+    const absPath = path.join(dir, filename);
+    if (!fs.existsSync(absPath)) continue;
+    out[soundName] = absPath;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/**
+ * Sync sleep that never throws. Atomics.wait parks the main thread without
+ * spinning; the busy-wait fallback covers hosts without SharedArrayBuffer.
+ * Only reached from the startup retry path (see _readThemeJson).
+ */
+function _sleepSync(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return;
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {
+    const end = Date.now() + ms;
+    while (Date.now() < end) { /* busy-wait */ }
+  }
+}
+
+/**
+ * Human-readable suffix for a "not found" error. Node fs error messages
+ * already embed the failing path; parse errors get the path spelled out.
+ */
+function _formatReadDiagnostic(lastError) {
+  if (!lastError) return "";
+  if (lastError.stage === "parse") {
+    return ` (last read error: theme.json failed to parse at ${lastError.path}: ${lastError.message})`;
+  }
+  return ` (last read error: ${lastError.message})`;
+}
+
+function _isMissingFileError(error) {
+  return !!error && (error.code === "ENOENT" || error.code === "ENOTDIR");
+}
+
+// A real failure outranks "not in this root". Between equals the built-in
+// probe ran first and stays, so a missing default theme names the built-in path.
+function _preferReadError(current, next) {
+  if (!current) return next;
+  return _isMissingFileError(current) && !_isMissingFileError(next) ? next : current;
 }
 
 /**
  * Read theme.json from built-in or user themes directory.
+ *
+ * Pass `readAttempts` (>1) plus `retryDelaysMs` to re-probe when the read
+ * comes back empty. Only the startup loader in main.js opts in: the theme
+ * file can be briefly unreadable on the first launch after an update
+ * (#1295, exact trigger unconfirmed). The most useful fs/parse error from
+ * the last attempt is returned as `lastError` so the fatal "not found"
+ * can carry a real OS diagnostic instead of a bare missing-file claim.
  */
-function _readThemeJson(themeId) {
+function _readThemeJson(themeId, opts = {}) {
+  // Manager-owned scratch directories (staging/backup) are dotted direct
+  // children of the themes dir. They must never be readable as a theme by id,
+  // even though they may contain a perfectly valid theme.json.
+  if (!isScannableThemeDirName(themeId)) {
+    return { raw: null, isBuiltin: false, themeDir: null, lastError: null };
+  }
+  const attempts = Number.isInteger(opts.readAttempts) && opts.readAttempts >= 1
+    ? opts.readAttempts
+    : 1;
+  const delays = Array.isArray(opts.retryDelaysMs) ? opts.retryDelaysMs : [];
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const result = _readThemeJsonOnce(themeId);
+    if (result.raw) return result;
+    if (result.lastError) lastError = result.lastError;
+    if (attempt < attempts) _sleepSync(delays[attempt - 1]);
+  }
+  return { raw: null, isBuiltin: false, themeDir: null, lastError };
+}
+
+/**
+ * Single probe of built-in then user themes. Distinguishes a genuinely
+ * absent theme.json (silent, same as the old existsSync probe) from real fs
+ * errors (EBUSY/EPERM/... — logged) and parse failures — all surfaced via
+ * `lastError` instead of collapsing into "not found".
+ */
+function _readThemeJsonOnce(themeId) {
+  let lastError = null;
   // Built-in first
-  const builtinPath = path.join(builtinThemesDir, themeId, "theme.json");
-  if (fs.existsSync(builtinPath)) {
+  if (builtinThemesDir) {
+    const builtinPath = path.resolve(builtinThemesDir, themeId, "theme.json");
+    if (!_isPathInsideDir(builtinThemesDir, builtinPath)) {
+      console.error(`[theme-loader] Path traversal detected for built-in theme "${themeId}"`);
+      return { raw: null, isBuiltin: false, themeDir: null, lastError: null };
+    }
+    let rawText;
     try {
-      const raw = JSON.parse(fs.readFileSync(builtinPath, "utf8"));
-      return { raw, isBuiltin: true, themeDir: path.join(builtinThemesDir, themeId) };
+      rawText = fs.readFileSync(builtinPath, "utf8");
     } catch (e) {
-      console.error(`[theme-loader] Failed to parse built-in theme "${themeId}":`, e.message);
+      if (!_isMissingFileError(e)) {
+        console.error(`[theme-loader] Failed to read built-in theme "${themeId}":`, e.message);
+      }
+      lastError = { stage: "read", code: e.code || null, message: e.message, path: builtinPath };
+    }
+    if (rawText !== undefined) {
+      try {
+        const raw = JSON.parse(rawText);
+        return { raw, isBuiltin: true, themeDir: path.dirname(builtinPath), lastError: null };
+      } catch (e) {
+        console.error(`[theme-loader] Failed to parse built-in theme "${themeId}":`, e.message);
+        lastError = { stage: "parse", code: null, message: e.message, path: builtinPath };
+      }
     }
   }
 
   // User themes
   if (userThemesDir) {
-    const userPath = path.join(userThemesDir, themeId, "theme.json");
-    if (fs.existsSync(userPath)) {
-      // Path traversal check: resolved path must be within userThemesDir
-      const resolved = path.resolve(userPath);
-      if (!resolved.startsWith(path.resolve(userThemesDir) + path.sep)) {
-        console.error(`[theme-loader] Path traversal detected for theme "${themeId}"`);
-        return { raw: null, isBuiltin: false, themeDir: null };
+    const userPath = path.resolve(userThemesDir, themeId, "theme.json");
+    // Path traversal check: resolved path must be within userThemesDir
+    if (!_isPathInsideDir(userThemesDir, userPath)) {
+      console.error(`[theme-loader] Path traversal detected for theme "${themeId}"`);
+      return { raw: null, isBuiltin: false, themeDir: null, lastError: null };
+    }
+    let rawText;
+    try {
+      rawText = fs.readFileSync(userPath, "utf8");
+    } catch (e) {
+      if (!_isMissingFileError(e)) {
+        console.error(`[theme-loader] Failed to read user theme "${themeId}":`, e.message);
       }
+      lastError = _preferReadError(lastError, { stage: "read", code: e.code || null, message: e.message, path: userPath });
+    }
+    if (rawText !== undefined) {
       try {
-        const raw = JSON.parse(fs.readFileSync(userPath, "utf8"));
-        return { raw, isBuiltin: false, themeDir: path.join(userThemesDir, themeId) };
+        const raw = JSON.parse(rawText);
+        return { raw, isBuiltin: false, themeDir: path.dirname(userPath), lastError: null };
       } catch (e) {
         console.error(`[theme-loader] Failed to parse user theme "${themeId}":`, e.message);
+        lastError = _preferReadError(lastError, { stage: "parse", code: null, message: e.message, path: userPath });
       }
     }
   }
 
-  return { raw: null, isBuiltin: false, themeDir: null };
+  return { raw: null, isBuiltin: false, themeDir: null, lastError };
 }
 
 /**
- * Resolve external theme assets: sanitize SVGs → cache dir, return cache path.
- * Non-SVG files (GIF/APNG/WebP) are used directly from theme dir (no sanitization needed).
- */
-function _resolveExternalAssetsDir(themeId, themeDir) {
-  const sourceAssetsDir = path.join(themeDir, "assets");
-  if (!themeCacheDir) return sourceAssetsDir;
-
-  const cacheDir = path.join(themeCacheDir, themeId, "assets");
-  const cacheMetaPath = path.join(themeCacheDir, themeId, ".cache-meta.json");
-
-  // Load existing cache meta
-  let cacheMeta = {};
-  try {
-    cacheMeta = JSON.parse(fs.readFileSync(cacheMetaPath, "utf8"));
-  } catch { /* no cache yet */ }
-
-  // Ensure cache directory exists
-  fs.mkdirSync(cacheDir, { recursive: true });
-
-  // Scan source assets and sanitize SVGs
-  let metaChanged = false;
-  try {
-    const files = fs.readdirSync(sourceAssetsDir);
-    for (const file of files) {
-      const srcFile = path.join(sourceAssetsDir, file);
-
-      // Path traversal check
-      const resolvedSrc = path.resolve(srcFile);
-      if (!resolvedSrc.startsWith(path.resolve(sourceAssetsDir) + path.sep) &&
-          resolvedSrc !== path.resolve(sourceAssetsDir)) {
-        console.warn(`[theme-loader] Skipping suspicious path: ${file}`);
-        continue;
-      }
-
-      let stat;
-      try { stat = fs.statSync(srcFile); } catch { continue; }
-      if (!stat.isFile()) continue;
-
-      if (file.endsWith(".svg")) {
-        // Check cache freshness
-        const cached = cacheMeta[file];
-        if (cached && cached.mtime === stat.mtimeMs && cached.size === stat.size) {
-          // Cache is fresh
-          continue;
-        }
-
-        // Sanitize and cache
-        try {
-          const svgContent = fs.readFileSync(srcFile, "utf8");
-          const sanitized = sanitizeSvg(svgContent);
-          fs.writeFileSync(path.join(cacheDir, file), sanitized, "utf8");
-          cacheMeta[file] = { mtime: stat.mtimeMs, size: stat.size };
-          metaChanged = true;
-        } catch (e) {
-          console.error(`[theme-loader] Failed to sanitize ${file}:`, e.message);
-        }
-      }
-      // Non-SVG files are NOT copied — we serve them directly from source
-    }
-  } catch (e) {
-    console.error(`[theme-loader] Failed to scan assets for theme "${themeId}":`, e.message);
-  }
-
-  if (metaChanged) {
-    try {
-      fs.writeFileSync(cacheMetaPath, JSON.stringify(cacheMeta, null, 2), "utf8");
-    } catch {}
-  }
-
-  return cacheDir; // SVGs from cache, non-SVGs resolved at getAssetPath() time
-}
-
-// ── SVG Sanitization ──
-
-/**
- * Sanitize SVG content by removing dangerous elements and attributes.
- * Uses htmlparser2 for robust parsing.
- * @param {string} svgContent - raw SVG string
- * @returns {string} sanitized SVG string
- */
-function sanitizeSvg(svgContent) {
-  const { parseDocument } = require("htmlparser2");
-  const render = require("dom-serializer");
-
-  const doc = parseDocument(svgContent, { xmlMode: true });
-  _sanitizeNode(doc);
-  return render.default(doc, { xmlMode: true });
-}
-
-/**
- * Recursively walk DOM tree and remove dangerous nodes/attributes.
- */
-function _sanitizeNode(node) {
-  if (!node.children) return;
-
-  // Walk backwards so removal doesn't skip siblings
-  for (let i = node.children.length - 1; i >= 0; i--) {
-    const child = node.children[i];
-
-    // Remove dangerous elements entirely
-    if (child.type === "tag" || child.type === "script" || child.type === "style") {
-      const tagName = (child.name || "").toLowerCase();
-      if (DANGEROUS_TAGS.has(tagName)) {
-        node.children.splice(i, 1);
-        continue;
-      }
-    }
-
-    // Sanitize <style> CSS content: strip @import and url() to block external loads
-    // while preserving @keyframes and other animation CSS that themes need
-    if (child.type === "style" || (child.type === "tag" && (child.name || "").toLowerCase() === "style")) {
-      if (child.children) {
-        for (const textNode of child.children) {
-          if (textNode.type === "text" && textNode.data) {
-            textNode.data = textNode.data
-              .replace(/@import\b[^;]*/gi, "/* sanitized */")
-              .replace(/url\s*\(\s*(?!['"]?#)[^)]*\)/gi, "url()");
-          }
-        }
-      }
-    }
-
-    // Clean attributes on element nodes
-    if (child.attribs) {
-      const keys = Object.keys(child.attribs);
-      for (const key of keys) {
-        // Remove on* event handlers
-        if (DANGEROUS_ATTR_RE.test(key)) {
-          delete child.attribs[key];
-          continue;
-        }
-        // Remove javascript: URLs, external protocols, and path traversal
-        if (HREF_ATTRS.has(key.toLowerCase())) {
-          const val = child.attribs[key];
-          if (DANGEROUS_HREF_RE.test(val) || EXTERNAL_RESOURCE_RE.test(val) || PATH_TRAVERSAL_RE.test(val)) {
-            delete child.attribs[key];
-          }
-        }
-      }
-    }
-
-    // Recurse into children
-    _sanitizeNode(child);
-  }
-}
-
-/**
+ * Compatibility shim for legacy callers. Active theme ownership lives in
+ * theme-runtime; this module only delegates when a runtime has been bound.
  * @returns {object|null} current active theme config
  */
 function getActiveTheme() {
-  return activeTheme;
+  return runtimeOwner && typeof runtimeOwner.getActiveTheme === "function"
+    ? runtimeOwner.getActiveTheme()
+    : null;
 }
 
 /**
@@ -417,6 +478,7 @@ function getActiveTheme() {
  * @returns {string|null} theme-local filename, or null if not mapped
  */
 function resolveHint(hookFilename) {
+  const activeTheme = getActiveTheme();
   if (!activeTheme || !activeTheme.displayHintMap) return null;
   return activeTheme.displayHintMap[hookFilename] || null;
 }
@@ -433,24 +495,13 @@ function resolveHint(hookFilename) {
  * @returns {string} absolute file path
  */
 function getAssetPath(filename) {
-  filename = path.basename(filename);
-  if (!activeTheme) return path.join(assetsSvgDir, filename);
+  const context = _getActiveThemeContext();
+  return context ? context.resolveAssetPath(filename) : null;
+}
 
-  if (activeTheme._builtin) {
-    // Built-in theme with own assets dir (e.g., calico with APNGs)
-    if (!filename.endsWith(".svg")) {
-      const themeAsset = path.join(activeTheme._themeDir, "assets", filename);
-      if (fs.existsSync(themeAsset)) return themeAsset;
-    }
-    return path.join(assetsSvgDir, filename);
-  }
-
-  // External theme: SVGs from cache, everything else from source
-  if (filename.endsWith(".svg")) {
-    return path.join(activeTheme._assetsDir, filename);
-  }
-  // Non-SVG: direct from theme's assets dir (no sanitization needed)
-  return path.join(activeTheme._themeDir, "assets", filename);
+function _resolveAssetPath(theme, filename) {
+  if (!theme) return null;
+  return _createThemeContext(theme).resolveAssetPath(filename);
 }
 
 /**
@@ -459,19 +510,8 @@ function getAssetPath(filename) {
  * @returns {string} path prefix
  */
 function getRendererAssetsPath() {
-  if (!activeTheme) return "../assets/svg";
-  if (activeTheme._builtin) {
-    // Built-in theme with own assets dir (e.g., calico with SVG + APNGs)
-    const themeAssetsDir = path.join(activeTheme._themeDir, "assets");
-    if (fs.existsSync(themeAssetsDir)) {
-      // Use relative path (not file:// URL) so SVG internal <style> works
-      // file:// absolute URLs may cause browser to restrict inline CSS in SVG
-      return "../themes/" + activeTheme._id + "/assets";
-    }
-    return "../assets/svg";
-  }
-  // External theme: return file:// URL to the cache dir for SVGs
-  return activeTheme._assetsFileUrl || "../assets/svg";
+  const context = _getActiveThemeContext();
+  return context ? context.getRendererAssetsPath() : "../assets/svg";
 }
 
 /**
@@ -480,16 +520,8 @@ function getRendererAssetsPath() {
  * @returns {string|null} file:// URL or null for built-in
  */
 function getRendererSourceAssetsPath() {
-  if (!activeTheme) return null;
-  if (activeTheme._builtin) {
-    // Built-in theme with own assets dir (e.g., calico with APNGs)
-    const themeAssetsDir = path.join(activeTheme._themeDir, "assets");
-    if (fs.existsSync(themeAssetsDir)) {
-      return "../themes/" + activeTheme._id + "/assets";
-    }
-    return null;
-  }
-  return pathToFileURL(path.join(activeTheme._themeDir, "assets")).href;
+  const context = _getActiveThemeContext();
+  return context ? context.getRendererSourceAssetsPath() : null;
 }
 
 /**
@@ -497,36 +529,16 @@ function getRendererSourceAssetsPath() {
  * Contains only the subset renderer.js needs.
  */
 function getRendererConfig() {
-  if (!activeTheme) return null;
-  const t = activeTheme;
-  return {
-    viewBox: t.viewBox,
-    layout: t.layout,
-    assetsPath: getRendererAssetsPath(),
-    // For external themes: non-SVG assets served from source dir (not cache)
-    sourceAssetsPath: getRendererSourceAssetsPath(),
-    eyeTracking: t.eyeTracking,
-    glyphFlips: t.miniMode ? t.miniMode.glyphFlips : {},
-    miniFlipAssets: t.miniMode ? !!t.miniMode.flipAssets : false,
-    dragSvg: t.reactions && t.reactions.drag ? t.reactions.drag.file : null,
-    idleFollowSvg: t.states.idle[0],
-    // renderer needs to know which states need eye tracking (for <object> vs <img> decision)
-    eyeTrackingStates: t.eyeTracking.enabled ? t.eyeTracking.states : [],
-    objectScale: t.objectScale,
-    transitions: t.transitions || {},
-  };
+  const context = _getActiveThemeContext();
+  return context ? context.getRendererConfig() : null;
 }
 
 /**
  * Build config object to inject into hit-renderer process.
  */
 function getHitRendererConfig() {
-  if (!activeTheme) return null;
-  const t = activeTheme;
-  return {
-    reactions: t.reactions || {},
-    idleFollowSvg: t.states.idle[0],
-  };
+  const context = _getActiveThemeContext();
+  return context ? context.getHitRendererConfig() : null;
 }
 
 /**
@@ -541,455 +553,98 @@ function ensureUserThemesDir() {
   return userThemesDir;
 }
 
+// Delete the sanitized-asset caches (light and every dark directory) for a
+// theme that is being removed. Without this the caches would outlive the
+// theme and keep using disk space.
+function removeThemeCacheDir(themeId) {
+  if (!themeCacheDir || !isScannableThemeDirName(themeId)) return false;
+  const cacheRoot = path.resolve(themeCacheDir);
+  const target = path.resolve(themeCacheDir, themeId);
+  // The id is used as a single directory name. Re-check the resolved shape so
+  // an id such as "../x" or "a/b" can never address a cache outside the root.
+  if (path.dirname(target) !== cacheRoot || path.basename(target) !== themeId) return false;
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ── Validation ──
 
-function validateTheme(cfg) {
-  const errors = [];
-
-  if (cfg.schemaVersion !== 1) {
-    errors.push(`schemaVersion must be 1, got ${cfg.schemaVersion}`);
-  }
-  if (!cfg.name) errors.push("missing required field: name");
-  if (!cfg.version) errors.push("missing required field: version");
-
-  if (!cfg.viewBox || cfg.viewBox.width == null || cfg.viewBox.height == null ||
-      cfg.viewBox.x == null || cfg.viewBox.y == null) {
-    errors.push("missing or incomplete viewBox (need x, y, width, height)");
-  }
-
-  if (!cfg.states) {
-    errors.push("missing required field: states");
-  } else {
-    for (const s of REQUIRED_STATES) {
-      if (!cfg.states[s] || !Array.isArray(cfg.states[s]) || cfg.states[s].length === 0) {
-        errors.push(`states.${s} must be a non-empty array`);
-      }
-    }
-  }
-
-  // eyeTracking.states listed states must use .svg if enabled
-  if (cfg.eyeTracking && cfg.eyeTracking.enabled && cfg.states) {
-    for (const stateName of (cfg.eyeTracking.states || [])) {
-      const files = cfg.states[stateName] ||
-                    (cfg.miniMode && cfg.miniMode.states && cfg.miniMode.states[stateName]);
-      if (files) {
-        for (const f of files) {
-          if (!f.endsWith(".svg")) {
-            errors.push(`eyeTracking state "${stateName}" file "${f}" must be .svg`);
-          }
-        }
-      }
-    }
-  }
-
-  if (cfg.layout) {
-    const cb = cfg.layout.contentBox;
-    if (!cb || cb.x == null || cb.y == null || cb.width == null || cb.height == null) {
-      errors.push("layout.contentBox must include x, y, width, height");
-    }
-  }
-
-  return errors;
-}
-
-// ── Internal helpers ──
-
-function _isPlainObject(v) {
-  return v && typeof v === "object" && !Array.isArray(v);
-}
-
 /**
- * Deep-merge two plain objects. Arrays on the patch side replace wholesale
- * (Clawd's array fields have positional semantics — tier order, random pool —
- * where deep-merge would be ill-defined). Scalars on the patch side win.
+ * Read `theme.json` from an explicit external theme directory (used by the
+ * official-theme installer to validate a staging directory that does not yet
+ * live under `<userData>/themes/`).
  */
-function _deepMergeObject(base, patch) {
-  if (!_isPlainObject(base)) return patch;
-  const out = { ...base };
-  for (const [k, v] of Object.entries(patch)) {
-    if (_isPlainObject(v) && _isPlainObject(out[k])) {
-      out[k] = _deepMergeObject(out[k], v);
-    } else {
-      out[k] = v;
-    }
+function _readThemeJsonFromDir(themeDir) {
+  if (typeof themeDir !== "string" || !themeDir) return { raw: null, isBuiltin: false, themeDir: null };
+  if (!isScannableThemeDirName(path.basename(themeDir))) {
+    return { raw: null, isBuiltin: false, themeDir: null };
   }
-  return out;
+  const jsonPath = path.join(themeDir, "theme.json");
+  try {
+    const raw = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+    return { raw, isBuiltin: false, themeDir };
+  } catch (e) {
+    return { raw: null, isBuiltin: false, themeDir: null };
+  }
 }
 
-function _basenameOnly(value) {
-  return typeof value === "string" ? value.replace(/^.*[\/\\]/, "") : value;
-}
-
-/**
- * Resolve a requested variant id against the theme's declared variants.
- * Synthesises a `default` variant when the author didn't declare one so the
- * UI can always show at least one option.
- * Unknown variant ids lenient-fallback to `default`.
- *
- * @returns {{ resolvedId: string, spec: object|null }}
- *   `spec` is null when the resolved variant is a synthetic default (no patch needed).
- */
-function _resolveVariant(raw, requestedVariant) {
-  const rawVariants = _isPlainObject(raw.variants) ? raw.variants : {};
-  const hasExplicitDefault = _isPlainObject(rawVariants.default);
-  const targetId = requestedVariant || "default";
-
-  if (rawVariants[targetId] && _isPlainObject(rawVariants[targetId])) {
-    return { resolvedId: targetId, spec: rawVariants[targetId] };
+function validateThemeShape(themeId, opts = {}) {
+  const variant = typeof opts.variant === "string" && opts.variant ? opts.variant : "default";
+  const overrides = _isPlainObject(opts.overrides) ? opts.overrides : null;
+  const explicitThemeDir = typeof opts.themeDir === "string" && opts.themeDir ? opts.themeDir : null;
+  const { raw, isBuiltin, themeDir } = explicitThemeDir
+    ? _readThemeJsonFromDir(explicitThemeDir)
+    : _readThemeJson(themeId);
+  if (!raw) {
+    return {
+      ok: false,
+      errors: [`Theme "${themeId}" not found`],
+      themeId,
+      variant,
+      resolvedVariant: null,
+    };
   }
-  // Unknown variant → lenient fallback to default (synthetic or explicit)
-  if (hasExplicitDefault) {
-    return { resolvedId: "default", spec: rawVariants.default };
-  }
-  return { resolvedId: "default", spec: null };
-}
 
-/**
- * Apply a variant spec on top of raw theme config.
- * - allow-list fields are patched per `VARIANT_REPLACE_FIELDS` (replace vs deep-merge)
- * - out-of-list fields are ignored with a warning (author typos surface clearly)
- * - metadata fields (name/description/preview) are stripped — they belong to the
- *   variant metadata layer, not runtime theme config
- *
- * Runs on raw before mergeDefaults so downstream geometry derivation sees
- * the patched values (see §6.1 rationale in plan-settings-panel-3b-swap.md).
- */
-function _applyVariantPatch(raw, variantSpec, themeId, variantId) {
-  const patched = { ...raw };
-  for (const [key, value] of Object.entries(variantSpec)) {
-    // Metadata-only fields — don't copy into runtime config
-    if (key === "name" || key === "description" || key === "preview") continue;
-    if (!VARIANT_ALLOWED_KEYS.has(key)) {
-      console.warn(`[theme-loader] variant "${themeId}:${variantId}" declares ignored field "${key}" (not in allow-list)`);
-      continue;
-    }
-    if (VARIANT_REPLACE_FIELDS.has(key) || Array.isArray(value)) {
-      patched[key] = value;
-    } else if (_isPlainObject(value)) {
-      patched[key] = _isPlainObject(patched[key]) ? _deepMergeObject(patched[key], value) : value;
-    } else {
-      patched[key] = value;
-    }
-  }
-  return patched;
-}
+  const rawErrors = validateTheme(raw);
+  const { resolvedId, spec } = _resolveVariant(raw, variant);
+  const afterVariant = spec ? _applyVariantPatch(raw, spec, themeId, resolvedId) : raw;
+  const patched = overrides ? _applyUserOverridesPatch(afterVariant, overrides) : afterVariant;
+  const effective = mergeDefaults(patched, themeId, isBuiltin);
 
-function _normalizeTransitionOverride(transition) {
-  if (!_isPlainObject(transition)) return null;
-  const out = {};
-  if (Number.isFinite(transition.in)) out.in = transition.in;
-  if (Number.isFinite(transition.out)) out.out = transition.out;
-  return Object.keys(out).length > 0 ? out : null;
-}
+  effective._builtin = isBuiltin;
+  effective._themeDir = themeDir;
+  effective._variantId = resolvedId;
+  effective._assetsDir = isBuiltin ? assetsSvgDir : _externalAssetsSourceDir(themeDir);
+  _filterIdleVisualOptionsByAsset(effective, (file) => {
+    try { return fs.statSync(_resolveAssetPath(effective, file)).isFile(); } catch { return false; }
+  });
 
-function _buildBaseBindingMetadata(raw) {
-  const states = {};
-  if (_isPlainObject(raw.states)) {
-    for (const [stateKey, files] of Object.entries(raw.states)) {
-      if (Array.isArray(files) && files[0]) states[stateKey] = _basenameOnly(files[0]);
-    }
-  }
-  const mapTierGroup = (tiers) =>
-    Array.isArray(tiers)
-      ? tiers
-        .filter((tier) => _isPlainObject(tier))
-        .map((tier) => ({
-          minSessions: Number.isFinite(tier.minSessions) ? tier.minSessions : 0,
-          originalFile: _basenameOnly(tier.file),
-        }))
-        .sort((a, b) => b.minSessions - a.minSessions)
-      : [];
-  const displayHintMap = {};
-  if (_isPlainObject(raw.displayHintMap)) {
-    for (const [key, value] of Object.entries(raw.displayHintMap)) {
-      displayHintMap[_basenameOnly(key)] = _basenameOnly(value);
-    }
-  }
+  const effectiveErrors = validateTheme(patched);
+  const resourceErrors = _validateRequiredAssets(effective);
+  const errors = [...rawErrors, ...effectiveErrors, ...resourceErrors];
+
   return {
-    states,
-    workingTiers: mapTierGroup(raw.workingTiers),
-    jugglingTiers: mapTierGroup(raw.jugglingTiers),
-    displayHintMap,
+    ok: errors.length === 0,
+    errors,
+    themeId,
+    variant,
+    resolvedVariant: resolvedId,
   };
 }
 
-function _ensureTransitionsPatch(patched) {
-  if (!_isPlainObject(patched.transitions)) patched.transitions = {};
-  return patched.transitions;
-}
-
-function _applyTransitionOverride(patched, targetFile, transition) {
-  const cleanTarget = _basenameOnly(targetFile);
-  const cleanTransition = _normalizeTransitionOverride(transition);
-  if (!cleanTarget || !cleanTransition) return;
-  const nextTransitions = _ensureTransitionsPatch(patched);
-  const prev = _isPlainObject(nextTransitions[cleanTarget]) ? nextTransitions[cleanTarget] : {};
-  nextTransitions[cleanTarget] = { ...prev, ...cleanTransition };
-}
-
-function _applyUserOverridesPatch(raw, overrides) {
-  if (!_isPlainObject(overrides)) return raw;
-  const patched = { ...raw };
-
-  const stateOverrides = _isPlainObject(overrides.states) ? overrides.states : {};
-  if (_isPlainObject(raw.states) && Object.keys(stateOverrides).length > 0) {
-    const nextStates = { ...raw.states };
-    for (const [stateKey, entry] of Object.entries(stateOverrides)) {
-      if (!_isPlainObject(entry)) continue;
-      const currentFiles = Array.isArray(nextStates[stateKey]) ? [...nextStates[stateKey]] : null;
-      if (!currentFiles || currentFiles.length === 0) continue;
-      if (typeof entry.file === "string" && entry.file) {
-        currentFiles[0] = entry.file;
-      }
-      nextStates[stateKey] = currentFiles;
-      const transitionTarget = (typeof entry.file === "string" && entry.file) ? entry.file : currentFiles[0];
-      _applyTransitionOverride(patched, transitionTarget, entry.transition);
-    }
-    patched.states = nextStates;
-  }
-
-  const tierGroups = _isPlainObject(overrides.tiers) ? overrides.tiers : {};
-  for (const tierGroup of ["workingTiers", "jugglingTiers"]) {
-    const tierOverrides = _isPlainObject(tierGroups[tierGroup]) ? tierGroups[tierGroup] : null;
-    const rawTiers = Array.isArray(raw[tierGroup]) ? raw[tierGroup] : null;
-    if (!tierOverrides || !rawTiers) continue;
-    const nextTiers = rawTiers.map((tier) => (_isPlainObject(tier) ? { ...tier } : tier));
-    for (const [originalFile, entry] of Object.entries(tierOverrides)) {
-      if (!_isPlainObject(entry)) continue;
-      const cleanOriginal = _basenameOnly(originalFile);
-      const tier = nextTiers.find((candidate) =>
-        _isPlainObject(candidate) && _basenameOnly(candidate.file) === cleanOriginal
-      );
-      if (!tier) continue;
-      if (typeof entry.file === "string" && entry.file) {
-        tier.file = entry.file;
-      }
-      const transitionTarget = (typeof entry.file === "string" && entry.file) ? entry.file : tier.file;
-      _applyTransitionOverride(patched, transitionTarget, entry.transition);
-    }
-    patched[tierGroup] = nextTiers;
-  }
-
-  const timings = _isPlainObject(overrides.timings) ? overrides.timings : null;
-  const autoReturn = timings && _isPlainObject(timings.autoReturn) ? timings.autoReturn : null;
-  if (autoReturn) {
-    const nextTimings = _isPlainObject(raw.timings) ? _deepMergeObject(raw.timings, {}) : {};
-    nextTimings.autoReturn = _isPlainObject(nextTimings.autoReturn) ? { ...nextTimings.autoReturn } : {};
-    for (const [stateKey, value] of Object.entries(autoReturn)) {
-      if (!Number.isFinite(value)) continue;
-      nextTimings.autoReturn[stateKey] = value;
-    }
-    patched.timings = nextTimings;
-  }
-
-  return patched;
-}
-
-/**
- * Build preview URL for a single variant. Fallback chain:
- *   variant.preview → variant.idleAnimations[0].file → root theme preview
- *
- * Avoids "all variant cards show the same preview" when variants only differ
- * in tiers/timings but not in any visible asset.
- */
-function _buildVariantPreviewUrl(raw, variantSpec, themeDir, isBuiltin) {
-  let previewFile = null;
-  if (variantSpec) {
-    if (typeof variantSpec.preview === "string" && variantSpec.preview) {
-      previewFile = variantSpec.preview;
-    } else if (Array.isArray(variantSpec.idleAnimations)
-               && variantSpec.idleAnimations[0]
-               && typeof variantSpec.idleAnimations[0].file === "string") {
-      previewFile = variantSpec.idleAnimations[0].file;
+function _validateRequiredAssets(theme) {
+  const errors = [];
+  for (const filename of _collectRequiredAssetFiles(theme)) {
+    const absPath = _resolveAssetPath(theme, filename);
+    if (!fs.existsSync(absPath)) {
+      errors.push(`missing asset: ${filename} (${absPath})`);
     }
   }
-  if (previewFile) {
-    const filename = path.basename(previewFile);
-    const themeLocal = path.join(themeDir, "assets", filename);
-    if (fs.existsSync(themeLocal)) {
-      try { return pathToFileURL(themeLocal).href; } catch {}
-    }
-    if (isBuiltin && assetsSvgDir) {
-      const central = path.join(assetsSvgDir, filename);
-      if (fs.existsSync(central)) {
-        try { return pathToFileURL(central).href; } catch {}
-      }
-    }
-  }
-  return _buildPreviewUrl(raw, themeDir, isBuiltin);
-}
-
-/**
- * Normalize a theme's variants for metadata consumers (settings panel).
- * - Always includes a `default` entry (synthetic if author didn't declare one)
- * - Each entry: { id, name, description, previewFileUrl }
- * - `name` / `description` preserved as-is (string or {en,zh} — UI handles i18n)
- */
-function _buildVariantMetadata(raw, themeDir, isBuiltin) {
-  const rawVariants = _isPlainObject(raw.variants) ? raw.variants : {};
-  const hasExplicitDefault = _isPlainObject(rawVariants.default);
-  const out = [];
-
-  if (!hasExplicitDefault) {
-    // i18n object — settings-renderer's localizeField() picks the right key.
-    // Don't reuse raw.name here: that would label the synthetic default with
-    // the theme's own name (e.g. "Clawd"), creating a confusing duplicate of
-    // the theme card's title inside its own variant strip.
-    out.push({
-      id: "default",
-      name: { en: "Standard", zh: "标准" },
-      description: null,
-      previewFileUrl: _buildPreviewUrl(raw, themeDir, isBuiltin),
-    });
-  }
-  for (const [id, spec] of Object.entries(rawVariants)) {
-    if (!_isPlainObject(spec)) continue;
-    out.push({
-      id,
-      name: (spec.name != null) ? spec.name : id,
-      description: (spec.description != null) ? spec.description : null,
-      previewFileUrl: _buildVariantPreviewUrl(raw, spec, themeDir, isBuiltin),
-    });
-  }
-  return out;
-}
-
-function mergeDefaults(raw, themeId, isBuiltin) {
-  const theme = { ...raw, _id: themeId, _builtin: !!isBuiltin };
-
-  // timings
-  theme.timings = {
-    ...DEFAULT_TIMINGS,
-    ...(raw.timings || {}),
-    minDisplay: { ...DEFAULT_TIMINGS.minDisplay, ...(raw.timings && raw.timings.minDisplay) },
-    autoReturn: { ...DEFAULT_TIMINGS.autoReturn, ...(raw.timings && raw.timings.autoReturn) },
-  };
-
-  // hitBoxes
-  theme.hitBoxes = { ...DEFAULT_HITBOXES, ...(raw.hitBoxes || {}) };
-  theme.wideHitboxFiles = raw.wideHitboxFiles || [];
-  theme.sleepingHitboxFiles = raw.sleepingHitboxFiles || [];
-
-  // objectScale
-  theme.objectScale = { ...DEFAULT_OBJECT_SCALE, ...(raw.objectScale || {}) };
-  {
-    const vb = theme.viewBox || { width: 1, height: 1 };
-    const aspect = (vb.width && vb.height) ? (vb.width / vb.height) : 1;
-    const os = theme.objectScale;
-    const derivedObjBottom = os.objBottom != null ? os.objBottom : (1 - os.offsetY - os.heightRatio);
-    const rawOs = raw.objectScale || {};
-
-    if (os.imgWidthRatio == null) {
-      os.imgWidthRatio = Math.min(os.widthRatio, os.heightRatio * aspect);
-    }
-    if (rawOs.imgOffsetX == null) {
-      os.imgOffsetX = os.offsetX + Math.max(0, (os.widthRatio - os.imgWidthRatio) / 2);
-    }
-    if (os.imgBottom == null) {
-      const fittedHeightRatio = aspect > 0 ? (os.imgWidthRatio / aspect) : os.heightRatio;
-      os.imgBottom = derivedObjBottom + Math.max(0, (os.heightRatio - fittedHeightRatio) / 2);
-    }
-  }
-
-  // layout
-  if (raw.layout && raw.layout.contentBox) {
-    const cb = raw.layout.contentBox;
-    theme.layout = {
-      ...DEFAULT_LAYOUT,
-      ...raw.layout,
-      contentBox: { ...cb },
-    };
-    if (theme.layout.centerX == null) theme.layout.centerX = cb.x + cb.width / 2;
-    if (theme.layout.baselineY == null) theme.layout.baselineY = cb.y + cb.height;
-  } else {
-    theme.layout = null;
-  }
-
-  // eyeTracking
-  theme.eyeTracking = { ...DEFAULT_EYE_TRACKING, ...(raw.eyeTracking || {}) };
-  theme.eyeTracking.ids = {
-    ...DEFAULT_EYE_TRACKING.ids,
-    ...(raw.eyeTracking && raw.eyeTracking.ids || {}),
-  };
-
-  // miniMode
-  if (raw.miniMode) {
-    theme.miniMode = {
-      supported: true,
-      offsetRatio: 0.486,
-      ...raw.miniMode,
-      timings: {
-        minDisplay: {},
-        autoReturn: {},
-        ...(raw.miniMode.timings || {}),
-      },
-      glyphFlips: raw.miniMode.glyphFlips || {},
-    };
-  } else {
-    theme.miniMode = { supported: false, states: {}, timings: { minDisplay: {}, autoReturn: {} }, glyphFlips: {} };
-  }
-
-  // Merge mini timings into main timings for state.js convenience
-  if (theme.miniMode.timings) {
-    Object.assign(theme.timings.minDisplay, theme.miniMode.timings.minDisplay || {});
-    Object.assign(theme.timings.autoReturn, theme.miniMode.timings.autoReturn || {});
-  }
-
-  // displayHintMap
-  theme.displayHintMap = raw.displayHintMap || {};
-
-  // sounds
-  theme.sounds = { ...DEFAULT_SOUNDS, ...(raw.sounds || {}) };
-
-  // reactions
-  theme.reactions = raw.reactions || null;
-
-  // workingTiers / jugglingTiers — auto sort descending by minSessions
-  if (theme.workingTiers) {
-    theme.workingTiers.sort((a, b) => b.minSessions - a.minSessions);
-  }
-  if (theme.jugglingTiers) {
-    theme.jugglingTiers.sort((a, b) => b.minSessions - a.minSessions);
-  }
-
-  // idleAnimations
-  theme.idleAnimations = raw.idleAnimations || [];
-
-  // ── Filename sanitization: basename all file references to prevent path traversal ──
-  const bn = _basenameOnly;
-  for (const [s, files] of Object.entries(theme.states || {})) {
-    if (Array.isArray(files)) theme.states[s] = files.map(bn);
-  }
-  if (theme.miniMode && theme.miniMode.states) {
-    for (const [s, files] of Object.entries(theme.miniMode.states)) {
-      if (Array.isArray(files)) theme.miniMode.states[s] = files.map(bn);
-    }
-  }
-  if (theme.reactions) {
-    for (const r of Object.values(theme.reactions)) {
-      if (r && r.file) r.file = bn(r.file);
-      if (r && Array.isArray(r.files)) r.files = r.files.map(bn);
-    }
-  }
-  if (theme.sounds) {
-    for (const [k, v] of Object.entries(theme.sounds)) theme.sounds[k] = bn(v);
-  }
-  if (theme.displayHintMap) {
-    for (const [k, v] of Object.entries(theme.displayHintMap)) theme.displayHintMap[k] = bn(v);
-  }
-  if (theme.workingTiers) {
-    for (const t of theme.workingTiers) { if (t.file) t.file = bn(t.file); }
-  }
-  if (theme.jugglingTiers) {
-    for (const t of theme.jugglingTiers) { if (t.file) t.file = bn(t.file); }
-  }
-  if (Array.isArray(theme.idleAnimations)) {
-    for (const a of theme.idleAnimations) { if (a && a.file) a.file = bn(a.file); }
-  }
-  if (Array.isArray(theme.wideHitboxFiles)) theme.wideHitboxFiles = theme.wideHitboxFiles.map(bn);
-  if (Array.isArray(theme.sleepingHitboxFiles)) theme.sleepingHitboxFiles = theme.sleepingHitboxFiles.map(bn);
-
-  return theme;
+  return errors;
 }
 
 /**
@@ -999,44 +654,12 @@ function mergeDefaults(raw, themeId, isBuiltin) {
  * @returns {string|null} file:// URL, or null if sound not defined
  */
 function getSoundUrl(soundName) {
-  if (!activeTheme || !activeTheme.sounds) return null;
-  const filename = activeTheme.sounds[soundName];
-  if (!filename) return null;
-
-  const absPath = activeTheme._builtin
-    ? path.join(assetsSoundsDir, filename)
-    : path.join(activeTheme._themeDir, "sounds", filename);
-
-  if (fs.existsSync(absPath)) return pathToFileURL(absPath).href;
-
-  // Fallback to built-in sounds for external themes that inherit defaults
-  if (!activeTheme._builtin) {
-    const fallback = path.join(assetsSoundsDir, filename);
-    if (fs.existsSync(fallback)) return pathToFileURL(fallback).href;
-  }
-
-  return null;
+  const context = _getActiveThemeContext();
+  return context ? context.getSoundUrl(soundName) : null;
 }
 
-// basename() strips any path segments in theme.json so a malicious
-// `preview: "../../foo"` can't escape the theme dir.
-function _buildPreviewUrl(raw, themeDir, isBuiltin) {
-  const previewFile = (typeof raw.preview === "string" && raw.preview)
-    || (raw.states && Array.isArray(raw.states.idle) && raw.states.idle[0])
-    || null;
-  if (!previewFile) return null;
-  const filename = path.basename(previewFile);
-  // clawd reuses assets/svg/ at repo root; calico + user themes have their own.
-  let absPath = null;
-  const themeLocal = path.join(themeDir, "assets", filename);
-  if (fs.existsSync(themeLocal)) {
-    absPath = themeLocal;
-  } else if (isBuiltin && assetsSvgDir) {
-    const central = path.join(assetsSvgDir, filename);
-    if (fs.existsSync(central)) absPath = central;
-  }
-  if (!absPath) return null;
-  try { return pathToFileURL(absPath).href; } catch { return null; }
+function getPreviewSoundUrl() {
+  return getSoundUrl("confirm") || getSoundUrl("complete") || null;
 }
 
 /**
@@ -1044,49 +667,10 @@ function _buildPreviewUrl(raw, themeDir, isBuiltin) {
  * Returns null for missing/malformed themes.
  */
 function getThemeMetadata(themeId) {
-  const { raw, isBuiltin, themeDir } = _readThemeJson(themeId);
-  if (!raw) return null;
-  return {
-    id: themeId,
-    name: raw.name || themeId,
-    builtin: !!isBuiltin,
-    previewFileUrl: _buildPreviewUrl(raw, themeDir, isBuiltin),
-    previewContentRatio: _computePreviewContentRatio(raw),
-    previewContentOffsetPct: _computePreviewContentOffsetPct(raw),
-    variants: _buildVariantMetadata(raw, themeDir, isBuiltin),
-  };
-}
-
-// Ratio of the theme's actual pet content vs the full viewBox. Lets the
-// settings panel normalize preview sizes across themes whose assets have
-// wildly different canvas utilization (pixel pets with lots of transparent
-// margin vs APNG cats that fill the whole frame).
-function _computePreviewContentRatio(raw) {
-  const vb = raw && raw.viewBox;
-  const cb = raw && raw.layout && raw.layout.contentBox;
-  if (!vb || !cb) return null;
-  if (!(vb.width > 0) || !(vb.height > 0)) return null;
-  if (!(cb.width > 0) || !(cb.height > 0)) return null;
-  return Math.max(cb.width / vb.width, cb.height / vb.height);
-}
-
-// How far the contentBox center sits away from the viewBox center, as a
-// percentage of viewBox size. Themes like clawd place the pet near the bottom
-// of the viewBox (baseline-anchored) so the preview thumbnail looks bottom-
-// heavy — the renderer applies a matching transform to recenter it visually.
-function _computePreviewContentOffsetPct(raw) {
-  const vb = raw && raw.viewBox;
-  const cb = raw && raw.layout && raw.layout.contentBox;
-  if (!vb || !cb) return null;
-  if (!(vb.width > 0) || !(vb.height > 0)) return null;
-  const cbCenterX = cb.x + cb.width / 2;
-  const cbCenterY = cb.y + cb.height / 2;
-  const vbCenterX = vb.x + vb.width / 2;
-  const vbCenterY = vb.y + vb.height / 2;
-  return {
-    x: -((cbCenterX - vbCenterX) / vb.width) * 100,
-    y: -((cbCenterY - vbCenterY) / vb.height) * 100,
-  };
+  return _getThemeMetadata(themeId, {
+    readThemeJson: _readThemeJson,
+    assetsSvgDir,
+  });
 }
 
 /**
@@ -1096,40 +680,15 @@ function _computePreviewContentOffsetPct(raw) {
  * `theme` / `themeOverrides` broadcast.
  */
 function listThemesWithMetadata() {
-  const themes = [];
-  const seen = new Set();
-  if (builtinThemesDir) _scanMetadata(builtinThemesDir, true, themes, seen);
-  if (userThemesDir) _scanMetadata(userThemesDir, false, themes, seen);
-  return themes;
-}
-
-function _scanMetadata(dir, builtin, themes, seen) {
-  try {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || seen.has(entry.name)) continue;
-      const jsonPath = path.join(dir, entry.name, "theme.json");
-      if (!fs.existsSync(jsonPath)) continue;
-      let raw;
-      try { raw = JSON.parse(fs.readFileSync(jsonPath, "utf8")); } catch { continue; }
-      const themeDir = path.join(dir, entry.name);
-      themes.push({
-        id: entry.name,
-        name: raw.name || entry.name,
-        builtin,
-        previewFileUrl: _buildPreviewUrl(raw, themeDir, builtin),
-        previewContentRatio: _computePreviewContentRatio(raw),
-        previewContentOffsetPct: _computePreviewContentOffsetPct(raw),
-        variants: _buildVariantMetadata(raw, themeDir, builtin),
-      });
-      seen.add(entry.name);
-    }
-  } catch { /* dir missing */ }
+  return _listThemesWithMetadata({ builtinThemesDir, userThemesDir, assetsSvgDir });
 }
 
 module.exports = {
   init,
+  bindActiveThemeRuntime,
   discoverThemes,
   loadTheme,
+  validateThemeShape,
   getActiveTheme,
   getThemeMetadata,
   listThemesWithMetadata,
@@ -1140,5 +699,32 @@ module.exports = {
   getRendererConfig,
   getHitRendererConfig,
   ensureUserThemesDir,
+  removeThemeCacheDir,
   getSoundUrl,
+  getPreviewSoundUrl,
+  getSoundOverridesDir,
+  createThemeContext: _createThemeContext,
+  _resolveAssetPath,
+  _externalAssetsSourceDir,
+  _validateRequiredAssets,
+  isScannableThemeDirName,
+  // Schema constants + helpers are re-exported for backward compatibility with
+  // scripts/validate-theme.js and tests. New direct callers should require
+  // "./theme-schema".
+  REQUIRED_STATES,
+  FULL_SLEEP_REQUIRED_STATES,
+  MINI_REQUIRED_STATES,
+  MINI_OPTIONAL_PEEK_STATES,
+  VISUAL_FALLBACK_STATES,
+  isPlainObject: _isPlainObject,
+  hasNonEmptyArray: _hasNonEmptyArray,
+  getStateBindingEntry: _getStateBindingEntry,
+  getStateFiles: _getStateFiles,
+  hasStateFiles: _hasStateFiles,
+  hasStateBinding: _hasStateBinding,
+  normalizeStateBindings: _normalizeStateBindings,
+  hasReactionBindings: _hasReactionBindings,
+  supportsIdleTracking: _supportsIdleTracking,
+  deriveIdleMode: _deriveIdleMode,
+  deriveSleepMode: _deriveSleepMode,
 };

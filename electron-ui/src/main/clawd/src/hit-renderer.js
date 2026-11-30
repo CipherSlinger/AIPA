@@ -8,6 +8,9 @@ const area = document.getElementById("hit-area");
 let tc = window.hitThemeConfig || {};
 let _reactions = (tc && tc.reactions) || {};
 
+// ── Platform (injected via preload-hit.js additionalArguments) ──
+const isMac = !!(window.hitPlatform && window.hitPlatform.isMac);
+
 // Theme switch: IPC push overrides additionalArguments
 if (window.hitAPI && window.hitAPI.onThemeConfig) {
   window.hitAPI.onThemeConfig((cfg) => {
@@ -17,110 +20,26 @@ if (window.hitAPI && window.hitAPI.onThemeConfig) {
 }
 
 // --- State synced from main ---
-let currentSvg = null;
 let currentState = null;
 let miniMode = false;
 let dndEnabled = false;
-// Set while an attention bubble is up. A click on the pet must open that
-// session, not play the poke/flail reaction.
-let attentionActive = false;
 
 window.hitAPI.onStateSync((data) => {
-  if (data.currentSvg !== undefined) currentSvg = data.currentSvg;
   if (data.currentState !== undefined) currentState = data.currentState;
   if (data.miniMode !== undefined) {
     miniMode = data.miniMode;
     area.style.cursor = miniMode ? "default" : "";
   }
   if (data.dndEnabled !== undefined) dndEnabled = data.dndEnabled;
-  if (data.attentionActive !== undefined) {
-    attentionActive = !!data.attentionActive;
-    area.style.cursor = attentionActive && !miniMode ? "pointer" : (miniMode ? "default" : "");
-  }
-  // DND and mini mode hide the badge (not queue it): the page owns those two
-  // gates because main already owns "pref off", "silenced" and "pet hidden".
-  renderNeedsYouBadge();
 });
-
-// ── Needs-you badge ─────────────────────────────────────────────────────────
-// A count of tasks waiting on the user, drawn inside this hit window so it
-// moves with the pet and scales with it. Main pushes the count; this page
-// decides whether the current pointer state may show it, and turns a click
-// into "open the task brief" — a drag that starts on the badge still drags.
-const badgeEl = document.getElementById("needs-you-badge");
-const badgeCountEl = document.getElementById("needs-you-count");
-// Above this, a pill would outgrow a small pet: show a dot instead. The number
-// stays reachable through the accessible name/tooltip.
-const BADGE_DOT_THRESHOLD = 9;
-
-let needsYouCount = 0;
-let needsYouLabel = "";
-let badgePress = false;
-let badgeBumpTimer = null;
-
-function sizeNeedsYouBadge() {
-  // The hit window is sized to the sprite's hit rect, so its width tracks the
-  // pet's current scale. A fifth of that width keeps the badge proportional at
-  // every P:<ratio>; 11–26px keeps a single digit legible at the smallest pet
-  // without the pill swallowing a corner of the sprite.
-  const size = Math.round(Math.min(26, Math.max(11, window.innerWidth * 0.22)));
-  document.documentElement.style.setProperty("--badge-size", size + "px");
-}
-
-function renderNeedsYouBadge(animate) {
-  if (!badgeEl) return;
-  const visible = needsYouCount > 0 && !dndEnabled && !miniMode;
-  const dot = needsYouCount > BADGE_DOT_THRESHOLD;
-
-  badgeEl.hidden = !visible;
-  badgeEl.classList.toggle("dot", visible && dot);
-  badgeCountEl.textContent = visible && !dot ? String(needsYouCount) : "";
-  badgeEl.setAttribute("aria-hidden", visible ? "false" : "true");
-  if (needsYouLabel) {
-    badgeEl.title = needsYouLabel;
-    badgeEl.setAttribute("aria-label", needsYouLabel);
-  } else {
-    badgeEl.removeAttribute("title");
-    badgeEl.removeAttribute("aria-label");
-  }
-
-  if (!visible || !animate) return;
-  // Restart the keyframes even when a previous bump is still running: a quick
-  // +1/+1 should read as two changes, not one.
-  badgeEl.classList.remove("bump");
-  void badgeEl.offsetWidth;
-  badgeEl.classList.add("bump");
-  if (badgeBumpTimer) clearTimeout(badgeBumpTimer);
-  badgeBumpTimer = setTimeout(function () {
-    badgeBumpTimer = null;
-    badgeEl.classList.remove("bump");
-  }, 260);
-}
-
-if (badgeEl) {
-  sizeNeedsYouBadge();
-  window.addEventListener("resize", sizeNeedsYouBadge);
-}
-
-if (window.hitAPI && window.hitAPI.onBadgeSync) {
-  window.hitAPI.onBadgeSync((data) => {
-    const raw = data && typeof data.count === "number" && isFinite(data.count)
-      ? Math.max(0, Math.round(data.count))
-      : 0;
-    const changed = raw !== needsYouCount;
-    needsYouCount = raw;
-    if (data && typeof data.label === "string") needsYouLabel = data.label;
-    renderNeedsYouBadge(changed);
-  });
-}
 
 // --- Drag state ---
 let isDragging = false;
 let didDrag = false;
-let lastScreenX, lastScreenY;
 let mouseDownX, mouseDownY;
-let pendingDx = 0, pendingDy = 0;
-let dragRAF = null;
+let lastDragClientX;
+let dragReactionDirection = null;
+let dragMoveRAF = null;
 const DRAG_THRESHOLD = 3;
 
 // --- Reaction state (tracked here to gate input) ---
@@ -132,24 +51,35 @@ window.hitAPI.onCancelReaction(() => {
   if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; clickCount = 0; firstClickDir = null; }
   isReacting = false;
   isDragReacting = false;
+  dragReactionDirection = null;
 });
+
+function queueDragMove() {
+  if (dragMoveRAF !== null) return;
+  dragMoveRAF = requestAnimationFrame(() => {
+    dragMoveRAF = null;
+    if (!isDragging) return;
+    window.hitAPI.dragMove();
+  });
+}
+
+function clearQueuedDragMove() {
+  if (dragMoveRAF === null) return;
+  cancelAnimationFrame(dragMoveRAF);
+  dragMoveRAF = null;
+}
 
 // --- Pointer handlers ---
 area.addEventListener("pointerdown", (e) => {
   if (e.button === 0) {
-    // A press that lands on the badge is still a press on the pet: the drag
-    // path below runs unchanged, and pointerup decides between the two.
-    badgePress = !!(badgeEl && !badgeEl.hidden && badgeEl.contains(e.target));
-    if (miniMode) { didDrag = false; badgePress = false; return; }
+    if (miniMode) { didDrag = false; return; }
     area.setPointerCapture(e.pointerId);
     isDragging = true;
     didDrag = false;
-    lastScreenX = e.screenX;
-    lastScreenY = e.screenY;
     mouseDownX = e.clientX;
     mouseDownY = e.clientY;
-    pendingDx = 0;
-    pendingDy = 0;
+    lastDragClientX = e.clientX;
+    dragReactionDirection = null;
     window.hitAPI.dragLock(true);
     area.classList.add("dragging");
   }
@@ -157,70 +87,86 @@ area.addEventListener("pointerdown", (e) => {
 
 document.addEventListener("pointermove", (e) => {
   if (isDragging) {
-    pendingDx += e.screenX - lastScreenX;
-    pendingDy += e.screenY - lastScreenY;
-    lastScreenX = e.screenX;
-    lastScreenY = e.screenY;
-
+    // A swallowed pointerup (UAC secure desktop, RDP reconnect, fullscreen
+    // transition) leaves isDragging and the main-process drag lock stranded
+    // while hover moves keep flowing. The first move with no pressed button
+    // proves the physical gesture is over — finish through the normal stop
+    // path (drag-lock false, drag-end if moved). A real drag always carries
+    // buttons != 0, and a held-still mouse emits no moves at all, so a
+    // genuine long press is never cut short by this.
+    if (e.buttons === 0) {
+      stopDrag();
+      return;
+    }
     if (!didDrag) {
       const totalDx = e.clientX - mouseDownX;
       const totalDy = e.clientY - mouseDownY;
       if (Math.abs(totalDx) > DRAG_THRESHOLD || Math.abs(totalDy) > DRAG_THRESHOLD) {
         didDrag = true;
-        startDragReaction();
+        startDragReaction(totalDx < 0 ? "left" : (totalDx > 0 ? "right" : null));
       }
+    } else {
+      const stepDx = e.clientX - lastDragClientX;
+      if (stepDx !== 0) startDragReaction(stepDx < 0 ? "left" : "right");
     }
-
-    if (!dragRAF) {
-      dragRAF = setTimeout(() => {
-        window.hitAPI.moveWindowBy(pendingDx, pendingDy);
-        pendingDx = 0;
-        pendingDy = 0;
-        dragRAF = null;
-      }, 0);
-    }
+    lastDragClientX = e.clientX;
+    queueDragMove();
   }
 });
 
 function stopDrag() {
-  if (!isDragging) { badgePress = false; return; }
+  if (!isDragging) return;
+  clearQueuedDragMove();
   isDragging = false;
-  badgePress = false;
   window.hitAPI.dragLock(false);
   area.classList.remove("dragging");
-  if (pendingDx !== 0 || pendingDy !== 0) {
-    if (dragRAF) { clearTimeout(dragRAF); dragRAF = null; }
-    window.hitAPI.moveWindowBy(pendingDx, pendingDy);
-    pendingDx = 0; pendingDy = 0;
-  }
   if (didDrag) {
     window.hitAPI.dragEnd();
   }
-  endDragReaction();
+  // A state-change cancel can arrive after pointer movement and clear the
+  // input window's local reaction flag. The render window may already have
+  // received startDragReaction, so an actual drag must still complete the
+  // end handshake on pointerup/cancel/lost capture/blur.
+  endDragReaction(didDrag);
 }
 
 document.addEventListener("pointerup", (e) => {
-  if (e.button === 0) {
-    const wasDrag = didDrag;
-    // Badge press + no movement = open the brief. Any movement above the drag
-    // threshold was a drag, so it must not also open a card.
-    const wasBadge = badgePress && !wasDrag;
-    stopDrag();
-    if (!wasDrag) {
-      if (wasBadge) {
-        window.hitAPI.openTaskBrief();
-      } else if (e.ctrlKey || e.metaKey) {
-        window.hitAPI.showSessionMenu();
-      } else {
-        handleClick(e.clientX);
-      }
-    }
+  if (e.button !== 0) return;
+  const wasDrag = didDrag;
+  stopDrag();
+  if (wasDrag) return;
+
+  // macOS Ctrl-click is the system right-click gesture. Let the OS / our
+  // contextmenu handler deal with it; do NOT treat it as the Dashboard
+  // shortcut, and do NOT fall through to handleClick (would otherwise
+  // leak into the click accumulator).
+  if (isMac && e.ctrlKey && !e.metaKey) {
+    resetClickAccumulator();
+    return;
   }
+
+  // Dashboard shortcut: Cmd-click on mac, Ctrl-click elsewhere.
+  const isDashboardShortcut = isMac ? e.metaKey : (e.ctrlKey && !e.metaKey);
+  if (isDashboardShortcut) {
+    resetClickAccumulator();
+    window.hitAPI.showDashboard();
+    return;
+  }
+
+  handleClick(e.clientX);
 });
 
 area.addEventListener("pointercancel", () => stopDrag());
 area.addEventListener("lostpointercapture", () => { if (isDragging) stopDrag(); });
 window.addEventListener("blur", stopDrag);
+
+// Main released the lock because a user-invoked recovery ran (bring to
+// primary display / send to display / hide show). If this renderer is alive
+// and still holding a phantom capture, drop it through the normal stop path
+// so gesture state, drag reaction and the input gate all unwind together.
+window.hitAPI.onForceDragRelease(() => {
+  if (isDragging) stopDrag();
+});
 
 // --- Click reaction logic (2-click = poke, 4-click = flail) ---
 const CLICK_WINDOW_MS = 400;
@@ -233,28 +179,31 @@ function _getReaction(name) {
   return _reactions[name] || null;
 }
 
+function resetClickAccumulator() {
+  if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+  clickCount = 0;
+  firstClickDir = null;
+}
+
+// Fresh-read at reaction timer fire time, NOT closured at click time —
+// state / DND may change inside the 400 ms accumulator window.
+function canPlayReactionNow() {
+  return currentState === "idle" && !dndEnabled && !isReacting;
+}
+
 function handleClick(clientX) {
   if (miniMode) {
     window.hitAPI.exitMiniMode();
     return;
   }
-  // One click on a pet that is showing attention is a navigation gesture.
-  if (attentionActive) {
-    window.hitAPI.openAttention();
-    return;
-  }
-  if (isReacting || isDragReacting) return;
-
-  // Non-idle: focus terminal, no reaction
-  if (currentState !== "idle") {
-    window.hitAPI.focusTerminal();
-    return;
-  }
+  if (isDragReacting) return;
 
   clickCount++;
   if (clickCount === 1) {
     firstClickDir = clientX < area.offsetWidth / 2 ? "left" : "right";
-    window.hitAPI.focusTerminal();
+    // First click reveals the session HUD. Lightweight side effect — NOT
+    // gated by isReacting (HUD reveal is independent of pet animation).
+    window.hitAPI.revealSessionHud();
   }
 
   if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
@@ -267,6 +216,7 @@ function handleClick(clientX) {
   if (clickCount >= 4 && doubleReact) {
     clickCount = 0;
     firstClickDir = null;
+    if (!canPlayReactionNow()) return;
     const files = doubleReact.files || [doubleReact.file];
     const file = files[Math.floor(Math.random() * files.length)];
     playReaction(file, doubleReact.duration || 3500);
@@ -274,15 +224,14 @@ function handleClick(clientX) {
     clickTimer = setTimeout(() => {
       clickTimer = null;
       clickCount = 0;
+      const dir = firstClickDir;
+      firstClickDir = null;
+      if (!canPlayReactionNow()) return;
       if (annoyedReact && Math.random() < 0.5) {
-        firstClickDir = null;
         playReaction(annoyedReact.file, annoyedReact.duration || 3500);
       } else if (leftReact && rightReact) {
-        const react = firstClickDir === "left" ? leftReact : rightReact;
-        firstClickDir = null;
+        const react = dir === "left" ? leftReact : rightReact;
         playReaction(react.file, react.duration || 2500);
-      } else {
-        firstClickDir = null;
       }
     }, CLICK_WINDOW_MS);
   } else {
@@ -303,26 +252,97 @@ function playReaction(svg, duration) {
 }
 
 // --- Drag reaction ---
-function startDragReaction() {
-  if (isDragReacting) return;
+function startDragReaction(direction) {
   if (dndEnabled) return;
+  if (isDragReacting && dragReactionDirection === direction) return;
 
   if (isReacting) {
     isReacting = false;
   }
 
   isDragReacting = true;
-  window.hitAPI.startDragReaction();
+  dragReactionDirection = direction;
+  window.hitAPI.startDragReaction(direction);
 }
 
-function endDragReaction() {
-  if (!isDragReacting) return;
+function endDragReaction(force = false) {
+  if (!isDragReacting && !force) return;
   isDragReacting = false;
+  dragReactionDirection = null;
   window.hitAPI.endDragReaction();
 }
 
+// --- OS file drop → open terminal at that directory (#459, Windows/Linux only) ---
+// macOS is OUT: the pet windows live at screen-saver level so they stay above
+// fullscreen apps, and macOS drag-destination search never delivers drag
+// events to windows at that level (real-machine bisect, 2026-06-11 — lowering
+// only the hit window doesn't help either, the overlapping screen-saver render
+// window still blocks the search; ignoresMouseEvents passes mouse events
+// through but NOT drag destinations). Don't re-attempt without changing the
+// window-level model; listeners are simply not registered on mac.
+//
+// Affordance gating lives HERE (not only in main): in mini mode dragover must
+// not preventDefault, so the OS shows "no drop" instead of a copy cursor that
+// would then do nothing. Main re-checks mini (and platform) as the second layer.
+function dragHasFiles(e) {
+  const types = e.dataTransfer && e.dataTransfer.types;
+  if (!types) return false;
+  for (const t of types) { if (t === "Files") return true; }
+  return false;
+}
+
+if (!isMac) {
+  area.addEventListener("dragover", (e) => {
+    if (miniMode || !dragHasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  });
+
+  area.addEventListener("drop", (e) => {
+    if (!dragHasFiles(e)) return;
+    e.preventDefault();
+    if (miniMode) return;
+    const paths = [];
+    for (const file of e.dataTransfer.files || []) {
+      const p = window.hitAPI.getPathForFile(file);
+      if (typeof p === "string" && p) paths.push(p);
+    }
+    if (paths.length) window.hitAPI.dropPaths(paths);
+  });
+
+  // Main confirmed the drop opened a terminal → react. Routed back through the
+  // local playReaction so isReacting gating stays consistent. Best-effort with a
+  // fallback chain: double (Clawd) → clickLeft/clickRight poke (Calico) →
+  // nothing (Cloudling only ships a drag reaction; no new theme capability is
+  // invented for drops).
+  window.hitAPI.onDropAccepted(() => {
+    if (!canPlayReactionNow()) return;
+    const doubleReact = _getReaction("double");
+    if (doubleReact) {
+      const files = doubleReact.files || [doubleReact.file];
+      playReaction(files[Math.floor(Math.random() * files.length)], doubleReact.duration || 3500);
+      return;
+    }
+    const left = _getReaction("clickLeft");
+    const right = _getReaction("clickRight");
+    const poke = left && right ? (Math.random() < 0.5 ? left : right) : (left || right);
+    if (poke) playReaction(poke.file, poke.duration || 2500);
+  });
+}
+
 // --- Right-click context menu ---
+// #1260: a menu popped mid-drag runs a modal loop that takes the OS mouse
+// capture and swallows the closing pointerup, and while dragLocked is held
+// syncHitWin() keeps the input window at its pre-drag rect. After the menu
+// closes no pointer event reaches this renderer again (capture is gone and
+// the cursor sits over the pet's new position, off the stale input rect), so
+// the buttons=0 move self-heal can never fire and the drag strand is
+// permanent — pet frozen in the drag pose, input window stranded at the old
+// rect, right-click falling through to whatever is underneath. Ending the
+// drag through the normal stop path BEFORE the menu opens leaves nothing to
+// strand regardless of what the menu loop swallows.
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  if (isDragging) stopDrag();
   window.hitAPI.showContextMenu();
 });
