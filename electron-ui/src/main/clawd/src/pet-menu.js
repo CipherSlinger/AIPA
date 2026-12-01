@@ -199,6 +199,37 @@ module.exports = function initPetMenu(ctx) {
     return () => {};
   }
 
+  /**
+   * Let the week review's existing IPC answer requests from this menu window.
+   * The channels, action ids, clipboard path and store writes are unchanged;
+   * only the sender is admitted, and an action that would otherwise destroy the
+   * standalone window — Open row, Open Tasks — closes the menu instead. The
+   * card's own Escape returns to the icon column before any of this: the panel
+   * calls the slot's close, so the window is never asked to go away. The
+   * standalone week-review window keeps its own path and IPC.
+   */
+  function attachReviewHost(win) {
+    try {
+      const review = require("../../clawd-week-review");
+      if (review && typeof review.setClawdWeekReviewHost === "function") {
+        review.setClawdWeekReviewHost(win.webContents, () => {
+          if (menuWin === win) close(false);
+        });
+        return () => {
+          try {
+            if (typeof review.clearClawdWeekReviewHost === "function") {
+              review.clearClawdWeekReviewHost(win.webContents);
+            }
+          } catch { /* the module may already be gone */ }
+        };
+      }
+    } catch {
+      // A build without AIPA's week review has nothing to host; the standalone
+      // window remains the path for review notices and the pet's own menu.
+    }
+    return () => {};
+  }
+
   function reveal() {
     if (!menuWin || menuWin.isDestroyed() || menuWin.isVisible()) return;
     clearRevealTimer();
@@ -327,6 +358,7 @@ module.exports = function initPetMenu(ctx) {
     // notice's session) hands off to AIPA.
     const detachBriefHost = attachBriefHost(win);
     const detachNoticeHost = attachNoticeHost(win);
+    const detachReviewHost = attachReviewHost(win);
 
     if (isWin) win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
     if (isLinux) win.setSkipTaskbar(true);
@@ -344,6 +376,7 @@ module.exports = function initPetMenu(ctx) {
       // even when a newer menu has already replaced this one.
       detachBriefHost();
       detachNoticeHost();
+      detachReviewHost();
       if (!isCurrent()) return;
       clearRevealTimer();
       menuWin = null;

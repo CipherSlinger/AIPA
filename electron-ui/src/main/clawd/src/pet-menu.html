@@ -910,6 +910,7 @@ body { position: relative; }
 <script src="i18n.js"></script>
 <script src="pet-brief-panel.js"></script>
 <script src="pet-notice-panel.js"></script>
+<script src="pet-review-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -971,6 +972,13 @@ body { position: relative; }
         return window.PetNoticePanel.mount(host, hostApi);
       },
     },
+    review: {
+      id: "review",
+      mount: function (host, hostApi) {
+        if (!window.PetReviewPanel || typeof window.PetReviewPanel.mount !== "function") return null;
+        return window.PetReviewPanel.mount(host, hostApi);
+      },
+    },
   };
   // The hosted window is the column-only 272px plus the panel lane and its
   // margin; the panel's own height is reported by its module and clamped here.
@@ -991,16 +999,23 @@ body { position: relative; }
   // before; the module and its IPC stay loaded either way, and nothing in the
   // notice centre's window path was deleted.
   var hostNotices = true;
+  // Contract T, third panel. The week review is hosted the same way. False
+  // hides the REVIEW row and leaves the standalone window as the only path
+  // (the review notices and the pet's own menu still open it); the module and
+  // its IPC stay loaded either way, and nothing in the review's window path
+  // was deleted.
+  var hostReview = true;
 
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   // HUD chrome the factory does not translate. The running indicator is drawn
   // here, so its word lives here too — keyed off the same `lang` the list uses,
-  // which means no extra payload key and no i18n import.
+  // which means no extra payload key and no i18n import. The REVIEW row has no
+  // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1044,6 +1059,9 @@ body { position: relative; }
     hide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12S6.6 6.6 12 6.6 20.8 12 20.8 12s-3.4 5.4-8.8 5.4S3.2 12 3.2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4.4 19.6 19.6 4.4"/></svg>',
     ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 5.4l6.2 6.6-6.2 6.6"/><path d="M12.4 18.6h7.4"/></svg>',
     brief: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.4" y="4.6" width="13.2" height="15" rx="1.4"/><path d="M9 3.2h6v3H9z"/><path d="M9 10h6M9 13.6h6M9 17.2h3.4"/></svg>',
+    // A clock face with a counter-clockwise arrow: the week review looks back,
+    // never forward, and the same glyph marks review notices.
+    review: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 12A7.6 7.6 0 1 0 12 4.4"/><path d="M12 4.4l2.6 1.7M12 4.4l2.6-1.7"/><path d="M12 8.1V12l2.6 1.5"/></svg>',
   };
 
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
@@ -1073,6 +1091,9 @@ body { position: relative; }
     // BRIEF answers "what is on my desk?" without opening AIPA: up to four
     // tasks, ordered needs-you → in-progress → ready → inbox.
     { action: "brief", key: "7", label: "brief", available: "brief", accent: "#f3af12", glyph: "brief", fallback: "Brief" },
+    // REVIEW is the week just ended. Hosted in place like the brief and the
+    // notice log; the standalone window remains the path for review notices.
+    { action: "review", key: "8", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
   ];
 
   var labels = {};
@@ -1284,7 +1305,9 @@ body { position: relative; }
         (meta.arc ? '<span class="arc" aria-hidden="true"></span>' : '') +
       '</span>' +
       '<span class="pill" aria-hidden="true" hidden></span>';
-    var labelText = labels[meta.label] || meta.fallback || meta.action;
+    // The factory's label table first; then the page's own HUD words (the
+    // review row has no factory label), then the static fallback.
+    var labelText = labels[meta.label] || inlineLabel(meta.label, meta.fallback) || meta.action;
     btn.querySelector(".label").textContent = labelText;
     btn.querySelector(".key").textContent = meta.key;
     // Labels longer than the flyout are ellipsized; keep the full word on hover.
@@ -1617,6 +1640,9 @@ body { position: relative; }
     for (var j = 0; j < NESTED_PETALS.length; j++) {
       var nested = NESTED_PETALS[j];
       if (nested.available && available[nested.available] === false) continue;
+      // The review row exists only while the menu hosts it. With the flag off,
+      // the standalone window is the review's path (notices and the pet menu).
+      if (nested.action === "review" && !hostReview) continue;
       var nbtn = makePetal(nested, nestedOrder++, true);
       if (nested.badge) setBadge(nbtn, unread);
       nestedLayerPetals.appendChild(nbtn);
@@ -1902,6 +1928,13 @@ body { position: relative; }
     // the standalone window — is kept.
     if (hostNotices && btn.dataset.action === "notices" && view === "nested") {
       if (openPanel("notices")) return;
+    }
+    // REVIEW is hosted in place too. If the slot cannot take it (a module that
+    // failed to load), the menu stays on the column rather than closing onto a
+    // standalone window it cannot ask for from here.
+    if (hostReview && btn.dataset.action === "review" && view === "nested") {
+      openPanel("review");
+      return;
     }
     dismiss(btn.dataset.action);
   }

@@ -61,3 +61,18 @@ contextBridge.exposeInMainWorld("noticeCenterAPI", {
   close: (options) => ipcRenderer.send("notice-center:close", options),
   reportHeight: (height) => ipcRenderer.send("pet-menu-panel-height", height),
 });
+
+// The same surface the standalone week review gets from preload-week-review.js.
+// The hosted module is the same render path, so its load/action/copy channels,
+// action ids and payloads stay unchanged. Two hosting differences:
+//   - a height report goes to the menu's own geometry, not a window of its own;
+//   - the panel's last close returns to the icon column itself, so main keeps
+//     the menu alive. `week-review:close` stays exposed for the window path and
+//     for a hosted page that ever sends it; main routes it through the host.
+contextBridge.exposeInMainWorld("weekReviewAPI", {
+  load: (offset) => ipcRenderer.invoke("week-review:load", offset),
+  action: (action) => ipcRenderer.invoke("week-review:action", action),
+  copy: (text) => ipcRenderer.invoke("week-review:copy", text),
+  close: () => ipcRenderer.send("week-review:close"),
+  reportHeight: (height) => ipcRenderer.send("pet-menu-panel-height", height),
+});

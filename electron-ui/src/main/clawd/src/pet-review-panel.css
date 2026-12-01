@@ -1,0 +1,731 @@
+/* pet-review-panel.css — the week review, hosted in the pet menu.
+ *
+ * The review's own layout, with its window frame removed: no background plate,
+ * no cut corners, no scan sweep, no grid, no close button. The panel is a
+ * shadow tree, so these selectors cannot leak into the menu; the custom
+ * properties it reads (--amber, --text, --muted, --row-bg, --head-bg) are the
+ * menu's own tokens, inherited through the shadow boundary.
+ *
+ * The grammar is the brief and notice panels' grammar, not a third one:
+ * the same 10/12px card padding, the same quiet header with a 5px dot and an
+ * uppercase eyebrow, the same hairline rules, the same flat row slabs, and
+ * amber as the only interaction colour. The stat tiles and the day columns are
+ * flat hairline rectangles here rather than the standalone card's cut-corner
+ * HUD chips, so the review reads as one surface with the rest of the menu.
+ *
+ * Light/dark follows the menu's `data-mode`, not the pet's separate SAO/Clawd
+ * skins. Amber is a fill and a border; it is not a text ink on white, so the
+ * light skin deepens the interaction ink (`--accent-ink`) and the chart's bar
+ * ink (`--bar-peak`/`--bar-quiet`) until each clears its floor.
+ */
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --accent: var(--amber, #f3af12);
+  --accent-ink: var(--amber, #f3af12);
+  --ease: var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  --surface: var(--row-bg, rgba(12, 24, 28, 0.94));
+  --head-surface: var(--head-bg, rgba(12, 24, 28, 0.97));
+  --key-border: color-mix(in srgb, var(--text) 24%, transparent);
+  --scroll-thumb: color-mix(in srgb, var(--accent) 34%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--accent) 54%, transparent);
+  --good: #57d98a;
+  --good-ink: #57d98a;
+  --alert: #ffb454;
+  --alert-ink: #ffb454;
+  /* The chart's two non-text inks: the peak day and every other finished day.
+     Both are measured against the chart's own row slab. */
+  --bar-peak: var(--accent);
+  --bar-quiet: color-mix(in srgb, var(--accent) 62%, transparent);
+  --baseline: color-mix(in srgb, var(--muted) 58%, transparent);
+  /* The 2px row rail and the 5px late dot are state cues, not decoration, so
+     they share the non-text floor. */
+  --rail: var(--accent);
+  --rail-alert: var(--alert);
+  --nav-size: 20px;
+  color: var(--text);
+}
+
+/* Daylight: the same hues deepened so the interaction ink, the selected ring,
+   the bar inks and the late dot all clear 3:1 against the white slab. The
+   text inks (--alert-ink, --good-ink) are deepened for the 4.5:1 text floor. */
+:host([data-mode="light"]) {
+  --accent-ink: #7a5000;
+  --good: #1a7f4b;
+  --good-ink: #14663b;
+  --alert: #b04a00;
+  --alert-ink: #8a3c00;
+  --bar-peak: #8a5b00;
+  --bar-quiet: color-mix(in srgb, #8a5b00 78%, transparent);
+  --baseline: color-mix(in srgb, var(--muted) 78%, transparent);
+  --rail: #8a5b00;
+  --rail-alert: #b04a00;
+}
+
+/* ── Panel ────────────────────────────────────────────────────────────────── */
+/* No frame: the menu's surface is the surface. The card fills the slot and
+   lets the body scroll, so a long week never pushes the strip out. */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 12px 10px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  filter: none;
+  clip-path: none;
+  text-shadow: none;
+  opacity: 0;
+  transition: opacity 120ms linear;
+  outline: none;
+  font-family: inherit;
+}
+.panel.visible { opacity: 1; }
+
+.head,
+.body,
+.action-strip,
+.foot { position: relative; z-index: 1; }
+
+/* Only the body may shrink when the card is at its height cap; everything else
+   keeps its intrinsic size so the strip and the footer stay reachable. */
+.head,
+.action-strip,
+.foot { flex: none; }
+
+/* ── Title bar ────────────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px 9px;
+  border-bottom: 1px solid var(--hairline);
+  /* The menu's header surface, so the eyebrow and range stay legible over a
+     photograph, not just a flat desktop. */
+  background: var(--head-surface);
+}
+.head-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.title {
+  /* Grow into the middle so the next-week button lands at the header's right
+     edge, however short the title is. The text itself stays left-aligned. */
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+/* The 5px flat dot the other two hosted panels carry in their eyebrow. */
+.title::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: currentColor;
+}
+.range {
+  /* Prev button + gap + dot + gap: the date sits under the title's word. */
+  padding-left: calc(var(--nav-size) + 8px + 5px + 6px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Scrolling body ───────────────────────────────────────────────────────── */
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 2px 2px 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.body.scrolling { scrollbar-color: var(--scroll-thumb) transparent; }
+.body::-webkit-scrollbar { width: 6px; }
+.body::-webkit-scrollbar-track { background: transparent; }
+.body::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+}
+.body.scrolling::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
+.body.scrolling::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+
+/* ── Stat strip ───────────────────────────────────────────────────────────── */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+.stat {
+  min-width: 0;
+  padding: 7px 8px 6px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+}
+.stat-num {
+  display: block;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.stat[data-zero="true"] .stat-num { opacity: 0.7; }
+.stat-cap {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.stat.alert {
+  border-color: color-mix(in srgb, var(--alert) 42%, transparent);
+  background: color-mix(in srgb, var(--alert) 8%, var(--surface));
+}
+.stat.alert .stat-num { color: var(--alert-ink); }
+
+/* "Past due" is a toggle: pressing it narrows the desk list to the late rows.
+   It keeps the tile's geometry and adds only the pointer, the amber ring the
+   selected day column uses while pressed, and hover/focus rings. A tile with
+   nothing past due is disabled rather than opening onto an empty list. */
+button.stat {
+  appearance: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+button.stat:disabled { cursor: default; }
+.stat-btn:hover:not(:disabled),
+.stat-btn:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  outline: 1px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+.stat-btn.selected {
+  outline: 1px solid var(--accent-ink);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+}
+/* The alert skin keeps its own fill while pressed; the ring alone says the
+   tile is on, so the late count never loses its warning colour. */
+.stat-btn.alert.selected {
+  background: color-mix(in srgb, var(--alert) 14%, var(--surface));
+}
+
+/* The comparison line: one quiet sentence under the tiles. Its arrow carries
+   the direction ink; the sentence itself stays muted. */
+.compare {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 14px;
+  margin-top: 7px;
+  padding: 0 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cmp-arrow {
+  flex: none;
+  width: 9px;
+  text-align: center;
+  font-size: 8px;
+  line-height: 1;
+  color: var(--muted);
+}
+.cmp-arrow.more { color: var(--good-ink); }
+.cmp-arrow.fewer { color: var(--alert-ink); }
+.cmp-arrow.same,
+.cmp-arrow.none { color: var(--muted); }
+.cmp-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ── Seven-day chart ──────────────────────────────────────────────────────── */
+.chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 8px;
+  padding: 6px 4px 5px;
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+}
+.day-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.day-count {
+  height: 12px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.day-col.zero .day-count { visibility: hidden; }
+.day-col.peak .day-count { color: var(--text); }
+.bar-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 50px;
+}
+.bar-fill {
+  width: 16px;
+  max-width: 72%;
+  border-radius: 1px;
+  transform-origin: bottom;
+  background: var(--bar-quiet);
+}
+/* The peak day(s) are the chart's single visual anchor: the full bar ink.
+   Every other finished day is the quiet ink, a zero day a flat baseline. */
+.day-col.peak .bar-fill { background: var(--bar-peak); }
+.day-col.zero .bar-fill {
+  height: 2px !important;
+  width: 70%;
+  border-radius: 1px;
+  background: var(--baseline);
+  animation: none;
+  transform: none;
+}
+.day-label {
+  overflow: hidden;
+  max-width: 100%;
+  white-space: nowrap;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.day-col.peak .day-label { color: var(--text); }
+
+/* A day with finished tasks is a real button: clicking (or Enter/Space on the
+   focused column) narrows the finished list to that day. The reset keeps the
+   existing flex column and bar track geometry; only the interaction is new. */
+button.day-col {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  transition: background 110ms ease;
+}
+button.day-col:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+button.day-col:focus-visible {
+  outline: 1px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+/* Selected day: the amber ring both skins share. The ring is the state; the
+   columns are never dimmed, so no text is ever pushed below its floor. */
+.day-col.selected {
+  outline: 1px solid var(--accent-ink);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.day-col.selected .day-label,
+.day-col.selected .day-count { color: var(--text); }
+
+/* Bars grow once on first paint; a repaint or resize never replays it. */
+.chart.grow .bar-fill { animation: barGrow 480ms var(--ease) both; }
+@keyframes barGrow {
+  from { transform: scaleY(0); }
+  to   { transform: scaleY(1); }
+}
+
+/* ── Lists ────────────────────────────────────────────────────────────────── */
+.section { margin-top: 10px; }
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 2px 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.section-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--hairline);
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.row {
+  appearance: none;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid transparent;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+/* Accent rail, kept out of the grid so it can sit at the row's edge. */
+.row::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  background: var(--rail);
+  opacity: 0.9;
+}
+.row.open-row.overdue::before { background: var(--rail-alert); }
+.row:hover {
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.row:focus-visible,
+.row.kb-focus {
+  outline: 1px solid var(--accent-ink);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+.row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+/* The 5px late dot: the same row marker the brief and notice panels use. */
+.row-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--rail-alert);
+  align-self: center;
+}
+.row-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.row-mult {
+  flex: none;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.row-day {
+  flex: none;
+  white-space: nowrap;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.due {
+  flex: none;
+  max-width: 110px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 1px 6px;
+  border: 1px solid var(--hairline);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.due.warn {
+  border-color: color-mix(in srgb, var(--alert) 44%, transparent);
+  background: color-mix(in srgb, var(--alert) 9%, transparent);
+  color: var(--alert-ink);
+}
+/* The due chip and the row's action buttons share the row's trailing cell.
+   Each button is a real control (Tab reaches it) but stays visually quiet, so
+   the row still reads as one task. Done comes before Tomorrow. */
+.row-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.action-btn {
+  appearance: none;
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid var(--key-border);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.action-btn:hover,
+.action-btn:focus-visible {
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.action-btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+
+.more-line {
+  margin: 3px 2px 0;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The active day filter. It sits between the finished heading and its rows,
+   reads "<weekday> · <shown> ×", and clears the filter when clicked. */
+.filter-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 2px 6px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  outline: none;
+}
+.filter-chip:hover,
+.filter-chip:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 68%, transparent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.filter-chip:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+
+.empty {
+  padding: 9px 4px 11px;
+  font-size: 9.5px;
+  font-style: italic;
+  line-height: 1.45;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+/* ── Footer ───────────────────────────────────────────────────────────────── */
+.foot {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--hairline);
+}
+.btn {
+  appearance: none;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--key-border);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+.btn.primary {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  color: var(--accent-ink);
+}
+.btn:hover,
+.btn:focus-visible {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
+}
+.btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+/* The last control owns the right edge; Copy stays beside it. */
+.foot .btn:last-child { margin-left: auto; }
+
+/* The action strip: one slim row between the scrolling body and the footer,
+   shared by both open-row gestures. It re-measures the slot after it appears. */
+.action-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--good) 42%, transparent);
+  background: color-mix(in srgb, var(--good) 8%, var(--surface));
+  color: var(--good-ink);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.action-strip.failed {
+  border-color: color-mix(in srgb, var(--alert) 44%, transparent);
+  background: color-mix(in srgb, var(--alert) 9%, var(--surface));
+  color: var(--alert-ink);
+}
+.action-undo {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  outline: none;
+}
+.action-undo:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Week navigation. The arrows are the same quiet chrome as the footer buttons,
+   sized down to an icon so they can bracket the title without disturbing it. */
+.btn.nav-btn {
+  flex: none;
+  width: var(--nav-size);
+  height: var(--nav-size);
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.nav-glyph {
+  display: block;
+  line-height: 1;
+}
+.btn:disabled {
+  cursor: default;
+  opacity: 0.34;
+}
+.btn:disabled:hover {
+  color: var(--muted);
+  background: none;
+  border-color: var(--key-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  .chart.grow .bar-fill { animation: none; }
+  button.day-col,
+  .row,
+  .action-btn,
+  .btn { transition: none; }
+}
