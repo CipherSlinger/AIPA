@@ -168,6 +168,37 @@ module.exports = function initPetMenu(ctx) {
     return () => {};
   }
 
+  /**
+   * Let the notice centre's existing IPC answer requests from this menu window.
+   * The channels, action ids, copy path and painted-rows read rule are
+   * unchanged; only the sender is admitted. An action that would otherwise
+   * destroy the standalone window — Open, Open task — closes the menu instead.
+   * The notice log's own Escape returns to the icon column before any of this:
+   * the panel calls the slot's close, so the window is never asked to go away.
+   * The standalone notice-centre window keeps its own path and IPC.
+   */
+  function attachNoticeHost(win) {
+    try {
+      const notices = require("../../clawd-notice-center");
+      if (notices && typeof notices.setClawdNoticeCenterHost === "function") {
+        notices.setClawdNoticeCenterHost(win.webContents, () => {
+          if (menuWin === win) close(false);
+        });
+        return () => {
+          try {
+            if (typeof notices.clearClawdNoticeCenterHost === "function") {
+              notices.clearClawdNoticeCenterHost(win.webContents);
+            }
+          } catch { /* the module may already be gone */ }
+        };
+      }
+    } catch {
+      // A standalone pet build without AIPA's notice centre has nothing to
+      // host; the NOTICES row is not offered there either.
+    }
+    return () => {};
+  }
+
   function reveal() {
     if (!menuWin || menuWin.isDestroyed() || menuWin.isVisible()) return;
     clearRevealTimer();
@@ -290,10 +321,12 @@ module.exports = function initPetMenu(ctx) {
     // "closed" or reveal-timeout handler fire against the *new* window.
     const win = menuWin;
     const isCurrent = () => menuWin === win;
-    // The brief's IPC registers once for the app's lifetime; this window is
-    // the sender it accepts while the menu is up. The callback closes this menu
-    // when a brief action (open task, start, open tasks) hands off to AIPA.
+    // The brief and notice centre IPCs register once for the app's lifetime;
+    // this window is the sender they accept while the menu is up. A callback
+    // closes this menu when an action (open task, start, open tasks, open a
+    // notice's session) hands off to AIPA.
     const detachBriefHost = attachBriefHost(win);
+    const detachNoticeHost = attachNoticeHost(win);
 
     if (isWin) win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
     if (isLinux) win.setSkipTaskbar(true);
@@ -310,6 +343,7 @@ module.exports = function initPetMenu(ctx) {
       // The host registration is per-window, not per-menu-instance; clear it
       // even when a newer menu has already replaced this one.
       detachBriefHost();
+      detachNoticeHost();
       if (!isCurrent()) return;
       clearRevealTimer();
       menuWin = null;

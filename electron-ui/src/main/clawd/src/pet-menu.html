@@ -902,8 +902,14 @@ body { position: relative; }
   <div class="hint" id="hint"></div>
 </div>
 <!-- Hosted panel modules. Each one registers itself on window.PetBriefPanel /
-     the slot registry below; only the ones the menu can host are loaded. -->
+     window.PetNoticePanel and the slot registry below; only the ones the menu
+     can host are loaded. The notice log reuses the pet's shared string table,
+     which the standalone page loads as plain scripts; load the same two here
+     so `window.clawdI18n` resolves identically inside the hosted panel. -->
+<script src="aipa-strings.js"></script>
+<script src="i18n.js"></script>
 <script src="pet-brief-panel.js"></script>
+<script src="pet-notice-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -958,6 +964,13 @@ body { position: relative; }
         return window.PetBriefPanel.mount(host, hostApi);
       },
     },
+    notices: {
+      id: "notices",
+      mount: function (host, hostApi) {
+        if (!window.PetNoticePanel || typeof window.PetNoticePanel.mount !== "function") return null;
+        return window.PetNoticePanel.mount(host, hostApi);
+      },
+    },
   };
   // The hosted window is the column-only 272px plus the panel lane and its
   // margin; the panel's own height is reported by its module and clamped here.
@@ -973,6 +986,11 @@ body { position: relative; }
   // The factory's internal flag. False keeps the BRIEF row on the standalone
   // window path (its old behaviour) while the panel module stays loaded.
   var hostBrief = true;
+  // Contract T, second panel. The notice log is hosted the same way. False puts
+  // the NOTICES row back on the standalone notice-centre window, exactly as
+  // before; the module and its IPC stay loaded either way, and nothing in the
+  // notice centre's window path was deleted.
+  var hostNotices = true;
 
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -1159,6 +1177,9 @@ body { position: relative; }
     panel = { id: id, controller: null, height: PANEL_MIN_HEIGHT };
     var hostEl = document.createElement("div");
     hostEl.className = "brief-panel";
+    // Which guest is in the slot, for a later panel switch and for harnesses.
+    // The styling hook stays the generic `.brief-panel` (the slot itself).
+    hostEl.dataset.panel = id;
     panelSlot.appendChild(hostEl);
 
     var controller = null;
@@ -1875,6 +1896,12 @@ body { position: relative; }
     // standalone window — is kept.
     if (hostBrief && btn.dataset.action === "brief" && view === "nested") {
       if (openPanel("brief")) return;
+    }
+    // NOTICES is hosted in place too. If the slot cannot take it (an older
+    // build with no panel module), the legacy path — close the menu and open
+    // the standalone window — is kept.
+    if (hostNotices && btn.dataset.action === "notices" && view === "nested") {
+      if (openPanel("notices")) return;
     }
     dismiss(btn.dataset.action);
   }

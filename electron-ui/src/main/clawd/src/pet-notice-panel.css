@@ -1,0 +1,885 @@
+/* pet-notice-panel.css — the notice log, hosted in the pet menu.
+ *
+ * The log's own layout, with its window frame removed: no background plate, no
+ * cut corners, no scan sweep and no close button. The panel is a shadow tree,
+ * so these selectors cannot leak into the menu; the custom properties it reads
+ * (--amber, --text, --muted, --row-bg, --head-bg, --col-border) are the menu's
+ * own tokens, inherited through the shadow boundary. Light/dark follows the
+ * menu's `data-mode`, not the pet's separate SAO/Clawd skins: a hosted panel
+ * belongs to the menu it sits in.
+ *
+ * The interaction chrome (chips, search, focus rings, ghost buttons) uses the
+ * menu's amber. A row's icon, unread dot, rail and action strip keep their
+ * kind colour — that colour says what the notice is about, not what the
+ * surface is. Every kind colour meets 3:1 against its own row slab in both
+ * modes (light inks are deepened for the white row).
+ */
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --accent: var(--amber, #f3af12);
+  --ease: var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  /* Amber is a fill and a border; on white it is not a text ink. The light
+     override deepens it for labels that must be read. */
+  --accent-ink: var(--amber, #f3af12);
+  --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  --surface: var(--row-bg, rgba(12, 24, 28, 0.94));
+  --head-surface: var(--head-bg, rgba(12, 24, 28, 0.97));
+  --scroll-thumb: color-mix(in srgb, var(--accent) 32%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--accent) 52%, transparent);
+  --key-border: color-mix(in srgb, var(--text) 24%, transparent);
+  --fade-to: rgba(12, 24, 28, 0.94);
+  --read-ink: color-mix(in srgb, var(--text) 80%, var(--muted));
+  --danger: #ff5d5d;
+  --danger-ink: #ff8a8a;
+  /* Kind inks: one semantic accent per notice kind, matching update-bubble.js.
+     Dark values are the original neon set, all >4.8:1 on the dark row slab. */
+  --k-system: #3fe0c8;
+  --k-info: #58a6ff;
+  --k-success: #57d98a;
+  --k-warning: #f0b429;
+  --k-error: #ff5d5d;
+  --k-quest: #b98cff;
+  --k-approval: #58a6ff;
+  --k-clarification: #3fe0c8;
+  --k-due: #8ea9c9;
+  --k-review: #e0b25c;
+  color: var(--text);
+}
+
+/* Daylight: the same hues deepened so each rail/icon/dot still clears 3:1 on
+   the white row slab (6% kind tint included). The worst is ~3.7:1. */
+:host([data-mode="light"]) {
+  --accent-ink: #8a5b00;
+  --fade-to: rgba(255, 255, 255, 0.94);
+  --danger: #c0272d;
+  --danger-ink: #a61b1b;
+  --k-system: #0b7c74;
+  --k-info: #1d5fbf;
+  --k-success: #1a7f4b;
+  --k-warning: #9a5400;
+  --k-error: #c0272d;
+  --k-quest: #6b3fb5;
+  --k-approval: #1d5fbf;
+  --k-clarification: #0b7c74;
+  --k-due: #46627f;
+  --k-review: #8a5b00;
+}
+
+/* ── Panel ────────────────────────────────────────────────────────────────── */
+/* No frame: the menu's surface is the surface. The card fills the slot and
+   lets the list scroll, so a long log never pushes the strip out. */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 12px 10px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  filter: none;
+  clip-path: none;
+  text-shadow: none;
+  opacity: 0;
+  transition: opacity 120ms linear;
+  outline: none;
+  font-family: inherit;
+}
+.panel.visible { opacity: 1; }
+
+.head,
+.filters,
+.search,
+.list-wrap,
+.empty,
+.strip { position: relative; z-index: 1; }
+
+/* Only the list lane may shrink when the card is at its height cap; everything
+   else keeps its intrinsic size so the strip stays reachable. */
+.head,
+.filters,
+.search,
+.empty,
+.strip { flex: none; }
+
+/* ── Title bar ────────────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px 9px;
+  border-bottom: 1px solid var(--hairline);
+  /* The menu's header surface, so the eyebrow and count stay legible over a
+     photograph, not just a flat desktop. */
+  background: var(--head-surface);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.eyebrow::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: currentColor;
+  flex: none;
+}
+.count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 1px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.count[data-zero="true"] {
+  opacity: 0.55;
+  border-color: color-mix(in srgb, var(--muted) 30%, transparent);
+  color: var(--muted);
+}
+.spacer { flex: 1; }
+.ghost {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 5px 6px;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, opacity 140ms ease;
+}
+.ghost:hover:not(:disabled),
+.ghost:focus-visible:not(:disabled) { color: var(--accent-ink); }
+.ghost:focus-visible:not(:disabled) {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+.ghost:disabled { opacity: 0.45; cursor: default; }
+
+/* ── Filter chips ─────────────────────────────────────────────────────────── */
+.filters {
+  display: flex;
+  gap: 5px;
+  padding: 8px 2px;
+  /* One strip, scrolled sideways. Wrapping would give the chip bar a second
+     row whenever a new kind showed up, pushing every notice down with it. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.filters::-webkit-scrollbar { display: none; }
+.filters.is-overflow {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent);
+}
+.chip {
+  appearance: none;
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 4px 7px;
+  flex: 0 0 auto;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.chip:hover { color: var(--text); }
+.chip:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.chip[aria-selected="true"] {
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* ── Search ───────────────────────────────────────────────────────────────── */
+/* One slim row under the chips: the slot is already carrying a header, chips,
+   list and strip, so the field stays inside the row rather than taking a
+   second line or expanding on focus. */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  margin: 0 2px 8px;
+  padding: 0 7px;
+  border: 1px solid var(--hairline);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 3.5%, transparent), color-mix(in srgb, var(--accent) 3.5%, transparent)),
+    var(--surface);
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)),
+    var(--surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.search-glyph {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  transition: color 140ms ease;
+}
+.search:focus-within .search-glyph { color: var(--accent-ink); }
+.search-glyph svg { display: block; width: 100%; height: 100%; }
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  outline: none;
+  caret-color: var(--accent);
+  /* The page turns selection off globally; the query still needs a caret and
+     drag-select. */
+  user-select: text;
+}
+.search-input::placeholder {
+  color: var(--muted);
+  opacity: 0.78;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+/* The "/" affordance is a keycap, not chrome: it disappears once the field is
+   focused (caret is the cursor) or holds a query. */
+.search-hint {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--key-border);
+  border-radius: 1px;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 13px;
+  opacity: 0.7;
+}
+.search:focus-within .search-hint,
+.search.has-query .search-hint { display: none; }
+.search-clear {
+  appearance: none;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--key-border);
+  border-radius: 1px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.search.has-query .search-clear { display: inline-flex; }
+.search-clear:hover,
+.search-clear:focus-visible {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* ── Rows ──────────────────────────────────────────────────────────────────── */
+/* The list lane takes the card's remaining height and scrolls; the wrapper
+   carries the bottom fade so a long history reads as continuing rather than
+   as a hard cut across the last record. */
+.list-wrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.list-wrap::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 12px;
+  bottom: 0;
+  height: 28px;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent, var(--fade-to));
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.panel.is-scrollable .list-wrap::after { opacity: 1; }
+.list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+.list:empty { display: none; }
+.list::-webkit-scrollbar { width: 6px; }
+.list::-webkit-scrollbar-track { background: transparent; }
+.list::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 3px;
+}
+.list::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+
+/* ── Day headers ──────────────────────────────────────────────────────────── */
+/* Section separators, not rows: no data-id, no tabindex, so visibleRows() and
+   the filter never see them. They stick to .list, which is the scroll
+   container; .list carries no top padding, so top: 0 sits flush with the
+   scrollport and the group's first row can never peek above the label.
+   One quiet line: label, hairline rule, right-aligned row count. The label and
+   the count are flex:none and nowrap, so the 384px slot never wraps them in
+   any language; only the rule stretches. */
+.day {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 4px 0 12px;
+  color: var(--muted);
+  /* Opaque enough to mask the rows sliding under it, close enough to the
+     panel slab that the band does not read as a separate surface. */
+  background: var(--head-surface);
+  cursor: default;
+}
+.day-label {
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.day-rule {
+  flex: 1;
+  min-width: 8px;
+  height: 1px;
+  background: var(--hairline);
+  opacity: 0.8;
+}
+.day-count {
+  flex: none;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  /* Section counts line up down the column as the list grows. */
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.row {
+  --k: var(--k-system);
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 40px;
+  align-items: start;
+  gap: 9px;
+  padding: 8px 4px 8px 12px;
+  /* scrollIntoView({block:"nearest"}) from the keyboard model must leave the
+     sticky header's 26px visible, so nudge the row clear of it. */
+  scroll-margin-top: 26px;
+  border: 1px solid transparent;
+  /* The kind tint stays; the menu's own row slab keeps the text readable over
+     whatever desktop is behind the transparent window. */
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--k) 6%, transparent), transparent 62%),
+    var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+/* Accent rail. Kept out of the grid so it can bleed to the panel edge. */
+.row::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  background: var(--k);
+  opacity: 0.55;
+}
+.row:hover {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--k) 13%, transparent), transparent 72%),
+    var(--surface);
+  /* Interaction is amber; the tint still says which kind the row is. */
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.row.selected,
+.row:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -1px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--k) 15%, transparent), transparent 78%),
+    var(--surface);
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--k);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--k) 50%, transparent));
+}
+.icon svg { display: block; width: 100%; height: 100%; }
+
+.body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--k);
+  box-shadow: 0 0 7px var(--k);
+}
+.row[data-read="true"] .dot { opacity: 0; }
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+.row[data-read="true"] .title {
+  color: var(--read-ink);
+  font-weight: 600;
+  opacity: 0.95;
+}
+.msg {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.row[data-read="true"] .msg { opacity: 0.8; }
+
+/* A notice that became a task carries a quiet chip on its title line. It is
+   information, not a control: meta-sized chrome with no hover/focus state, and
+   it never claims a row of its own. The label is flex:none and the chip refuses
+   to shrink below its content, so a squeezed row still says "Task" even when
+   the stored title has ellipsized down to nothing. */
+.task-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  max-width: 46%;
+  height: 14px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--k) 22%, transparent);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--k) 6%, transparent);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.task-chip-label { flex: none; opacity: 0.78; }
+.task-chip-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--read-ink);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.time {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.dismiss {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--key-border);
+  border-radius: 1px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  opacity: 0;
+  transition: opacity 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.row:hover .dismiss,
+.row.selected .dismiss,
+.row:focus-within .dismiss { opacity: 1; }
+.dismiss:hover,
+.dismiss:focus-visible {
+  color: var(--danger-ink);
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+/* ── Expand / detail / actions ────────────────────────────────────────────── */
+/* The chevron lives in the title line so a collapsed row keeps its 48px
+   rhythm; the side column is already time + dismiss. */
+.expand {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  outline: none;
+  opacity: 0.5;
+  transition: opacity 140ms ease, color 140ms ease, filter 140ms ease;
+}
+.expand svg {
+  display: block;
+  width: 11px;
+  height: 11px;
+  transition: transform 0.16s var(--ease);
+}
+.row:hover .expand,
+.row.selected .expand,
+.row:focus-within .expand { opacity: 1; }
+.expand:hover,
+.expand:focus-visible {
+  color: var(--accent-ink);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 55%, transparent));
+}
+.row.expanded .expand svg { transform: rotate(180deg); }
+
+/* The message loses its two-line clamp only while the row is open; the list
+   still scrolls, so a long notice cannot grow the window past its cap. */
+.row.expanded {
+  border-color: color-mix(in srgb, var(--k) 30%, transparent);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--k) 12%, transparent), transparent 82%),
+    var(--surface);
+}
+.row.expanded .msg {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.detail {
+  display: none;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 3px;
+  /* The body column starts after the 18px icon and its 9px gap. The expanded
+     half is not reading text, it is chrome — meta, facts, the action strip —
+     so it reclaims that column instead of wrapping a four-button strip. */
+  margin-left: -27px;
+  width: calc(100% + 27px);
+  padding-top: 7px;
+  border-top: 1px solid color-mix(in srgb, var(--k) 22%, transparent);
+  cursor: default;
+}
+.row.expanded .detail { display: flex; }
+
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.meta-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.meta-label {
+  flex: none;
+  min-width: 42px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.meta-value {
+  min-width: 0;
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  color: var(--read-ink);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+}
+.fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.fact-label {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.fact-value {
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: var(--read-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Accent rail by kind, the same grammar as the row rail. */
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, var(--k) 55%, transparent);
+}
+.act {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 21px;
+  padding: 4px 5px;
+  border: 1px solid color-mix(in srgb, var(--k) 28%, transparent);
+  background: color-mix(in srgb, var(--k) 3.5%, transparent);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.act:hover:not(:disabled),
+.act:focus-visible:not(:disabled) {
+  color: var(--k);
+  border-color: color-mix(in srgb, var(--k) 62%, transparent);
+  background: color-mix(in srgb, var(--k) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 62%, transparent);
+}
+.act:disabled { opacity: 0.45; cursor: default; }
+.act--primary {
+  color: var(--k);
+  border-color: color-mix(in srgb, var(--k) 48%, transparent);
+}
+.act--danger:hover:not(:disabled),
+.act--danger:focus-visible:not(:disabled) {
+  color: var(--danger-ink);
+  border-color: color-mix(in srgb, var(--danger) 62%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+/* Transient result of Copy / Save. It stays visible on a collapsed row too,
+   so a keyboard `c` reports success without forcing the row open. */
+.row-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.row-status[data-tone="ok"] { color: color-mix(in srgb, var(--k) 70%, var(--text)); }
+.row-status[data-tone="error"] { color: var(--danger-ink); }
+.status-action {
+  appearance: none;
+  padding: 2px 5px;
+  border: 1px solid color-mix(in srgb, var(--k) 48%, transparent);
+  background: none;
+  color: var(--k);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease, box-shadow 140ms ease;
+}
+.status-action:hover,
+.status-action:focus-visible {
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 55%, transparent);
+}
+
+/* Clear all is about the whole log, not one row, so its feedback is the same
+   row-status strip lifted under the list. It is the panel's only strip: a
+   later clear replaces the line rather than adding a second one. */
+.strip {
+  --k: var(--accent);
+  margin-top: 8px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.strip[data-tone="ok"] { color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
+.strip[data-tone="error"] {
+  --k: var(--danger-ink);
+  border-color: color-mix(in srgb, var(--danger) 34%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+.strip .status-action { flex: none; }
+
+/* One accent per kind, matching update-bubble.js. Light values are the
+   deepened variants above. */
+.row[data-kind="system"]        { --k: var(--k-system); }
+.row[data-kind="info"]          { --k: var(--k-info); }
+.row[data-kind="success"]       { --k: var(--k-success); }
+.row[data-kind="warning"]       { --k: var(--k-warning); }
+.row[data-kind="error"]         { --k: var(--k-error); }
+.row[data-kind="quest"]         { --k: var(--k-quest); }
+.row[data-kind="approval"]      { --k: var(--k-approval); }
+.row[data-kind="clarification"] { --k: var(--k-clarification); }
+.row[data-kind="due"]           { --k: var(--k-due); }
+.row[data-kind="review"]        { --k: var(--k-review); }
+
+/* A light slab needs the darker ink straight through; mixing toward the pale
+   text would wash an OK status back out. */
+:host([data-mode="light"]) .row-status[data-tone="ok"] { color: var(--k); }
+:host([data-mode="light"]) .strip[data-tone="ok"] {
+  /* The Undo control is text on the pale amber strip; amber itself would be a
+     fill against a near-white plate, so the whole strip takes the deepened ink. */
+  --k: var(--accent-ink);
+  color: #6b4a00;
+}
+
+/* ── Empty state ──────────────────────────────────────────────────────────── */
+.empty {
+  padding: 26px 0 30px;
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0.82;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  .list-wrap::after { transition: none; }
+  .row,
+  .chip,
+  .search,
+  .search-glyph,
+  .search-clear,
+  .dismiss,
+  .expand,
+  .act,
+  .status-action,
+  .ghost { transition: none; }
+  .expand svg { transition: none; }
+}

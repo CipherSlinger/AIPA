@@ -45,3 +45,19 @@ contextBridge.exposeInMainWorld("taskBriefAPI", {
   close: () => ipcRenderer.send("pet-menu-close"),
   reportHeight: (height) => ipcRenderer.send("pet-menu-panel-height", height),
 });
+
+// The same surface the standalone notice log gets from preload-notice-center.js.
+// The hosted module is the same render path, so its load/action/copy channels,
+// action ids and payloads stay unchanged. Two hosting differences:
+//   - a height report goes to the menu's own geometry, not a window of its own;
+//   - "close" is the notice log's marking close (the painted-rows rule), so it
+//     keeps the `notice-center:close` channel. The panel then returns to the
+//     icon column itself; main keeps the menu alive and only records the read.
+contextBridge.exposeInMainWorld("noticeCenterAPI", {
+  load: () => ipcRenderer.invoke("notice-center:load"),
+  action: (action) => ipcRenderer.invoke("notice-center:action", action),
+  copy: (id) => ipcRenderer.invoke("notice-center:copy", id),
+  onUpdate: (cb) => subscribe("notice-center:update", cb),
+  close: (options) => ipcRenderer.send("notice-center:close", options),
+  reportHeight: (height) => ipcRenderer.send("pet-menu-panel-height", height),
+});

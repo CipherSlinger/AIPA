@@ -182,6 +182,15 @@ let lastAnchor: ClawdNoticeCenterAnchor | null = null
 let clearedSnapshot: ClawdNoticeRecord[] | null = null
 /** Window to hand focus back to on an explicit close (not a click-away). */
 let previousFocus: BrowserWindow | null = null
+/**
+ * The pet menu that is currently hosting the notice log in its panel slot.
+ * Unlike `noticeWin`, the menu is not this module's to destroy: hosting
+ * borrows the same IPC, payload and store, and an action that would have
+ * destroyed the standalone window (Open / Open task) closes the menu instead.
+ * The panel's own Escape returns to the icon column on the page side, so the
+ * close channel only applies the read rule and drops the Undo offer there.
+ */
+let noticeHost: { webContents: WebContents; onClose: () => void } | null = null
 
 function clearRevealTimer(): void {
   if (!revealTimer) return
@@ -278,15 +287,24 @@ function emptyPayload(): ClawdNoticeCenterPayload {
   return { notices: [], lang: petLanguage(), unread: 0 }
 }
 
-function isSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
-  if (!noticeWin || noticeWin.isDestroyed()) return false
-  return BrowserWindow.fromWebContents(event.sender) === noticeWin
+function isHostSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
+  return !!noticeHost && !noticeHost.webContents.isDestroyed() &&
+    event.sender === noticeHost.webContents
 }
 
-/** Push a fresh payload to the open window. No-op when it is gone. */
+function isSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
+  if (noticeWin && !noticeWin.isDestroyed() &&
+      BrowserWindow.fromWebContents(event.sender) === noticeWin) return true
+  return isHostSender(event)
+}
+
+/** Push a fresh payload to the open surface (window or hosted panel). */
 function emitUpdate(payload: ClawdNoticeCenterPayload = buildPayload()): ClawdNoticeCenterPayload {
   if (noticeWin && !noticeWin.isDestroyed()) {
     try { noticeWin.webContents.send('notice-center:update', payload) } catch { /* closing */ }
+  }
+  if (noticeHost && !noticeHost.webContents.isDestroyed()) {
+    try { noticeHost.webContents.send('notice-center:update', payload) } catch { /* closing */ }
   }
   return payload
 }
@@ -463,6 +481,28 @@ function destroyWindow(restoreFocus: boolean, markRead = false, seenIds?: string
   previousFocus = null
   if (restoreFocus && restore && !restore.isDestroyed() && restore.isVisible()) {
     try { restore.focus() } catch { /* window may be on its way out */ }
+  }
+}
+
+/**
+ * Close whichever surface is showing the notice log. The standalone window
+ * destroys itself; a hosted panel has no window of its own, so the action's
+ * hand-off closes the menu that hosts it. Window lifecycle stays in
+ * `destroyWindow`; hosting only borrows the same gesture.
+ */
+function closeNoticeSurface(restoreFocus: boolean, markRead = false, seenIds?: string[]): void {
+  if (noticeWin && !noticeWin.isDestroyed()) {
+    destroyWindow(restoreFocus, markRead, seenIds)
+    return
+  }
+  const host = noticeHost
+  if (!host || host.webContents.isDestroyed()) return
+  if (markRead) {
+    try { markClawdNoticesRead(seenIds) } catch (err) { log.warn('Could not mark notices read:', err) }
+  }
+  clearedSnapshot = null
+  try { host.onClose() } catch (err) {
+    log.warn('Could not close the hosting menu:', err)
   }
 }
 
@@ -824,7 +864,7 @@ function handleAction(action: unknown): ClawdNoticeCenterPayload {
       // to land on and would otherwise only bring AIPA forward.
       if (record?.sourceKind === 'task-review' || record?.sourceKind === 'day-wrap') {
         if (openNoticeSource(record.sourceKind)) {
-          destroyWindow(false)
+          closeNoticeSurface(false)
           return buildPayload()
         }
         log.debug('The window behind a review notice did not open; falling back to focus')
@@ -840,7 +880,7 @@ function handleAction(action: unknown): ClawdNoticeCenterPayload {
       }
       const focused = focusAipaMainWindow(task ? { taskId: task.id } : { sessionId: record?.sessionId })
       if (focused) {
-        destroyWindow(false)
+        closeNoticeSurface(false)
       } else {
         // Nothing to focus: keep the log up and reflect the read state instead
         // of closing onto an unchanged desktop.
@@ -881,7 +921,7 @@ function handleAction(action: unknown): ClawdNoticeCenterPayload {
       // row) the list itself is still the honest destination.
       const taskId = typeof input.taskId === 'string' && input.taskId ? input.taskId : ''
       const focused = focusAipaMainWindow(taskId ? { taskId } : { openTasks: true })
-      if (focused) destroyWindow(false)
+      if (focused) closeNoticeSurface(false)
       else emitUpdate()
       return buildPayload()
     }
@@ -926,7 +966,7 @@ function handleAction(action: unknown): ClawdNoticeCenterPayload {
       return emitUpdate()
     }
     case 'close': {
-      destroyWindow(true, true)
+      closeNoticeSurface(true, true)
       return buildPayload()
     }
     default:
@@ -971,7 +1011,11 @@ function ensureIpc(): void {
   })
 
   ipcMain.on('notice-center:report-height', (event: Electron.IpcMainEvent, height: unknown) => {
-    if (!isSender(event)) return
+    // A hosted panel's height belongs to the menu's own geometry, which the
+    // page reports on `pet-menu-panel-height`; it must never resize the
+    // standalone window if one is somehow also up.
+    if (!noticeWin || noticeWin.isDestroyed()) return
+    if (event.sender !== noticeWin.webContents) return
     applyReportedHeight(height)
   })
 
@@ -989,11 +1033,49 @@ function ensureIpc(): void {
     const seen = Array.isArray(opts.seen)
       ? opts.seen.filter((id): id is string => typeof id === 'string' && !!id)
       : undefined
+
+    // A hosted panel has no window of its own: the page has already asked the
+    // menu's slot to return to the icon column, so main keeps the menu alive
+    // and only applies the read rule. Destroying here would take the whole
+    // menu away on Escape, and the column would never come back.
+    if (isHostSender(event) && (!noticeWin || noticeWin.isDestroyed())) {
+      if (opts.markRead !== false) {
+        try { markClawdNoticesRead(seen) } catch (err) { log.warn('Could not mark notices read:', err) }
+      }
+      // The Undo offer is tied to the panel that showed it; returning to the
+      // column ends that panel, so the clear stands.
+      clearedSnapshot = null
+      return
+    }
+
     destroyWindow(true, opts.markRead !== false, seen)
   })
 }
 
 // ── Public API ───────────────────────────────────────────────────────────────
+
+/**
+ * Admit one menu window as a notice-log host. Called when the pet menu opens,
+ * before its page can mount the panel. `onClose` is how an action that would
+ * have destroyed the standalone window (Open / Open task) closes the menu that
+ * hosts it. The IPC handlers are registered here too, so hosting does not
+ * depend on the standalone window ever having been opened.
+ */
+export function setClawdNoticeCenterHost(webContents: WebContents, onClose: () => void): void {
+  ensureIpc()
+  noticeHost = { webContents, onClose }
+}
+
+/** Release the host. Safe to call with a window that has already gone. */
+export function clearClawdNoticeCenterHost(webContents?: WebContents): void {
+  if (noticeHost && (!webContents || noticeHost.webContents === webContents)) {
+    noticeHost = null
+    // The offer belonged to the panel that showed it; a menu that closes
+    // without a marking close leaves the clear standing. A standalone window,
+    // if one is somehow still up, keeps its own offer.
+    if (!noticeWin || noticeWin.isDestroyed()) clearedSnapshot = null
+  }
+}
 
 /**
  * Open the notice centre beside the pet, or refresh and focus the existing
