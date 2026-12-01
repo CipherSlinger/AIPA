@@ -1735,6 +1735,18 @@
       }
     }
 
+    // Any remaining plain arrow stays here. Left/Right had no handler, and a
+    // short desk claimed no arrow at all, so both fell through to the menu's
+    // document handler, which walked focus out onto the icon column while this
+    // panel was still up — the keyboard left the dialog without closing it.
+    if (!event.altKey && !event.shiftKey &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight" ||
+         event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
     // Shift+1..4 starts a row, Alt+1..4 finishes it, the bare digit still opens
     // it. With Shift held `event.key` is the shifted glyph (Shift+1 is "!"),
     // and Alt+digit can vary by layout, so the physical digit comes from

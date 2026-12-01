@@ -1375,6 +1375,15 @@
         moveSelection(-1, inSearch);
         return;
       }
+      // Left/Right have no meaning in a one-dimensional log, but leaving them
+      // unclaimed let them bubble to the menu's document handler, which moved
+      // focus out of the panel onto the icon column while the panel stayed up —
+      // the keyboard silently left the dialog. Swallow them here.
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (event.key === "Enter") {
         var row = selectedRow();
         if (row) {
