@@ -58,11 +58,11 @@
    darkened for the 4.5:1 text floor. */
 :host([data-mode="light"]) {
   --accent-ink: #7a5000;
-  --ring: #8a5b00;
+  --ring: #7a5000;
   --caret: #7a5000;
-  --rail: #8a5b00;
+  --rail: #7a5000;
   --field-border: color-mix(in srgb, var(--text) 26%, transparent);
-  --row-active: color-mix(in srgb, var(--accent) 16%, transparent);
+  --row-active: color-mix(in srgb, var(--accent) 12%, transparent);
   --selection: color-mix(in srgb, var(--accent) 40%, transparent);
   --error: #b42318;
   --warn: #8a5c00;
@@ -121,6 +121,7 @@
   flex: none;
   font-size: 9px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--accent-ink);
@@ -139,12 +140,13 @@
    put a capture without turning the bar into a task editor. */
 .dest {
   flex: none;
-  padding: 2px 6px;
+  padding: 1px 6px;
   border: 1px solid var(--field-border);
   border-radius: 1px;
   color: var(--muted);
   font-size: 8px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
@@ -162,7 +164,7 @@
   margin-top: 7px;
   padding: 0 9px;
   border: 1px solid var(--field-border);
-  border-radius: 1px;
+  border-radius: 0;
   background:
     linear-gradient(var(--field-tint), var(--field-tint)),
     var(--surface);
@@ -221,7 +223,7 @@
   height: 22px;
   padding: 0 3px 0 9px;
   border: 1px solid var(--field-border);
-  border-radius: 1px;
+  border-radius: 0;
   background:
     linear-gradient(var(--field-tint), var(--field-tint)),
     var(--surface);
@@ -359,7 +361,7 @@
   height: 22px;
   padding: 0 7px;
   border: 1px solid var(--field-border);
-  border-radius: 1px;
+  border-radius: 0;
   background:
     linear-gradient(var(--field-tint), var(--field-tint)),
     var(--surface);
@@ -448,8 +450,9 @@
   color: var(--text);
   font: inherit;
   font-size: 11px;
+  font-weight: 600;
   line-height: 26px;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
   text-align: left;
   cursor: pointer;
   outline: none;
@@ -479,6 +482,7 @@
 .suggest-row:hover,
 .suggest-row:focus-visible {
   color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
   background:
     linear-gradient(var(--row-active), var(--row-active)),
     var(--surface);

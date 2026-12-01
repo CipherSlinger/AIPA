@@ -140,6 +140,7 @@
   text-overflow: ellipsis;
   font-size: 9px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--accent-ink);
@@ -178,18 +179,17 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   outline: none;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
 }
-.body.scrolling { scrollbar-color: var(--scroll-thumb) transparent; }
 .body::-webkit-scrollbar { width: 6px; }
 .body::-webkit-scrollbar-track { background: transparent; }
 .body::-webkit-scrollbar-thumb {
   border-radius: 3px;
   background: transparent;
 }
-.body.scrolling::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
-.body.scrolling::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+.body.scrolling::-webkit-scrollbar-thumb,
+.body:hover::-webkit-scrollbar-thumb { background: var(--scroll-thumb); }
+.body.scrolling::-webkit-scrollbar-thumb:hover,
+.body:hover::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
 
 /* ── Stat strip ───────────────────────────────────────────────────────────── */
 .stats {
@@ -455,8 +455,8 @@ button.day-col:focus-visible {
 }
 .row.open-row.overdue::before { background: var(--rail-alert); }
 .row:hover {
-  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 .row:focus-visible,
 .row.kb-focus {
@@ -484,7 +484,7 @@ button.day-col:focus-visible {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text);
@@ -614,7 +614,7 @@ button.day-col:focus-visible {
   align-items: center;
   gap: 8px;
   margin-top: 9px;
-  padding-top: 9px;
+  padding: 7px 8px 0;
   border-top: 1px solid var(--hairline);
 }
 .btn {

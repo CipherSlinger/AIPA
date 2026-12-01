@@ -23,6 +23,10 @@
   font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   --accent: var(--amber, #f3af12);
+  /* Amber is a fill and a border; on white it is not a text ink. The light
+     override deepens it for labels that must be read, matching the notice,
+     review and capture panels. */
+  --accent-ink: var(--amber, #f3af12);
   --line: var(--col-border, rgba(158, 172, 176, 0.38));
   --hairline: color-mix(in srgb, var(--text) 13%, transparent);
   --hover: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -36,6 +40,7 @@
   color: var(--text);
 }
 :host([data-mode="light"]) {
+  --accent-ink: #7a5000;
   --k-needs: #9a5400;
   --k-progress: #0b7c74;
   --k-assigned: #1d5fbf;
@@ -103,9 +108,10 @@
   flex: none;
   font-size: 9px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .eyebrow::before {
   content: "";
@@ -122,9 +128,10 @@
   border-radius: 1px;
   font-size: 9px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.08em;
   text-align: center;
-  color: var(--accent);
+  color: var(--accent-ink);
   font-variant-numeric: tabular-nums;
 }
 .count[data-zero="true"] { opacity: 0.55; }
@@ -132,6 +139,7 @@
   flex: none;
   font-size: 8.5px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.08em;
   color: var(--muted);
   white-space: nowrap;
@@ -142,6 +150,7 @@
   flex: none;
   font-size: 8.5px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
@@ -169,7 +178,7 @@
 .capture { margin-top: 7px; }
 .filter:focus-within,
 .capture:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  border-color: var(--accent-ink);
   background:
     linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)),
     var(--row-bg);
@@ -183,7 +192,7 @@
   transition: color 140ms ease;
 }
 .filter:focus-within .filter-glyph,
-.capture:focus-within .capture-glyph { color: var(--accent); }
+.capture:focus-within .capture-glyph { color: var(--accent-ink); }
 .filter-glyph svg,
 .capture-glyph svg { display: block; width: 100%; height: 100%; }
 .filter-input,
@@ -199,7 +208,7 @@
   font-size: 10px;
   letter-spacing: 0.05em;
   outline: none;
-  caret-color: var(--accent);
+  caret-color: var(--accent-ink);
   user-select: text;
 }
 .filter-input::-webkit-search-cancel-button,
@@ -254,8 +263,8 @@
 .filter.has-query .filter-clear { display: inline-flex; }
 .filter-clear:hover,
 .filter-clear:focus-visible {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
 }
 
 /* ── Rows ─────────────────────────────────────────────────────────────────── */
@@ -272,15 +281,20 @@
   overflow-y: scroll;
   overscroll-behavior: contain;
 }
-.list::-webkit-scrollbar { width: 3px; }
+.list::-webkit-scrollbar { width: 6px; }
 .list::-webkit-scrollbar-track { background: transparent; }
 .list::-webkit-scrollbar-thumb {
-  border-radius: 2px;
+  border-radius: 3px;
   background: transparent;
   transition: background 200ms linear;
 }
-.list.scrolling::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--accent) 42%, transparent);
+.list.scrolling::-webkit-scrollbar-thumb,
+.list:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.list.scrolling::-webkit-scrollbar-thumb:hover,
+.list:hover::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 54%, transparent);
 }
 
 .row-wrap { position: relative; }
@@ -323,12 +337,12 @@
 }
 .row:hover {
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%),
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 72%),
     var(--row-bg);
-  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .row:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 78%),
@@ -474,7 +488,7 @@
   color: var(--ink);
 }
 .due-option:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
 }
 .due-tick {
@@ -482,7 +496,7 @@
   width: 10px;
   font-size: 9px;
   line-height: 1;
-  color: var(--accent);
+  color: var(--accent-ink);
   opacity: 0;
 }
 .due-option:hover .due-tick,
@@ -490,7 +504,7 @@
 .due-option:hover .due-option-text,
 .due-option.is-active .due-option-text { color: inherit; }
 .due-option.is-current .due-tick { opacity: 1; }
-.due-option.is-current .due-option-text { color: var(--accent); }
+.due-option.is-current .due-option-text { color: var(--accent-ink); }
 /* On the amber fill the accent text would vanish into its own background; the
    active answer, tick included, takes the same ink the menu's rows use. */
 .due-option:hover .due-option-text,
@@ -563,9 +577,9 @@
 .done:hover,
 .done:focus-visible {
   opacity: 1;
-  color: var(--ink);
+  color: var(--accent-ink);
   border-color: var(--accent);
-  background: var(--amber-fill);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .row-wrap.leaving {
   opacity: 0;
@@ -640,7 +654,7 @@
   border: 1px solid transparent;
   border-radius: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-ink);
   font: inherit;
   font-size: 8.5px;
   font-weight: 700;
@@ -652,13 +666,13 @@
 }
 .undo-btn:hover,
 .undo-btn:focus-visible {
-  color: var(--ink);
-  background: var(--amber-fill);
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   border-color: var(--accent);
 }
 .undo-btn[disabled] { opacity: 0.55; cursor: default; }
 .undo-btn[disabled]:hover {
-  color: var(--accent);
+  color: var(--accent-ink);
   background: none;
   border-color: transparent;
 }
@@ -684,7 +698,7 @@
   border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
   border-radius: 0;
   background: color-mix(in srgb, var(--accent) 5%, transparent);
-  color: var(--accent);
+  color: var(--accent-ink);
   font: inherit;
   font-size: 8.5px;
   font-weight: 700;
@@ -696,8 +710,8 @@
 }
 .open-tasks:hover,
 .open-tasks:focus-visible {
-  color: var(--ink);
-  background: var(--amber-fill);
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   border-color: var(--accent);
 }
 .open-tasks svg { width: 10px; height: 10px; display: block; }
@@ -723,8 +737,8 @@
 .new-task:hover,
 .new-task:focus-visible {
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
 }
 .new-task svg { display: none; }
 .hint {
