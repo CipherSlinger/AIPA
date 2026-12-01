@@ -971,6 +971,7 @@ body { position: relative; }
 <script src="pet-notice-panel.js"></script>
 <script src="pet-review-panel.js"></script>
 <script src="pet-capture-panel.js"></script>
+<script src="pet-tasks-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1046,6 +1047,16 @@ body { position: relative; }
         return window.PetCapturePanel.mount(host, hostApi);
       },
     },
+    // Contract U, fifth panel. The read-only Tasks panel is the first piece of
+    // AIPA's main interface that lives in the menu. It only reads, so there is
+    // no write path here to keep in step with the app's.
+    tasks: {
+      id: "tasks",
+      mount: function (host, hostApi) {
+        if (!window.PetTasksPanel || typeof window.PetTasksPanel.mount !== "function") return null;
+        return window.PetTasksPanel.mount(host, hostApi);
+      },
+    },
   };
   // The hosted window is the column-only 272px plus the panel lane and its
   // margin; the panel's own height is reported by its module and clamped here.
@@ -1076,6 +1087,10 @@ body { position: relative; }
   // hides the CAPTURE row and leaves the standalone bar as the only path (its
   // chord and the tray row); the module and its IPC stay loaded either way.
   var hostCapture = true;
+  // Contract U, fifth panel. The read-only Tasks panel is hosted the same way.
+  // False keeps it out of the nested list; the outer TASKS icon and the app's
+  // own Tasks view are unchanged either way.
+  var hostTasks = true;
 
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -1084,9 +1099,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1152,6 +1167,12 @@ body { position: relative; }
   // The list behind MORE. Same contents, same numbers, same order as the old
   // second ring; the layout is now a column of rows sliding out to the right.
   var NESTED_PETALS = [
+    // Contract U: the read-only Tasks panel. It is the next row after the four
+    // hosted panels and the only digit left on this level is 0, which the menu
+    // also uses as "step back". The key stays usable while the row itself has
+    // focus (see the keydown handler); from the ring, 0 still steps back, so
+    // the harness-covered Escape/0/Backspace behaviour is unchanged.
+    { action: "tasks-panel", key: "0", label: "tasks", available: null, accent: "#f3af12", glyph: "list", fallback: "Tasks" },
     { action: "notices", key: "1", label: "notices", available: "notices", accent: "#f3af12", glyph: "bell", fallback: "Notices", badge: true },
     { action: "settings", key: "2", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
     { action: "hide", key: "3", label: "hidePet", available: "hide", accent: "#f3af12", glyph: "hide", fallback: "Hide Pet" },
@@ -1748,6 +1769,8 @@ body { position: relative; }
       if (nested.action === "review" && !hostReview) continue;
       // Same rule for capture: off, the chord and tray row are its only door.
       if (nested.action === "capture" && !hostCapture) continue;
+      // Contract U: off, the read-only Tasks panel is not offered at all.
+      if (nested.action === "tasks-panel" && !hostTasks) continue;
       var nbtn = makePetal(nested, nestedOrder++, true);
       if (nested.badge) setBadge(nbtn, unread);
       nestedLayerPetals.appendChild(nbtn);
@@ -2048,6 +2071,15 @@ body { position: relative; }
       openPanel("capture");
       return;
     }
+    // Contract U: the read-only Tasks panel. If its module failed to load the
+    // row is still an offer, so fall through to the old TASKS hand-off (AIPA's
+    // own Tasks view) rather than leaving a dead row.
+    if (hostTasks && btn.dataset.action === "tasks-panel" && view === "nested") {
+      if (openPanel("tasks")) return;
+      // The module could not mount: fall back to the app's own Tasks view.
+      dismiss("tasks");
+      return;
+    }
     dismiss(btn.dataset.action);
   }
 
@@ -2140,6 +2172,17 @@ body { position: relative; }
       else if (view === "panel") closePanel(true);
       else stepBackOne();
       return;
+    }
+    // The nested list's one free digit is 0, which is also the menu's "step
+    // back". The row keeps its own key while it has focus; from the ring, 0
+    // still steps back, so Escape/0/Backspace keep their documented meaning.
+    if (view === "nested" && event.key === "0" && !event.repeat) {
+      var focusedZero = document.activeElement;
+      if (focusedZero && focusedZero.dataset && focusedZero.dataset.key === "0") {
+        event.preventDefault();
+        choose(focusedZero);
+        return;
+      }
     }
     if (view !== "outer" && (event.key === "0" || event.key === "Backspace")) {
       event.preventDefault();

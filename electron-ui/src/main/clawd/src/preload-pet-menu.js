@@ -115,3 +115,64 @@ contextBridge.exposeInMainWorld("taskCaptureAPI", {
   ready: () => ipcRenderer.send("task-capture-ready"),
   resize: (extra) => ipcRenderer.send("task-capture-resize", { extra: Number(extra) || 0 }),
 });
+
+// Contract U: the read-only Tasks panel. This surface has no write channel by
+// design. It reads the desk through the existing `tasks:list` (and the usage
+// ledger, a read-only report), and every gesture that would change something
+// hands off to AIPA:
+//   - openInMain uses the brief's existing hand-off action, which focuses the
+//     main window on the task (or on the Tasks view when no id is given);
+//   - openConversation is the menu's own `session:<id>` action, the same path
+//     the RECENT ring uses;
+//   - reveal uses the existing `tasks:reveal` handler, which only opens the
+//     task folder in the OS file manager.
+// A menu-window push (`pet-menu-tasks-updated`, retargeted from the existing
+// `tasks:changed` broadcast) tells an open panel to re-read `tasks:list`; the
+// panel never trusts a second payload shape.
+function loadTasksPanel() {
+  return Promise.resolve(ipcRenderer.invoke("tasks:list")).then(function (tasks) {
+    var list = Array.isArray(tasks) ? tasks : [];
+    var ids = [];
+    for (var i = 0; i < list.length; i++) {
+      var sessions = list[i] && Array.isArray(list[i].sessions) ? list[i].sessions : [];
+      for (var j = 0; j < sessions.length; j++) {
+        var id = sessions[j] && sessions[j].sessionId;
+        if (typeof id === "string" && id && ids.indexOf(id) === -1 && ids.length < 200) ids.push(id);
+      }
+    }
+    if (!ids.length) return { tasks: list, usage: [] };
+    return Promise.resolve(ipcRenderer.invoke("usage:getForSessions", ids))
+      .then(function (usage) {
+        return { tasks: list, usage: Array.isArray(usage) ? usage : [] };
+      })
+      .catch(function () {
+        // An unreadable ledger is unknown spend, not a failed panel.
+        return { tasks: list, usage: [] };
+      });
+  }).catch(function () {
+    return { tasks: [], usage: [] };
+  });
+}
+
+contextBridge.exposeInMainWorld("tasksPanelAPI", {
+  load: () => loadTasksPanel(),
+  // A bare signal: the panel re-reads the same `tasks:list` everything else
+  // reads. No second source of truth travels on this channel.
+  onUpdate: (cb) => subscribe("pet-menu-tasks-updated", cb),
+  openInMain: (taskId) => {
+    var id = typeof taskId === "string" ? taskId : "";
+    return ipcRenderer.invoke(
+      "task-brief:action",
+      id ? { type: "open", id: id } : { type: "open-tasks" },
+    );
+  },
+  openConversation: (sessionId) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    // The same shape the menu's own session chips accept; a malformed id is
+    // simply not an offer.
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+    ipcRenderer.send("pet-menu-action", "session:" + id);
+    return true;
+  },
+  reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
+});

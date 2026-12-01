@@ -95,6 +95,20 @@ export function registerAllHandlers(
     // renderer broadcast above is not enough: the badge needs the count too.
     if (channel === 'tasks:changed') {
       try { options.onTasksChanged?.() } catch { /* badge refresh is best-effort */ }
+      // The pet's hosted Tasks panel reads the store on demand. The broadcast
+      // above only reaches the main window, which is often hidden when the pet
+      // is the surface in use; retarget the same signal to the menu so an open
+      // panel re-reads `tasks:list` in place. This is a push only — no second
+      // payload and no second write path.
+      try {
+        for (const candidate of BrowserWindow.getAllWindows()) {
+          if (candidate.isDestroyed()) continue
+          let url = ''
+          try { url = candidate.webContents.getURL() } catch { continue }
+          if (!url.includes('/pet-menu.html')) continue
+          candidate.webContents.send('pet-menu-tasks-updated')
+        }
+      } catch { /* no menu window */ }
     }
   }
 
