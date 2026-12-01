@@ -22,6 +22,7 @@ const animationCycle = require("./animation-cycle");
 const { findNearestWorkArea, computeLooseClamp, SYNTHETIC_WORK_AREA } = require("./work-area");
 const { getLaunchSizingWorkArea, getProportionalPixelSize } = require("./size-utils");
 const { createRendererConfigChannel } = require("./renderer-config-channel");
+const { PANELS_IN_MENU } = require("./panels-in-menu");
 
 // Upstream 1.7 delivers the theme config to the sandboxed preloads over
 // synchronous IPC (`renderer-config:get-pet` / `renderer-config:get-hit`)
@@ -504,14 +505,18 @@ const TASK_CAPTURE_CHORDS = [
 
 function openTaskCaptureFromShortcut() {
   if (isQuitting || !win || win.isDestroyed()) return;
-  // The ring and the bar both own the keyboard while up. Opening the bar from
-  // the shortcut while the ring was open means "capture", so close the ring.
-  closePetMenu();
-  try {
-    getTaskCapture().open();
-  } catch (err) {
-    console.warn("Clawd: task capture could not open:", err && err.message);
+  // The capture bar is hosted in the menu now. Opening the chord while the
+  // ring is already up means "capture": the same window switches its panel
+  // instead of the ring closing and a second surface opening.
+  if (PANELS_IN_MENU) {
+    if (openPetMenu("capture")) return;
+    // No standalone fallback while hosting is on: a chord must not quietly
+    // open the retired window.
+    console.warn("Clawd: task capture panel could not open");
+    return;
   }
+  // Rollback path (PANELS_IN_MENU = false): the standalone bar, as before.
+  openStandaloneTaskCapture();
 }
 
 function registerTaskCaptureShortcut() {
@@ -556,17 +561,22 @@ const TASK_BRIEF_CHORDS = [
 ];
 
 // The brief lives in the pet menu's panel slot now. The standalone window is
-// kept alive behind this flag for the rollback path (and for a standalone pet
-// without the menu module); flipping it is the whole revert.
-const PET_BRIEF_IN_MENU = true;
-
+// kept alive behind PANELS_IN_MENU for the rollback path (and for a standalone
+// pet without the menu module); flipping that one constant is the whole revert.
 function openTaskBriefFromShortcut() {
   if (isQuitting || petHidden || !win || win.isDestroyed()) return;
   // The ring and the brief both own the keyboard while up. Opening the brief
   // from the shortcut while the ring is open means "brief", so open the menu's
   // panel in the same window rather than closing the ring and opening a second
-  // surface. If the menu cannot open at all, the standalone window still does.
-  if (PET_BRIEF_IN_MENU && openPetMenu("brief")) return;
+  // surface.
+  if (PANELS_IN_MENU) {
+    if (openPetMenu("brief")) return;
+    // No standalone fallback while hosting is on: a chord must not quietly
+    // open the retired window.
+    console.warn("Clawd: task brief panel could not open");
+    return;
+  }
+  // Rollback path (PANELS_IN_MENU = false): the standalone card, as before.
   closePetMenu();
   // Pass the chord along so the card's footer hints at a shortcut that works.
   callPetMenuCallback("openTaskBrief", _taskBriefChord || "");
@@ -1461,7 +1471,7 @@ function getPetMenuPayload() {
     briefShortcut: formatPetMenuChord(_taskBriefChord),
     // The same flag that routes the B chord: when false, the menu's BRIEF row
     // closes the menu and opens the standalone brief window, exactly as before.
-    hostBrief: PET_BRIEF_IN_MENU,
+    hostBrief: PANELS_IN_MENU,
     // Deliberately not part of the payload: the session list costs a walk of
     // the conversation store, and the menu must appear before that walk can
     // time the reveal out. The renderer asks for it (`pet-menu-sessions`) only
@@ -1519,7 +1529,13 @@ function handlePetMenuAction(actionId) {
     case "tasks": callPetMenuCallback("openTaskList"); break;
     case "silence": callPetMenuCallback("toggleSilence"); break;
     // Second ring. `native` is the old MORE: the full menu, still complete.
-    case "notices": callPetMenuCallback("openNotices"); break;
+    // Hosted panels are opened by the page itself (it owns the slot); these
+    // cases are the rollback path for a page that sent the action instead, and
+    // they still route to the menu first while hosting is on.
+    case "notices":
+      if (PANELS_IN_MENU && openPetMenu("notices")) break;
+      callPetMenuCallback("openNotices");
+      break;
     case "settings": callPetMenuCallback("openSettings"); break;
     case "hide": callPetMenuCallback("toggleHidden"); break;
     case "native": showPetContextMenu(); break;
@@ -1530,8 +1546,12 @@ function handlePetMenuAction(actionId) {
       }
       break;
     // Task brief. The chord travels with the call so the card can hint at the
-    // one that was actually claimed (empty when none was).
-    case "brief": callPetMenuCallback("openTaskBrief", _taskBriefChord || ""); break;
+    // one that was actually claimed (empty when none was). A hosted brief has
+    // no window of its own to be told: the menu payload carries the chord.
+    case "brief":
+      if (PANELS_IN_MENU && openPetMenu("brief")) break;
+      callPetMenuCallback("openTaskBrief", _taskBriefChord || "");
+      break;
     // The RECENT ring's "+N": the five chips are a finger index, not the whole
     // list. Opening AIPA is the one-click door to the sessions it does not
     // show; doing nothing would make the cap silent again.
@@ -1678,6 +1698,21 @@ function getTaskCapture() {
   // quick-command.ts.
   if (!_taskCapture) _taskCapture = require("../../task-capture").default(_taskCaptureCtx);
   return _taskCapture;
+}
+
+/**
+ * The standalone capture bar, used only by the rollback path
+ * (PANELS_IN_MENU = false) and reachable directly through
+ * `openTaskCaptureStandalone` so the window path is never deleted.
+ */
+function openStandaloneTaskCapture() {
+  closePetMenu();
+  try {
+    return getTaskCapture().open() === true;
+  } catch (err) {
+    console.warn("Clawd: task capture could not open:", err && err.message);
+    return false;
+  }
 }
 
 /**
@@ -2442,6 +2477,11 @@ function createWindow() {
   // BRIEF petal does, and the hit renderer has already ruled out a drag.
   ipcMain.on("pet-badge-open-brief", () => {
     if (isQuitting || petHidden || !win || win.isDestroyed()) return;
+    if (PANELS_IN_MENU) {
+      if (openPetMenu("brief")) return;
+      console.warn("Clawd: task brief panel could not open from the badge");
+      return;
+    }
     closePetMenu();
     callPetMenuCallback("openTaskBrief", _taskBriefChord || "");
   });
@@ -2947,8 +2987,12 @@ module.exports = function createClawdIntegration(aipaContext) {
       closePetMenu();
       return doNotDisturb ? disableDoNotDisturb() : enableDoNotDisturb();
     },
-    /** Open the same radial menu a right-click opens (harness / tray paths). */
-    openPetMenu: () => openPetMenu(),
+    /**
+     * Open the same radial menu a right-click opens (harness / tray paths).
+     * `panel` opens one hosted panel as part of the menu; on an already open
+     * menu it switches that menu's slot instead of opening a second window.
+     */
+    openPetMenu: (panel) => openPetMenu(panel),
     /** Close the radial menu if it is up. */
     closePetMenu: () => closePetMenu(),
     /** Whether the radial menu window is currently visible. */
@@ -2956,13 +3000,19 @@ module.exports = function createClawdIntegration(aipaContext) {
     /** Open the one-line task capture bar (shortcut / tray paths). */
     openTaskCapture: () => {
       if (isQuitting || !win || win.isDestroyed()) return false;
-      closePetMenu();
-      try {
-        return getTaskCapture().open() === true;
-      } catch (err) {
-        console.warn("Clawd: task capture could not open:", err && err.message);
-        return false;
-      }
+      // Hosted by default: the capture row opens the menu's capture panel.
+      if (PANELS_IN_MENU) return openPetMenu("capture");
+      // Rollback path: the standalone bar, as before.
+      return openStandaloneTaskCapture();
+    },
+    /**
+     * Rollback primitive: open the standalone capture bar regardless of the
+     * hosting flag. No UI entry calls this while PANELS_IN_MENU is on; it
+     * keeps the window path reachable for the flag and for harnesses.
+     */
+    openTaskCaptureStandalone: () => {
+      if (isQuitting || !win || win.isDestroyed()) return false;
+      return openStandaloneTaskCapture();
     },
     /** Get current pet size string (e.g. 'P:10') */
     getSize: () => currentSize,

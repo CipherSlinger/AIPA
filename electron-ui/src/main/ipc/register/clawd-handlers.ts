@@ -6,6 +6,7 @@ import {
   applyClawdPetPref,
   getClawdInitError,
   getClawdLanguage,
+  openClawdPetMenuPanel,
   showClawdNotice,
   withClawdMainWindow,
   type ClawdBubbleKind,
@@ -14,6 +15,11 @@ import { clearClawdNotices, listClawdNotices } from '../../clawd-notifications'
 import { openClawdNoticeCenter } from '../../clawd-notice-center'
 import { showClawdTestNotice } from '../../clawd-notice-sources'
 import { safeHandle } from './safe-handle'
+
+// Where the four panels live; see clawd/src/panels-in-menu.js for the rollback.
+const { PANELS_IN_MENU } = require('../../clawd/src/panels-in-menu') as {
+  PANELS_IN_MENU: boolean
+}
 
 const NOTICE_KINDS: ClawdBubbleKind[] = [
   'system', 'info', 'success', 'warning', 'error', 'quest', 'approval', 'clarification',
@@ -187,7 +193,11 @@ export function registerClawdHandlers(): void {
    * that fails to load later closes itself.
    */
   safeHandle('clawd:openNoticeCenter', async () => {
+    // Hosted by default: the pet menu opens with the notice panel. The
+    // standalone centre is the rollback path, kept reachable below.
     try {
+      if (openClawdPetMenuPanel('notices')) return { opened: true }
+      if (PANELS_IN_MENU) return { opened: false }
       return { opened: openClawdNoticeCenter() }
     } catch {
       return { opened: false }

@@ -31,6 +31,14 @@ import { isValidSessionId } from './utils/validate'
 import { clearActiveSession } from './active-session'
 import type { PetActivity } from './pet-activity'
 
+// One switch for where the four panels live. See the module for the rollback.
+const { PANELS_IN_MENU } = require('./clawd/src/panels-in-menu') as {
+  PANELS_IN_MENU: boolean
+}
+
+/** The four panels the pet menu can host. */
+export type ClawdPetMenuPanel = 'brief' | 'notices' | 'review' | 'capture'
+
 // Type declarations for global properties shared with clawd-factory.js
 declare global {
   var __aipaIsQuitting: boolean | undefined
@@ -188,11 +196,14 @@ interface ClawdInstance {
   /** Local day the morning brief was last shown, stored in the pet's prefs. */
   getMorningBriefDate: () => string
   setMorningBriefDate: (day: string) => void
-  openPetMenu: () => boolean
+  /** Open the ring, optionally with one hosted panel already selected. */
+  openPetMenu: (panel?: ClawdPetMenuPanel) => boolean
   closePetMenu: () => void
   isPetMenuOpen: () => boolean
   /** Open the one-line task capture bar; false when the pet is not up. */
   openTaskCapture: () => boolean
+  /** Rollback primitive: the standalone bar, ignoring the hosting flag. */
+  openTaskCaptureStandalone: () => boolean
 }
 
 const log = createLogger('clawd-integration')
@@ -286,6 +297,40 @@ export function getClawdPetRect():
   | { x: number; y: number; width: number; height: number }
   | undefined {
   return petRect()
+}
+
+/**
+ * Open the pet menu with one panel hosted. This is the single door every
+ * non-menu entry point (a chord, a tray row, an attention card, a Settings
+ * button) uses while `PANELS_IN_MENU` is on, so the routing table lives in one
+ * place instead of each caller reaching for a standalone opener.
+ *
+ * An already open menu switches its slot rather than opening a second window;
+ * the factory's `openPetMenu(panel)` owns that behaviour. Returns false when
+ * hosting is off or the pet is not up, which is the caller's signal to take
+ * its rollback path (or do nothing).
+ */
+export function openClawdPetMenuPanel(panel: ClawdPetMenuPanel): boolean {
+  if (!PANELS_IN_MENU) return false
+  try {
+    return clawdInstance?.openPetMenu(panel) === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Rollback primitive: open the standalone capture bar even while the panels
+ * are hosted. No UI entry calls it — the tray row and the chord go through
+ * `openTaskCapture`, which routes to the menu. It exists so the window path
+ * stays reachable and exercised by the harness that guards the flag.
+ */
+export function openClawdTaskCaptureStandalone(): boolean {
+  try {
+    return clawdInstance?.openTaskCaptureStandalone?.() === true
+  } catch {
+    return false
+  }
 }
 
 /** The RECENT ring holds at most this many sessions: one per number key. */
@@ -440,6 +485,9 @@ const petMenuCallbacks = {
    * menu loadable in a build that has no notice centre.
    */
   openNotices: (): boolean => {
+    // Hosted by default: the same menu window opens the notice panel.
+    if (PANELS_IN_MENU) return openClawdPetMenuPanel('notices')
+    // Rollback path: the standalone notice-centre window.
     try {
       const { openClawdNoticeCenter } = require('./clawd-notice-center') as {
         openClawdNoticeCenter: (anchor?: { x: number; y: number; width: number; height: number }) => boolean
@@ -457,11 +505,19 @@ const petMenuCallbacks = {
    */
   openTaskBrief: (shortcut?: unknown): boolean => {
     try {
-      const { openClawdTaskBrief, setClawdTaskBriefShortcut } = require('./clawd-task-brief') as {
-        openClawdTaskBrief: (anchor?: { x: number; y: number; width: number; height: number }) => boolean
+      const { setClawdTaskBriefShortcut } = require('./clawd-task-brief') as {
         setClawdTaskBriefShortcut: (chord: string) => void
       }
+      // Keep the footer hint current on both paths. The hosted panel reads the
+      // chord from the menu payload; the standalone card reads this module.
       setClawdTaskBriefShortcut(typeof shortcut === 'string' ? shortcut : '')
+    } catch { /* the brief is not part of this build */ }
+    // Hosted by default: the same menu window opens the brief panel.
+    if (PANELS_IN_MENU) return openClawdPetMenuPanel('brief')
+    try {
+      const { openClawdTaskBrief } = require('./clawd-task-brief') as {
+        openClawdTaskBrief: (anchor?: { x: number; y: number; width: number; height: number }) => boolean
+      }
       return openClawdTaskBrief(petRect()) === true
     } catch (err) {
       log.warn('petMenu.openTaskBrief failed:', String(err))
@@ -1803,6 +1859,8 @@ export function getClawdSubmenu(
     {
       label: isZh ? '打开通知记录…' : 'Open Notice Log…',
       click: () => {
+        // Hosted by default: the tray row opens the pet menu's notice panel.
+        if (PANELS_IN_MENU && openClawdPetMenuPanel('notices')) return
         try {
           // Call-time require keeps this menu loadable in builds without a
           // notice centre, matching the pet menu's own openNotices().
@@ -1893,9 +1951,10 @@ export function getClawdSubmenu(
       {
         label: isZh ? '回顾上周…' : 'Week in Review…',
         click: () => {
-          // Call-time require, like the notice log above: the week-review
-          // surface lives beside the pet factory and must not make this menu
-          // unloadable if it is missing from a build.
+          // Hosted by default: the tray row opens the pet menu's review panel.
+          if (PANELS_IN_MENU && openClawdPetMenuPanel('review')) return
+          // Rollback path: the standalone week-review window. Call-time
+          // require keeps this menu loadable in builds without it.
           try {
             const { openClawdWeekReview } = require('./clawd-week-review') as {
               openClawdWeekReview: () => boolean

@@ -26,6 +26,7 @@ import { BrowserWindow, clipboard, ipcMain, screen, type WebContents } from 'ele
 import * as path from 'path'
 import {
   getClawdLanguage,
+  openClawdPetMenuPanel,
   withClawdMainWindow,
   type ClawdBubbleMetaRow,
 } from './clawd-integration'
@@ -52,6 +53,11 @@ import { safeHandle } from './ipc/register/safe-handle'
 import { createLogger } from './utils/logger'
 
 const log = createLogger('clawd-notice-center')
+
+// Where the four panels live; see clawd/src/panels-in-menu.js for the rollback.
+const { PANELS_IN_MENU } = require('./clawd/src/panels-in-menu') as {
+  PANELS_IN_MENU: boolean
+}
 
 /** The pet's screen rectangle, in Electron's DIP screen coordinates. */
 export interface ClawdNoticeCenterAnchor {
@@ -485,10 +491,15 @@ function destroyWindow(restoreFocus: boolean, markRead = false, seenIds?: string
 }
 
 /**
- * Close whichever surface is showing the notice log. The standalone window
- * destroys itself; a hosted panel has no window of its own, so the action's
- * hand-off closes the menu that hosts it. Window lifecycle stays in
+ * Close whichever surface is showing the notice log because the user is
+ * leaving the pet UI for a destination outside it (Open a conversation, Open
+ * task). The standalone window destroys itself; a hosted panel is the menu's
+ * slot, so the menu itself has to go. Window lifecycle stays in
  * `destroyWindow`; hosting only borrows the same gesture.
+ *
+ * Do NOT use this when a notice routes to another panel: the destination
+ * panel replaces the log in the same menu slot, so closing the menu here would
+ * destroy the very surface the notice just opened. Use `closeNoticePanel`.
  */
 function closeNoticeSurface(restoreFocus: boolean, markRead = false, seenIds?: string[]): void {
   if (noticeWin && !noticeWin.isDestroyed()) {
@@ -504,6 +515,32 @@ function closeNoticeSurface(restoreFocus: boolean, markRead = false, seenIds?: s
   try { host.onClose() } catch (err) {
     log.warn('Could not close the hosting menu:', err)
   }
+}
+
+/**
+ * End the notice log's own surface without touching the outer menu that hosts
+ * it. This is the close a *route to another panel* needs: the menu page has
+ * already replaced this panel's slot with the destination panel (or is about
+ * to), so the menu is not the notice centre's to destroy.
+ *
+ * Ownership is explicit here on purpose. The standalone window belongs to this
+ * module and is destroyed; a hosted panel belongs to the menu, so only its
+ * panel state (the Undo offer, the read rule) ends here. If the menu itself is
+ * ever closed, that is the menu's decision, not this module's.
+ */
+function closeNoticePanel(markRead = false, seenIds?: string[], restoreFocus = false): void {
+  if (noticeWin && !noticeWin.isDestroyed()) {
+    // The standalone window is this module's own surface. A route to another
+    // panel leaves focus with that destination; a user close hands it back.
+    destroyWindow(restoreFocus, markRead, seenIds)
+    return
+  }
+  if (markRead) {
+    try { markClawdNoticesRead(seenIds) } catch (err) { log.warn('Could not mark notices read:', err) }
+  }
+  // The Undo offer belonged to the panel that showed it; the panel is gone.
+  clearedSnapshot = null
+  // Hosted: deliberately no `noticeHost.onClose()`. The menu stays up.
 }
 
 /**
@@ -822,6 +859,24 @@ function handOffToTasks(): boolean {
  * factory. Returns false for an unknown kind, a failed open or a throw.
  */
 function openNoticeSource(sourceKind: string): boolean {
+  const panel: 'review' | 'brief' | null =
+    sourceKind === 'task-review' ? 'review'
+      : sourceKind === 'day-wrap' ? 'brief'
+        : null
+  if (!panel) return false
+
+  // Hosted by default: the pet menu shows the destination in its own slot. If
+  // the menu is already up on this notice panel, `openClawdPetMenuPanel`
+  // switches that same window's panel instead of opening a second surface.
+  if (PANELS_IN_MENU) {
+    if (openClawdPetMenuPanel(panel)) return true
+    // Hosting is on but the menu could not open: do not fall back to the
+    // retired standalone window.
+    log.warn(`Could not host the ${panel} behind a review notice`)
+    return false
+  }
+
+  // Rollback path (PANELS_IN_MENU = false): the standalone window.
   try {
     if (sourceKind === 'task-review') {
       const { openClawdWeekReview } = require('./clawd-week-review') as {
@@ -829,12 +884,10 @@ function openNoticeSource(sourceKind: string): boolean {
       }
       return openClawdWeekReview() === true
     }
-    if (sourceKind === 'day-wrap') {
-      const { openClawdTaskBrief } = require('./clawd-task-brief') as {
-        openClawdTaskBrief: () => boolean
-      }
-      return openClawdTaskBrief() === true
+    const { openClawdTaskBrief } = require('./clawd-task-brief') as {
+      openClawdTaskBrief: () => boolean
     }
+    return openClawdTaskBrief() === true
   } catch (err) {
     log.warn('Could not open the window behind a review notice:', err)
   }
@@ -864,7 +917,10 @@ function handleAction(action: unknown): ClawdNoticeCenterPayload {
       // to land on and would otherwise only bring AIPA forward.
       if (record?.sourceKind === 'task-review' || record?.sourceKind === 'day-wrap') {
         if (openNoticeSource(record.sourceKind)) {
-          closeNoticeSurface(false)
+          // The destination panel now owns the menu's slot (hosted), or the
+          // standalone window opened beside the log. Either way the notice
+          // log's own surface ends here — and a hosting menu is NOT.
+          closeNoticePanel(false)
           return buildPayload()
         }
         log.debug('The window behind a review notice did not open; falling back to focus')
@@ -966,7 +1022,9 @@ function handleAction(action: unknown): ClawdNoticeCenterPayload {
       return emitUpdate()
     }
     case 'close': {
-      closeNoticeSurface(true, true)
+      // The log's own close: never the menu's. A hosted panel returns to the
+      // icon column from the page side; main only applies the read rule.
+      closeNoticePanel(true, undefined, true)
       return buildPayload()
     }
     default:

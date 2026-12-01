@@ -66,6 +66,7 @@ import {
   isClawdDoNotDisturb,
   isClawdPetHidden,
   isClawdQuietActive,
+  openClawdPetMenuPanel,
   replayClawdDeferredNotice,
   setClawdAttentionActivateHandler,
   showClawdAttentionBubble,
@@ -75,6 +76,11 @@ import {
 } from './clawd-integration'
 
 const log = createLogger('clawd-attention')
+
+// Where the four panels live; see clawd/src/panels-in-menu.js for the rollback.
+const { PANELS_IN_MENU } = require('./clawd/src/panels-in-menu') as {
+  PANELS_IN_MENU: boolean
+}
 
 // The pet's own string table. It is keyed by the pet language ("en" | "zh" |
 // "ko"): the bubble is rendered inside the pet window, so it must speak the
@@ -1573,6 +1579,16 @@ function openItem(item: AttentionItem): void {
   // opened without summoning AIPA; if it cannot be created, fall back to the
   // brief through the same route a due card uses.
   if (item.kind === 'task-review') {
+    if (PANELS_IN_MENU) {
+      // Hosted by default: the same menu window shows the review panel. If the
+      // menu cannot open, the desk card is the honest fallback — never the
+      // retired standalone window.
+      if (openClawdPetMenuPanel('review')) return
+      log.warn('Could not host the week review; falling back to the brief')
+      openDueTasks()
+      return
+    }
+    // Rollback path: the standalone week-review window.
     try {
       const { openClawdWeekReview } = require('./clawd-week-review') as {
         openClawdWeekReview: () => boolean
@@ -1645,13 +1661,20 @@ function openItem(item: AttentionItem): void {
  * function never creates a second kind of window.
  */
 function openDueTasks(): void {
-  try {
-    const { openClawdTaskBrief } = require('./clawd-task-brief') as {
-      openClawdTaskBrief: () => boolean
+  if (PANELS_IN_MENU) {
+    // Hosted by default: the same menu window shows the brief panel.
+    if (openClawdPetMenuPanel('brief')) return
+    log.warn('Could not host the task brief; falling back to the Tasks view')
+  } else {
+    // Rollback path: the standalone brief window.
+    try {
+      const { openClawdTaskBrief } = require('./clawd-task-brief') as {
+        openClawdTaskBrief: () => boolean
+      }
+      if (openClawdTaskBrief() === true) return
+    } catch (err) {
+      log.warn('Could not open the task brief for a due reminder:', String(err))
     }
-    if (openClawdTaskBrief() === true) return
-  } catch (err) {
-    log.warn('Could not open the task brief for a due reminder:', String(err))
   }
 
   const win = openMainWindow()
