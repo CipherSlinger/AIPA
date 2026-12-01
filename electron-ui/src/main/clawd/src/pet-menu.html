@@ -911,6 +911,7 @@ body { position: relative; }
 <script src="pet-brief-panel.js"></script>
 <script src="pet-notice-panel.js"></script>
 <script src="pet-review-panel.js"></script>
+<script src="pet-capture-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -979,6 +980,13 @@ body { position: relative; }
         return window.PetReviewPanel.mount(host, hostApi);
       },
     },
+    capture: {
+      id: "capture",
+      mount: function (host, hostApi) {
+        if (!window.PetCapturePanel || typeof window.PetCapturePanel.mount !== "function") return null;
+        return window.PetCapturePanel.mount(host, hostApi);
+      },
+    },
   };
   // The hosted window is the column-only 272px plus the panel lane and its
   // margin; the panel's own height is reported by its module and clamped here.
@@ -1005,6 +1013,10 @@ body { position: relative; }
   // its IPC stay loaded either way, and nothing in the review's window path
   // was deleted.
   var hostReview = true;
+  // Contract T, fourth panel. The capture bar is hosted the same way. False
+  // hides the CAPTURE row and leaves the standalone bar as the only path (its
+  // chord and the tray row); the module and its IPC stay loaded either way.
+  var hostCapture = true;
 
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -1013,9 +1025,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1062,6 +1074,9 @@ body { position: relative; }
     // A clock face with a counter-clockwise arrow: the week review looks back,
     // never forward, and the same glyph marks review notices.
     review: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 12A7.6 7.6 0 1 0 12 4.4"/><path d="M12 4.4l2.6 1.7M12 4.4l2.6-1.7"/><path d="M12 8.1V12l2.6 1.5"/></svg>',
+    // A pencil over a line: capture writes the thought down, it does not open
+    // a list the way the brief does.
+    capture: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 18.8l3.8-.8L19.2 7.8a1.9 1.9 0 0 0-2.7-2.7L6.3 15.3z"/><path d="M14.6 5.6l3.8 3.8"/><path d="M5 21h14"/></svg>',
   };
 
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
@@ -1094,6 +1109,9 @@ body { position: relative; }
     // REVIEW is the week just ended. Hosted in place like the brief and the
     // notice log; the standalone window remains the path for review notices.
     { action: "review", key: "8", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
+    // CAPTURE files one line as a task. Hosted in place; its own chord and the
+    // tray row remain the standalone window's path.
+    { action: "capture", key: "9", label: "capture", available: null, accent: "#f3af12", glyph: "capture", fallback: "Capture" },
   ];
 
   var labels = {};
@@ -1643,6 +1661,8 @@ body { position: relative; }
       // The review row exists only while the menu hosts it. With the flag off,
       // the standalone window is the review's path (notices and the pet menu).
       if (nested.action === "review" && !hostReview) continue;
+      // Same rule for capture: off, the chord and tray row are its only door.
+      if (nested.action === "capture" && !hostCapture) continue;
       var nbtn = makePetal(nested, nestedOrder++, true);
       if (nested.badge) setBadge(nbtn, unread);
       nestedLayerPetals.appendChild(nbtn);
@@ -1936,6 +1956,13 @@ body { position: relative; }
       openPanel("review");
       return;
     }
+    // CAPTURE is hosted in place too. If its module failed to load the menu
+    // stays on the column; the chord and the tray row still open the standalone
+    // bar, so there is no dead end to fall through to here.
+    if (hostCapture && btn.dataset.action === "capture" && view === "nested") {
+      openPanel("capture");
+      return;
+    }
     dismiss(btn.dataset.action);
   }
 
@@ -2139,6 +2166,16 @@ body { position: relative; }
       if (closing || typeof id !== "string" || !PANELS[id]) return;
       if (!ready) { pendingPanel = id; return; }
       openPanel(id);
+    });
+  }
+
+  // A hosted panel can ask main to close only itself (the capture bar's Enter
+  // and Escape). Main sends this back to the same window, so the slot returns
+  // to the icon column and the menu window stays up for the next click.
+  if (api && api.onClosePanel) {
+    api.onClosePanel(function () {
+      if (!ready || closing || view !== "panel") return;
+      closePanel(true);
     });
   }
 

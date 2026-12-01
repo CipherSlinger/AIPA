@@ -24,6 +24,14 @@ contextBridge.exposeInMainWorld("petMenuAPI", {
   // A summon chord pressed while the menu is already up asks for one of the
   // hosted panels instead of opening a second menu.
   onOpenPanel: (cb) => ipcRenderer.on("pet-menu-open-panel", (_, id) => cb(id)),
+  // A hosted panel's own "close the surface" (Enter on a filed line, Escape)
+  // comes back here: the panel leaves the slot, the menu window stays up.
+  onClosePanel: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    const handler = () => cb();
+    ipcRenderer.on("pet-menu-close-panel", handler);
+    return () => ipcRenderer.removeListener("pet-menu-close-panel", handler);
+  },
   // The panel slot tells main which aspect to use: column-only or the wide
   // panel window, and how tall the current panel's content wants to be.
   setHosted: (hosted, height) => ipcRenderer.send("pet-menu-hosted", !!hosted, height),
@@ -75,4 +83,35 @@ contextBridge.exposeInMainWorld("weekReviewAPI", {
   copy: (text) => ipcRenderer.invoke("week-review:copy", text),
   close: () => ipcRenderer.send("week-review:close"),
   reportHeight: (height) => ipcRenderer.send("pet-menu-panel-height", height),
+});
+
+// The same surface the standalone capture bar gets from
+// preload-task-capture.js. The hosted module is the same render path, so its
+// save/close/focus channels, action shapes and parsing stay unchanged. Three
+// hosting differences:
+//   - `load` answers with the labels/language/history the standalone page
+//     receives through `task-capture-show`, because the menu window already
+//     existed when the panel mounts and there is no did-finish-load to wait on;
+//   - a height report goes to the menu's own geometry, not a window of its own;
+//   - "close the surface" is the menu's slot (back to the icon column), which
+//     main routes through the host rather than destroying a window.
+contextBridge.exposeInMainWorld("taskCaptureAPI", {
+  load: () => ipcRenderer.invoke("task-capture-load"),
+  onShow: (cb) => subscribe("task-capture-show", cb),
+  onSaved: (cb) => subscribe("task-capture-saved", cb),
+  onError: (cb) => subscribe("task-capture-error", cb),
+  onFocus: (cb) => subscribe("task-capture-focus", cb),
+  save: (title, dueOn, repeat, stay, repeatEvery) => {
+    ipcRenderer.send(
+      "task-capture-save",
+      String(title || ""),
+      dueOn == null ? null : String(dueOn),
+      repeat == null ? null : String(repeat),
+      stay === true,
+      repeatEvery == null ? null : Number(repeatEvery),
+    );
+  },
+  close: () => ipcRenderer.send("task-capture-close"),
+  ready: () => ipcRenderer.send("task-capture-ready"),
+  resize: (extra) => ipcRenderer.send("task-capture-resize", { extra: Number(extra) || 0 }),
 });

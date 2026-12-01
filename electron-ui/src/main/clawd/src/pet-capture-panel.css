@@ -1,0 +1,529 @@
+/* pet-capture-panel.css — the task capture bar, hosted in the pet menu.
+ *
+ * The capture bar's own form, with its window frame removed: no background
+ * plate, no cut corners, no scan sweep, no drop shadow, no close button. The
+ * panel is a shadow tree, so these selectors cannot leak into the menu; the
+ * custom properties it reads (--amber, --text, --muted, --row-bg, --head-bg,
+ * --footer-bg) are the menu's own tokens, inherited through the shadow
+ * boundary.
+ *
+ * The grammar is the brief/notice/review panels' grammar, not a fourth one:
+ * 10/12px card padding, a quiet header with a 5px dot and an uppercase
+ * eyebrow, the same hairline rule, the same flat row slabs, and amber as the
+ * only interaction colour. Because the panel paints no plate, every block that
+ * can carry text (field, chips, rows, error, footer) owns a slab of its own so
+ * the words stay legible over any desktop wallpaper.
+ *
+ * Light/dark follows the menu's `data-mode`, not the pet's separate SAO/Clawd
+ * skins. Amber is a fill and a border; it is not a text ink on white, so the
+ * light skin deepens the interaction ink (--accent-ink), the caret, the focus
+ * ring and the rails until each clears its floor.
+ */
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --accent: var(--amber, #f3af12);
+  --accent-ink: var(--amber, #f3af12);
+  --ease: var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
+  --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  --surface: var(--row-bg, rgba(12, 24, 28, 0.94));
+  --head-surface: var(--head-bg, rgba(12, 24, 28, 0.97));
+  --foot-surface: var(--footer-bg, rgba(8, 18, 21, 0.82));
+  --field-tint: color-mix(in srgb, var(--text) 4%, transparent);
+  --field-border: color-mix(in srgb, var(--text) 22%, transparent);
+  --ring: var(--accent);
+  --caret: var(--accent);
+  --rail: var(--accent);
+  --row-active: color-mix(in srgb, var(--accent) 12%, transparent);
+  --selection: color-mix(in srgb, var(--accent) 36%, transparent);
+  --key-border: color-mix(in srgb, var(--text) 24%, transparent);
+  --error: #ff8b8b;
+  --warn: #ffb454;
+  --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  color: var(--text);
+}
+
+/* Daylight: the interaction ink, caret, focus ring and rails deepen so they
+   clear their floors against the white slabs. Text inks (--error, --warn) are
+   darkened for the 4.5:1 text floor. */
+:host([data-mode="light"]) {
+  --accent-ink: #7a5000;
+  --ring: #8a5b00;
+  --caret: #7a5000;
+  --rail: #8a5b00;
+  --field-border: color-mix(in srgb, var(--text) 26%, transparent);
+  --row-active: color-mix(in srgb, var(--accent) 16%, transparent);
+  --selection: color-mix(in srgb, var(--accent) 40%, transparent);
+  --error: #b42318;
+  --warn: #8a5c00;
+}
+
+/* ── Panel ────────────────────────────────────────────────────────────────── */
+/* No frame: the menu's surface is the surface. The card fills the slot and
+   lets the suggestion list give way if the slot is ever shorter. */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 12px 10px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  filter: none;
+  clip-path: none;
+  text-shadow: none;
+  opacity: 0;
+  transition: opacity 120ms linear;
+  outline: none;
+  font-family: inherit;
+}
+.panel.visible { opacity: 1; }
+
+.head,
+.field,
+.chips,
+.due-presets,
+.error,
+.saved-inline,
+.suggest,
+.foot { position: relative; z-index: 1; flex: none; }
+
+/* ── Title bar ────────────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 9px;
+  border-bottom: 1px solid var(--hairline);
+  /* The menu's header surface, so the eyebrow and destination stay legible
+     over a photograph, not just a flat desktop. */
+  background: var(--head-surface);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+/* The 5px flat dot the other hosted panels carry in their eyebrow. */
+.eyebrow::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: currentColor;
+}
+.spacer { flex: 1; }
+/* Where the line will land. A label, not a control: there is nowhere else to
+   put a capture without turning the bar into a task editor. */
+.dest {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 1px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── The line ─────────────────────────────────────────────────────────────── */
+/* The field is the one real control. It sits on the menu's row slab with a
+   whisper of accent, and its focus ring, caret and selection all use the
+   deepened amber ink so the daylight skin does not turn them into ghost edges. */
+.field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin-top: 7px;
+  padding: 0 9px;
+  border: 1px solid var(--field-border);
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--field-tint), var(--field-tint)),
+    var(--surface);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.field:focus-within {
+  border-color: var(--ring);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ring) 45%, transparent);
+}
+.prompt {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+#input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  caret-color: var(--caret);
+  user-select: text;
+}
+#input::placeholder { color: var(--muted); opacity: 1; }
+#input::selection {
+  background: var(--selection);
+  color: var(--text);
+}
+#input:focus-visible { outline: none; }
+
+/* ── Recognised due day ─────────────────────────────────────────────────────
+   A tag under the field, not a form. The typed line is never rewritten; the
+   tag only says which day will ride along with it. The row is always on
+   screen: with no day it is the quiet label that opens the preset strip. */
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin-top: 7px;
+}
+.due {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 3px 0 9px;
+  border: 1px solid var(--field-border);
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--field-tint), var(--field-tint)),
+    var(--surface);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  animation: dueIn 140ms var(--ease) both;
+}
+@keyframes dueIn {
+  from { opacity: 0; transform: translateY(-2px); }
+}
+.due-text {
+  display: inline-block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.due-date {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  outline: none;
+}
+/* The date is a button, but it must read as the same ink until the pointer or
+   Tab says there is something behind it. The rule sits inside the box so the
+   chip's ellipsis clip cannot eat it. */
+.due-date:hover,
+.due-date:focus-visible {
+  color: var(--text);
+  box-shadow: inset 0 -1px 0 currentColor;
+}
+.due-date:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+/* An unset day is an invitation, not an error: the same box, height and
+   padding as a parsed chip, in the quiet ink the footer uses. Only the ink
+   changes; no warning colour and no border shift that would read as a fault. */
+.due.placeholder .due-date {
+  color: var(--muted);
+  font-weight: 400;
+}
+.due.placeholder .due-date:hover,
+.due.placeholder .due-date:focus-visible {
+  color: var(--text);
+}
+.due-clear {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+}
+.due-clear:hover { color: var(--text); background: var(--row-active); }
+.due-clear:focus-visible {
+  color: var(--text);
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+/* ── Recognised cadence ──────────────────────────────────────────────────────
+   The same tag as the day, sitting beside it. It is the strip's trigger, so it
+   is a button; the shared `.due` skin keeps the two chips one object. */
+.repeat {
+  margin-top: 0;
+  padding: 0 9px;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+.repeat:hover,
+.repeat:focus-visible {
+  color: var(--text);
+  box-shadow: inset 0 -1px 0 currentColor;
+}
+.repeat:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+/* The unset cadence reads "Doesn't repeat" in the same muted ink. The chip is
+   always on screen now, so this is the resting state, not a warning. */
+.repeat.placeholder {
+  color: var(--muted);
+  font-weight: 400;
+}
+.repeat.placeholder:hover,
+.repeat.placeholder:focus-visible {
+  color: var(--text);
+}
+
+/* ── Preset strips ───────────────────────────────────────────────────────────
+   The day in the chip is only a guess, and retyping the phrase is a poor way
+   to correct it. The strip is the middle ground: three local calendar days or
+   five cadences in the same ink and type as the footer hints. It is a block
+   below the field, so it rides the same measured-height path and is never
+   clipped by the slot. */
+.due-presets {
+  align-self: flex-start;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+  margin-top: 5px;
+}
+.due-preset {
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--field-border);
+  border-radius: 1px;
+  background:
+    linear-gradient(var(--field-tint), var(--field-tint)),
+    var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 20px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+/* The day/cadence already in force, so the strip never asks the user to guess
+   which of the offers is currently chosen. */
+.due-preset[aria-current="true"] {
+  color: var(--text);
+  border-color: var(--ring);
+  background: var(--row-active);
+}
+.due-preset:hover {
+  color: var(--text);
+  background: var(--row-active);
+}
+.due-preset:focus-visible {
+  color: var(--text);
+  background: var(--row-active);
+  border-color: var(--ring);
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+/* ── Error and the stay-save confirmation ───────────────────────────────────
+   Both are slim lines under the field. They carry their own slab because the
+   panel paints no plate: a refusal must stay readable over a photograph. */
+.error,
+.saved-inline {
+  margin-top: 6px;
+  padding: 3px 8px 3px 7px;
+  border-left: 2px solid var(--error);
+  background: var(--surface);
+  font-size: 9.5px;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+}
+.error {
+  color: var(--error);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.error[data-kind="empty"] { color: var(--warn); border-left-color: var(--warn); }
+.saved-inline {
+  border-left-color: var(--rail);
+  color: var(--accent-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Remembered captures ─────────────────────────────────────────────────────
+   Shown only while the field is empty, so a user who never presses ↑ still
+   sees that the bar remembers. It is a quiet strip rather than a form
+   dropdown: flat rows with the same accent rail as the brief rows. Every row
+   owns the menu's row slab, so a long saved line stays readable. */
+.suggest {
+  margin-top: 7px;
+  min-height: 0;
+}
+.suggest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.suggest-row {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 26px;
+  letter-spacing: 0.01em;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+/* The same accent rail the brief rows use; it lights up on hover and while
+   Tab has the row. */
+.suggest-row::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  background: var(--rail);
+  opacity: 0.6;
+  transition: opacity 120ms ease;
+}
+.suggest-row:hover::before,
+.suggest-row:focus-visible::before { opacity: 1; }
+/* Daylight: a 60%-transparent amber rail composites to ~2.6:1 on white; the
+   darkened rail is drawn solid so the row marker clears the 3:1 floor. */
+:host([data-mode="light"]) .suggest-row::before { opacity: 1; }
+.suggest-row:hover,
+.suggest-row:focus-visible {
+  color: var(--text);
+  background:
+    linear-gradient(var(--row-active), var(--row-active)),
+    var(--surface);
+}
+.suggest-row:focus-visible {
+  border-color: var(--ring);
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+/* ── Footer ───────────────────────────────────────────────────────────────── */
+/* Three hints share one line: the type is small and the tracking is gone so
+   the Shift+Enter line fits without wrapping the form into a second row; the
+   spacer still pushes the mark to the right edge. */
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: auto;
+  padding: 7px 8px 0;
+  border-top: 1px solid var(--hairline);
+  background: var(--foot-surface);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.hint { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+kbd {
+  font: inherit;
+  font-size: 7px;
+  padding: 1px 4px;
+  border: 1px solid var(--key-border);
+  border-radius: 1px;
+  color: var(--text);
+  opacity: 0.9;
+}
+.spacer2 { flex: 1; }
+.aipa { opacity: 0.72; }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  .field { transition: none; }
+  .suggest-row { transition: none; }
+  .due { animation: none; }
+}

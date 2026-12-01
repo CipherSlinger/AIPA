@@ -230,6 +230,38 @@ module.exports = function initPetMenu(ctx) {
     return () => {};
   }
 
+  /**
+   * Let the capture bar's existing IPC answer requests from this menu window.
+   * The channels, parsing rules and store write are unchanged; only the sender
+   * is admitted, and an action that would otherwise destroy the standalone bar
+   * (Enter on a filed line, Escape, api.close) closes the panel back to the
+   * icon column instead. The standalone window keeps its own path and IPC.
+   */
+  function attachCaptureHost(win) {
+    try {
+      const capture = require("../../task-capture");
+      if (capture && typeof capture.setClawdTaskCaptureHost === "function") {
+        // The capture bar's "close" is the slot's: return to the icon column,
+        // not the window. The page owns that transition; main only says when.
+        capture.setClawdTaskCaptureHost(win.webContents, () => {
+          if (menuWin !== win || win.isDestroyed()) return;
+          try { win.webContents.send("pet-menu-close-panel"); } catch { /* gone */ }
+        });
+        return () => {
+          try {
+            if (typeof capture.clearClawdTaskCaptureHost === "function") {
+              capture.clearClawdTaskCaptureHost(win.webContents);
+            }
+          } catch { /* the module may already be gone */ }
+        };
+      }
+    } catch {
+      // A standalone pet build without AIPA's task store has nothing to host;
+      // the CAPTURE row is not offered there either.
+    }
+    return () => {};
+  }
+
   function reveal() {
     if (!menuWin || menuWin.isDestroyed() || menuWin.isVisible()) return;
     clearRevealTimer();
@@ -359,6 +391,7 @@ module.exports = function initPetMenu(ctx) {
     const detachBriefHost = attachBriefHost(win);
     const detachNoticeHost = attachNoticeHost(win);
     const detachReviewHost = attachReviewHost(win);
+    const detachCaptureHost = attachCaptureHost(win);
 
     if (isWin) win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
     if (isLinux) win.setSkipTaskbar(true);
@@ -377,6 +410,7 @@ module.exports = function initPetMenu(ctx) {
       detachBriefHost();
       detachNoticeHost();
       detachReviewHost();
+      detachCaptureHost();
       if (!isCurrent()) return;
       clearRevealTimer();
       menuWin = null;

@@ -19,8 +19,8 @@ import path from 'path'
 import { createTask, type TaskRepeat, type TaskView } from './tasks/task-store'
 import { normalizeRepeatEvery } from './tasks/task-repeat'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
-import { showClawdNotice, withClawdMainWindow } from './clawd-integration'
-import type { IpcMainEvent, Rectangle } from 'electron'
+import { getClawdLanguage, showClawdNotice, withClawdMainWindow } from './clawd-integration'
+import type { IpcMainEvent, IpcMainInvokeEvent, Rectangle } from 'electron'
 
 const WIDTH = 368
 /**
@@ -65,6 +65,199 @@ const isWin = process.platform === 'win32'
 const isLinux = process.platform === 'linux'
 const WIN_TOPMOST_LEVEL = 'pop-up-menu'
 const LINUX_WINDOW_TYPE = 'toolbar'
+
+/**
+ * The capture strings in the pet's own language. The standalone bar gets them
+ * through its context; a hosted panel may open before the factory has ever
+ * built that context, so the module can also speak for itself. Both read the
+ * same `taskCapture*` keys from the pet's string table, so the two surfaces
+ * cannot drift into two vocabularies.
+ */
+const { createTranslator } = require('./clawd/src/i18n') as {
+  createTranslator: (getLang: () => string) => (key: string) => string
+}
+const captureT = createTranslator(() => {
+  try { return getClawdLanguage() || 'en' } catch { return 'en' }
+})
+
+function localizedCaptureLabels(): TaskCaptureLabels {
+  return {
+    eyebrow: captureT('taskCaptureEyebrow'),
+    placeholder: captureT('taskCapturePlaceholder'),
+    save: captureT('taskCaptureSave'),
+    cancel: captureT('taskCaptureCancel'),
+    empty: captureT('taskCaptureEmpty'),
+    failed: captureT('taskCaptureFailed'),
+    stayHint: captureT('taskCaptureStayHint'),
+    savedInline: captureT('taskCaptureSavedInline'),
+    savedTitle: captureT('taskCaptureSavedTitle'),
+    savedPill: captureT('taskCaptureSavedPill'),
+    dueLabel: captureT('taskCaptureDueLabel'),
+    dueClear: captureT('taskCaptureDueClear'),
+    duePresets: captureT('taskCaptureDuePresets'),
+    dueToday: captureT('taskCaptureDueToday'),
+    dueTomorrow: captureT('taskCaptureDueTomorrow'),
+    dueNextWeek: captureT('taskCaptureDueNextWeek'),
+    repeatLabel: captureT('taskCaptureRepeatLabel'),
+    repeatNone: captureT('taskCaptureRepeatNone'),
+    repeatDaily: captureT('taskCaptureRepeatDaily'),
+    repeatWeekly: captureT('taskCaptureRepeatWeekly'),
+    repeatMonthly: captureT('taskCaptureRepeatMonthly'),
+    repeatEveryDays: captureT('taskCaptureRepeatEveryDays'),
+    repeatEveryWeeks: captureT('taskCaptureRepeatEveryWeeks'),
+    repeatEveryMonths: captureT('taskCaptureRepeatEveryMonths'),
+    repeatOtherWeek: captureT('taskCaptureRepeatOtherWeek'),
+    repeatPresets: captureT('taskCaptureRepeatPresets'),
+  }
+}
+
+/** Saved capture titles live beside the task store, newest first. */
+function historyPath(): string {
+  return path.join(app.getPath('userData'), HISTORY_FILE)
+}
+
+/**
+ * Any I/O or parse failure is "no history": a corrupt file must never keep the
+ * bar from opening, and the next saved capture rewrites it.
+ */
+function loadHistory(): string[] {
+  let raw: string
+  try {
+    raw = fs.readFileSync(historyPath(), 'utf-8')
+  } catch {
+    return []
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    const entries: string[] = []
+    const seen = new Set<string>()
+    for (const item of parsed) {
+      if (typeof item !== 'string') continue
+      // Stored titles were normalized on the way in; normalize again so a
+      // hand-edited or older file cannot put control whitespace in the bar.
+      const title = normalizeTitle(item)
+      if (!title || seen.has(title)) continue
+      seen.add(title)
+      entries.push(title)
+      if (entries.length >= HISTORY_LIMIT) break
+    }
+    return entries
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The menu window currently allowed to host the capture panel, and how an
+ * action that would have closed the standalone bar returns to the icon
+ * column instead. One host at a time, like the other hosted panels.
+ */
+interface CaptureHost {
+  webContents: Electron.WebContents
+  onClose: () => void
+}
+let captureHost: CaptureHost | null = null
+
+interface CaptureLoadPayload {
+  lang: string
+  theme: 'sao' | 'clawd'
+  labels: TaskCaptureLabels
+  history: string[]
+}
+
+interface CaptureRuntime {
+  api: {
+    open: () => boolean
+    close: (restoreFocus?: boolean) => void
+    isOpen: () => boolean
+    cleanup: () => void
+    getWindow: () => BrowserWindow | null
+  }
+  setContext: (next: TaskCaptureContext) => void
+  dispatch: {
+    ready: (event: IpcMainEvent) => void
+    save: (
+      event: IpcMainEvent,
+      raw: unknown,
+      rawDue: unknown,
+      rawRepeat: unknown,
+      rawStay: unknown,
+      rawRepeatEvery: unknown,
+    ) => void
+    close: (event: IpcMainEvent) => void
+    focus: (event: IpcMainEvent) => void
+    resize: (event: IpcMainEvent, raw: unknown) => void
+    load: (event: IpcMainEvent | IpcMainInvokeEvent) => CaptureLoadPayload | null
+  }
+}
+let captureRuntime: CaptureRuntime | null = null
+let captureIpcReady = false
+
+/**
+ * A context for a runtime created by the host before the factory has built the
+ * real one. The save path only needs labels and a language; opening the
+ * standalone bar is impossible without a pet window, which is exactly what
+ * `win: null` says.
+ */
+function createHostContext(): TaskCaptureContext {
+  return {
+    win: null,
+    getNearestWorkArea: () => ({ x: 0, y: 0, width: 0, height: 0 }),
+    getHitRectScreen: () => null,
+    getLang: () => {
+      try { return getClawdLanguage() || 'en' } catch { return 'en' }
+    },
+    getLabels: () => localizedCaptureLabels(),
+    getTheme: () => 'sao',
+  }
+}
+
+/**
+ * The channels are registered once for the app's lifetime. The factory may not
+ * have built its instance yet when the pet menu hosts the panel, so the
+ * handlers dispatch to whichever runtime exists rather than being owned by a
+ * particular instance. `task-capture-load` is the one hosted-only channel: it
+ * answers the panel with the same labels/language/history the standalone page
+ * receives through `task-capture-show`.
+ */
+function ensureCaptureIpc(): void {
+  if (captureIpcReady) return
+  captureIpcReady = true
+  ipcMain.on('task-capture-ready', (event) => { captureRuntime?.dispatch.ready(event) })
+  ipcMain.on('task-capture-save', (event, raw, rawDue, rawRepeat, rawStay, rawRepeatEvery) => {
+    captureRuntime?.dispatch.save(event, raw, rawDue, rawRepeat, rawStay, rawRepeatEvery)
+  })
+  ipcMain.on('task-capture-close', (event) => { captureRuntime?.dispatch.close(event) })
+  ipcMain.on('task-capture-focus', (event) => { captureRuntime?.dispatch.focus(event) })
+  ipcMain.on('task-capture-resize', (event, raw) => { captureRuntime?.dispatch.resize(event, raw) })
+  ipcMain.handle('task-capture-load', (event) => {
+    if (captureRuntime) return captureRuntime.dispatch.load(event)
+    return {
+      lang: (() => { try { return getClawdLanguage() || 'en' } catch { return 'en' } })(),
+      theme: 'sao' as const,
+      labels: localizedCaptureLabels(),
+      history: loadHistory(),
+    }
+  })
+}
+
+/**
+ * Admit one menu window as a capture host. Called when the pet menu opens,
+ * before its page can mount the panel. `onClose` is how an action that would
+ * have destroyed the standalone bar (Enter, Escape, the orb) returns to the
+ * icon column instead. The standalone window keeps its own path untouched.
+ */
+export function setClawdTaskCaptureHost(webContents: Electron.WebContents, onClose: () => void): void {
+  ensureCaptureIpc()
+  captureHost = { webContents, onClose }
+  if (!captureRuntime) captureRuntime = createCapture(createHostContext())
+}
+
+/** Release the host. Safe to call with a window that has already gone. */
+export function clearClawdTaskCaptureHost(webContents?: Electron.WebContents): void {
+  if (!webContents || (captureHost && captureHost.webContents === webContents)) captureHost = null
+}
 
 export interface TaskCaptureLabels {
   eyebrow: string
@@ -186,7 +379,13 @@ function clipText(text: string, max: number): string {
   return `${trimmed.slice(0, max).trimEnd()}…`
 }
 
-export default function initTaskCapture(ctx: TaskCaptureContext) {
+/**
+ * Build one capture runtime. The default export below keeps a single runtime
+ * for the app's lifetime and lets the factory's real context replace the
+ * host-only one when the standalone window path is first used.
+ */
+function createCapture(initialCtx: TaskCaptureContext): CaptureRuntime {
+  let ctx = initialCtx
   let barWin: BrowserWindow | null = null
   let previousFocus: BrowserWindow | null = null
   let revealTimer: NodeJS.Timeout | null = null
@@ -201,42 +400,6 @@ export default function initTaskCapture(ctx: TaskCaptureContext) {
   let baseHeight = HEIGHT
   /** Saved capture titles, newest first. Reloaded at every open. */
   let history: string[] = []
-
-  function historyPath(): string {
-    return path.join(app.getPath('userData'), HISTORY_FILE)
-  }
-
-  /**
-   * Any I/O or parse failure is "no history": a corrupt file must never keep
-   * the bar from opening, and the next saved capture rewrites it.
-   */
-  function loadHistory(): string[] {
-    let raw: string
-    try {
-      raw = fs.readFileSync(historyPath(), 'utf-8')
-    } catch {
-      return []
-    }
-    try {
-      const parsed: unknown = JSON.parse(raw)
-      if (!Array.isArray(parsed)) return []
-      const entries: string[] = []
-      const seen = new Set<string>()
-      for (const item of parsed) {
-        if (typeof item !== 'string') continue
-        // Stored titles were normalized on the way in; normalize again so a
-        // hand-edited or older file cannot put control whitespace in the bar.
-        const title = normalizeTitle(item)
-        if (!title || seen.has(title)) continue
-        seen.add(title)
-        entries.push(title)
-        if (entries.length >= HISTORY_LIMIT) break
-      }
-      return entries
-    } catch {
-      return []
-    }
-  }
 
   /**
    * Newest-first on disk. tmp+rename means a crash mid-write cannot truncate
@@ -275,10 +438,18 @@ export default function initTaskCapture(ctx: TaskCaptureContext) {
     return !!(barWin && !barWin.isDestroyed() && barWin.isVisible())
   }
 
+  /**
+   * The standalone bar first, the hosting menu second. A hosted panel has no
+   * window of its own, so its confirmation and refusal lines travel to the menu
+   * that paints it on the same channels the standalone page hears.
+   */
   function sendToBar(channel: string, data: Record<string, unknown>): void {
-    if (!barWin || barWin.isDestroyed()) return
+    let target: Electron.WebContents | null = null
+    if (barWin && !barWin.isDestroyed()) target = barWin.webContents
+    else if (captureHost && !captureHost.webContents.isDestroyed()) target = captureHost.webContents
+    if (!target) return
     try {
-      barWin.webContents.send(channel, data)
+      target.send(channel, data)
     } catch {
       // The window went away between the guard and the send.
     }
@@ -393,6 +564,24 @@ export default function initTaskCapture(ctx: TaskCaptureContext) {
   }
 
   /**
+   * Close the hosted surface: reset the same per-open state `close()` resets,
+   * then hand the slot back to the icon column. No window is destroyed because
+   * there is none — the menu owns the surface.
+   */
+  function closeHostSurface(): void {
+    clearRevealTimer()
+    blurArmedAt = 0
+    barHeight = HEIGHT
+    baseHeight = HEIGHT
+    previousFocus = null
+    const host = captureHost
+    if (!host || host.webContents.isDestroyed()) return
+    try { host.onClose() } catch (err) {
+      console.warn('Clawd: could not close the hosting menu:', cleanErrorText(err))
+    }
+  }
+
+  /**
    * Open the bar. Already open means "bring it back", not "close it": the
    * shortcut is a way to capture, not a toggle that can silently swallow a
    * half-typed task.
@@ -503,9 +692,15 @@ export default function initTaskCapture(ctx: TaskCaptureContext) {
     revealTimer = null
   }
 
-  function isSender(event: IpcMainEvent): boolean {
-    if (!barWin || barWin.isDestroyed()) return false
-    return BrowserWindow.fromWebContents(event.sender) === barWin
+  function isHostSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+    return !!captureHost && !captureHost.webContents.isDestroyed() &&
+      event.sender === captureHost.webContents
+  }
+
+  function isSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+    if (barWin && !barWin.isDestroyed() &&
+        BrowserWindow.fromWebContents(event.sender) === barWin) return true
+    return isHostSender(event)
   }
 
   function showBarError(message: string, kind: 'error' | 'empty'): void {
@@ -693,13 +888,18 @@ export default function initTaskCapture(ctx: TaskCaptureContext) {
     }
 
     // Saved. The bar has done its job; the notice carries the confirmation and
-    // the way into the task it just created.
-    close(true)
+    // the way into the task it just created. A hosted save closes the surface
+    // through the menu (back to the icon column), never by destroying a window
+    // the menu owns.
+    if (isHostSender(event)) closeHostSurface()
+    else close(true)
     announceSaved(result.task)
   }
 
   const handleReady = (event: IpcMainEvent) => {
     if (!isSender(event)) return
+    // A hosted panel has no window to reveal; the menu has already sized and
+    // shown itself before mounting the panel.
     reveal()
   }
   const handleSaveEvent = (
@@ -715,11 +915,43 @@ export default function initTaskCapture(ctx: TaskCaptureContext) {
   }
   const handleClose = (event: IpcMainEvent) => {
     if (!isSender(event)) return
+    if (isHostSender(event)) {
+      closeHostSurface()
+      return
+    }
     close()
   }
   const handleFocus = (event: IpcMainEvent) => {
     if (!isSender(event)) return
+    if (isHostSender(event)) {
+      if (captureHost && !captureHost.webContents.isDestroyed()) captureHost.webContents.focus()
+      return
+    }
     if (barWin && !barWin.isDestroyed()) barWin.focus()
+  }
+  /**
+   * The hosted panel asks for the same payload the standalone page receives
+   * from `task-capture-show`. History is re-read at mount: the menu can open
+   * long after the previous save, and the strip must offer what is on disk now.
+   */
+  const handleLoad = (event: IpcMainEvent | IpcMainInvokeEvent): CaptureLoadPayload | null => {
+    if (!isSender(event)) return null
+    let labels: TaskCaptureLabels
+    try {
+      labels = ctx.getLabels()
+    } catch {
+      labels = localizedCaptureLabels()
+    }
+    let lang = 'en'
+    try {
+      lang = ctx.getLang() || 'en'
+    } catch { /* older context: English is the table's base */ }
+    let theme: 'sao' | 'clawd' = 'sao'
+    try {
+      theme = ctx.getTheme() === 'clawd' ? 'clawd' : 'sao'
+    } catch { /* older context: the pet's default skin */ }
+    const entries = barWin && !barWin.isDestroyed() ? history.slice() : loadHistory()
+    return { lang, theme, labels, history: entries }
   }
   /**
    * The remembered-titles strip asks for extra height and gives it back when
@@ -751,26 +983,44 @@ export default function initTaskCapture(ctx: TaskCaptureContext) {
     }
   }
 
-  ipcMain.on('task-capture-ready', handleReady)
-  ipcMain.on('task-capture-save', handleSaveEvent)
-  ipcMain.on('task-capture-close', handleClose)
-  ipcMain.on('task-capture-focus', handleFocus)
-  ipcMain.on('task-capture-resize', handleResize)
-
   function cleanup(): void {
+    // The channels belong to the module, not this instance: the hosted panel
+    // may still be open after the standalone window path is torn down.
     close(false)
-    ipcMain.removeListener('task-capture-ready', handleReady)
-    ipcMain.removeListener('task-capture-save', handleSaveEvent)
-    ipcMain.removeListener('task-capture-close', handleClose)
-    ipcMain.removeListener('task-capture-focus', handleFocus)
-    ipcMain.removeListener('task-capture-resize', handleResize)
   }
 
   return {
-    open,
-    close,
-    isOpen,
-    cleanup,
-    getWindow: () => barWin,
+    api: {
+      open,
+      close,
+      isOpen,
+      cleanup,
+      getWindow: () => barWin,
+    },
+    setContext(next: TaskCaptureContext): void {
+      ctx = next
+    },
+    dispatch: {
+      ready: handleReady,
+      save: handleSaveEvent,
+      close: handleClose,
+      focus: handleFocus,
+      resize: handleResize,
+      load: handleLoad,
+    },
   }
+}
+
+/**
+ * The factory's entry point. The first call may come from either side: the pet
+ * menu hosting the panel builds a runtime with a host-only context, and the
+ * standalone window path later replaces it with the factory's real context.
+ * One runtime means one set of handlers and one history, whichever surface is
+ * showing it.
+ */
+export default function initTaskCapture(ctx: TaskCaptureContext): CaptureRuntime['api'] {
+  ensureCaptureIpc()
+  if (!captureRuntime) captureRuntime = createCapture(ctx)
+  else captureRuntime.setContext(ctx)
+  return captureRuntime.api
 }
