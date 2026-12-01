@@ -42,7 +42,13 @@ body { position: relative; }
   /* The reference row is 130px; that clips "ALL COMMANDS" at the 10px label
      size this menu uses, so the list takes the 18px the window has left. */
   --list-w: 148px;
-  --footer-top: 402px;
+  /* The footer is the instrument's foot, so it is measured from the window's
+     bottom, not from its top. At the 480px column aspect these are the old
+     402/422/442 tops; on a 620px hosted panel they move down with the panel's
+     bottom edge instead of floating mid-window. */
+  --footer-run-bottom: 64px;
+  --footer-gauge-bottom: 44px;
+  --footer-hint-bottom: 24px;
   /* One width for the footer's three rows: it ends where the list does, so the
      status, gauges and hint read as one instrument rather than three chips. */
   --footer-w: 234px;
@@ -71,7 +77,17 @@ body { position: relative; }
   --row-text: #eaf6f4;
   --row-muted: #a9c2be;
   --head-bg: rgba(12, 24, 28, 0.97);
-  --arrow-fill: #2e3c40;
+  /* The connector is list material: the same row surface inside the same
+     hairline the rings use, with the edge deepened until it clears 3:1 on a
+     dark desktop. It used to be a flat #2e3c40 fill, which sank into the
+     wallpaper (1.8:1) exactly where the pointer has to be read. */
+  --arrow-fill: var(--row-bg);
+  --arrow-edge: #6b7a7a;
+  /* A photo has bright, mid and dark bands, and no single grey clears 3:1 on
+     all three. The rule is therefore a seam: an edge-coloured core with a 1px
+     halo in the opposite tone, so one of the two always separates it from the
+     wallpaper. The arrowhead needs no halo — its opaque fill is the other tone. */
+  --rule-halo: rgba(0, 0, 0, 0.55);
   --panel-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   --label-bg: rgba(12, 24, 28, 0.96);
   --label-text: #eaf6f4;
@@ -103,7 +119,12 @@ body { position: relative; }
   --row-text: #202a2f;
   --row-muted: #4b565c;
   --head-bg: rgba(255, 255, 255, 0.94);
-  --arrow-fill: rgb(212, 212, 212);
+  --arrow-fill: var(--row-bg);
+  /* Daylight arrow: white row surface, cool hairline. The old #d4d4d4 fill
+     measured 1.35:1 on the pale wallpaper and 2.7:1 on a busy photo's warm
+     band; this deeper edge clears 3:1 on both. */
+  --arrow-edge: #525e60;
+  --rule-halo: rgba(255, 255, 255, 0.75);
   --panel-shadow: 0 6px 16px rgba(16, 42, 46, 0.16);
   --label-bg: rgba(255, 255, 255, 0.95);
   --label-text: #202a2f;
@@ -147,15 +168,26 @@ body { position: relative; }
 /* The connector is a pointer, not a divider: a short 2px rule spanning the
    opened icon's row and a 19x17 triangular arrowhead aimed at that icon's
    centre. The layout script drives --rule-top / --rule-height / --arrow-top
-   from the active icon, so the rule never runs the list's full height. */
+   from the active icon, so the rule never runs the list's full height.
+   The arrowhead is drawn as the list's own surface inside a 1px edge — the
+   white/dark slab plus the hairline — so it survives a photograph instead of
+   dissolving into it. */
 .rule {
   position: absolute;
-  left: 101px;
-  width: 2px;
+  /* The 4px box is a 2px core plus a 1px halo either side; the halo does not
+     move the core from its old 101–103px seat. */
+  left: 100px;
+  width: 4px;
   top: var(--rule-top, 40px);
   height: var(--rule-height, 0);
-  background: linear-gradient(transparent, rgb(124, 124, 124) 16%, rgb(124, 124, 124) 84%, transparent);
+  background: linear-gradient(transparent, var(--rule-halo) 16%, var(--rule-halo) 84%, transparent);
   pointer-events: none;
+}
+.rule::after {
+  content: "";
+  position: absolute;
+  inset: 0 1px;
+  background: linear-gradient(transparent, var(--arrow-edge) 16%, var(--arrow-edge) 84%, transparent);
 }
 .arrow {
   position: absolute;
@@ -163,10 +195,22 @@ body { position: relative; }
   width: 19px;
   height: 17px;
   top: calc(var(--arrow-top, 80px) - 8.5px);
-  background: var(--arrow-fill);
+  background: var(--arrow-edge);
   clip-path: polygon(0 50%, 100% 100%, 100% 0);
   pointer-events: none;
 }
+.arrow::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  background: var(--arrow-fill);
+  clip-path: polygon(0 50%, 100% 100%, 100% 0);
+}
+/* A hosted panel is the list grown wide: it carries the same pointer at its
+   own left edge, with the core's usual 3px stand-off to the surface, so the
+   slide-out grammar holds when the list lane is replaced. */
+.rule--panel { left: calc(var(--panel-x) - 6px); }
+.arrow--panel { left: calc(var(--panel-x) - 22px); }
 
 .panel {
   position: absolute;
@@ -249,17 +293,22 @@ body { position: relative; }
   transition: background 130ms linear;
   pointer-events: none;
 }
+/* The reference sets a 26px line glyph in its 46px disc (0.565 of the face).
+   18px left our discs reading as empty rings with a small mark floating in
+   them; 22px restores the reference's proportion without crowding the ring. */
 .petal .glyph {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   color: var(--glyph);
   transition: color 130ms linear;
 }
 .petal .glyph svg { display: block; width: 100%; height: 100%; }
 
 /* The shortcut numeral rides the circle's top-right, quiet until the icon is
-   live; the count badge is the one filled mark on the column. */
+   live; the count badge is the one filled mark on the column. It is a numeral,
+   i.e. text, so it uses the muted ink and clears 4.5:1: the faint grey sat at
+   3.9:1 on the disc and 3.6:1 on the rows. */
 .petal .key {
   position: absolute;
   bottom: 5px;
@@ -267,7 +316,7 @@ body { position: relative; }
   font-size: 7px;
   line-height: 1;
   letter-spacing: 0.04em;
-  color: var(--faint);
+  color: var(--muted);
   opacity: 0.9;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -420,7 +469,7 @@ body { position: relative; }
   flex: none;
   margin-left: auto;
   color: var(--row-muted);
-  opacity: 0.75;
+  opacity: 0.9;
 }
 .petal--nested:hover .edge,
 .petal--nested:focus-visible .edge,
@@ -487,7 +536,7 @@ body { position: relative; }
   position: static;
   flex: none;
   color: var(--row-muted);
-  opacity: 0.75;
+  opacity: 0.9;
 }
 .petal--empty .when { display: none; }
 .petal[aria-disabled="true"] .when { opacity: 0.5; }
@@ -559,7 +608,7 @@ body { position: relative; }
 .running {
   position: absolute;
   left: var(--col-x);
-  top: var(--footer-top);
+  bottom: var(--footer-run-bottom);
   width: var(--footer-w);
   height: 14px;
   display: flex;
@@ -624,7 +673,7 @@ body { position: relative; }
 .telemetry-row {
   position: absolute;
   left: var(--col-x);
-  top: 422px;
+  bottom: var(--footer-gauge-bottom);
   width: var(--footer-w);
   height: 14px;
   display: flex;
@@ -682,7 +731,7 @@ body { position: relative; }
 .hint {
   position: absolute;
   left: var(--col-x);
-  top: 442px;
+  bottom: var(--footer-hint-bottom);
   width: var(--footer-w);
   height: 14px;
   display: flex;
@@ -879,6 +928,8 @@ body { position: relative; }
        column; the column itself stays in the outer layer and remains livable.
        The panel is mounted into this slot by the registry in the page script. -->
   <div class="layer layer--panel" id="panelLayer" aria-hidden="true">
+    <div class="rule rule--panel" aria-hidden="true"></div>
+    <div class="arrow arrow--panel" aria-hidden="true"></div>
     <div class="panel-slot" id="panelSlot"></div>
   </div>
 
@@ -1185,6 +1236,26 @@ body { position: relative; }
   }
 
   /**
+   * Point the hosted panel's connector at the panel, not at an icon row. A
+   * level list is short enough to aim at the icon that opened it; a hosted
+   * panel fills the slot, so its arrowhead rides the slot's vertical centre
+   * (the reference's `top: 50%`) and the rule keeps the list's 54px span. The
+   * slot grows when a panel reports a taller body, so resize re-runs this.
+   */
+  function layoutPanelConnector() {
+    var rule = panelLayer.querySelector(".rule");
+    var arrow = panelLayer.querySelector(".arrow");
+    if (!rule || !arrow) return;
+    var slot = panelSlot.getBoundingClientRect();
+    var base = ring.getBoundingClientRect();
+    var anchor = Math.round(slot.top - base.top + slot.height / 2);
+    var span = 54;
+    rule.style.setProperty("--rule-top", (anchor - span / 2) + "px");
+    rule.style.setProperty("--rule-height", span + "px");
+    arrow.style.setProperty("--arrow-top", anchor + "px");
+  }
+
+  /**
    * Open a registered panel in the slot. The column stays visible and live:
    * only the level layers step aside, so Escape (or the orb) returns to the
    * column, and a later panel is one click away without closing the window.
@@ -1268,6 +1339,7 @@ body { position: relative; }
     setLevel(nestedLayer, false);
     setLevel(sessionsLayer, false);
     setLevel(panelLayer, true);
+    layoutPanelConnector();
     setOrbBack(true);
     hint.textContent = backHint();
     // Widen immediately, before the panel's first measurement: the slot starts
@@ -2147,6 +2219,12 @@ body { position: relative; }
   window.addEventListener("focus", function () {
     if (!ready || closing) return;
     if (document.activeElement === document.body) focusRing();
+  });
+
+  // A hosted panel reports its content height, which resizes the window; the
+  // panel connector is centred on the slot, so it has to follow.
+  window.addEventListener("resize", function () {
+    if (view === "panel") layoutPanelConnector();
   });
 
   // Main pushes a refreshed reading after the menu has been up a few seconds.

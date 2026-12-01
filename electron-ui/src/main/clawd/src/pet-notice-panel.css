@@ -87,7 +87,9 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  padding: 10px 12px 10px;
+  /* Flush to the slot edges, matching the level list's rows; the header and
+     rows keep their own internal padding. */
+  padding: 10px 0;
   color: var(--text);
   background: none;
   border: 0;
@@ -351,8 +353,8 @@
 .list-wrap::after {
   content: "";
   position: absolute;
-  left: 1px;
-  right: 12px;
+  left: 0;
+  right: 0;
   bottom: 0;
   height: 28px;
   pointer-events: none;
@@ -365,7 +367,8 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 2px;
+  /* The menu list's 3px row rhythm. */
+  gap: 3px;
   min-height: 0;
   overflow-y: auto;
   padding-right: 2px;

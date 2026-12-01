@@ -8,7 +8,7 @@
  * boundary.
  *
  * The grammar is the brief/notice/review panels' grammar, not a fourth one:
- * 10/12px card padding, a quiet header with a 5px dot and an uppercase
+ * 10px vertical / flush horizontal card padding, a quiet header with a 5px dot and an uppercase
  * eyebrow, the same hairline rule, the same flat row slabs, and amber as the
  * only interaction colour. Because the panel paints no plate, every block that
  * can carry text (field, chips, rows, error, footer) owns a slab of its own so
@@ -79,7 +79,9 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  padding: 10px 12px 10px;
+  /* Flush to the slot edges, matching the level list's rows; the bar's own
+     rows keep their internal padding. */
+  padding: 10px 0;
   color: var(--text);
   background: none;
   border: 0;
@@ -436,7 +438,8 @@
 .suggest-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  /* The menu list's 3px row rhythm. */
+  gap: 3px;
 }
 .suggest-row {
   position: relative;

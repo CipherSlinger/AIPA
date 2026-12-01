@@ -7,7 +7,7 @@
  * menu's own tokens, inherited through the shadow boundary.
  *
  * The grammar is the brief and notice panels' grammar, not a third one:
- * the same 10/12px card padding, the same quiet header with a 5px dot and an
+ * the same 10px vertical / flush horizontal card padding, the same quiet header with a 5px dot and an
  * uppercase eyebrow, the same hairline rules, the same flat row slabs, and
  * amber as the only interaction colour. The stat tiles and the day columns are
  * flat hairline rectangles here rather than the standalone card's cut-corner
@@ -84,7 +84,9 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  padding: 10px 12px 10px;
+  /* Flush to the slot edges, matching the level list's rows; the card's own
+     blocks keep their internal padding. */
+  padding: 10px 0;
   color: var(--text);
   background: none;
   border: 0;
@@ -422,7 +424,8 @@ button.day-col:focus-visible {
 .rows {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  /* The menu list's 3px row rhythm. */
+  gap: 3px;
 }
 .row {
   appearance: none;

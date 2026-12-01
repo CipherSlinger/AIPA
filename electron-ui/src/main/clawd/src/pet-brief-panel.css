@@ -60,7 +60,10 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  padding: 10px 12px 10px;
+  /* Flush to the slot edges, the way the level list's rows are flush to their
+     lane. The 12px inset turned the hosted panel into a card floating inside a
+     wider window; the rows' own 8–10px padding still keeps the text clear. */
+  padding: 10px 0;
   color: var(--text);
   background: none;
   border: 0;
@@ -274,7 +277,9 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 2px;
+  /* The level list's row rhythm (the reference's 3px margin), so the panel's
+     slabs and the menu's rows read as the same stack. */
+  gap: 3px;
   min-height: 0;
   padding-top: 7px;
   overflow-x: hidden;
@@ -324,7 +329,9 @@
   transition: background 140ms ease, border-color 140ms ease;
 }
 /* Status rail: the row's own colour, the one non-menu hue; it says why the row
-   is here, not what the surface is. */
+   is here, not what the surface is. At 0.55 the light inks fell to ~2.1–2.5:1
+   on the row slab; the notice panel's 0.78 lifts the worst kind past 3:1 in
+   daylight and leaves every dark kind above it. */
 .row::before {
   content: "";
   position: absolute;
@@ -333,7 +340,7 @@
   bottom: 5px;
   width: 2px;
   background: var(--k);
-  opacity: 0.55;
+  opacity: 0.78;
 }
 .row:hover {
   background:
