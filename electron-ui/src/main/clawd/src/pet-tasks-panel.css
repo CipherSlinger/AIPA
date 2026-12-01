@@ -356,7 +356,9 @@
   outline: none;
   transition: background 140ms ease, border-color 140ms ease;
 }
-.row + .row { margin-top: 3px; }
+.row-wrap { position: relative; }
+.row-wrap + .row-wrap { margin-top: 3px; }
+.row.has-done { padding-right: 38px; }
 .row::before {
   content: "";
   position: absolute;
@@ -439,6 +441,227 @@
 }
 .meta .due.due-warn { color: var(--k-needs); }
 .meta .due.due-none { opacity: 0.65; }
+/* The open row's due marker is the chooser's door. It stays a bare word —
+   same text, colour and size — so the row still reads as a list; only the
+   pointer, the hover underline and the popover it opens say it is pressable. */
+.meta .due.defer {
+  appearance: none;
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-style: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+}
+.meta .due.defer.due-warn { color: var(--k-needs); }
+.meta .due.defer.due-none { opacity: 0.65; }
+.meta .due.defer:hover,
+.meta .due.defer:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.meta .due.defer:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
+}
+
+/* Done: the row's trailing affordance, quiet until the row is live. The icon
+   is the brief's; the hit target matches the panel's row density. */
+.done {
+  appearance: none;
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  opacity: 0.78;
+  cursor: pointer;
+  outline: none;
+  transition: opacity 140ms ease, color 140ms ease,
+    background 140ms ease, border-color 140ms ease;
+}
+.done svg { width: 10px; height: 10px; display: block; }
+.row-wrap:hover .done,
+.row-wrap:focus-within .done { opacity: 1; color: var(--text); }
+.done:hover,
+.done:focus-visible {
+  opacity: 1;
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.done:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+
+/* ── Due chooser ──────────────────────────────────────────────────────────── */
+/* Outside the clipping panel and clamped to the slot. The menu's row surface,
+   hairline and amber hover; no plate of its own. */
+.due-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 148px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  /* The menu's surfaces are translucent over the desktop; this box floats over
+     rows, so it needs an opaque layer under it or their words read through. */
+  background: #0c181c;
+  box-shadow: var(--panel-shadow);
+  color: var(--row-text);
+  font-family: var(--ui-font);
+  animation: dueMenuIn 160ms linear;
+}
+:host([data-mode="light"]) .due-menu { background: #ffffff; }
+.due-option {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--row-text);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  white-space: nowrap;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+}
+.due-option:hover,
+.due-option.is-active {
+  background: var(--amber-fill);
+  color: var(--ink);
+}
+.due-option:focus-visible {
+  outline: 1px solid var(--accent-ink);
+  outline-offset: -1px;
+}
+.due-tick {
+  flex: none;
+  width: 10px;
+  font-size: 9px;
+  line-height: 1;
+  color: var(--accent-ink);
+  opacity: 0;
+}
+.due-option.is-current .due-tick { opacity: 1; }
+.due-option.is-current .due-option-text { color: var(--accent-ink); }
+/* On the amber fill the accent ink would vanish into its own background; the
+   active answer, tick included, takes the menu's row ink. */
+.due-option:hover .due-option-text,
+.due-option.is-active .due-option-text,
+.due-option:hover .due-tick,
+.due-option.is-active .due-tick { color: var(--ink); }
+.due-option-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes dueMenuIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ── Error and Undo ───────────────────────────────────────────────────────── */
+.error {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 7px 10px 0;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--k-needs) 34%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, var(--k-needs) 7%, transparent), color-mix(in srgb, var(--k-needs) 7%, transparent)),
+    var(--row-bg);
+  color: var(--k-needs);
+  font-size: 8.5px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+}
+.undo {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 7px 10px 0;
+  padding: 4px 8px;
+  border: 1px solid var(--hairline);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 5%, transparent), color-mix(in srgb, var(--accent) 5%, transparent)),
+    var(--row-bg);
+  color: var(--muted);
+  font-size: 8.5px;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  animation: undoIn 160ms linear;
+}
+@keyframes undoIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.undo-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.undo-sep { flex: none; opacity: 0.55; }
+.undo-btn {
+  appearance: none;
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+.undo-btn:hover,
+.undo-btn:focus-visible {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: var(--accent);
+}
+.undo-btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.undo-btn[disabled] { opacity: 0.55; cursor: default; }
+.undo-btn[disabled]:hover {
+  color: var(--accent-ink);
+  background: none;
+  border-color: transparent;
+}
 
 /* ── Empty ────────────────────────────────────────────────────────────────── */
 .empty {
@@ -839,7 +1062,9 @@
   color: var(--k-needs);
 }
 
-/* Reduced motion: the panel's only animation is the first fade. */
+/* Reduced motion: the panel's fades and the popover's entrance. */
 @media (prefers-reduced-motion: reduce) {
   .panel { transition: none; }
+  .due-menu,
+  .undo { animation: none; }
 }

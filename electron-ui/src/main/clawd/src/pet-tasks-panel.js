@@ -3,11 +3,14 @@
  *
  * This is the first step of moving AIPA's main interface into the pet menu: a
  * list of the task desk and one task's record, painted from the same
- * `tasks:list` the brief and the Tasks page read. It is deliberately read-only.
- * There is no create, update, archive, delete, material, route or link call in
- * this file or its preload surface. Every gesture that would change something
- * is a hand-off: it focuses AIPA on the task (or the conversation), and AIPA's
- * own single write path does the work.
+ * `tasks:list` the brief and the Tasks page read. It is read-only apart from
+ * the two reversible row gestures readers reach for first — Done and the
+ * due-day chooser. Both speak the brief's existing `task-brief:action` shapes
+ * (`{ type: 'done' | 'defer' | 'undo', id, dueOn }`) through the preload
+ * surface; there is no create, rename, note, material, archive, delete, move,
+ * route or link call here or in its preload surface. Every other gesture that
+ * would change something is a hand-off: it focuses AIPA on the task (or the
+ * conversation), and AIPA's own single write path does the work.
  *
  * The panel follows the four existing guests:
  *   - it lives in a shadow tree so its ids and styles cannot leak into the menu;
@@ -48,12 +51,19 @@
       <div class="empty" id="empty" hidden></div>
       <div class="detail" id="detail" hidden></div>
     </div>
+    <div class="error" id="error" role="status" aria-live="polite" hidden></div>
+    <div class="undo" id="undo" hidden>
+      <span class="undo-text" id="undoText" role="status" aria-live="polite"></span>
+      <span class="undo-sep" aria-hidden="true">·</span>
+      <button class="undo-btn" id="undoBtn" type="button">Undo</button>
+    </div>
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
       <button class="ghost" id="openTasksBtn" type="button">Open Tasks</button>
     </footer>
     <div class="status" id="status" role="status" aria-live="polite" hidden></div>
-  </div>`;
+  </div>
+  <div class="due-menu" id="dueMenu" role="menu" hidden></div>`;
 
   var STATUS_ORDER = {
     needs_you: 0,
@@ -76,7 +86,7 @@
       archived: "Archived",
       active: "Active",
       openTasks: "Open Tasks",
-      readOnly: "Read-only · open in AIPA to change",
+      readOnly: "Done and due day · other changes in AIPA",
       emptyDesk: "Nothing on your desk",
       emptyDeskSub: "Captured and dispatched tasks land here.",
       emptyArchived: "Nothing archived",
@@ -104,6 +114,25 @@
       dueTomorrow: "TOMORROW",
       dueLate: "{n}D LATE",
       noDue: "No due day",
+      done: "Done",
+      doneHint: "Mark this task done",
+      doneFailed: "Could not finish the task. Try again.",
+      dueMenuLabel: "Set the due day",
+      dueMenuToday: "Today",
+      dueMenuTomorrow: "Tomorrow",
+      dueNextWeek: "Next week",
+      dueClear: "No due day",
+      dueClearHint: "Remove the due day",
+      dueFailed: "Could not change the due day. Try again.",
+      undoDueLine: "Due {day} · {name}",
+      dueClearedLine: "Due day cleared · {name}",
+      repeatLine: "Done · next {when} · {name}",
+      repeatUndoFailed: "Could not put the task back on its old day. Try again.",
+      undoLine: "Task done · {name}",
+      undo: "Undo",
+      deferUndoFailed: "Could not put the due day back. Try again.",
+      undoFailed: "Could not restore the task. It may have been archived or changed since.",
+      undoUndelivered: "Task restored, but AIPA was closed and its task list was not refreshed.",
       materials: "{n} materials",
       materialOne: "{n} material",
       conversations: "{n} conversations",
@@ -174,7 +203,7 @@
       archived: "已归档",
       active: "进行中",
       openTasks: "打开任务",
-      readOnly: "只读 · 修改请到 AIPA",
+      readOnly: "完成和截止日 · 其他修改请到 AIPA",
       emptyDesk: "桌面上没有任务",
       emptyDeskSub: "记下的和派发的任务会出现在这里。",
       emptyArchived: "没有归档任务",
@@ -202,6 +231,25 @@
       dueTomorrow: "明天",
       dueLate: "迟 {n} 天",
       noDue: "无截止日",
+      done: "完成",
+      doneHint: "把这项任务标记为完成",
+      doneFailed: "无法完成任务，请重试。",
+      dueMenuLabel: "设置截止日",
+      dueMenuToday: "今天",
+      dueMenuTomorrow: "明天",
+      dueNextWeek: "下周",
+      dueClear: "不设截止日",
+      dueClearHint: "去掉截止日",
+      dueFailed: "没能改截止日，再试一次。",
+      undoDueLine: "已改到 {day} · {name}",
+      dueClearedLine: "已去掉截止日 · {name}",
+      repeatLine: "这次做完了 · 下次 {when} · {name}",
+      repeatUndoFailed: "没能把这个任务改回原来的日子，再试一次。",
+      undoLine: "任务已完成 · {name}",
+      undo: "撤销",
+      deferUndoFailed: "没能把截止日恢复回去，再试一次。",
+      undoFailed: "无法恢复该任务，它可能已被归档或改动。",
+      undoUndelivered: "任务已恢复，但 AIPA 已关闭，任务列表未能刷新。",
       materials: "{n} 个附件",
       materialOne: "{n} 个附件",
       conversations: "{n} 个会话",
@@ -272,7 +320,7 @@
       archived: "보관됨",
       active: "진행 중",
       openTasks: "작업 열기",
-      readOnly: "읽기 전용 · 변경은 AIPA에서",
+      readOnly: "완료 및 마감일 · 그 외 변경은 AIPA에서",
       emptyDesk: "책상에 작업이 없습니다",
       emptyDeskSub: "기록하거나 배정한 작업이 여기에 표시됩니다.",
       emptyArchived: "보관된 작업이 없습니다",
@@ -300,6 +348,25 @@
       dueTomorrow: "내일",
       dueLate: "{n}일 지남",
       noDue: "마감일 없음",
+      done: "완료",
+      doneHint: "이 작업을 완료로 표시",
+      doneFailed: "작업을 완료하지 못했습니다. 다시 시도하세요.",
+      dueMenuLabel: "마감일 설정",
+      dueMenuToday: "오늘",
+      dueMenuTomorrow: "내일",
+      dueNextWeek: "다음 주",
+      dueClear: "마감일 없음",
+      dueClearHint: "마감일을 지웁니다",
+      dueFailed: "마감일을 바꾸지 못했습니다. 다시 시도하세요.",
+      undoDueLine: "마감 {day} · {name}",
+      dueClearedLine: "마감일을 지움 · {name}",
+      repeatLine: "이번 완료 · 다음 {when} · {name}",
+      repeatUndoFailed: "작업을 이전 날짜로 되돌리지 못했습니다. 다시 시도하세요.",
+      undoLine: "작업 완료 · {name}",
+      undo: "실행 취소",
+      deferUndoFailed: "마감일을 되돌리지 못했습니다. 다시 시도하세요.",
+      undoFailed: "작업을 복원할 수 없습니다. 보관되었거나 변경되었을 수 있습니다.",
+      undoUndelivered: "작업은 복원되었지만 AIPA가 닫혀 있어 작업 목록이 새로고침되지 않았습니다.",
       materials: "자료 {n}개",
       materialOne: "자료 {n}개",
       conversations: "대화 {n}개",
@@ -384,6 +451,11 @@
     var footNoteEl = sh.getElementById("footNote");
     var openTasksBtn = sh.getElementById("openTasksBtn");
     var statusEl = sh.getElementById("status");
+    var errorEl = sh.getElementById("error");
+    var undoEl = sh.getElementById("undo");
+    var undoTextEl = sh.getElementById("undoText");
+    var undoBtn = sh.getElementById("undoBtn");
+    var dueMenuEl = sh.getElementById("dueMenu");
 
     var state = {
       tasks: [],
@@ -398,9 +470,27 @@
       pendingReload: false,
       heightFrame: null,
       statusTimer: null,
+      // The one live reversible offer from the most recent row action. It is
+      // kept apart from the task list because `tasks:list` does not carry it:
+      // the brief's action answer does, and only until it expires.
+      undo: null,
+      undoBusy: false,
+      // One honest line about a row action that did not land. It is replaced
+      // by the next action and cleared by an unsolicited refresh.
+      actionError: "",
+      // Ids whose Done is waiting for an answer. A second click before the
+      // repaint must not send a second write — on a repeating task that would
+      // skip an occurrence, because Done leaves its status alone.
+      pendingDone: Object.create(null),
+      pendingDoneFocus: "",
+      pendingDeferFocus: "",
     };
     var observer = null;
     var unsubscribeUpdate = null;
+    var undoTimer = null;
+    // Set after a reload that answers an action, so the fresh rows can take
+    // focus back once they exist.
+    var afterReload = null;
 
     function lang() {
       var code = (document.documentElement.lang || "en").toLowerCase();
@@ -475,6 +565,18 @@
       return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate());
     }
     function todayKey() { return localDayKey(new Date()); }
+    // Local calendar arithmetic, never an instant plus hours: a DST change can
+    // otherwise turn "tomorrow" or "next week" into the wrong stored day.
+    function offsetLocalDay(days) {
+      var now = new Date();
+      return localDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+    }
+    // Done and the due chooser belong to work still on the desk. A finished or
+    // archived row keeps the plain marker and no Done button, exactly like the
+    // brief never shows those rows at all.
+    function isOnDesk(task) {
+      return !!task && task.status !== "done" && task.status !== "archived";
+    }
     function parseDay(value) {
       var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof value === "string" ? value : "");
       if (!match) return null;
@@ -508,6 +610,12 @@
       if (days === 1) return { text: t().dueTomorrow, warn: false, none: false };
       return { text: shortDate(dueOn), warn: false, none: false };
     }
+    // A line that quotes a day goes through dueMarker, so the row's word and
+    // the Undo line can never name the same stored day two different ways.
+    function dayWord(dueOn) {
+      var marker = dueMarker(dueOn);
+      return marker ? marker.text : dueOn;
+    }
     function relativeAge(updatedAt) {
       if (!updatedAt) return "";
       var delta = Date.now() - updatedAt;
@@ -539,6 +647,141 @@
       if (!ms) return "";
       var date = new Date(ms);
       return localDayKey(date) + " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes());
+    }
+
+    // ── Due chooser (the brief's four answers) ───────────────────────────────
+    // One popover for the whole panel, opened from any open row's due marker.
+    // It lives outside `.panel` because the panel clips its overflow; a child
+    // there would be cropped. Main is the only writer: an answer closes the
+    // chooser and sends one `defer` with the chosen local day (or null).
+    var dueMenu = { open: false, taskId: "", anchor: null, choices: [], options: [], index: 0 };
+    // True for the press that dismissed the chooser: it must not also act on
+    // whatever it landed on.
+    var swallowNextClick = false;
+
+    function dueChoices() {
+      return [
+        { label: t().dueMenuToday, dueOn: offsetLocalDay(0) },
+        { label: t().dueMenuTomorrow, dueOn: offsetLocalDay(1) },
+        { label: t().dueNextWeek, dueOn: offsetLocalDay(7) },
+        { label: t().dueClear, dueOn: null, hint: t().dueClearHint },
+      ];
+    }
+
+    function syncDueIndex() {
+      for (var i = 0; i < dueMenu.options.length; i++) {
+        dueMenu.options[i].classList.toggle("is-active", i === dueMenu.index);
+      }
+      var active = dueMenu.options[dueMenu.index];
+      if (!active) return;
+      try { active.focus({ preventScroll: true }); } catch (err) { active.focus(); }
+    }
+
+    // The answer the row already carries is marked, and the active mark starts
+    // there, so Enter repeats a known answer rather than guessing.
+    function buildDueOptions(task) {
+      dueMenuEl.textContent = "";
+      dueMenu.choices = dueChoices();
+      dueMenu.options = [];
+      var current = task.dueOn || null;
+      var currentIndex = 0;
+      for (var i = 0; i < dueMenu.choices.length; i++) {
+        var choice = dueMenu.choices[i];
+        var option = document.createElement("button");
+        option.type = "button";
+        option.className = "due-option";
+        option.setAttribute("role", "menuitemradio");
+        option.setAttribute("tabindex", "-1");
+        var isCurrent = choice.dueOn === current;
+        option.setAttribute("aria-checked", isCurrent ? "true" : "false");
+        option.classList.toggle("is-current", isCurrent);
+        if (choice.hint) option.title = choice.hint;
+        var tick = document.createElement("span");
+        tick.className = "due-tick";
+        tick.setAttribute("aria-hidden", "true");
+        tick.textContent = "✓";
+        var text = document.createElement("span");
+        text.className = "due-option-text";
+        text.textContent = choice.label;
+        option.appendChild(tick);
+        option.appendChild(text);
+        option.addEventListener("pointerdown", function (event) { event.preventDefault(); });
+        (function (index) {
+          option.addEventListener("click", function (event) {
+            event.stopPropagation();
+            chooseDue(index);
+          });
+        })(i);
+        dueMenuEl.appendChild(option);
+        dueMenu.options.push(option);
+        if (isCurrent) currentIndex = i;
+      }
+      dueMenu.index = currentIndex;
+    }
+
+    // Place the popover beside the pressed marker, inside the panel. A marker
+    // in the top row opens downward; one near the bottom flips above it.
+    function positionDueMenu() {
+      if (!dueMenu.open || !dueMenu.anchor || dueMenuEl.hidden) return;
+      var anchorRect = dueMenu.anchor.getBoundingClientRect();
+      var card = panel.getBoundingClientRect();
+      var menu = dueMenuEl.getBoundingClientRect();
+      var gap = 4;
+      var inset = 4;
+      var below = anchorRect.bottom + gap;
+      var above = anchorRect.top - gap - menu.height;
+      var top = below;
+      if (below + menu.height > card.bottom - inset && above >= card.top + inset) top = above;
+      top = Math.max(card.top + inset, Math.min(top, card.bottom - inset - menu.height));
+      var left = anchorRect.right - menu.width;
+      left = Math.max(card.left + inset, Math.min(left, card.right - inset - menu.width));
+      dueMenuEl.style.left = Math.round(left) + "px";
+      dueMenuEl.style.top = Math.round(top) + "px";
+    }
+
+    function openDueMenu(task, marker) {
+      if (dueMenu.open) closeDueMenu(false);
+      dueMenu.open = true;
+      dueMenu.taskId = task.id;
+      dueMenu.anchor = marker;
+      buildDueOptions(task);
+      dueMenuEl.hidden = false;
+      marker.setAttribute("aria-expanded", "true");
+      positionDueMenu();
+      syncDueIndex();
+    }
+
+    function toggleDueMenu(task, marker) {
+      if (dueMenu.open && dueMenu.taskId === task.id && dueMenu.anchor === marker) {
+        closeDueMenu(true);
+        return;
+      }
+      openDueMenu(task, marker);
+    }
+
+    function closeDueMenu(restoreFocus) {
+      if (!dueMenu.open) return;
+      var anchor = dueMenu.anchor;
+      dueMenu.open = false;
+      dueMenu.anchor = null;
+      dueMenu.taskId = "";
+      dueMenu.choices = [];
+      dueMenu.options = [];
+      dueMenu.index = 0;
+      dueMenuEl.hidden = true;
+      dueMenuEl.textContent = "";
+      if (!anchor) return;
+      anchor.setAttribute("aria-expanded", "false");
+      if (!restoreFocus) return;
+      try { anchor.focus({ preventScroll: true }); } catch (err) { anchor.focus(); }
+    }
+
+    function chooseDue(index) {
+      var choice = dueMenu.choices[index];
+      var id = dueMenu.taskId;
+      closeDueMenu(false);
+      if (!choice || !id) return;
+      deferTask(id, choice.dueOn);
     }
 
     // ── Ordering (the brief's order, extended with done) ─────────────────────
@@ -710,10 +953,35 @@
 
       var meta = document.createElement("span");
       meta.className = "meta";
+      var mutable = isOnDesk(task);
+      if (mutable) row.classList.add("has-done");
       var due = dueMarker(task.dueOn);
-      var dueEl = document.createElement("span");
-      dueEl.className = "due" + (due.warn ? " due-warn" : "") + (due.none ? " due-none" : "");
-      dueEl.textContent = due.text;
+      var dueEl;
+      if (mutable) {
+        // The due marker is the door to the chooser, exactly as in the brief.
+        // It stays a bare word; only the pointer, underline and the menu it
+        // opens say it is pressable. Its click must stop before the row turns
+        // it into "open the task".
+        dueEl = document.createElement("button");
+        dueEl.type = "button";
+        dueEl.className = "due defer" +
+          (due.warn ? " due-warn" : "") +
+          (due.none ? " due-none" : "");
+        dueEl.textContent = due.text;
+        dueEl.setAttribute("aria-label", copy.dueMenuLabel);
+        dueEl.title = copy.dueMenuLabel;
+        dueEl.setAttribute("aria-haspopup", "menu");
+        dueEl.setAttribute("aria-expanded", "false");
+        dueEl.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          toggleDueMenu(task, dueEl);
+        });
+      } else {
+        dueEl = document.createElement("span");
+        dueEl.className = "due" + (due.warn ? " due-warn" : "") + (due.none ? " due-none" : "");
+        dueEl.textContent = due.text;
+      }
       meta.appendChild(dueEl);
       if (task.materials.length) {
         appendSep(meta);
@@ -744,7 +1012,32 @@
         event.preventDefault();
         selectTask(task.id);
       });
-      return row;
+
+      // Done is a sibling of the row, not a child: a real <button> inside the
+      // row's <button> is invalid markup. The wrapper anchors it at the row's
+      // trailing edge and carries the row's id for focus restoration.
+      var wrap = document.createElement("div");
+      wrap.className = "row-wrap";
+      wrap.dataset.id = task.id;
+      wrap.appendChild(row);
+      if (mutable) wrap.appendChild(makeDoneButton(task));
+      return wrap;
+    }
+
+    function makeDoneButton(task) {
+      var done = document.createElement("button");
+      done.type = "button";
+      done.className = "done";
+      done.setAttribute("aria-label", t().done);
+      done.title = t().doneHint;
+      done.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+      done.addEventListener("click", function (event) {
+        // Never let this click fall through to the row and open the task.
+        event.preventDefault();
+        event.stopPropagation();
+        doneTask(task.id);
+      });
+      return done;
     }
 
     function appendSep(parent) {
@@ -1140,6 +1433,9 @@
     }
 
     function render(preserve) {
+      // Every row is about to be rebuilt, so the chooser's anchor will not
+      // survive. A repaint while it is open puts it away quietly.
+      closeDueMenu(false);
       var snapshot = preserve ? scrollSnapshot() : null;
       var focus = preserve ? focusSnapshot() : null;
 
@@ -1194,9 +1490,266 @@
       return String(value).replace(/["\\]/g, "\\$&");
     }
 
+    // ── Reversible row actions (Done, due day, Undo) ─────────────────────────
+    // The action shapes, the single-offer rule and the refusal rules are the
+    // brief's; main owns the writes and the deadlines. The panel only paints
+    // the offer the answer carries and sends one action per gesture.
+
+    function rowWrapById(id) {
+      if (!id) return null;
+      try {
+        return listEl.querySelector('.row-wrap[data-id="' + cssEscape(id) + '"]');
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function focusEl(el) {
+      if (!el) return false;
+      try { el.focus({ preventScroll: true }); return true; } catch (err) {
+        try { el.focus(); return true; } catch (err2) { return false; }
+      }
+    }
+
+    function normalizeUndo(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      if (typeof raw.id !== "string" || !raw.id) return null;
+      if (typeof raw.expiresAt !== "number" || !isFinite(raw.expiresAt)) return null;
+      var kind = raw.kind === "defer" ? "defer" : raw.kind === "repeat" ? "repeat" : "done";
+      var nextDueOn = typeof raw.nextDueOn === "string" && parseDay(raw.nextDueOn) ? raw.nextDueOn : "";
+      // A repeat line names the day the row moved to; an offer without a real
+      // day could only paint half a sentence, so it is no offer at all.
+      if (kind === "repeat" && !nextDueOn) return null;
+      return {
+        id: raw.id,
+        title: typeof raw.title === "string" ? raw.title : "",
+        kind: kind,
+        nextDueOn: nextDueOn,
+        cleared: kind === "defer" && raw.cleared === true,
+        expiresAt: raw.expiresAt,
+      };
+    }
+
+    function renderError() {
+      if (state.actionError) {
+        errorEl.textContent = state.actionError;
+        errorEl.hidden = false;
+      } else {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+      }
+      reportHeight();
+    }
+
+    function clearUndoTimer() {
+      if (!undoTimer) return;
+      clearTimeout(undoTimer);
+      undoTimer = null;
+    }
+
+    function hideUndo() {
+      clearUndoTimer();
+      undoEl.hidden = true;
+      undoTextEl.textContent = "";
+      undoBtn.textContent = t().undo;
+      undoBtn.disabled = false;
+      // The strip is in-flow: removing it must shrink the window back, or the
+      // panel keeps the empty band until the next action.
+      reportHeight();
+    }
+
+    // Draw the one live offer, or clear it. The line is one in-flow row, so it
+    // grows the panel by exactly its own height and never covers the footer.
+    function renderUndo() {
+      clearUndoTimer();
+      var offer = state.undo;
+      if (!offer) {
+        state.undoBusy = false;
+        hideUndo();
+        return;
+      }
+      var remaining = offer.expiresAt - Date.now();
+      if (!(remaining > 0)) {
+        state.undo = null;
+        state.undoBusy = false;
+        hideUndo();
+        return;
+      }
+      var copy = t();
+      var line;
+      if (offer.kind === "defer") {
+        line = offer.cleared
+          ? copy.dueClearedLine
+          : fmt(copy.undoDueLine, { day: dayWord(offer.nextDueOn) });
+      } else if (offer.kind === "repeat") {
+        line = fmt(copy.repeatLine, { when: dayWord(offer.nextDueOn) });
+      } else {
+        line = copy.undoLine;
+      }
+      var name = offer.title || copy.untitled;
+      undoTextEl.textContent = line.indexOf("{name}") !== -1
+        ? line.split("{name}").join(name)
+        : line + " · " + name;
+      undoBtn.textContent = copy.undo;
+      undoBtn.setAttribute("aria-label", copy.undo);
+      undoBtn.title = copy.undo;
+      undoBtn.disabled = state.undoBusy === true;
+      undoEl.hidden = false;
+      reportHeight();
+      undoTimer = setTimeout(function () {
+        undoTimer = null;
+        if (state.undo && state.undo.id === offer.id) state.undo = null;
+        hideUndo();
+      }, remaining);
+    }
+
+    function restoreActionFocus() {
+      var id = state.pendingDeferFocus;
+      if (id) {
+        state.pendingDeferFocus = "";
+        var moved = rowWrapById(id);
+        var marker = moved && moved.querySelector(".defer");
+        if (marker) {
+          focusEl(marker);
+          try { marker.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (err) { /* old engines */ }
+          return;
+        }
+      }
+
+      id = state.pendingDoneFocus;
+      var nextId = state.pendingDoneNext;
+      state.pendingDoneFocus = "";
+      state.pendingDoneNext = "";
+      if (!id) return;
+      var wrap = rowWrapById(id);
+      // A repeating Done keeps the row; focus goes back to its Done button.
+      // A one-off Done leaves the row under the finished group without a Done
+      // button, so focus moves to the row that followed it.
+      if (wrap) {
+        var done = wrap.querySelector(".done");
+        if (done) { focusEl(done); return; }
+      }
+      var next = rowWrapById(nextId);
+      var nextRow = next && next.querySelector(".row");
+      if (nextRow && focusEl(nextRow)) return;
+      // The row left the desk and there is no row after it: keep the keyboard
+      // inside the panel instead of dropping it to the document.
+      focusPanel();
+    }
+
+    // The answer to an action rebuilds the list from `tasks:list` (the same
+    // source every other surface reads), but the offer and the error line come
+    // from the answer itself: `tasks:list` carries neither.
+    function applyActionResult(payload) {
+      var data = payload && typeof payload === "object" ? payload : {};
+      state.actionError = typeof data.error === "string" ? data.error : "";
+      state.undo = normalizeUndo(data.undo);
+      state.undoBusy = false;
+      renderError();
+      renderUndo();
+      reportHeight();
+      reload(true, function () { restoreActionFocus(); });
+    }
+
+    function actionFailureCopy(action) {
+      var type = action && action.type;
+      if (type === "defer") return t().dueFailed;
+      if (type === "undo") return t().undoFailed;
+      return t().doneFailed;
+    }
+
+    function runAction(action, onSettled) {
+      function settled() {
+        if (typeof onSettled === "function") onSettled();
+      }
+      function fail() {
+        state.pendingDoneFocus = "";
+        state.pendingDoneNext = "";
+        state.pendingDeferFocus = "";
+        state.undoBusy = false;
+        state.actionError = actionFailureCopy(action);
+        renderError();
+        renderUndo();
+      }
+      if (!api || typeof api.action !== "function") {
+        fail();
+        settled();
+        return;
+      }
+      var answer;
+      try {
+        answer = api.action(action);
+      } catch (err) {
+        fail();
+        settled();
+        return;
+      }
+      Promise.resolve(answer).then(function (payload) {
+        if (payload) applyActionResult(payload);
+        else {
+          state.undoBusy = false;
+          renderError();
+          renderUndo();
+        }
+      }).catch(function () {
+        // A missing host or a torn-down window is not a reason to leave a row
+        // marked in flight.
+        fail();
+      }).then(settled);
+    }
+
+    function doneTask(id) {
+      // The trailing half of a double click lands before the first answer
+      // paints; the same button is still under the cursor. One press, one
+      // write — main holds the same guard for a repeat task.
+      if (!id || state.pendingDone[id]) return;
+      state.pendingDone[id] = true;
+      state.pendingDoneFocus = id;
+      state.pendingDoneNext = "";
+      var wrap = rowWrapById(id);
+      var sibling = wrap && wrap.nextElementSibling;
+      if (sibling && sibling.dataset && typeof sibling.dataset.id === "string") {
+        state.pendingDoneNext = sibling.dataset.id;
+      }
+      runAction({ type: "done", id: id }, function () {
+        delete state.pendingDone[id];
+      });
+    }
+
+    function deferTask(id, dueOn) {
+      if (!id) return;
+      state.pendingDeferFocus = id;
+      var action = { type: "defer", id: id };
+      // A chooser answer always carries its day (a string, or null to clear).
+      if (dueOn !== undefined) action.dueOn = dueOn;
+      runAction(action);
+    }
+
+    function undoTask() {
+      // The offer may be consumed once; disable before the invoke leaves so a
+      // double click cannot queue a second write. Main enforces it too.
+      var offer = state.undo;
+      if (!offer || state.undoBusy) return;
+      state.undoBusy = true;
+      undoBtn.disabled = true;
+      clearUndoTimer();
+      runAction({ type: "undo", id: offer.id });
+    }
+
     // ── Loading ──────────────────────────────────────────────────────────────
-    function reload(preserve) {
-      if (state.closing || !api || typeof api.load !== "function") return;
+    function finishReload() {
+      var cb = afterReload;
+      afterReload = null;
+      if (typeof cb !== "function") return;
+      try { cb(); } catch (err) { /* the panel may already be gone */ }
+    }
+
+    function reload(preserve, done) {
+      if (typeof done === "function") afterReload = done;
+      if (state.closing || !api || typeof api.load !== "function") {
+        finishReload();
+        return;
+      }
       if (state.loading || state.pendingReload) {
         // Coalesce a burst (several writes in one action) into one re-read.
         // The sequence number is only taken when a read actually starts, so
@@ -1215,6 +1768,8 @@
         if (state.pendingReload) {
           state.pendingReload = false;
           reload(true);
+        } else {
+          finishReload();
         }
       }).catch(function () {
         if (seq !== state.loadSeq) return;
@@ -1223,6 +1778,7 @@
         adopt({ tasks: [], usage: [] });
         render(preserve === true || state.booted);
         reportHeight();
+        finishReload();
       });
     }
 
@@ -1230,7 +1786,10 @@
       // The push is only a signal: the panel re-reads `tasks:list` instead of
       // trusting a second payload shape. Selection, query, scroll and the
       // archived toggle are preserved, so a change made in AIPA repaints in
-      // place.
+      // place. An unsolicited refresh also clears the last action's error,
+      // exactly like the brief's next payload does.
+      state.actionError = "";
+      renderError();
       reload(true);
     }
 
@@ -1309,14 +1868,84 @@
         Promise.resolve(api.openInMain("")).catch(function () { /* no host */ });
       }
     });
-    listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
+    // A real button: Tab reaches it and Enter/Space activate it through the
+    // browser's native click, so no new global chord is introduced.
+    undoBtn.addEventListener("click", undoTask);
+    listEl.addEventListener("scroll", function () {
+      reportHeight();
+      // The chooser's anchor row is moving under it; a popover left pointing
+      // at a row that scrolled elsewhere would be lying about which task it
+      // edits.
+      if (dueMenu.open) closeDueMenu(false);
+    }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
+
+    // A press outside the chooser puts it away, and that same press must not
+    // also act on what it landed on. Both the pointerdown and the click it
+    // would become are stopped in the capture phase.
+    sh.addEventListener("pointerdown", function (event) {
+      if (!dueMenu.open) {
+        swallowNextClick = false;
+        return;
+      }
+      if (dueMenuEl.contains(event.target)) return;
+      swallowNextClick = true;
+      event.preventDefault();
+      event.stopPropagation();
+      closeDueMenu(false);
+    }, true);
+    sh.addEventListener("click", function (event) {
+      if (!swallowNextClick) return;
+      swallowNextClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
 
     // Keys are handled on the shadow root so the menu's document handler only
     // sees the keys this panel does not consume — notably the bare 1–9 that
     // keep switching the icon column while the panel is open.
     sh.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
+
+      // The chooser owns the keyboard while it is open: its arrows walk the
+      // four answers, Home/End jump to the ends, Enter/Space choose, and
+      // Escape peels only the chooser and hands focus back to the marker.
+      // Every other key is swallowed so a chord typed at the popover can never
+      // act on a row behind it. Tab is the one exception: it closes the
+      // popover and moves focus on.
+      if (dueMenu.open) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeDueMenu(true);
+          return;
+        }
+        if (event.key === "ArrowDown" || event.key === "ArrowUp" ||
+            event.key === "Home" || event.key === "End") {
+          event.preventDefault();
+          event.stopPropagation();
+          var last = dueMenu.options.length - 1;
+          if (event.key === "Home") dueMenu.index = 0;
+          else if (event.key === "End") dueMenu.index = last;
+          else if (event.key === "ArrowDown") dueMenu.index = (dueMenu.index + 1) % (last + 1);
+          else dueMenu.index = (dueMenu.index - 1 + last + 1) % (last + 1);
+          syncDueIndex();
+          return;
+        }
+        if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+          event.preventDefault();
+          event.stopPropagation();
+          chooseDue(dueMenu.index);
+          return;
+        }
+        if (event.key === "Tab") {
+          closeDueMenu(false);
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
 
       // The menu's document handler steps back on 0/Backspace before it
       // consults the editable target; in a search field those are text.
@@ -1375,9 +2004,16 @@
       unsubscribeUpdate = api.onUpdate(applyUpdate);
     }
     if (typeof ResizeObserver === "function") {
-      observer = new ResizeObserver(function () { reportHeight(); });
+      observer = new ResizeObserver(function () {
+        reportHeight();
+        if (dueMenu.open) positionDueMenu();
+      });
       observer.observe(panel);
     }
+    window.addEventListener("resize", function () {
+      reportHeight();
+      if (dueMenu.open) positionDueMenu();
+    });
 
     function destroy() {
       state.closing = true;
@@ -1389,6 +2025,7 @@
         clearTimeout(state.statusTimer);
         state.statusTimer = null;
       }
+      clearUndoTimer();
       if (observer) {
         try { observer.disconnect(); } catch (err) { /* gone */ }
         observer = null;

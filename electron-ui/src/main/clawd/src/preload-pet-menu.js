@@ -116,10 +116,14 @@ contextBridge.exposeInMainWorld("taskCaptureAPI", {
   resize: (extra) => ipcRenderer.send("task-capture-resize", { extra: Number(extra) || 0 }),
 });
 
-// Contract U: the read-only Tasks panel. This surface has no write channel by
-// design. It reads the desk through the existing `tasks:list` (and the usage
-// ledger, a read-only report), and every gesture that would change something
-// hands off to AIPA:
+// Contract U: the Tasks panel. It reads the desk through the existing
+// `tasks:list` (and the usage ledger, a read-only report). Two reversible row
+// gestures are now local — Done, and the due-day chooser — because they are the
+// gestures a reader reaches for before opening AIPA. Both reuse the brief's
+// existing `task-brief:action` channel and its exact action shapes
+// (`{ type: 'done' | 'defer' | 'undo', id, dueOn }`); this surface adds no IPC
+// of its own and main still validates and performs every write. Everything
+// else that would change something remains a hand-off:
 //   - openInMain uses the brief's existing hand-off action, which focuses the
 //     main window on the task (or on the Tasks view when no id is given);
 //   - openConversation is the menu's own `session:<id>` action, the same path
@@ -159,6 +163,23 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
   // A bare signal: the panel re-reads the same `tasks:list` everything else
   // reads. No second source of truth travels on this channel.
   onUpdate: (cb) => subscribe("pet-menu-tasks-updated", cb),
+  // The brief's reversible row actions, forwarded exactly as the brief sends
+  // them. The surface is deliberately narrow: only these three action types
+  // cross the bridge, so a panel bug cannot turn into a hand-made call to
+  // another action the brief happens to support (capture, start, close).
+  // Main remains the writer and the validator; a malformed `dueOn` is refused
+  // there, not here, with the same sentence the brief would show.
+  action: (action) => {
+    var type = action && typeof action === "object" ? action.type : "";
+    if (type !== "done" && type !== "defer" && type !== "undo") return Promise.resolve(null);
+    var out = { type: type };
+    if (typeof action.id === "string" && action.id) out.id = action.id;
+    if (type === "defer") {
+      if (action.dueOn === null) out.dueOn = null;
+      else if (typeof action.dueOn === "string") out.dueOn = action.dueOn;
+    }
+    return ipcRenderer.invoke("task-brief:action", out);
+  },
   openInMain: (taskId) => {
     var id = typeof taskId === "string" ? taskId : "";
     return ipcRenderer.invoke(
