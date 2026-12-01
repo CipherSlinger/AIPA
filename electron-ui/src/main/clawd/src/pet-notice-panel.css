@@ -461,7 +461,11 @@
   bottom: 5px;
   width: 2px;
   background: var(--k);
-  opacity: 0.55;
+  /* The rail is a state cue, not decoration, so it must clear 3:1 against its
+     own row slab like the dot and icon do. At 0.55 the deepened light inks
+     fell to ~2.2:1; 0.78 lifts the worst (success, light) to ~3.2:1 and every
+     dark kind stays above 3.2:1 too. */
+  opacity: 0.78;
 }
 .row:hover {
   background:
@@ -500,13 +504,17 @@
   gap: 6px;
   min-width: 0;
 }
+/* The same 5px flat dot the brief panel's rows use. The 7px kind-coloured glow
+   this used to carry made the notice's unread dot read heavier than the brief's
+   row dots; the solid kind ink plus the bolder title already say "unread". (The
+   icon column's RUNNING light keeps its own glow — that one is an activity
+   pulse, not a row marker.) */
 .dot {
   flex: none;
   width: 5px;
   height: 5px;
   border-radius: 50%;
   background: var(--k);
-  box-shadow: 0 0 7px var(--k);
 }
 .row[data-read="true"] .dot { opacity: 0; }
 .title {
@@ -535,7 +543,10 @@
   line-height: 1.45;
   color: var(--muted);
 }
-.row[data-read="true"] .msg { opacity: 0.8; }
+/* Read rows dim the message, but 0.8 dropped the light muted ink to ~4.4:1.
+   0.88 keeps the read state visibly quieter while every kind's message stays
+   above 4.5:1 (worst ~5.2:1, due, light). */
+.row[data-read="true"] .msg { opacity: 0.88; }
 
 /* A notice that became a task carries a quiet chip on its title line. It is
    information, not a control: meta-sized chrome with no hover/focus state, and
