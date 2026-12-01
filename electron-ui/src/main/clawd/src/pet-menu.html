@@ -52,13 +52,14 @@ body { position: relative; }
   /* One width for the footer's three rows: it ends where the list does, so the
      status, gauges and hint read as one instrument rather than three chips. */
   --footer-w: 234px;
-  /* A hosted panel is a second surface beside the whole column instrument, not
-     inside the 148px list lane: it starts where the column-only window ends,
-     so a tall panel never covers the footer. These numbers are mirrored in
-     pet-menu.js and the panel controller in the page script. */
-  --panel-x: 272px;
-  --panel-gap: 8px;
-  --panel-w: 384px;
+  /* A hosted panel takes the list lane's place: it starts at the list's own
+     left edge (x106) and runs to the window's right edge, so the icon column
+     and the panel read as one instrument instead of two objects separated by
+     wallpaper. The old --panel-x: 272px started it at the column-only window
+     boundary, which left a 198px void. Mirrored in pet-menu.js. */
+  --panel-x: 106px;
+  --panel-gap: 0px;
+  --panel-w: 550px;
 
   /* Dark is the default skin: a dark column of dark glass circles with amber
      interaction. The light skin below is the same geometry in daylight. */
@@ -227,6 +228,13 @@ body { position: relative; }
   flex-direction: column;
   gap: 3px;
 }
+/* A hosted panel starts at the list edge, so it owns the band the column
+   footer used to sit in. Hide the column foot while hosting: two foots in the
+   same strip was the first thing the narrower slot broke. The running line
+   stays — it is the one piece of state worth carrying across a panel. */
+:root.is-hosting .telemetry-row,
+:root.is-hosting .hint { display: none; }
+
 /* The panel slot: the same right-hand surface as the level list, but sized for
    a hosted panel and clear of the footer. The window widens to reach it; the
    page never stretches the slot beyond the panel's own width. */
@@ -1333,6 +1341,10 @@ body { position: relative; }
     panel.controller = controller;
 
     view = "panel";
+    // The slot now starts at the list edge, so it runs over the band the
+    // column footer used to occupy. The panel brings its own foot; the
+    // instrument reads as one surface only if the two foots never overlap.
+    document.documentElement.classList.add("is-hosting");
     // The icon column lives in the outer layer; it must stay active. Only the
     // level lists and their connector step aside.
     setLevel(outerLayer, true);
@@ -1363,6 +1375,7 @@ body { position: relative; }
       try { current.controller.destroy(); } catch (err) { /* already gone */ }
     }
     panelSlot.textContent = "";
+    document.documentElement.classList.remove("is-hosting");
     setLevel(panelLayer, false);
     setLevel(outerLayer, true);
     setLevel(nestedLayer, false);

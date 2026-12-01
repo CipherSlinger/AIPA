@@ -27,9 +27,10 @@ const path = require("path");
 // The window is sized to that content rather than to the old ring's square.
 const MENU_WIDTH = 272;
 const MENU_HEIGHT = 480;
-// A hosted panel widens the window past the column instrument: the column-only
-// 272px, the 384px panel lane, and an 8px edge. The page's --panel-x/gap/w and
-// its controller use the same numbers.
+// A hosted panel takes the list lane: the panel starts at the list edge (x106)
+// and runs to the window edge. The column-only 272px is therefore also the
+// hosted window's floor, and the extra width is the panel itself. The page's
+// --panel-x/gap/w and its controller use the same numbers.
 const HOSTED_WIDTH = 664;
 const HOSTED_MAX_HEIGHT = 620;
 const EDGE_MARGIN = 8;
