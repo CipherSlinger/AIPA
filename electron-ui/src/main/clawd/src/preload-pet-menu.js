@@ -434,8 +434,11 @@ function petChatElicitationResult(result) {
 contextBridge.exposeInMainWorld("petChatAPI", {
   // The active conversation's history, through the same session reader the
   // renderer's own conversation load uses. Returns `{ ok, sessionId, messages,
-  // engine }`; `engine.available` being false disables the composer with
-  // `engine.reason`.
+  // engine, pending }`; `engine.available` being false disables the composer
+  // with `engine.reason`. `pending` is main's replay of the answer request it
+  // is still holding (or null): `{ kind, stale, receivedAt, payload }`. It is
+  // passed through untouched — the panel decides how to draw it, and an answer
+  // still goes through the three narrow `respond*` methods below.
   load: () => ipcRenderer.invoke("pet-chat:history"),
   send: (prompt, options) => {
     const payload = { prompt: typeof prompt === "string" ? prompt : "" };

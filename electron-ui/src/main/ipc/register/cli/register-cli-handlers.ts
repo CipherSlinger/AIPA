@@ -30,6 +30,14 @@ import { markBridgeAborted, sessionForBridge } from './bridge-state'
 import { codexProbeEnv, resolveCodexProbeCwd } from './bridge-wiring'
 import { registerCodexSendMessage, registerLegacySendMessage } from './send-message'
 import { runInternalTurn } from './internal-turns'
+import {
+  clearPetPendingForBridge,
+  clearPetPendingRequest,
+  notePetBridgeTurn,
+  petPendingForSession,
+  rememberPetPendingRequest,
+  type PetPendingKind,
+} from './pet-pending'
 import { safeHandle } from '../safe-handle'
 import type { SendFn } from '../types'
 
@@ -51,6 +59,8 @@ export function abortCliTurn(sessionId: string): boolean {
   // A stopped turn is not a failed one, and its pending approvals are moot.
   markBridgeAborted(sessionId)
   clearAttentionForBridge(sessionId)
+  // Nothing may replay a request from a turn the user just stopped.
+  clearPetPendingForBridge(sessionId)
   // Release the dream pass's "turn in flight" gate even if the bridge never
   // reports an exit; a stopped turn is not consolidated.
   dreamNoteTurnCancelled(sessionId)
@@ -101,6 +111,14 @@ const PET_CHAT_CHANNELS = new Set([
   'cli:serverRequestTimedOut',
   'cli:processExit',
 ])
+
+/** The three event channels that ask the user for an answer. */
+function petPendingKindForChannel(channel: string): PetPendingKind | null {
+  if (channel === 'cli:permissionRequest') return 'permission'
+  if (channel === 'cli:elicitation') return 'elicitation'
+  if (channel === 'cli:planApprovalRequest') return 'plan'
+  return null
+}
 
 interface PetChatState {
   /** Codex thread id (or legacy Claude session id) the panel is showing. */
@@ -240,6 +258,33 @@ export function forwardPetChatEvent(channel: string, args: unknown[]): void {
   const sessionId = typeof record.sessionId === 'string' ? record.sessionId : ''
   if (!sessionId) return
 
+  // Keep the request so a menu that closes here can replay its card; retire it
+  // the moment the engine, an answer or the turn's end says it is gone. This
+  // runs even with no panel open: the user may have closed the menu before the
+  // engine asked, and the turn is still blocked.
+  const pendingKind = petPendingKindForChannel(channel)
+  if (pendingKind) {
+    rememberPetPendingRequest(pendingKind, record, sessionForBridge(sessionId))
+  } else if (channel === 'cli:serverRequestResolved' || channel === 'cli:serverRequestTimedOut') {
+    if (record.requestId != null) clearPetPendingRequest(sessionId, String(record.requestId))
+  } else if (channel === 'cli:result' || channel === 'cli:processExit') {
+    clearPetPendingForBridge(sessionId)
+    notePetBridgeTurn(sessionId, false)
+  } else if (channel === 'cli:turnError') {
+    // A retrying error is Codex reconnecting; the turn is still in flight.
+    if (record.willRetry !== true) {
+      clearPetPendingForBridge(sessionId)
+      notePetBridgeTurn(sessionId, false)
+    }
+  } else if (
+    channel === 'cli:messageStart' ||
+    channel === 'cli:assistantText' ||
+    channel === 'cli:toolUse' ||
+    channel === 'cli:toolResult'
+  ) {
+    notePetBridgeTurn(sessionId, true)
+  }
+
   for (const entry of petChatPanels.values()) {
     const { wc, state } = entry
     if (wc.isDestroyed()) {
@@ -344,6 +389,9 @@ export function registerCliHandlers(send: SendFn): void {
   ipcMain.handle('cli:respondPermission', (_e, { sessionId, requestId, allowed }) => {
     // One answered request clears one queued approval (others may remain).
     resolveAttention({ kind: 'approval', bridgeId: sessionId, requestId })
+    // An answer from the renderer or the panel means the menu has nothing left
+    // to replay.
+    clearPetPendingRequest(sessionId, String(requestId))
     const codexBridge = codexBridgeManager.get(sessionId)
     if (codexBridge) {
       codexBridge.respondApproval(requestId, allowed)
@@ -356,6 +404,7 @@ export function registerCliHandlers(send: SendFn): void {
   ipcMain.handle('cli:endSession', (_e, sessionId) => {
     markBridgeAborted(sessionId)
     clearAttentionForBridge(sessionId)
+    clearPetPendingForBridge(sessionId)
     const codexBridge = codexBridgeManager.get(sessionId)
     if (codexBridge) {
       codexBridge.endSession()
@@ -552,6 +601,7 @@ export function registerCliHandlers(send: SendFn): void {
 
   ipcMain.handle('cli:respondElicitation', (_e, { sessionId, requestId, result }: { sessionId: string; requestId: string; result: Record<string, unknown> }) => {
     resolveAttention({ kind: 'clarification', bridgeId: sessionId, requestId })
+    clearPetPendingRequest(sessionId, String(requestId))
     // Codex routes both `item/tool/requestUserInput` and
     // `mcpServer/elicitation/request` through the same card/answer channel.
     const codexBridge = codexBridgeManager.get(sessionId)
@@ -565,11 +615,14 @@ export function registerCliHandlers(send: SendFn): void {
 
   ipcMain.handle('cli:respondPlanApproval', (_e, { sessionId, requestId, approved, feedback }: { sessionId: string; requestId: string; approved: boolean; feedback?: string }) => {
     resolveAttention({ kind: 'approval', bridgeId: sessionId, requestId })
+    clearPetPendingRequest(sessionId, String(requestId))
     const bridge = streamBridgeManager.get(sessionId)
     if (bridge) bridge.respondPlanApproval(requestId, approved, feedback)
   })
 
   ipcMain.handle('cli:cancelRequest', (_e, { sessionId, requestId }: { sessionId: string; requestId: string }) => {
+    // The request is being abandoned, so it must not come back on reopen.
+    clearPetPendingRequest(sessionId, String(requestId))
     const codexBridge = codexBridgeManager.get(sessionId)
     if (codexBridge) {
       codexBridge.interruptTurn().catch(() => {})
@@ -592,7 +645,7 @@ export function registerCliHandlers(send: SendFn): void {
   ipcMain.handle('pet-chat:history', (event) => {
     const entry = petChatEntryFor(event)
     if (!entry) {
-      return { ok: false, reason: 'forbidden', sessionId: null, messages: [], engine: petChatEngineStatus() }
+      return { ok: false, reason: 'forbidden', sessionId: null, messages: [], engine: petChatEngineStatus(), pending: null }
     }
     const state = entry.state
     let sessionId = getActiveSessionId()
@@ -617,7 +670,20 @@ export function registerCliHandlers(send: SendFn): void {
         messages = []
       }
     }
-    return { ok: true, sessionId, messages, engine: petChatEngineStatus() }
+    // The menu may have closed while the engine was waiting. Replay the last
+    // request for this conversation so the card is answerable again; `stale`
+    // says, honestly, when it must not be.
+    const pending = petPendingForSession(sessionId, state.bridgeId)
+    // A cached request whose bridge is no longer registered cannot be answered:
+    // the engine process that was waiting for it is gone. Say so rather than
+    // drawing live controls that would write into nothing.
+    if (pending && !pending.stale) {
+      const pendingBridge = typeof pending.payload.sessionId === 'string' ? pending.payload.sessionId : ''
+      if (pendingBridge && !codexBridgeManager.get(pendingBridge) && !streamBridgeManager.get(pendingBridge)) {
+        pending.stale = true
+      }
+    }
+    return { ok: true, sessionId, messages, engine: petChatEngineStatus(), pending }
   })
 
   ipcMain.handle('pet-chat:send', async (event, payload: unknown) => {

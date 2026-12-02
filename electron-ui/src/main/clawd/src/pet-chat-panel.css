@@ -322,6 +322,20 @@
 }
 .answer-card.is-settled { opacity: 0.85; }
 .answer-card.is-plan { border-left-color: color-mix(in srgb, var(--accent-ink) 62%, var(--text)); }
+/* A replayed request the engine may already have moved past: collapsed, no
+   controls, and visually quieter than a live card without hiding it. */
+.answer-card.is-stale {
+  border-left-color: color-mix(in srgb, var(--muted) 68%, transparent);
+  background: transparent;
+}
+.answer-card.is-stale .answer-eyebrow { color: var(--muted); }
+.answer-stale {
+  font-size: 8.5px;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
 .answer-head {
   display: flex;
   align-items: baseline;

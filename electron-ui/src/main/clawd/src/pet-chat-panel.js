@@ -114,6 +114,7 @@
       answerRequired: "Answer every question first",
       multiHint: "Pick one or more",
       resolvedElsewhere: "Resolved elsewhere",
+      staleNotice: "The engine may have moved on. This request can no longer be answered here.",
       requestExpired: "Timed out",
       requestEnded: "Request ended",
       answeredAllowed: "Allowed",
@@ -178,6 +179,7 @@
       answerRequired: "请先回答所有问题",
       multiHint: "可多选",
       resolvedElsewhere: "已在别处处理",
+      staleNotice: "引擎可能已经越过这个请求，无法再从这里回答。",
       requestExpired: "已超时",
       requestEnded: "请求已结束",
       answeredAllowed: "已允许",
@@ -242,6 +244,7 @@
       answerRequired: "모든 질문에 먼저 답하세요",
       multiHint: "하나 이상 선택",
       resolvedElsewhere: "다른 곳에서 처리됨",
+      staleNotice: "엔진이 이미 이 요청을 넘겼을 수 있어 여기서 답할 수 없습니다.",
       requestExpired: "시간 초과",
       requestEnded: "요청 종료됨",
       answeredAllowed: "허용됨",
@@ -305,6 +308,9 @@
       // order. They are conversation content like a message: they decide the
       // empty state, the composer lock and what an external resolution retires.
       answers: [],
+      // A request main kept while this menu was closed, handed over by
+      // `pet-chat:history`. Consumed once by the boot paint.
+      pendingSeed: null,
       current: null,
       errorNotice: null,
       infoNotice: null,
@@ -636,7 +642,24 @@
       }
       return null;
     }
+    function removeAnswer(request) {
+      if (!request) return;
+      var index = state.answers.indexOf(request);
+      if (index !== -1) state.answers.splice(index, 1);
+      if (request._node && request._node.parentNode) request._node.parentNode.removeChild(request._node);
+      request._node = null;
+    }
     function addAnswer(request) {
+      // A replay and a live event can name the same request (the menu opened
+      // just as the engine asked). Draw it once; a fresh live request replaces
+      // a stale replay of the same id, since the turn is evidently still alive.
+      if (request.requestId) {
+        var existing = findAnswer(request.requestId);
+        if (existing) {
+          if (existing.status !== "stale" || request.status !== "pending") return;
+          removeAnswer(existing);
+        }
+      }
       // Any text that follows the request belongs after the card, not above it
       // (the engine may continue in a new assistant block once it is answered).
       state.current = null;
@@ -1370,6 +1393,63 @@
       return request;
     }
 
+    // ── Replayed request (history) ─────────────────────────────────────────────
+    // `pet-chat:history` returns the request main is still holding after the
+    // menu was closed. A fresh one renders exactly like a live card, answerable.
+    // A stale one is collapsed and inert: the controls are omitted rather than
+    // disabled, because a disabled button still says "this is the one".
+    function pendingKindOf(seed) {
+      var kind = seed && seed.kind;
+      return kind === "permission" || kind === "elicitation" || kind === "plan" ? kind : "";
+    }
+    function buildStaleCard(kind, payload) {
+      var request = {
+        kind: kind,
+        sessionId: answerSessionId(payload),
+        requestId: answerRequestId(payload),
+        status: "stale",
+        _node: null,
+        _actions: null,
+        _status: null,
+        _setEnabled: null,
+      };
+      var node = make("div", "answer-card is-stale is-settled is-" + kind);
+      node.setAttribute("role", "group");
+      var head = make("div", "answer-head");
+      var eyebrow = kind === "permission"
+        ? t().permissionNeeded
+        : kind === "plan"
+          ? t().planNeeded
+          : fmt(t().questionNeeded, {
+              name: typeof payload.serverName === "string" && payload.serverName ? payload.serverName : "AIPA",
+            });
+      head.appendChild(make("span", "answer-eyebrow", eyebrow));
+      var title = "";
+      if (kind === "permission") {
+        title = (typeof payload.title === "string" && payload.title) ||
+          (typeof payload.toolName === "string" ? payload.toolName : "");
+      } else if (kind === "plan") {
+        title = typeof payload.from === "string" ? fmt(t().planFrom, { name: payload.from }) : "";
+      } else if (typeof payload.message === "string") {
+        title = payload.message.split("\n")[0];
+      }
+      if (title) head.appendChild(make("span", "answer-title", clipText(title, 160)));
+      node.appendChild(head);
+      node.appendChild(make("div", "answer-stale", t().staleNotice));
+      request._node = node;
+      return request;
+    }
+    function buildReplayedRequest(seed) {
+      if (!isObject(seed)) return null;
+      var kind = pendingKindOf(seed);
+      if (!kind) return null;
+      var payload = isObject(seed.payload) ? seed.payload : {};
+      if (seed.stale === true) return buildStaleCard(kind, payload);
+      if (kind === "permission") return buildPermissionCard(payload);
+      if (kind === "elicitation") return buildElicitationCard(payload);
+      return buildPlanCard(payload);
+    }
+
     // ── Streaming state ───────────────────────────────────────────────────────
     function ensureCurrent() {
       if (state.current) return state.current;
@@ -1686,6 +1766,7 @@
       if (state.closing || state.running || state.stopping || pendingAnswerCount() > 0) return;
       state.messages = [];
       state.answers = [];
+      state.pendingSeed = null;
       state.current = null;
       state.sessionId = "";
       state.pendingNew = true;
@@ -1890,6 +1971,14 @@
         message._node = buildMessageNode(message);
         listEl.appendChild(message._node);
       }
+      // The engine may still be waiting on the request main kept for us. The
+      // seed is one-shot: a later reload reads the cache again from main.
+      var seed = state.pendingSeed;
+      state.pendingSeed = null;
+      if (seed) {
+        var replayed = buildReplayedRequest(seed);
+        if (replayed) addAnswer(replayed);
+      }
       updateChrome();
       updateComposer();
       state.userScrolled = false;
@@ -1931,6 +2020,10 @@
           state.sessionId = typeof reply.sessionId === "string" ? reply.sessionId : "";
           state.pendingNew = !state.sessionId;
           state.messages = normalizeHistory(reply.messages);
+          state.pendingSeed = isObject(reply.pending) ? reply.pending : null;
+          // A fresh replay means the turn is still waiting: show the same Stop
+          // affordance a live request gets. A stale one is not a live turn.
+          if (state.pendingSeed && state.pendingSeed.stale !== true) state.running = true;
           state.current = null;
         }
         renderAll();
