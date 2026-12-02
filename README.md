@@ -603,8 +603,13 @@ Five of the pet's own surfaces then moved **inside that window** rather than ope
 
 AIPA no longer asks the user to keep a full application window open to reach its
 own pages. A sixth circle in the column — **AIPA Pages** — opens a ring of the
-application's surfaces, each one a panel in the same window rather than a page in
-another:
+application's surfaces. The ring is a **menu**: choosing a row opens that surface
+in **its own window**, drawn in the same language as the ring — the same plate,
+the same hairline and inner highlight, a quiet row on top carrying the surface's
+glyph and a close, with that row as the drag handle. Windows are 550 wide, take
+their height from their content, tile beside the pet with an even gap, and can be
+open side by side, so a conversation and the desk it is about can sit next to each
+other. The surfaces are:
 
 - **Chat** — the only interactive one. It sends through the same bridge, the same
   key pool and the same persisted conversation the main window uses, streams the
@@ -639,6 +644,14 @@ position at pointer-down are the origin, and every frame is computed from that o
 rather than accumulating per-event deltas. The old form lost a pixel to rounding or a
 dropped frame on a fast fling and left the pet permanently offset, so a few quick
 flicks walked it across the desktop.
+
+The app itself now **starts as the pet**. No window is created at launch: the tray,
+the global chords and the pet come up first, and the main window exists only when
+something asks for it — 「打开 AIPA」, and nothing else the pet offers. That window
+is created, shown and focused on demand, and closing it leaves the pet, the tray and
+the process running; quitting is explicit. A single constant in the main entry restores
+the old launch behaviour for anyone who wants a window at startup.
+
 ### 🏗️ The company grows from the work
 
 A fresh AIPA no longer opens on *Start from a company*. That dialog was a gate: it asked a user who had not yet done any work to imagine their entire organisation, and its five templates decided the shape of everything that followed. The templates are still one click away — from the empty org chart, *Browse every template*, and the add panel — but the structure now grows from what is actually assigned.
