@@ -380,14 +380,57 @@ contextBridge.exposeInMainWorld("workflowsPanelAPI", {
   },
 });
 
-// Contract AD: the chat panel's narrow bridge. This is deliberately NOT a
+// Contract AD/AC: the chat panel's narrow bridge. This is deliberately NOT a
 // second chat surface: `send` and `abort` reach the same main-process bridge
 // the renderer's `cli:sendMessage` / `cli:abort` reach, and `onEvent` only
-// carries the handful of events v1 draws (text, turn boundaries, one-line
-// tools, errors/results, the two server questions, process exit). No event,
-// setting, tool call, permission answer, diff, terminal or model picker can
-// cross this surface. `openInMain` is the single hand-off for everything v1
-// does not do.
+// carries the handful of events the panel draws (text, turn boundaries,
+// one-line tools, errors/results, permission/question/plan requests, their
+// server-side resolution notices, process exit). The three `respond*` methods
+// are the ONLY answer path and each invokes the renderer's own handler with the
+// renderer's own argument shape; there is no generic `cli:*` invoke here and no
+// other channel can cross this surface. `openInMain` remains the hand-off for
+// everything the panel does not do (diffs, tool cards, terminal, settings).
+function petChatString(value, max) {
+  if (typeof value !== "string") return "";
+  var text = value.trim();
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+// A question answer is the renderer's `{ action, content? }` shape. Keep it to
+// the same three actions and the same content map, bounded, so a malformed
+// panel call cannot become an arbitrary object on the bridge.
+function petChatElicitationResult(result) {
+  var record = result && typeof result === "object" ? result : {};
+  var action = record.action === "decline" || record.action === "cancel" ? record.action : "accept";
+  var out = { action: action };
+  if (action !== "accept") return out;
+  var content = record.content && typeof record.content === "object" && !Array.isArray(record.content)
+    ? record.content
+    : {};
+  var clean = {};
+  var keys = Object.keys(content).slice(0, 20);
+  for (var i = 0; i < keys.length; i++) {
+    var key = petChatString(keys[i], 200);
+    if (!key) continue;
+    var value = content[keys[i]];
+    if (typeof value === "string") {
+      clean[key] = value.slice(0, 4000);
+    } else if (typeof value === "number" || typeof value === "boolean") {
+      clean[key] = value;
+    } else if (Array.isArray(value)) {
+      var list = [];
+      for (var j = 0; j < value.length && list.length < 20; j++) {
+        var item = value[j];
+        if (typeof item === "string") list.push(item.slice(0, 2000));
+        else if (typeof item === "number" || typeof item === "boolean") list.push(item);
+      }
+      clean[key] = list;
+    }
+  }
+  out.content = clean;
+  return out;
+}
+
 contextBridge.exposeInMainWorld("petChatAPI", {
   // The active conversation's history, through the same session reader the
   // renderer's own conversation load uses. Returns `{ ok, sessionId, messages,
@@ -401,6 +444,47 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   },
   abort: () => ipcRenderer.invoke("pet-chat:abort"),
   onEvent: (cb) => subscribe("pet-chat:event", cb),
+  // The three answer channels, and only these three. Each carries the same
+  // argument object the renderer's own preload would send to the same handler.
+  respondPermission: (args) => {
+    const record = args && typeof args === "object" ? args : {};
+    const sessionId = petChatString(record.sessionId, 300);
+    const requestId = petChatString(record.requestId, 300);
+    if (!sessionId || !requestId) return Promise.resolve(false);
+    return ipcRenderer.invoke("cli:respondPermission", {
+      sessionId: sessionId,
+      requestId: requestId,
+      allowed: record.allowed === true,
+    });
+  },
+  respondElicitation: (args) => {
+    const record = args && typeof args === "object" ? args : {};
+    const sessionId = petChatString(record.sessionId, 300);
+    const requestId = petChatString(record.requestId, 300);
+    if (!sessionId || !requestId) return Promise.resolve(false);
+    return ipcRenderer.invoke("cli:respondElicitation", {
+      sessionId: sessionId,
+      requestId: requestId,
+      result: petChatElicitationResult(record.result),
+    });
+  },
+  respondPlanApproval: (args) => {
+    const record = args && typeof args === "object" ? args : {};
+    const sessionId = petChatString(record.sessionId, 300);
+    const requestId = petChatString(record.requestId, 300);
+    if (!sessionId || !requestId) return Promise.resolve(false);
+    const payload = {
+      sessionId: sessionId,
+      requestId: requestId,
+      approved: record.approved === true,
+    };
+    // Feedback is optional on the renderer's own call; forward it only when it
+    // is a non-empty string, capped like every other cross-bridge text.
+    if (typeof record.feedback === "string" && record.feedback.trim()) {
+      payload.feedback = record.feedback.trim().slice(0, 2000);
+    }
+    return ipcRenderer.invoke("cli:respondPlanApproval", payload);
+  },
   openInMain: () => {
     // The same hand-off every page uses: close the menu, focus AIPA.
     ipcRenderer.send("pet-menu-action", "open-aipa");

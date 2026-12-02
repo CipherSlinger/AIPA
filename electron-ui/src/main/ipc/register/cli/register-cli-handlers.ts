@@ -79,10 +79,13 @@ export function abortCliTurn(sessionId: string): boolean {
 // bridge the panel follows and forwards a narrow event set to its window.
 //
 // The forwarded set is deliberately smaller than the renderer's ~35 channels:
-// text, turn boundaries, one-line tools, errors, results, the two server
-// questions that need a hand-off, and process exit (so a dead app-server cannot
-// leave the panel's composer stuck in "running"). Everything else — diffs,
-// permission cards, plan forms, the terminal — stays in AIPA.
+// text, turn boundaries, one-line tools, errors, results, the three answer
+// requests (permission, question, plan) the panel now draws itself, the two
+// server-side resolution notices that retire those cards, and process exit (so
+// a dead app-server cannot leave the panel's composer stuck in "running").
+// Everything else — diffs, tool cards, the terminal — stays in AIPA. The panel
+// answers through the renderer's own three `cli:respond*` handlers; this set
+// carries events only, never an answer path.
 const PET_CHAT_CHANNELS = new Set([
   'cli:assistantText',
   'cli:messageStart',
@@ -93,6 +96,9 @@ const PET_CHAT_CHANNELS = new Set([
   'cli:result',
   'cli:permissionRequest',
   'cli:elicitation',
+  'cli:planApprovalRequest',
+  'cli:serverRequestResolved',
+  'cli:serverRequestTimedOut',
   'cli:processExit',
 ])
 

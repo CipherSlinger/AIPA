@@ -1,30 +1,31 @@
 /**
  * pet-chat-panel.js — the chat panel, hosted in the pet menu.
  *
- * Contract AD, v1. This is "talk and read", deliberately not a replacement for
- * AIPA's main chat. It renders:
+ * Contract AD/AC. This is "talk, read and answer": a turn that asks a
+ * permission question, a plan approval or a user-input question can now finish
+ * here instead of blocking until AIPA is opened. It renders:
  *   - user and assistant messages, newest at the bottom;
  *   - streaming assistant text with fenced code blocks preserved verbatim
  *     (there is no Markdown pipeline: prose is pre-wrapped text, fences become
  *     <pre> blocks, everything else is literal);
  *   - tool calls as one quiet line each: "running <tool>" → "used <tool>",
  *     never a card;
- *   - a hand-off line when the engine asks a question, with one button back to
- *     AIPA.
+ *   - three compact answer cards, appended in conversation order: a permission
+ *     request (允许 / 始终允许 / 拒绝), a question (single choice, multi choice,
+ *     free text) and a plan approval (批准 / 驳回). Every decision goes through
+ *     `window.petChatAPI.respond*`, which invokes the same main-process handler
+ *     the renderer's own card uses. A request the server settled elsewhere
+ *     collapses to "resolved elsewhere" and sends nothing.
  *
- * What v1 deliberately does NOT do (the honest boundary):
+ * What this panel still deliberately does NOT do (the honest boundary):
  *   - no Markdown beyond fenced code blocks;
  *   - no tool cards, diffs, patch previews or file previews;
- *   - no permission/question/plan forms — a turn that needs an answer says so
- *     in one line and offers "Answer in AIPA";
  *   - no terminal, no @-mentions, no attachments;
- *   - no model/persona pickers.
+ *   - no model/persona pickers, no session management.
  *
  * The bridge is the renderer's own: `window.petChatAPI` sends through the same
- * main-process send path and subscribes to a narrow event set. This module
- * owns no engine, opens no files and answers nothing on the engine's behalf.
- * It follows the other hosted guests: a shadow tree, the menu's tokens,
- * `data-mode`, `hostOptions.reportHeight`, `hostOptions.close` and Escape.
+ * main-process send path, subscribes to a narrow event set and exposes exactly
+ * three answer methods. This module owns no engine and opens no files.
  */
 (function () {
   "use strict";
@@ -75,7 +76,7 @@
       stop: "Stop",
       stopping: "Stopping…",
       composerHint: "Enter to send · Shift+Enter for a new line",
-      readOnly: "Talk & read · forms and diffs open in AIPA",
+      readOnly: "Talk & answer · diffs and tools open in AIPA",
       openAipa: "Open AIPA",
       emptyTitle: "Start a conversation",
       emptySub: "The turn runs in AIPA's own conversation, so it is here when you open the app.",
@@ -85,7 +86,6 @@
       turnFailed: "The turn failed.",
       stopped: "Stopped.",
       connectionClosed: "The engine connection closed.",
-      handoff: "This turn needs an answer in AIPA.",
       answerInAipa: "Answer in AIPA",
       engineUnavailable: "No signed-in engine. Open AIPA to sign in.",
       engineProbeFailed: "Could not check the engine. Open AIPA.",
@@ -93,6 +93,42 @@
       usedTool: "used {name}",
       you: "YOU",
       assistant: "AIPA",
+      allow: "Allow",
+      alwaysAllow: "Always allow",
+      deny: "Deny",
+      permissionNeeded: "PERMISSION",
+      permissionDetail: "This turn needs your approval to continue.",
+      alwaysAllowHint: "Approves this request now; standing rules are managed in AIPA.",
+      questionNeeded: "QUESTION · {name}",
+      planNeeded: "PLAN APPROVAL",
+      planFrom: "From {name}",
+      submit: "Submit",
+      decline: "Decline",
+      approve: "Approve",
+      reject: "Reject",
+      yes: "Yes",
+      no: "No",
+      other: "Other",
+      freeText: "Your answer…",
+      secretText: "Secret answer…",
+      answerRequired: "Answer every question first",
+      multiHint: "Pick one or more",
+      resolvedElsewhere: "Resolved elsewhere",
+      requestExpired: "Timed out",
+      requestEnded: "Request ended",
+      answeredAllowed: "Allowed",
+      answeredDenied: "Denied",
+      answeredAccepted: "Answer sent",
+      answeredDeclined: "Declined",
+      answeredApproved: "Approved",
+      answeredRejected: "Rejected",
+      sending: "Sending…",
+      answerFailed: "The answer could not be sent.",
+      answerFirst: "Answer the request above to continue",
+      answersNeeded: "{n} requests are waiting for an answer",
+      openUrlHint: "Open this link in AIPA to finish the sign-in.",
+      showAllLines: "Show all {n} lines",
+      showLess: "Show less",
     },
     zh: {
       eyebrow: "对话",
@@ -104,7 +140,7 @@
       stop: "停止",
       stopping: "正在停止…",
       composerHint: "Enter 发送 · Shift+Enter 换行",
-      readOnly: "对话与阅读 · 表单与差异请在 AIPA 操作",
+      readOnly: "对话与回答 · 差异与工具仍在 AIPA",
       openAipa: "打开 AIPA",
       emptyTitle: "开始一段对话",
       emptySub: "这一轮在 AIPA 自己的会话里运行，打开应用时也会在这里。",
@@ -114,7 +150,6 @@
       turnFailed: "这一轮失败了。",
       stopped: "已停止。",
       connectionClosed: "引擎连接已断开。",
-      handoff: "这一轮需要在 AIPA 中回答。",
       answerInAipa: "在 AIPA 中回答",
       engineUnavailable: "没有已登录的引擎。请在 AIPA 中登录。",
       engineProbeFailed: "无法检查引擎。请打开 AIPA。",
@@ -122,6 +157,42 @@
       usedTool: "已使用 {name}",
       you: "你",
       assistant: "AIPA",
+      allow: "允许",
+      alwaysAllow: "始终允许",
+      deny: "拒绝",
+      permissionNeeded: "需要授权",
+      permissionDetail: "这一轮需要你确认后才能继续。",
+      alwaysAllowHint: "仅批准本次请求；永久规则请在 AIPA 中管理。",
+      questionNeeded: "提问 · {name}",
+      planNeeded: "需要批准计划",
+      planFrom: "来自 {name}",
+      submit: "提交",
+      decline: "拒绝回答",
+      approve: "批准",
+      reject: "驳回",
+      yes: "是",
+      no: "否",
+      other: "其他",
+      freeText: "你的回答…",
+      secretText: "私密回答…",
+      answerRequired: "请先回答所有问题",
+      multiHint: "可多选",
+      resolvedElsewhere: "已在别处处理",
+      requestExpired: "已超时",
+      requestEnded: "请求已结束",
+      answeredAllowed: "已允许",
+      answeredDenied: "已拒绝",
+      answeredAccepted: "已提交回答",
+      answeredDeclined: "已拒绝回答",
+      answeredApproved: "已批准",
+      answeredRejected: "已驳回",
+      sending: "正在发送…",
+      answerFailed: "回答未能送达。",
+      answerFirst: "先回答上面的请求再继续",
+      answersNeeded: "还有 {n} 个请求等待回答",
+      openUrlHint: "请在 AIPA 中打开下面的链接完成登录。",
+      showAllLines: "展开全部 {n} 行",
+      showLess: "收起",
     },
     ko: {
       eyebrow: "대화",
@@ -133,7 +204,7 @@
       stop: "중지",
       stopping: "중지 중…",
       composerHint: "Enter 전송 · Shift+Enter 줄바꿈",
-      readOnly: "대화와 읽기 · 양식과 변경은 AIPA에서",
+      readOnly: "대화와 응답 · 변경과 도구는 AIPA에서",
       openAipa: "AIPA 열기",
       emptyTitle: "대화를 시작하세요",
       emptySub: "턴은 AIPA의 대화에서 실행되므로 앱을 열 때도 여기에 있습니다.",
@@ -143,7 +214,6 @@
       turnFailed: "턴이 실패했습니다.",
       stopped: "중지됨.",
       connectionClosed: "엔진 연결이 종료되었습니다.",
-      handoff: "이 턴은 AIPA에서 답해야 합니다.",
       answerInAipa: "AIPA에서 답하기",
       engineUnavailable: "로그인된 엔진이 없습니다. AIPA에서 로그인하세요.",
       engineProbeFailed: "엔진을 확인하지 못했습니다. AIPA를 여세요.",
@@ -151,6 +221,42 @@
       usedTool: "사용함 {name}",
       you: "나",
       assistant: "AIPA",
+      allow: "허용",
+      alwaysAllow: "항상 허용",
+      deny: "거부",
+      permissionNeeded: "권한 승인 필요",
+      permissionDetail: "계속하려면 승인이 필요합니다.",
+      alwaysAllowHint: "이번 요청만 승인합니다. 상시 규칙은 AIPA에서 관리합니다.",
+      questionNeeded: "질문 · {name}",
+      planNeeded: "계획 승인 필요",
+      planFrom: "보낸 곳: {name}",
+      submit: "제출",
+      decline: "거절",
+      approve: "승인",
+      reject: "반려",
+      yes: "예",
+      no: "아니오",
+      other: "기타",
+      freeText: "답변…",
+      secretText: "비밀 답변…",
+      answerRequired: "모든 질문에 먼저 답하세요",
+      multiHint: "하나 이상 선택",
+      resolvedElsewhere: "다른 곳에서 처리됨",
+      requestExpired: "시간 초과",
+      requestEnded: "요청 종료됨",
+      answeredAllowed: "허용됨",
+      answeredDenied: "거부됨",
+      answeredAccepted: "답변 전송됨",
+      answeredDeclined: "거절됨",
+      answeredApproved: "승인됨",
+      answeredRejected: "반려됨",
+      sending: "전송 중…",
+      answerFailed: "답변을 보내지 못했습니다.",
+      answerFirst: "계속하려면 위 요청에 먼저 답하세요",
+      answersNeeded: "보내기 전에 {n}개의 답변이 필요합니다",
+      openUrlHint: "로그인을 마치려면 AIPA에서 아래 링크를 여세요.",
+      showAllLines: "전체 {n}줄 보기",
+      showLess: "접기",
     },
   };
 
@@ -195,9 +301,12 @@
       sessionId: "",
       engine: { available: true, kind: "codex" },
       messages: [],
+      // Answer requests that are still drawn in the conversation, in arrival
+      // order. They are conversation content like a message: they decide the
+      // empty state, the composer lock and what an external resolution retires.
+      answers: [],
       current: null,
       errorNotice: null,
-      handoffNotice: null,
       infoNotice: null,
       // A result already arrived for the current turn; a following processExit
       // must not report a second failure.
@@ -362,17 +471,6 @@
       text.className = "notice-text";
       text.textContent = message.text || "";
       node.appendChild(text);
-      if (message.kind === "handoff") {
-        var button = document.createElement("button");
-        button.type = "button";
-        button.className = "notice-btn";
-        button.textContent = t().answerInAipa;
-        button.addEventListener("click", function (event) {
-          event.preventDefault();
-          openAipa();
-        });
-        node.appendChild(button);
-      }
       message._textNode = text;
       return node;
     }
@@ -447,15 +545,11 @@
       if (index !== -1) state.messages.splice(index, 1);
       if (message._node && message._node.parentNode) message._node.parentNode.removeChild(message._node);
       message._node = null;
-      if (!state.messages.length) showEmpty();
+      if (!state.messages.length && !state.answers.length) showEmpty();
     }
     function clearError() {
       removeMessage(state.errorNotice);
       state.errorNotice = null;
-    }
-    function clearHandoff() {
-      removeMessage(state.handoffNotice);
-      state.handoffNotice = null;
     }
     function clearInfo() {
       removeMessage(state.infoNotice);
@@ -484,16 +578,796 @@
       }
       scrollToEnd(false);
     }
-    function showHandoff(toolName) {
-      var text = t().handoff + (toolName ? " · " + toolName : "");
-      if (state.handoffNotice && state.messages.indexOf(state.handoffNotice) !== -1) {
-        state.handoffNotice.text = text;
-        updateNotice(state.handoffNotice);
-      } else {
-        state.handoffNotice = { role: "notice", kind: "handoff", text: text };
-        appendMessage(state.handoffNotice, true);
+
+    // ── Answer cards ───────────────────────────────────────────────────────────
+    // A request is conversation content, not an overlay. It arrives in engine
+    // order, owns the composer until it is answered or retired, and every
+    // decision leaves through the bridge's three narrow `respond*` methods —
+    // the same handlers the renderer's own PermissionCard / ElicitationCard /
+    // PlanApprovalCard call. There is no local "pretend" decision: a card is
+    // only marked answered after the invoke resolves.
+
+    function clipText(value, max) {
+      var text = String(value == null ? "" : value);
+      return text.length > max ? text.slice(0, max) + "…" : text;
+    }
+    function make(tag, className, text) {
+      var node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+    function makeButton(className, text, onClick) {
+      var button = make("button", className, text);
+      button.type = "button";
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClick();
+      });
+      return button;
+    }
+    function hasAnswer(value) {
+      if (Array.isArray(value)) return value.length > 0;
+      if (typeof value === "boolean" || typeof value === "number") return true;
+      return typeof value === "string" && value.trim() !== "";
+    }
+    function answerRequestId(payload) {
+      var value = payload && payload.requestId;
+      if (typeof value === "string") return value;
+      if (typeof value === "number") return String(value);
+      return "";
+    }
+    function answerSessionId(payload) {
+      return payload && typeof payload.sessionId === "string" ? payload.sessionId : "";
+    }
+    function pendingAnswerCount() {
+      var count = 0;
+      for (var i = 0; i < state.answers.length; i++) {
+        var status = state.answers[i].status;
+        if (status === "pending" || status === "answering") count++;
       }
-      scrollToEnd(false);
+      return count;
+    }
+    function findAnswer(requestId) {
+      if (!requestId) return null;
+      for (var i = state.answers.length - 1; i >= 0; i--) {
+        if (state.answers[i].requestId === requestId) return state.answers[i];
+      }
+      return null;
+    }
+    function addAnswer(request) {
+      // Any text that follows the request belongs after the card, not above it
+      // (the engine may continue in a new assistant block once it is answered).
+      state.current = null;
+      state.answers.push(request);
+      listEl.appendChild(request._node);
+      emptyEl.hidden = true;
+      updateComposer();
+      scrollToEnd(true);
+    }
+    function setAnswerStatus(request, status, label) {
+      request.status = status;
+      request._node.classList.add("is-settled");
+      if (request._actions) request._actions.hidden = true;
+      if (request._setEnabled) request._setEnabled(false);
+      if (request._status) {
+        var positive = status === "allowed" || status === "accepted" || status === "approved";
+        var negative = status === "denied" || status === "rejected" || status === "expired";
+        request._status.hidden = false;
+        request._status.textContent = label || "";
+        request._status.className = "answer-status " + (positive ? "is-good" : negative ? "is-bad" : "is-muted");
+      }
+      updateComposer();
+    }
+    function settlePendingAnswers(label) {
+      var changed = false;
+      for (var i = 0; i < state.answers.length; i++) {
+        var status = state.answers[i].status;
+        if (status === "pending" || status === "answering") {
+          setAnswerStatus(state.answers[i], "ended", label);
+          changed = true;
+        }
+      }
+      if (changed) updateComposer();
+    }
+    function settleAnswerElsewhere(requestId, status, label) {
+      var request = findAnswer(answerRequestId({ requestId: requestId }));
+      if (!request) return;
+      // Never overwrite a decision this panel already sent. An answer in flight
+      // is retired as well: the request is closed, so its invoke must not turn
+      // into a second decision.
+      if (request.status === "pending" || request.status === "answering") {
+        setAnswerStatus(request, status, label);
+      }
+    }
+    function invokeAnswer(method, args) {
+      if (!api || typeof api[method] !== "function") return Promise.resolve(false);
+      try {
+        return Promise.resolve(api[method](args));
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    }
+    function failAnswer(request) {
+      if (request.status !== "answering") return;
+      request.status = "pending";
+      if (request._setEnabled) request._setEnabled(true);
+      if (request._status) {
+        request._status.hidden = false;
+        request._status.textContent = t().answerFailed;
+        request._status.className = "answer-status is-bad";
+      }
+      updateComposer();
+    }
+    function sendAnswer(request, method, args, status, label) {
+      if (!request || request.status !== "pending") return;
+      request.status = "answering";
+      if (request._setEnabled) request._setEnabled(false);
+      if (request._status) {
+        request._status.hidden = false;
+        request._status.textContent = t().sending;
+        request._status.className = "answer-status is-muted";
+      }
+      updateComposer();
+      invokeAnswer(method, args).then(function (result) {
+        if (state.closing) return;
+        if (result === false) { failAnswer(request); return; }
+        // The request may have been retired by the server while the invoke was
+        // in flight; that outcome wins and no local decision is painted.
+        if (request.status !== "answering") return;
+        setAnswerStatus(request, status, label);
+      }).catch(function () {
+        if (state.closing) return;
+        failAnswer(request);
+      });
+    }
+    function answerPermission(request, allowed, status, label) {
+      sendAnswer(request, "respondPermission", {
+        sessionId: request.sessionId,
+        requestId: request.requestId,
+        allowed: allowed,
+      }, status, label);
+    }
+    function answerElicitation(request, result, status, label) {
+      sendAnswer(request, "respondElicitation", {
+        sessionId: request.sessionId,
+        requestId: request.requestId,
+        result: result,
+      }, status, label);
+    }
+    function answerPlan(request, approved, status, label) {
+      sendAnswer(request, "respondPlanApproval", {
+        sessionId: request.sessionId,
+        requestId: request.requestId,
+        approved: approved,
+      }, status, label);
+    }
+    function answerHandoff(actions) {
+      actions.appendChild(makeButton("answer-btn", t().answerInAipa, openAipa));
+    }
+
+    // ── Permission card ────────────────────────────────────────────────────────
+    function permissionTarget(payload) {
+      var input = isObject(payload.toolInput) ? payload.toolInput : {};
+      var command = typeof input.command === "string" ? input.command : "";
+      if (command) {
+        var cwd = typeof input.cwd === "string" && input.cwd ? "\n" + input.cwd : "";
+        return clipText(command, 400) + cwd;
+      }
+      var path = input.path || input.file_path || input.grantRoot || input.itemId;
+      if (typeof path === "string" && path) return clipText(path, 400);
+      if (input.permissions) {
+        try { return clipText(JSON.stringify(input.permissions), 400); } catch (err) { /* fall through */ }
+      }
+      try {
+        var raw = JSON.stringify(input);
+        return raw && raw !== "{}" ? clipText(raw, 400) : "";
+      } catch (err) {
+        return "";
+      }
+    }
+    function buildPermissionCard(payload) {
+      var toolName = typeof payload.toolName === "string" && payload.toolName ? payload.toolName : "tool";
+      var title = typeof payload.title === "string" && payload.title ? payload.title : toolName;
+      var target = permissionTarget(payload);
+      var request = {
+        kind: "permission",
+        sessionId: answerSessionId(payload),
+        requestId: answerRequestId(payload),
+        status: "pending",
+        _node: null,
+        _actions: null,
+        _status: null,
+        _setEnabled: null,
+      };
+      var node = make("div", "answer-card is-permission");
+      node.setAttribute("role", "group");
+      node.setAttribute("aria-label", t().permissionNeeded + ": " + clipText(title, 160));
+      var head = make("div", "answer-head");
+      // The eyebrow names the engine's own tool, the title the friendly action.
+      head.appendChild(make("span", "answer-eyebrow", t().permissionNeeded + " · " + clipText(toolName, 40)));
+      head.appendChild(make("span", "answer-title", clipText(title, 160)));
+      node.appendChild(head);
+      node.appendChild(make("div", "answer-sub",
+        typeof payload.description === "string" && payload.description
+          ? clipText(payload.description, 240)
+          : t().permissionDetail));
+      if (target) node.appendChild(make("pre", "answer-target", target));
+
+      var actions = make("div", "answer-actions");
+      var status = make("div", "answer-status");
+      status.hidden = true;
+      if (request.sessionId && request.requestId) {
+        var allowBtn = makeButton("answer-btn allow", t().allow, function () {
+          answerPermission(request, true, "allowed", t().answeredAllowed);
+        });
+        var alwaysBtn = makeButton("answer-btn always", t().alwaysAllow, function () {
+          // The renderer's "Always allow" writes a standing rule and then
+          // approves. A standing rule is renderer-only (no config channel may
+          // cross this bridge), so the one honest thing here is the approval
+          // itself; the hint says where the rule lives.
+          answerPermission(request, true, "allowed", t().answeredAllowed);
+        });
+        alwaysBtn.title = t().alwaysAllowHint;
+        alwaysBtn.setAttribute("aria-label", t().alwaysAllow + " — " + t().alwaysAllowHint);
+        var denyBtn = makeButton("answer-btn deny", t().deny, function () {
+          answerPermission(request, false, "denied", t().answeredDenied);
+        });
+        actions.appendChild(allowBtn);
+        actions.appendChild(alwaysBtn);
+        actions.appendChild(denyBtn);
+        request._setEnabled = function (enabled) {
+          allowBtn.disabled = !enabled;
+          alwaysBtn.disabled = !enabled;
+          denyBtn.disabled = !enabled;
+        };
+      } else {
+        // A malformed request cannot be answered on this bridge. Keep the
+        // context and offer the one honest path.
+        answerHandoff(actions);
+      }
+      node.appendChild(actions);
+      node.appendChild(status);
+      request._node = node;
+      request._actions = actions;
+      request._status = status;
+      return request;
+    }
+
+    // ── Question card ──────────────────────────────────────────────────────────
+    function questionId(question, index) {
+      return typeof question.id === "string" && question.id ? question.id : "q" + index;
+    }
+    function questionOptions(question) {
+      var out = [];
+      if (!Array.isArray(question.options)) return out;
+      for (var i = 0; i < question.options.length; i++) {
+        var option = question.options[i];
+        if (isObject(option) && typeof option.label === "string" && option.label) {
+          out.push({
+            label: clipText(option.label, 200),
+            description: typeof option.description === "string" ? clipText(option.description, 240) : "",
+          });
+        }
+      }
+      return out;
+    }
+    function questionAnswer(question, draft) {
+      var options = questionOptions(question);
+      var multi = question.multiple === true || question.multiSelect === true;
+      if (options.length && multi) return Array.isArray(draft.selected) ? draft.selected.slice() : [];
+      if (options.length) return draft.other ? draft.text.trim() : (draft.option || "");
+      return draft.text.trim();
+    }
+    function collectCodexAnswers(request) {
+      var content = {};
+      var questions = request._questions || [];
+      for (var i = 0; i < questions.length; i++) {
+        var id = questionId(questions[i], i);
+        var answer = questionAnswer(questions[i], request._drafts[id] || {});
+        if (hasAnswer(answer)) content[id] = answer;
+      }
+      return content;
+    }
+    function refreshAnswerComplete(request) {
+      var complete = true;
+      if (request._formMode === "codex") {
+        var questions = request._questions || [];
+        for (var i = 0; i < questions.length; i++) {
+          var id = questionId(questions[i], i);
+          if (!hasAnswer(questionAnswer(questions[i], request._drafts[id] || {}))) {
+            complete = false;
+            break;
+          }
+        }
+      } else if (request._formMode === "schema") {
+        var required = request._required || [];
+        for (var j = 0; j < required.length; j++) {
+          if (!hasAnswer(request._drafts[required[j]])) {
+            complete = false;
+            break;
+          }
+        }
+      }
+      request._submitComplete = complete;
+      if (request._submit) request._submit.disabled = !complete;
+      if (request._requiredHint) request._requiredHint.hidden = complete;
+    }
+    function buildChoiceRow(className, text) {
+      var row = make("button", "answer-choice" + (className ? " " + className : ""), "");
+      row.type = "button";
+      return row;
+    }
+    function renderCodexQuestions(request, body, questions) {
+      request._formMode = "codex";
+      request._questions = questions;
+      request._drafts = {};
+      for (var i = 0; i < questions.length; i++) {
+        var question = questions[i];
+        var id = questionId(question, i);
+        var header = typeof question.header === "string" && question.header ? clipText(question.header, 160) : id;
+        var text = typeof question.question === "string" && question.question ? clipText(question.question, 600) : header;
+        var options = questionOptions(question);
+        var multi = question.multiple === true || question.multiSelect === true;
+        var secret = question.isSecret === true;
+        var draft = { option: "", other: false, text: "", selected: [] };
+        request._drafts[id] = draft;
+        var field = make("div", "answer-field");
+        field.appendChild(make("div", "answer-qhead", header));
+        field.appendChild(make("div", "answer-qtext", text));
+        if (options.length) {
+          var choices = make("div", "answer-choices");
+          choices.setAttribute("role", multi ? "group" : "radiogroup");
+          choices.setAttribute("aria-label", text);
+          var rows = [];
+          for (var j = 0; j < options.length; j++) {
+            (function (option) {
+              var row = buildChoiceRow(multi ? "is-multi" : "", "");
+              row.setAttribute("role", multi ? "checkbox" : "radio");
+              row.setAttribute("aria-checked", "false");
+              var mark = make("span", multi ? "answer-box" : "answer-radio");
+              row.appendChild(mark);
+              var copy = make("span", "answer-choice-copy");
+              copy.appendChild(make("span", "answer-choice-label", option.label));
+              if (option.description) copy.appendChild(make("span", "answer-choice-desc", option.description));
+              row.appendChild(copy);
+              row.addEventListener("click", function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (multi) {
+                  var at = draft.selected.indexOf(option.label);
+                  if (at === -1) draft.selected.push(option.label);
+                  else draft.selected.splice(at, 1);
+                } else {
+                  draft.option = option.label;
+                  draft.other = false;
+                }
+                sync();
+              });
+              choices.appendChild(row);
+              rows.push({ row: row, value: option.label });
+            })(options[j]);
+          }
+          var otherRow = null;
+          var otherInput = null;
+          var sync = function () {
+            for (var k = 0; k < rows.length; k++) {
+              var selected = multi
+                ? draft.selected.indexOf(rows[k].value) !== -1
+                : !draft.other && draft.option === rows[k].value;
+              rows[k].row.classList.toggle("is-selected", selected);
+              rows[k].row.setAttribute("aria-checked", selected ? "true" : "false");
+            }
+            if (otherRow) {
+              otherRow.classList.toggle("is-selected", draft.other);
+              otherRow.setAttribute("aria-checked", draft.other ? "true" : "false");
+            }
+            if (otherInput) {
+              otherInput.hidden = multi || !draft.other;
+              if (draft.other) {
+                try { otherInput.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+              }
+            }
+            refreshAnswerComplete(request);
+          };
+          if (!multi && question.isOther === true) {
+            otherRow = buildChoiceRow("", "");
+            otherRow.setAttribute("role", "radio");
+            otherRow.setAttribute("aria-checked", "false");
+            otherRow.appendChild(make("span", "answer-radio"));
+            var otherCopy = make("span", "answer-choice-copy");
+            otherCopy.appendChild(make("span", "answer-choice-label", t().other));
+            otherRow.appendChild(otherCopy);
+            otherRow.addEventListener("click", function (event) {
+              event.preventDefault();
+              event.stopPropagation();
+              draft.other = true;
+              sync();
+            });
+            choices.appendChild(otherRow);
+            otherInput = make("input", "answer-input");
+            otherInput.type = secret ? "password" : "text";
+            otherInput.placeholder = secret ? t().secretText : t().freeText;
+            otherInput.setAttribute("aria-label", t().other);
+            otherInput.value = draft.text;
+            otherInput.hidden = true;
+            otherInput.addEventListener("input", function () {
+              draft.text = otherInput.value;
+              refreshAnswerComplete(request);
+            });
+          }
+          field.appendChild(choices);
+          if (otherInput) field.appendChild(otherInput);
+          if (multi) field.appendChild(make("div", "answer-hint", t().multiHint));
+        } else {
+          var inputEl = make("input", "answer-input");
+          inputEl.type = secret ? "password" : "text";
+          inputEl.placeholder = secret ? t().secretText : t().freeText;
+          inputEl.setAttribute("aria-label", text);
+          inputEl.value = "";
+          inputEl.addEventListener("input", function () {
+            draft.text = inputEl.value;
+            refreshAnswerComplete(request);
+          });
+          field.appendChild(inputEl);
+        }
+        body.appendChild(field);
+      }
+      request._refreshComplete = function () { refreshAnswerComplete(request); };
+    }
+
+    function schemaChoices(prop) {
+      var out = [];
+      function push(value, label) {
+        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") return;
+        var key = typeof value + ":" + String(value);
+        for (var i = 0; i < out.length; i++) if (out[i].key === key) return;
+        out.push({ key: key, value: value, label: clipText(label == null ? value : label, 200) });
+      }
+      if (!isObject(prop)) return out;
+      if (Array.isArray(prop.enum)) {
+        for (var i = 0; i < prop.enum.length; i++) push(prop.enum[i], prop.enum[i]);
+      }
+      var list = Array.isArray(prop.oneOf) ? prop.oneOf : Array.isArray(prop.anyOf) ? prop.anyOf : null;
+      if (list) {
+        for (var j = 0; j < list.length; j++) {
+          var item = list[j];
+          if (!isObject(item)) continue;
+          if (item.const !== undefined) push(item.const, item.title || item.const);
+          else if (Array.isArray(item.enum) && item.enum.length) push(item.enum[0], item.title || item.enum[0]);
+        }
+      }
+      return out;
+    }
+    function renderSchemaChoices(request, body, key, prop, choices, multi) {
+      var draft = multi ? [] : undefined;
+      request._drafts[key] = draft;
+      var field = make("div", "answer-field");
+      var label = typeof prop.title === "string" && prop.title ? clipText(prop.title, 160) : key;
+      var head = make("div", "answer-qhead", label);
+      if ((request._required || []).indexOf(key) !== -1) head.appendChild(make("span", "answer-req", " *"));
+      field.appendChild(head);
+      if (typeof prop.description === "string" && prop.description) {
+        field.appendChild(make("div", "answer-qtext", clipText(prop.description, 400)));
+      }
+      var group = make("div", "answer-choices");
+      group.setAttribute("role", multi ? "group" : "radiogroup");
+      group.setAttribute("aria-label", label);
+      var rows = [];
+      for (var i = 0; i < choices.length; i++) {
+        (function (choice) {
+          var row = buildChoiceRow(multi ? "is-multi" : "", "");
+          row.setAttribute("role", multi ? "checkbox" : "radio");
+          row.setAttribute("aria-checked", "false");
+          row.appendChild(make("span", multi ? "answer-box" : "answer-radio"));
+          var copy = make("span", "answer-choice-copy");
+          copy.appendChild(make("span", "answer-choice-label", choice.label));
+          row.appendChild(copy);
+          row.addEventListener("click", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (multi) {
+              var at = draft.indexOf(choice.value);
+              if (at === -1) draft.push(choice.value);
+              else draft.splice(at, 1);
+            } else {
+              request._drafts[key] = choice.value;
+            }
+            sync();
+          });
+          group.appendChild(row);
+          rows.push({ row: row, choice: choice });
+        })(choices[i]);
+      }
+      var sync = function () {
+        for (var j = 0; j < rows.length; j++) {
+          var value = request._drafts[key];
+          var selected = multi
+            ? Array.isArray(value) && value.indexOf(rows[j].choice.value) !== -1
+            : value === rows[j].choice.value;
+          rows[j].row.classList.toggle("is-selected", selected);
+          rows[j].row.setAttribute("aria-checked", selected ? "true" : "false");
+        }
+        refreshAnswerComplete(request);
+      };
+      field.appendChild(group);
+      if (multi) field.appendChild(make("div", "answer-hint", t().multiHint));
+      body.appendChild(field);
+    }
+    function renderSchemaFreeField(request, body, key, prop, format) {
+      request._drafts[key] = "";
+      var field = make("div", "answer-field");
+      var label = typeof prop.title === "string" && prop.title ? clipText(prop.title, 160) : key;
+      var head = make("div", "answer-qhead", label);
+      if ((request._required || []).indexOf(key) !== -1) head.appendChild(make("span", "answer-req", " *"));
+      field.appendChild(head);
+      if (typeof prop.description === "string" && prop.description) {
+        field.appendChild(make("div", "answer-qtext", clipText(prop.description, 400)));
+      }
+      var inputEl;
+      if (format === "array") {
+        inputEl = make("textarea", "answer-input answer-textarea");
+        inputEl.rows = 3;
+        inputEl.placeholder = t().freeText;
+        inputEl.setAttribute("aria-label", label);
+        inputEl.addEventListener("input", function () {
+          request._drafts[key] = inputEl.value;
+          refreshAnswerComplete(request);
+        });
+      } else {
+        inputEl = make("input", "answer-input");
+        inputEl.type = prop.format === "password" ? "password" : "text";
+        inputEl.placeholder = prop.format === "password" ? t().secretText : t().freeText;
+        inputEl.setAttribute("aria-label", label);
+        inputEl.addEventListener("input", function () {
+          request._drafts[key] = inputEl.value;
+          refreshAnswerComplete(request);
+        });
+      }
+      field.appendChild(inputEl);
+      body.appendChild(field);
+    }
+    function renderSchemaQuestions(request, body, schema, message) {
+      request._formMode = "schema";
+      request._drafts = {};
+      request._schemaProperties = schema && isObject(schema.properties) ? schema.properties : {};
+      // Only a required key that actually has a field can be blocking; a
+      // malformed schema must not leave Submit disabled forever.
+      request._required = schema && Array.isArray(schema.required)
+        ? schema.required.filter(function (key) {
+            return typeof key === "string" &&
+              Object.prototype.hasOwnProperty.call(request._schemaProperties, key);
+          })
+        : [];
+      var keys = Object.keys(request._schemaProperties);
+      if (!keys.length) {
+        // No usable schema: show the engine's own words with one free-text
+        // field, never an empty form that pretends it knows the question.
+        var prompt = typeof message === "string" && message ? clipText(message, 1000) : t().freeText;
+        body.appendChild(make("div", "answer-qtext", prompt));
+        request._drafts._text = "";
+        request._required = ["_text"];
+        var inputEl = make("input", "answer-input");
+        inputEl.type = "text";
+        inputEl.placeholder = t().freeText;
+        inputEl.setAttribute("aria-label", t().freeText);
+        inputEl.addEventListener("input", function () {
+          request._drafts._text = inputEl.value;
+          refreshAnswerComplete(request);
+        });
+        body.appendChild(inputEl);
+      } else {
+        for (var i = 0; i < keys.length; i++) {
+          var key = keys[i];
+          var prop = isObject(request._schemaProperties[key]) ? request._schemaProperties[key] : {};
+          var choices = schemaChoices(prop);
+          var itemChoices = prop.type === "array" ? schemaChoices(isObject(prop.items) ? prop.items : {}) : [];
+          if (prop.type === "array" && itemChoices.length) {
+            renderSchemaChoices(request, body, key, prop, itemChoices, true);
+          } else if (choices.length) {
+            renderSchemaChoices(request, body, key, prop, choices, false);
+          } else if (prop.type === "boolean") {
+            renderSchemaChoices(request, body, key, prop, [
+              { key: "boolean:true", value: true, label: t().yes },
+              { key: "boolean:false", value: false, label: t().no },
+            ], false);
+          } else if (prop.type === "array") {
+            renderSchemaFreeField(request, body, key, prop, "array");
+          } else {
+            renderSchemaFreeField(request, body, key, prop, "text");
+          }
+        }
+      }
+      request._refreshComplete = function () { refreshAnswerComplete(request); };
+    }
+    function collectSchemaAnswers(request) {
+      var content = {};
+      var drafts = request._drafts || {};
+      var properties = request._schemaProperties || {};
+      var keys = Object.keys(properties);
+      if (!keys.length) {
+        var text = drafts._text;
+        if (typeof text === "string" && text.trim()) content._text = text.trim();
+        return content;
+      }
+      for (var i = 0; i < keys.length; i++) {
+        var key = keys[i];
+        var value = drafts[key];
+        if (Array.isArray(value)) {
+          if (value.length) content[key] = value.slice();
+        } else if (typeof value === "boolean" || typeof value === "number") {
+          content[key] = value;
+        } else if (typeof value === "string" && value.trim()) {
+          // An array-shaped property without an enum is answered line by line.
+          content[key] = properties[key] && properties[key].type === "array"
+            ? value.split("\n").map(function (line) { return line.trim(); }).filter(Boolean)
+            : value.trim();
+        }
+      }
+      return content;
+    }
+    function buildElicitationCard(payload) {
+      var serverName = typeof payload.serverName === "string" && payload.serverName ? payload.serverName : "AIPA";
+      var message = typeof payload.message === "string" ? payload.message : "";
+      var firstLine = message.split("\n")[0];
+      var request = {
+        kind: "elicitation",
+        sessionId: answerSessionId(payload),
+        requestId: answerRequestId(payload),
+        status: "pending",
+        _node: null,
+        _actions: null,
+        _status: null,
+        _setEnabled: null,
+        _formMode: "",
+        _drafts: {},
+        _questions: [],
+        _required: [],
+        _submit: null,
+        _requiredHint: null,
+      };
+      var node = make("div", "answer-card is-elicitation");
+      node.setAttribute("role", "group");
+      node.setAttribute("aria-label", fmt(t().questionNeeded, { name: serverName }));
+      var head = make("div", "answer-head");
+      head.appendChild(make("span", "answer-eyebrow", fmt(t().questionNeeded, { name: serverName })));
+      if (firstLine) head.appendChild(make("span", "answer-title", clipText(firstLine, 160)));
+      node.appendChild(head);
+      var body = make("div", "answer-body");
+      node.appendChild(body);
+
+      var actions = make("div", "answer-actions");
+      var status = make("div", "answer-status");
+      status.hidden = true;
+      var answerable = !!(request.sessionId && request.requestId);
+      if (!answerable) {
+        var raw = message || (Array.isArray(payload.codexQuestions)
+          ? payload.codexQuestions.map(function (q) { return q && (q.question || q.header || q.id); }).filter(Boolean).join("\n")
+          : "");
+        if (raw) body.appendChild(make("div", "answer-qtext", clipText(raw, 1200)));
+        answerHandoff(actions);
+      } else if (payload.mode === "url") {
+        if (message) body.appendChild(make("div", "answer-qtext", clipText(message, 800)));
+        var url = typeof payload.url === "string" ? payload.url : "";
+        if (url) body.appendChild(make("pre", "answer-target", clipText(url, 1200)));
+        body.appendChild(make("div", "answer-sub", t().openUrlHint));
+        actions.appendChild(makeButton("answer-btn", t().openAipa, openAipa));
+        actions.appendChild(makeButton("answer-btn", t().submit, function () {
+          answerElicitation(request, { action: "accept", content: {} }, "accepted", t().answeredAccepted);
+        }));
+        actions.appendChild(makeButton("answer-btn deny", t().decline, function () {
+          answerElicitation(request, { action: "decline" }, "declined", t().answeredDeclined);
+        }));
+        request._setEnabled = function (enabled) {
+          var buttons = actions.querySelectorAll("button");
+          for (var i = 0; i < buttons.length; i++) buttons[i].disabled = !enabled;
+        };
+      } else if (Array.isArray(payload.codexQuestions) && payload.codexQuestions.length) {
+        renderCodexQuestions(request, body, payload.codexQuestions);
+      } else {
+        renderSchemaQuestions(request, body, payload.requestedSchema, message);
+      }
+
+      if (answerable && payload.mode !== "url") {
+        var requiredHint = make("div", "answer-required", t().answerRequired);
+        body.appendChild(requiredHint);
+        request._requiredHint = requiredHint;
+        var submitBtn = makeButton("answer-btn", t().submit, function () {
+          var content = request._formMode === "schema"
+            ? collectSchemaAnswers(request)
+            : collectCodexAnswers(request);
+          answerElicitation(request, { action: "accept", content: content }, "accepted", t().answeredAccepted);
+        });
+        submitBtn.disabled = true;
+        request._submit = submitBtn;
+        actions.appendChild(submitBtn);
+        var declineBtn = makeButton("answer-btn deny", t().decline, function () {
+          answerElicitation(request, { action: "decline" }, "declined", t().answeredDeclined);
+        });
+        actions.appendChild(declineBtn);
+        request._setEnabled = function (enabled) {
+          submitBtn.disabled = !enabled || !request._submitComplete;
+          declineBtn.disabled = !enabled;
+        };
+        // `_refreshComplete` is defined by the body builder; run it after the
+        // submit button exists so its initial disabled state is correct.
+        if (request._refreshComplete) request._refreshComplete();
+      }
+      node.appendChild(actions);
+      node.appendChild(status);
+      request._node = node;
+      request._actions = actions;
+      request._status = status;
+      return request;
+    }
+
+    // ── Plan card ───────────────────────────────────────────────────────────────
+    function buildPlanCard(payload) {
+      var content = typeof payload.planContent === "string" ? payload.planContent : "";
+      var from = typeof payload.from === "string" ? payload.from : "";
+      var filePath = typeof payload.planFilePath === "string" ? payload.planFilePath : "";
+      var request = {
+        kind: "plan",
+        sessionId: answerSessionId(payload),
+        requestId: answerRequestId(payload),
+        status: "pending",
+        _node: null,
+        _actions: null,
+        _status: null,
+        _setEnabled: null,
+      };
+      var node = make("div", "answer-card is-plan");
+      node.setAttribute("role", "group");
+      node.setAttribute("aria-label", t().planNeeded);
+      var head = make("div", "answer-head");
+      head.appendChild(make("span", "answer-eyebrow", t().planNeeded));
+      if (from) head.appendChild(make("span", "answer-title", fmt(t().planFrom, { name: from })));
+      node.appendChild(head);
+      if (filePath) node.appendChild(make("div", "answer-sub", clipText(filePath, 300)));
+      var lines = content.split("\n");
+      var expanded = false;
+      var pre = make("pre", "answer-plan", "");
+      var toggle = makeButton("answer-link", "", function () {
+        expanded = !expanded;
+        paintPlan();
+      });
+      function paintPlan() {
+        pre.textContent = (expanded || lines.length <= 6)
+          ? content
+          : clipText(lines.slice(0, 6).join("\n"), 2000) + "\n…";
+        toggle.hidden = lines.length <= 6;
+        toggle.textContent = expanded ? t().showLess : fmt(t().showAllLines, { n: lines.length });
+      }
+      paintPlan();
+      node.appendChild(pre);
+      node.appendChild(toggle);
+
+      var actions = make("div", "answer-actions");
+      var status = make("div", "answer-status");
+      status.hidden = true;
+      if (request.sessionId && request.requestId) {
+        var approveBtn = makeButton("answer-btn allow", t().approve, function () {
+          answerPlan(request, true, "approved", t().answeredApproved);
+        });
+        var rejectBtn = makeButton("answer-btn deny", t().reject, function () {
+          answerPlan(request, false, "rejected", t().answeredRejected);
+        });
+        actions.appendChild(approveBtn);
+        actions.appendChild(rejectBtn);
+        request._setEnabled = function (enabled) {
+          approveBtn.disabled = !enabled;
+          rejectBtn.disabled = !enabled;
+        };
+      } else {
+        answerHandoff(actions);
+      }
+      node.appendChild(actions);
+      node.appendChild(status);
+      request._node = node;
+      request._actions = actions;
+      request._status = status;
+      return request;
     }
 
     // ── Streaming state ───────────────────────────────────────────────────────
@@ -584,7 +1458,10 @@
       state.running = false;
       state.stopping = false;
       markRunningToolsDone();
-      clearHandoff();
+      // A turn boundary ends every answer request it was waiting on. Nothing
+      // can answer them any more, so retire the controls instead of leaving a
+      // dead button that would write into a finished turn.
+      settlePendingAnswers(t().requestEnded);
       pruneEmptyAssistant();
       updateComposer();
     }
@@ -606,12 +1483,6 @@
       state.cancelled = false;
       state.sawResult = false;
       updateComposer();
-    }
-    // Text or a tool call after a hand-off means the question was answered
-    // (probably in AIPA) and the turn is moving again; the one-line offer is
-    // stale.
-    function noteTurnProgress() {
-      if (state.handoffNotice) clearHandoff();
     }
 
     // ── Scrolling ──────────────────────────────────────────────────────────────
@@ -649,9 +1520,10 @@
       return t().engineUnavailable;
     }
     function showEmpty() {
-      listEl.hidden = state.messages.length === 0;
-      emptyEl.hidden = state.messages.length !== 0;
-      if (state.messages.length) return;
+      var hasContent = state.messages.length > 0 || state.answers.length > 0;
+      listEl.hidden = !hasContent;
+      emptyEl.hidden = hasContent;
+      if (hasContent) return;
       emptyTitle.textContent = state.booted ? t().emptyTitle : t().loading;
       if (!state.booted) emptySub.textContent = "";
       else if (!engineAvailable()) emptySub.textContent = engineReasonText();
@@ -674,13 +1546,23 @@
     }
     function updateComposer() {
       var unavailable = !engineAvailable();
+      var pending = pendingAnswerCount();
       input.disabled = unavailable;
-      sendBtn.disabled = unavailable || !state.booted || state.running || state.stopping || !input.value.trim();
+      // While an answer is pending the turn is paused: sending is blocked, but
+      // Enter keeps its normal Send meaning and never approves.
+      sendBtn.disabled = unavailable || !state.booted || state.running || state.stopping ||
+        pending > 0 || !input.value.trim();
       stopBtn.hidden = !state.running;
       stopBtn.disabled = state.stopping;
-      newSessionBtn.disabled = state.running || state.stopping;
+      newSessionBtn.disabled = state.running || state.stopping || pending > 0;
       composer.classList.toggle("is-unavailable", unavailable);
-      composerHint.textContent = unavailable ? engineReasonText() : t().composerHint;
+      composer.classList.toggle("is-blocked", !unavailable && pending > 0);
+      if (unavailable) composerHint.textContent = engineReasonText();
+      else if (pending > 0) {
+        composerHint.textContent = pending === 1
+          ? t().answerFirst
+          : fmt(t().answersNeeded, { n: pending });
+      } else composerHint.textContent = t().composerHint;
       composerCount.textContent = input.value.length ? String(input.value.length) : "";
       stopBtn.textContent = state.stopping ? t().stopping : t().stop;
     }
@@ -703,14 +1585,18 @@
 
     // ── Sending ────────────────────────────────────────────────────────────────
     function sendPrompt() {
-      if (state.closing || state.running || state.stopping || !state.booted || !engineAvailable()) return;
+      if (state.closing) return;
+      // A pending answer owns the turn. Enter still means Send here, never
+      // Approve: it simply declines to start a second turn until the card above
+      // is answered.
+      if (pendingAnswerCount() > 0) { updateComposer(); return; }
+      if (state.running || state.stopping || !state.booted || !engineAvailable()) return;
       var text = input.value.trim();
       if (!text) return;
       var userMessage = { role: "user", text: text };
       appendMessage(userMessage, true);
       input.value = "";
       clearError();
-      clearHandoff();
       clearInfo();
       state.current = null;
       state.running = true;
@@ -797,13 +1683,13 @@
     }
 
     function newSession() {
-      if (state.closing || state.running || state.stopping) return;
+      if (state.closing || state.running || state.stopping || pendingAnswerCount() > 0) return;
       state.messages = [];
+      state.answers = [];
       state.current = null;
       state.sessionId = "";
       state.pendingNew = true;
       state.errorNotice = null;
-      state.handoffNotice = null;
       state.infoNotice = null;
       state.sawResult = false;
       state.cancelled = false;
@@ -821,17 +1707,14 @@
       switch (event) {
         case "messageStart":
           noteTurnActivity();
-          noteTurnProgress();
           onMessageStart();
           break;
         case "assistantText":
           noteTurnActivity();
-          noteTurnProgress();
           appendAssistantText(typeof payload.text === "string" ? payload.text : "");
           break;
         case "toolUse": {
           noteTurnActivity();
-          noteTurnProgress();
           var used = isObject(payload.event) ? payload.event : {};
           var current = ensureCurrent();
           current.parts.push({
@@ -864,13 +1747,29 @@
           showError((typeof payload.message === "string" && payload.message ? payload.message : t().turnFailed) + detail);
           break;
         }
-        case "permissionRequest":
+        case "permissionRequest": {
+          noteTurnActivity();
+          addAnswer(buildPermissionCard(payload));
+          break;
+        }
         case "elicitation": {
           noteTurnActivity();
-          var toolName = typeof payload.toolName === "string" && payload.toolName
-            ? payload.toolName
-            : (typeof payload.serverName === "string" ? payload.serverName : "");
-          showHandoff(toolName);
+          addAnswer(buildElicitationCard(payload));
+          break;
+        }
+        case "planApprovalRequest": {
+          noteTurnActivity();
+          addAnswer(buildPlanCard(payload));
+          break;
+        }
+        case "serverRequestResolved": {
+          // The server, the renderer or a timeout settled it. Retire the card
+          // without writing an answer for an id that is already closed.
+          settleAnswerElsewhere(payload.requestId, "resolved", t().resolvedElsewhere);
+          break;
+        }
+        case "serverRequestTimedOut": {
+          settleAnswerElsewhere(payload.requestId, "expired", t().requestExpired);
           break;
         }
         case "result": {
@@ -982,6 +1881,9 @@
 
     // ── Boot ───────────────────────────────────────────────────────────────────
     function renderAll() {
+      // This is the boot paint (history has no pending answer cards). Start with
+      // an empty card list so a stale card can never outlive a reload.
+      state.answers = [];
       listEl.textContent = "";
       for (var i = 0; i < state.messages.length; i++) {
         var message = state.messages[i];

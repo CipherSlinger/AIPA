@@ -5,9 +5,10 @@
  * the menu's custom properties through the boundary. Light/dark follows the
  * menu's `data-mode`.
  *
- * This is v1 "talk and read": message prose, fenced code kept verbatim, and
- * one-line tool states. There are no tool cards, diffs, forms or terminal here;
- * those stay in AIPA and are reached by the footer / hand-off button.
+ * Message prose, fenced code kept verbatim, one-line tool states, and the three
+ * compact answer cards (permission, question, plan). There are no tool cards,
+ * diffs or terminal here; those stay in AIPA and are reached by the footer /
+ * hand-off button.
  */
 *,
 *::before,
@@ -29,12 +30,15 @@
   --key-border: color-mix(in srgb, var(--text) 24%, transparent);
   --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
   --error: #ffb454;
+  --ok: #7fe0a0;
   color: var(--text);
 }
 :host([data-mode="light"]) {
   /* Amber is a fill and a border, not a text ink on white glass. */
   --accent-ink: #7a5000;
   --error: #9a5400;
+  /* Dark enough to clear 4.5 on the settled card's 0.85 opacity. */
+  --ok: #0e4b26;
 }
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
@@ -302,6 +306,326 @@
 .notice-btn:focus-visible { background: var(--accent, #f3af12); }
 .notice-btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 
+/* ── Answer cards: permission / question / plan ───────────────────────────── */
+/* A card is part of the conversation, not an overlay: it sits in the list at
+   the point the turn asked, and it stays as the record of what was decided. */
+.answer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 9px 8px;
+  border: 1px solid var(--hairline);
+  border-left: 2px solid var(--accent-ink);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  animation: msgIn 160ms ease both;
+}
+.answer-card.is-settled { opacity: 0.85; }
+.answer-card.is-plan { border-left-color: color-mix(in srgb, var(--accent-ink) 62%, var(--text)); }
+.answer-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+.answer-eyebrow {
+  flex: none;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.answer-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  color: var(--text);
+}
+.answer-sub {
+  font-size: 8.5px;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.answer-target {
+  margin: 0;
+  padding: 5px 7px;
+  max-height: 96px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: 9px;
+  line-height: 13px;
+  letter-spacing: 0.01em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.answer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.answer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.answer-btn {
+  appearance: none;
+  flex: none;
+  min-height: 24px;
+  padding: 4px 8px;
+  border: 1px solid var(--key-border);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.answer-btn:hover,
+.answer-btn:focus-visible { border-color: var(--accent-ink); color: var(--accent-ink); }
+.answer-btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.answer-btn.allow {
+  border-color: var(--accent-ink);
+  background: var(--amber-fill, #dea620);
+  color: var(--ink, #241a05);
+}
+.answer-btn.allow:hover,
+.answer-btn.allow:focus-visible {
+  background: var(--accent, #f3af12);
+  color: var(--ink, #241a05);
+}
+.answer-btn.always {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: transparent;
+  color: var(--accent-ink);
+}
+.answer-btn.always:hover,
+.answer-btn.always:focus-visible {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-ink);
+}
+.answer-btn.deny {
+  border-color: color-mix(in srgb, var(--error) 62%, transparent);
+  background: transparent;
+  color: var(--error);
+}
+.answer-btn.deny:hover,
+.answer-btn.deny:focus-visible {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  border-color: var(--error);
+  color: var(--error);
+}
+.answer-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.answer-status {
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.answer-status.is-good { color: var(--ok); }
+.answer-status.is-bad { color: var(--error); }
+.answer-status.is-muted { color: var(--muted); }
+
+/* ── Question form ────────────────────────────────────────────────────────── */
+.answer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.answer-qhead {
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.answer-req { color: var(--error); }
+.answer-qtext {
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.answer-hint {
+  font-size: 7.5px;
+  line-height: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.answer-required {
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.answer-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.answer-choice {
+  appearance: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.answer-choice:hover,
+.answer-choice:focus-visible { border-color: var(--accent-ink); }
+.answer-choice:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.answer-choice.is-selected {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.answer-radio {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin-top: 1px;
+  border: 1px solid var(--key-border);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.answer-choice.is-selected .answer-radio { border: 3px solid var(--accent-ink); }
+.answer-box {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
+  margin-top: 1px;
+  border: 1px solid var(--key-border);
+  box-sizing: border-box;
+  font-size: 8px;
+  line-height: 1;
+  color: var(--ink, #241a05);
+}
+.answer-choice.is-selected .answer-box {
+  border-color: var(--accent-ink);
+  background: var(--accent, #f3af12);
+}
+.answer-choice.is-selected .answer-box::after { content: "✓"; }
+.answer-choice-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.answer-choice-label {
+  font-size: 9.5px;
+  line-height: 13px;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.answer-choice-desc {
+  font-size: 8px;
+  line-height: 12px;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.answer-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  outline: none;
+  caret-color: var(--accent-ink);
+  user-select: text;
+  transition: border-color 140ms ease;
+}
+.answer-input:focus { border-color: var(--accent-ink); }
+.answer-input::placeholder { color: var(--muted); opacity: 0.9; }
+.answer-textarea { resize: vertical; min-height: 42px; max-height: 120px; }
+
+/* ── Plan card ────────────────────────────────────────────────────────────── */
+.answer-plan {
+  margin: 0;
+  padding: 5px 7px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: 9px;
+  line-height: 13px;
+  letter-spacing: 0.01em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.answer-link {
+  appearance: none;
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.04em;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  outline: none;
+}
+.answer-link:hover,
+.answer-link:focus-visible { color: var(--accent-ink); }
+.answer-link:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+
 /* ── Empty ────────────────────────────────────────────────────────────────── */
 .empty {
   display: flex;
@@ -433,6 +757,8 @@
   color: var(--muted);
 }
 .composer.is-unavailable .composer-hint { color: var(--error); }
+/* A pending answer owns the turn: sending is blocked and the hint says why. */
+.composer.is-blocked .composer-hint { color: var(--accent-ink); }
 .composer-count {
   flex: none;
   font-size: 8px;
@@ -504,10 +830,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .panel { transition: none; }
-  .msg { animation: none; }
+  .msg,
+  .answer-card { animation: none; }
   .tool-line.is-running .tool-dot { animation: none; }
   .composer textarea,
   .send,
   .stop,
-  .ghost { transition: none; }
+  .ghost,
+  .answer-btn,
+  .answer-choice,
+  .answer-input { transition: none; }
 }
