@@ -396,7 +396,7 @@ All three built-in plugins live in `src/main/plugins/builtin/` and are upgraded 
    - **AI weekly/monthly reports**: The clock icon in each week column generates that week's report (material = tasks in the period + commits/file changes from bound work sources); the corner icon merges the month's weekly reports into a monthly report. Output streams and is saved automatically; the preview dialog offers *Pull sources*, *Regenerate* (overwrites in place), copy, and send-to-chat.
    - **Work sources**: GitHub repos (owner/repo or URL, branch, author filter, token) and local folders (native folder picker, file filter); pull the current week and inspect results. Deleting a source unbinds its tasks. **One-click pull now reports what it got**: pressing *Pull sources* on the weekly report ends with a window that lists every bound source it touched — commits (first line + short sha, author and date) for a GitHub repo, changed files (relative path, mtime and size) for a folder — grouped per source with a kind badge and a count, capped at 50 rows per source with a quiet “N more not shown”, and a source that failed keeps its section and shows the error instead of disappearing. A source with nothing in the period says so in the terms of its kind (“no commits” / “no files changed”) rather than looking like a failure, and the per-source *Results* button renders the same rows through the same renderer.
    - **Reminders**: The reminders from the former left-rail *Tasks* panel now live here — in N minutes, at a specific time, or recurring via cron. They are scheduled in the main process, so system notifications fire even when the plugin is closed; clicking one opens the Work Calendar. The old *Tasks* panel is removed; existing to-dos and reminders are imported into the Work Calendar on first launch, and `Ctrl+7` now opens the Work Calendar.
-   - **Tasks / Reports / Person-days**: stat cards, filters and inline status changes; report history with edit and `.md` export; weekly person-day entries with "auto-generate from tasks" (5 workdays split in 0.5 steps) and a monthly per-week rollup.
+   - **Tasks / Reports / Person-days**: stat cards, filters and inline status changes; report history with edit and `.md` export; person-days summed from the weekly report rather than invented: the model ends each weekly report with one machine-readable allocation block — one line per distinct stream of work, in half-day steps, summing to the five-day week — validated strictly and discarded whole if it does not add up, because a wrong allocation is worse than none; a report written before the feature existed falls back to the old even split across the week's tasks, and says so. The month view counts only the days that actually fall inside the month (a straddling week contributes its in-month workdays out of five, and is labelled `· 2/5 天`), can be copied as plain text for a company document — months, weeks, items numbered 1. 2. 3. per week, and a month total — and can be cleared a week or a month at a time behind one confirmation that names the count.
    - **One palette, one screen**: the plugin ships its own stylesheet, which is how it drifted from the rest of the product — a lime-green selected tab, a saturated sky-blue task bar and a green "today" outline existed nowhere else in AIPA. Every colour now derives from a small set of custom properties matched to the app's indigo system, with a real dark palette rather than an invented one; task bars are tinted at 14 %, carry a 3 px inset edge, and are keyed by work source so one work stream reads as one colour across weeks. Row height dropped from 104 px to 88 px, which removes the nested scrollbar the calendar used to draw beside the window's own: at 1440×900 the entire month **and** the day panel are on screen, and at 1280×800 only the day panel falls below the fold. The week gutter reads `W40…W45` instead of a bare `09.28`
    - **Settings**: model and prompt templates (`{{period}}` / `{{material}}`), JSON import/export (tokens excluded). Generation runs on the plugin's work model: the Claude CLI with the key from Settings → AI Engine when one is set, otherwise a read-only Codex turn on Codex's own login — and fails immediately with a clear message when neither is available.
 
@@ -597,8 +597,48 @@ The roster you land on shows little yellow helpers, not cards — each employee 
 
 The right-click menu used to be a radial HUD: five skewed plates around a circle. It was polished for fifty rounds and never satisfied anyone, because the reference SAO Utils does not use a radial menu at all. Three independent recreations agree on the shape it does use, and the menu now follows them: a **vertical column of 54px glass circles** on the left edge, a **rectangular list sliding out to the right**, joined by a triangular arrowhead and a thin rule, with **amber as the interaction colour** (cyan belongs to the state HUD). The arrow is a pointer at the icon that opened the list, not a divider; the column keeps one rhythm, one glyph weight and one footer.
 
-Four of the pet's own surfaces then moved **inside that window** rather than opening separate ones: the task brief, the notice log, the week review and the task capture bar. Each is a Shadow-DOM module that inherits the menu's tokens — no frame of its own, no duplicate close button — and the icon column stays live while one is open, so switching panels is one click rather than close-then-open. Pressing Escape walks back out: panel → column → closed. The window grows to the panel (664px wide, 480–620 tall) and returns to the column's 272px when it closes. The panel takes the list's lane, so the two surfaces abut rather than being separated by a strip of wallpaper, and the column's gauges step aside while a panel owns that band. Every entry point — the brief chord, the capture chord, the tray rows, the morning brief, a due card, a weekly-review notice — now opens the menu on the right panel instead of a standalone window; the old windows remain one constant away for rollback. A fifth panel followed: a **read-only Tasks desk** with grouping, search, an archived filter and a per-task detail (materials, the reason a task is waiting, its conversations, their spend, its history). It writes only two things — Done and the due day, through the brief's existing action path rather than a second one — and hands every other mutation off to AIPA, because the feasibility work showed that embedding the React renderer in an iframe fails four independent gates (CSP, no URL route, no preload in a child frame, and main-process pushes that target the main window only) for 2.35 MB of JavaScript and 12–18 MB of memory.
+Five of the pet's own surfaces then moved **inside that window** rather than opening separate ones: the task brief, the notice log, the week review, the task capture bar and a read-only Tasks desk (which later gained Done and the due day, both through the brief's own action path). Each is a Shadow-DOM module that inherits the menu's tokens — no frame of its own, no duplicate close button — and the icon column stays live while one is open, so switching panels is one click rather than close-then-open. Pressing Escape walks back out: panel → column → closed. The window grows to the panel (664px wide, 480–620 tall) and returns to the column's 272px when it closes. The panel takes the list's lane, so the two surfaces abut rather than being separated by a strip of wallpaper, and the column's gauges step aside while a panel owns that band. Every entry point — the brief chord, the capture chord, the tray rows, the morning brief, a due card, a weekly-review notice — now opens the menu on the right panel instead of a standalone window; the old windows remain one constant away for rollback. A fifth panel followed: a **read-only Tasks desk** with grouping, search, an archived filter and a per-task detail (materials, the reason a task is waiting, its conversations, their spend, its history). It writes only two things — Done and the due day, through the brief's existing action path rather than a second one — and hands every other mutation off to AIPA, because the feasibility work showed that embedding the React renderer in an iframe fails four independent gates (CSP, no URL route, no preload in a child frame, and main-process pushes that target the main window only) for 2.35 MB of JavaScript and 12–18 MB of memory.
 
+### 🪟 The app itself moves into the pet
+
+AIPA no longer asks the user to keep a full application window open to reach its
+own pages. A sixth circle in the column — **AIPA Pages** — opens a ring of the
+application's surfaces, each one a panel in the same window rather than a page in
+another:
+
+- **Chat** — the only interactive one. It sends through the same bridge, the same
+  key pool and the same persisted conversation the main window uses, streams the
+  reply, keeps fenced code verbatim, shows each tool as one line (`used Shell`),
+  and stops a running turn. It is deliberately *talk and read*: no Markdown
+  layout, no diffs, no terminal. It can **answer**: a permission request renders
+  as a card with Allow / Always allow / Deny, a question renders as its real shape
+  (choices, checkboxes or a field), and a plan asks to be approved — all through
+  the renderer's own `cli:respond*` handlers, never a second decision path. The
+  composer locks while an answer is owed, `Enter` always sends and never approves,
+  and a request already answered elsewhere collapses to "resolved elsewhere"
+  instead of pretending it can still be answered.
+- **A pending request survives the menu closing.** Main caches the request the
+  engine raised, keyed by id, and hands it back with the conversation history, so
+  reopening the menu shows the same card, answerable. Past **two minutes**, or once
+  the turn is no longer running, it collapses instead: writing a fresh decision into
+  an id the server may already have closed would be a confident lie.
+- **History, Memory, Archive, Notes, Run activity, Skills, Workflows, Settings** —
+  read-only views of the app's own surfaces. Run activity is live: the scheduler's
+  existing broadcast is retargeted to the menu, so "is anything running" answers
+  itself without polling. Skills shows a catalogue and drops the edit token the
+  main process returns; Settings is a summary (engine, model, folder, whether a key
+  exists — never the key, theme, language, version) and hands editing back to AIPA.
+
+Every one of these was built on the same seam: one registry entry, one Shadow-DOM
+module, one narrow preload surface. None of them writes. Opening, editing and
+answering beyond the three chat decisions stay in AIPA until each is migrated on
+purpose — a panel is a place to look and, for chat, to answer, not a second cockpit.
+
+Dragging the pet was rebuilt to be **absolute**: the grab point and the window's
+position at pointer-down are the origin, and every frame is computed from that origin
+rather than accumulating per-event deltas. The old form lost a pixel to rounding or a
+dropped frame on a fast fling and left the pet permanently offset, so a few quick
+flicks walked it across the desktop.
 ### 🏗️ The company grows from the work
 
 A fresh AIPA no longer opens on *Start from a company*. That dialog was a gate: it asked a user who had not yet done any work to imagine their entire organisation, and its five templates decided the shape of everything that followed. The templates are still one click away — from the empty org chart, *Browse every template*, and the add panel — but the structure now grows from what is actually assigned.
