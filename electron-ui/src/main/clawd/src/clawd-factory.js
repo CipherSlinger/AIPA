@@ -789,6 +789,9 @@ function syncHitWin() {
   }
 }
 
+// Set by the state module while a sweep is running; the tick reads it to pause
+// eye tracking. Shared through the contexts rather than reimplemented.
+let eyePauseUntil = null;
 let mouseOverPet = false;
 let dragLocked = false;
 let menuOpen = false;
@@ -920,6 +923,12 @@ function reapplyMacVisibility() {
 
 // ── State machine ──
 const _stateCtx = {
+  get eyePauseUntil() { return eyePauseUntil; },
+  set eyePauseUntil(v) { eyePauseUntil = v; },
+  // The module carries fallbacks for both, but the factory should provide what
+  // it already has rather than make the module fall back to a global.
+  getCursorScreenPoint: () => screen.getCursorScreenPoint(),
+  processKill: (pid, sig) => process.kill(pid, sig),
   get theme() { return activeTheme; },
   get win() { return win; },
   get hitWin() { return hitWin; },
@@ -997,6 +1006,10 @@ function getHitRectScreen(bounds) {
 
 // ── Main tick ──
 const _tickCtx = {
+  // Shared with the state module: a sweep sets it, the tick reads it to pause
+  // eye tracking. It lives on the contexts so both modules agree on one value.
+  get eyePauseUntil() { return eyePauseUntil; },
+  set eyePauseUntil(v) { eyePauseUntil = v; },
   get theme() { return activeTheme; },
   get win() { return win; },
   get currentState() { return _state.getCurrentState(); },
@@ -2608,6 +2621,11 @@ const _miniCtx = {
   repositionBubbles: () => repositionFloatingBubbles(),
   buildContextMenu: () => buildContextMenu(),
   buildTrayMenu: () => buildTrayMenu(),
+  // The eye-tracking pause is a plain value the tick and state modules read and
+  // write. It has to be a context member, not a stray global, or the modules
+  // and the factory disagree about where it lives.
+  get eyePauseUntil() { return eyePauseUntil; },
+  set eyePauseUntil(v) { eyePauseUntil = v; },
 };
 const _mini = require("./mini")(_miniCtx);
 const { enterMiniMode, exitMiniMode, enterMiniViaMenu, miniPeekIn, miniPeekOut,
