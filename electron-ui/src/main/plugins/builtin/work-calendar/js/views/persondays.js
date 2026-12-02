@@ -60,7 +60,9 @@
           '<button class="btn btn-icon" data-act="next-week">' + WC.icon('right') + '</button>' +
           '<b style="margin-left:6px">' + view.weekStart + WC.L(' 至 ', ' to ') + D.addDays(view.weekStart, 6) + '</b></div>' +
         WC.L('<div class="row"><span class="pd-total">本周合计<b>', '<div class="row"><span class="pd-total">Week total<b>') + fmtDays(total) + WC.L('</b>人天</span>', '</b> person-days</span>') +
-          '<button class="btn" data-act="auto"' + (source.source ? '' : ' disabled') + '>' + WC.icon('sparkles', 13) + WC.esc(autoLabel) + '</button></div>' +
+          '<button class="btn" data-act="auto"' + (source.source ? '' : ' disabled') + '>' + WC.icon('sparkles', 13) + WC.esc(autoLabel) + '</button>' +
+          '<button class="btn btn-danger btn-sm" data-act="delete-week"' + (items.length ? '' : ' disabled') + '>' + WC.icon('trash', 13) + WC.L('删除本周</button>', 'Delete week</button>') +
+        '</div>' +
           sourceLine +
       '</div>' +
       WC.L('<div class="section-title">本周投入明细</div>', '<div class="section-title">This week\'s breakdown</div>') +
@@ -96,6 +98,7 @@
 
   function renderMonth() {
     var data = store.monthlyPersonDays(view.year, view.month)
+    var recordCount = data.weeks.reduce(function (n, w) { return n + w.items.length }, 0)
     return '<div class="pd-head">' +
         '<div class="row"><button class="btn btn-icon" data-act="prev-month">' + WC.icon('left') + '</button>' +
           '<b>' + WC.fmtMonth(view.year, view.month) + '</b>' +
@@ -103,6 +106,7 @@
         '<div class="row">' +
           WC.L('<span class="pd-total">本月合计<b>', '<span class="pd-total">Month total<b>') + fmtDays(data.total) + WC.L('</b>人天</span>', '</b> person-days</span>') +
           '<button class="btn" data-act="copy-month">' + WC.icon('copy', 13) + WC.L('复制本月</button>', 'Copy month</button>') +
+          '<button class="btn btn-danger btn-sm" data-act="delete-month"' + (recordCount ? '' : ' disabled') + '>' + WC.icon('trash', 13) + WC.L('删除本月</button>', 'Delete month</button>') +
         '</div>' +
       '</div>' +
       (data.weeks.length
@@ -184,6 +188,52 @@
           if (!ok) return
           store.removePersonDay(id)
             .then(function () { AIPA.toast('success', WC.L('删除成功', 'Deleted')) })
+            .catch(function (err) { AIPA.toast('error', WC.L('删除失败：', 'Failed to delete: ') + WC.errMsg(err)) })
+        })
+        return
+      }
+      case 'delete-week': {
+        var weekItems = store.listPersonDays(view.weekStart)
+        if (!weekItems.length) return
+        var weekIds = weekItems.map(function (p) { return p.id })
+        WC.confirm(WC.L('删除本周人天记录', "Delete this week's person-days"),
+          WC.L('删除本周的 ' + weekItems.length + ' 条人天记录？删除后不可恢复。',
+            'Delete all ' + weekItems.length + ' person-day entries for this week? This cannot be undone.'),
+          { danger: true, okText: WC.L('删除', 'Delete') }).then(function (ok) {
+          if (!ok) return
+          store.removePersonDays(weekIds)
+            .then(function (n) {
+              AIPA.toast('success', WC.L('已删除 ' + n + ' 条人天记录', 'Deleted ' + n + ' person-day entries'))
+              render()
+            })
+            .catch(function (err) { AIPA.toast('error', WC.L('删除失败：', 'Failed to delete: ') + WC.errMsg(err)) })
+        })
+        return
+      }
+      case 'delete-month': {
+        var monthData = store.monthlyPersonDays(view.year, view.month)
+        var monthIds = []
+        var straddling = 0
+        monthData.weeks.forEach(function (w) {
+          w.items.forEach(function (p) {
+            monthIds.push(p.id)
+            if (w.partial) straddling++
+          })
+        })
+        if (!monthIds.length) return
+        var monthMsg = straddling
+          ? WC.L('删除本月的 ' + monthIds.length + ' 条人天记录？其中 ' + straddling + ' 条属于跨月周，删除后会同时从相邻月份移除。删除后不可恢复。',
+            'Delete all ' + monthIds.length + ' person-day entries for this month? ' + straddling + ' of them belong to a week that crosses the month boundary, so deleting them will also remove them from the neighbouring month. This cannot be undone.')
+          : WC.L('删除本月的 ' + monthIds.length + ' 条人天记录？删除后不可恢复。',
+            'Delete all ' + monthIds.length + ' person-day entries for this month? This cannot be undone.')
+        WC.confirm(WC.L('删除本月人天记录', "Delete this month's person-days"), monthMsg,
+          { danger: true, okText: WC.L('删除', 'Delete') }).then(function (ok) {
+          if (!ok) return
+          store.removePersonDays(monthIds)
+            .then(function (n) {
+              AIPA.toast('success', WC.L('已删除 ' + n + ' 条人天记录', 'Deleted ' + n + ' person-day entries'))
+              render()
+            })
             .catch(function (err) { AIPA.toast('error', WC.L('删除失败：', 'Failed to delete: ') + WC.errMsg(err)) })
         })
         return

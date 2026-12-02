@@ -580,6 +580,31 @@
     },
 
     /**
+     * Remove many person-day rows in one operation (one persist, one repaint
+     * trigger). Unknown ids are ignored; the promise resolves with how many
+     * rows were actually removed. Throws on a malformed list, and rejects when
+     * none of the ids exist — the same failure the single-row path reports.
+     */
+    removePersonDays: function (ids) {
+      if (!Array.isArray(ids)) fail(WC.L('要删除的人天记录列表必须是数组', 'The list of person-day ids must be an array'))
+      if (!ids.length) fail(WC.L('请至少选择一条人天记录', 'Choose at least one person-day entry'))
+      var wanted = {}
+      ids.forEach(function (id) {
+        if (typeof id !== 'string' || !id) fail(WC.L('人天记录 ID 非法', 'Invalid person-day id'))
+        wanted[id] = true
+      })
+      var removed = 0
+      state.personDays = state.personDays.filter(function (p) {
+        if (!wanted[p.id]) return true
+        delete wanted[p.id]
+        removed++
+        return false
+      })
+      if (!removed) return Promise.reject(new Error(WC.L('人天记录不存在', 'Person-day entry not found')))
+      return persist('personDays').then(function () { return removed })
+    },
+
+    /**
      * Where this week's allocation would come from:
      *   report — the week's weekly report has a validated `personDays`
      *   tasks  — no weekly report exists, so the old even task split applies
