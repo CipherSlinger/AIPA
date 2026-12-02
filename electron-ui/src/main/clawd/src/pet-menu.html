@@ -24,10 +24,11 @@ html, body {
 body { position: relative; }
 
 /* ── Geometry ───────────────────────────────────────────────────────────────
-   The window is 272x480. Everything below is laid out from these numbers:
-   column at x20 (54px circles, 64px pitch), list at x106 (130px rows),
-   connector between the two, footer rows under the column. pet-menu.js and
-   the harness both use them. */
+   The window is 272x544 (Contract AA added the sixth circle; the old column
+   was 480). Everything below is laid out from these numbers: column at x20
+   (54px circles, 64px pitch), list at x106 (130px rows), connector between the
+   two, footer rows under the column. pet-menu.js and the harness both use
+   them. */
 :root {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --amber: #f3af12;
@@ -43,8 +44,8 @@ body { position: relative; }
      size this menu uses, so the list takes the 18px the window has left. */
   --list-w: 148px;
   /* The footer is the instrument's foot, so it is measured from the window's
-     bottom, not from its top. At the 480px column aspect these are the old
-     402/422/442 tops; on a 620px hosted panel they move down with the panel's
+     bottom, not from its top. At the 544px column aspect these are the 466/
+     486/506 tops; on a 620px hosted panel they move down with the panel's
      bottom edge instead of floating mid-window. */
   --footer-run-bottom: 64px;
   --footer-gauge-bottom: 44px;
@@ -916,6 +917,16 @@ body { position: relative; }
     </div>
   </div>
 
+  <!-- Contract AA: the sixth circle's ring. It sits beside the column like the
+       other levels; choosing a row hosts that page's read-only panel. -->
+  <div class="layer layer--pages" id="pagesLayer" aria-hidden="true">
+    <div class="rule" aria-hidden="true"></div>
+    <div class="arrow" aria-hidden="true"></div>
+    <div class="panel" id="pagesPanel">
+      <div class="petals" id="pagesPetals"></div>
+    </div>
+  </div>
+
   <div class="layer layer--sessions" id="sessionsLayer" aria-hidden="true">
     <div class="rule" aria-hidden="true"></div>
     <div class="arrow" aria-hidden="true"></div>
@@ -972,6 +983,8 @@ body { position: relative; }
 <script src="pet-review-panel.js"></script>
 <script src="pet-capture-panel.js"></script>
 <script src="pet-tasks-panel.js"></script>
+<script src="pet-history-panel.js"></script>
+<script src="pet-memory-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -980,13 +993,16 @@ body { position: relative; }
   var ring = document.getElementById("ring");
   var outerLayer = document.getElementById("outerLayer");
   var nestedLayer = document.getElementById("nestedLayer");
+  var pagesLayer = document.getElementById("pagesLayer");
   var sessionsLayer = document.getElementById("sessionsLayer");
   var panelLayer = document.getElementById("panelLayer");
   var panelSlot = document.getElementById("panelSlot");
   var nestedPanel = document.getElementById("nestedPanel");
+  var pagesPanel = document.getElementById("pagesPanel");
   var sessionPanel = document.getElementById("sessionPanel");
   var layer = document.getElementById("petals");
   var nestedLayerPetals = document.getElementById("nestedPetals");
+  var pagesPetalsLayer = document.getElementById("pagesPetals");
   var sessionPetalsLayer = document.getElementById("sessionPetals");
   var sessionsHead = document.getElementById("sessionsHead");
   var sessionsHeadLabel = document.getElementById("sessionsHeadLabel");
@@ -1057,6 +1073,23 @@ body { position: relative; }
         return window.PetTasksPanel.mount(host, hostApi);
       },
     },
+    // Contract AA: the two pages migrated from AIPA's main interface. Both are
+    // read-only; opening a conversation or choosing "edit in AIPA" is a
+    // hand-off, never a write from here.
+    history: {
+      id: "history",
+      mount: function (host, hostApi) {
+        if (!window.PetHistoryPanel || typeof window.PetHistoryPanel.mount !== "function") return null;
+        return window.PetHistoryPanel.mount(host, hostApi);
+      },
+    },
+    memory: {
+      id: "memory",
+      mount: function (host, hostApi) {
+        if (!window.PetMemoryPanel || typeof window.PetMemoryPanel.mount !== "function") return null;
+        return window.PetMemoryPanel.mount(host, hostApi);
+      },
+    },
   };
   // The hosted window is the column-only 272px plus the panel lane and its
   // margin; the panel's own height is reported by its module and clamped here.
@@ -1064,7 +1097,11 @@ body { position: relative; }
   // --panel-x/--panel-gap/--panel-w variables.
   var PANEL_TOP = 14;
   var PANEL_BOTTOM = 12;
-  var PANEL_MIN_HEIGHT = 480;
+  // The hosted floor is the column's own height (Contract AA raised it from
+  // 480 to 544): the sixth circle and the running line must fit under a panel
+  // too, since the column stays visible while the slot is open. The hosted
+  // width and the 620px ceiling are unchanged.
+  var PANEL_MIN_HEIGHT = 544;
   var PANEL_MAX_HEIGHT = 620;
   var panel = null;
   var pendingPanel = "";
@@ -1099,9 +1136,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", history: "History", memory: "Memory" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", history: "会话历史", memory: "记忆" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", history: "대화 기록", memory: "기억" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1151,6 +1188,11 @@ body { position: relative; }
     // A pencil over a line: capture writes the thought down, it does not open
     // a list the way the brief does.
     capture: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 18.8l3.8-.8L19.2 7.8a1.9 1.9 0 0 0-2.7-2.7L6.3 15.3z"/><path d="M14.6 5.6l3.8 3.8"/><path d="M5 21h14"/></svg>',
+    // Contract AA: the sixth circle. Two overlapping sheets say "AIPA's own
+    // pages" without borrowing any one page's mark.
+    pages: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.4 3.6h8.2a1.6 1.6 0 0 1 1.6 1.6v11.2"/><rect x="4.6" y="6.6" width="9.6" height="13.2" rx="1.2"/><path d="M7.2 10.2h4.4M7.2 13.2h4.4"/></svg>',
+    // A ruled note card: a memory file is a note that is kept.
+    memory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="4.8" width="15.2" height="14.4" rx="1.4"/><path d="M8 9h8M8 12.4h8M8 15.8h4.8"/></svg>',
   };
 
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
@@ -1162,6 +1204,19 @@ body { position: relative; }
     { action: "tasks", key: "3", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
     { action: "silence", key: "4", label: "silence", available: "silence", accent: "#f3af12", glyph: "bellOff", fallback: "Silence", arc: true },
     { action: "more", key: "5", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
+    // Contract AA: the sixth circle opens the ring of AIPA's own pages. It is
+    // always offered (there is no app callback to gate); the two rows behind
+    // it are the pages migrated so far.
+    { action: "pages", key: "6", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
+  ];
+
+  // The sixth circle's ring. Same row anatomy as every other level: glyph,
+  // label, one digit. History and Memory are the two pages migrated so far;
+  // both open a read-only panel in the slot, so this ring never leaves the
+  // window.
+  var PAGES = [
+    { action: "history-panel", key: "1", label: "history", available: null, accent: "#f3af12", glyph: "history", fallback: "History" },
+    { action: "memory-panel", key: "2", label: "memory", available: null, accent: "#f3af12", glyph: "memory", fallback: "Memory" },
   ];
 
   // The list behind MORE. Same contents, same numbers, same order as the old
@@ -1197,10 +1252,14 @@ body { position: relative; }
   var labels = {};
   var petals = [];
   var nestedPetals = [];
+  var pagesPetals = [];
   var sessionPetals = [];
-  // "outer" | "nested" | "sessions". Escape depends on it: each step goes one
-  // level back, and only the outer level closes the menu.
+  // "outer" | "nested" | "pages" | "sessions" | "panel". Escape depends on it:
+  // each step goes one level back, and only the outer level closes the menu.
   var view = "outer";
+  // Which level a hosted panel returns to. Contract AA's page panels return to
+  // the sixth circle's ring; every older panel still returns to the column.
+  var panelOrigin = "outer";
   var ready = false;
   var closing = false;
   // Instant (epoch ms) the current silence lifts, 0 when there is none. The
@@ -1222,18 +1281,21 @@ body { position: relative; }
   // The summon chord main actually claimed, display-ready; "" names none.
   var shortcut = "";
 
-  /** The vertical centre of MORE: the list is anchored on the icon that opened it. */
-  function moreAnchorY() {
+  /**
+   * The vertical centre of the icon that opened a level. MORE owns the nested
+   * list; the sixth circle owns the pages ring. Both are always drawn (neither
+   * has an availability gate), so the fallbacks only cover the standalone page
+   * before the first layout.
+   */
+  function petalAnchorY(action) {
     for (var i = 0; i < petals.length; i++) {
-      if (petals[i].dataset.action === "more") {
+      if (petals[i].dataset.action === action) {
         var r = petals[i].getBoundingClientRect();
         var base = ring.getBoundingClientRect();
         return r.top - base.top + r.height / 2;
       }
     }
-    // MORE has no availability gate, so it is always drawn; this is only the
-    // fallback for the standalone page before the first layout.
-    return 365;
+    return action === "pages" ? 429 : 365;
   }
 
   /**
@@ -1242,14 +1304,17 @@ body { position: relative; }
    * The connector is a pointer, so it never stretches across the whole list.
    * The list is centred on MORE and clamped so it never covers the footer.
    */
-  function layoutPanel(layerEl) {
+  function layoutPanel(layerEl, anchorAction, bottomLimit) {
     var panel = layerEl.querySelector(".panel");
     if (!panel) return;
     var rule = layerEl.querySelector(".rule");
     var arrow = layerEl.querySelector(".arrow");
     var height = panel.offsetHeight;
-    var bottomLimit = 402 - 6;
-    var anchor = Math.round(moreAnchorY());
+    // The nested ring keeps its historical 396 limit; the pages ring uses the
+    // taller window's foot (466 - 6) so its short list sits beside the sixth
+    // circle instead of being clamped up under MORE.
+    if (bottomLimit === undefined) bottomLimit = 402 - 6;
+    var anchor = Math.round(petalAnchorY(anchorAction || "more"));
     var top = Math.round(Math.max(PANEL_PAD, Math.min(bottomLimit - height, anchor - height / 2)));
     panel.style.top = top + "px";
     if (rule) {
@@ -1361,6 +1426,9 @@ body { position: relative; }
     }
     panel.controller = controller;
 
+    // Remember the opener before the view flips: a page panel returns to the
+    // pages ring, every other hosted panel returns to the icon column.
+    panelOrigin = view === "pages" ? "pages" : "outer";
     view = "panel";
     // The slot now starts at the list edge, so it runs over the band the
     // column footer used to occupy. The panel brings its own foot; the
@@ -1370,6 +1438,7 @@ body { position: relative; }
     // level lists and their connector step aside.
     setLevel(outerLayer, true);
     setLevel(nestedLayer, false);
+    setLevel(pagesLayer, false);
     setLevel(sessionsLayer, false);
     setLevel(panelLayer, true);
     layoutPanelConnector();
@@ -1387,11 +1456,13 @@ body { position: relative; }
    * `restoreFocus` is false when the caller is switching straight to a level
    * list (MORE), because that path moves focus itself.
    */
-  function closePanel(restoreFocus) {
+  function closePanel(restoreFocus, forceOuter) {
     if (view !== "panel") return;
     var current = panel;
+    var backToPages = panelOrigin === "pages" && forceOuter !== true &&
+      enabledPetals(pagesPetals).length > 0;
     panel = null;
-    view = "outer";
+    panelOrigin = "outer";
     if (current && current.controller) {
       try { current.controller.destroy(); } catch (err) { /* already gone */ }
     }
@@ -1401,8 +1472,20 @@ body { position: relative; }
     setLevel(outerLayer, true);
     setLevel(nestedLayer, false);
     setLevel(sessionsLayer, false);
-    setOrbBack(false);
-    hint.textContent = closeHint();
+    if (backToPages) {
+      // Contract AA: a page panel's own close (Escape or the panel's back door)
+      // peels one layer, back to the ring that opened it. The next Escape then
+      // returns to the column, and the one after closes the menu.
+      view = "pages";
+      setLevel(pagesLayer, true);
+      setOrbBack(true);
+      hint.textContent = backHint();
+    } else {
+      view = "outer";
+      setLevel(pagesLayer, false);
+      setOrbBack(false);
+      hint.textContent = closeHint();
+    }
     if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
     if (restoreFocus) focusRing();
   }
@@ -1743,9 +1826,11 @@ body { position: relative; }
 
     layer.textContent = "";
     nestedLayerPetals.textContent = "";
+    pagesPetalsLayer.textContent = "";
     sessionPetalsLayer.textContent = "";
     petals = [];
     nestedPetals = [];
+    pagesPetals = [];
     sessionPetals = [];
 
     var order = 0;
@@ -1775,6 +1860,17 @@ body { position: relative; }
       if (nested.badge) setBadge(nbtn, unread);
       nestedLayerPetals.appendChild(nbtn);
       nestedPetals.push(nbtn);
+    }
+
+    // Contract AA: the sixth circle's ring. Fixed order, fixed digits; the
+    // rows use the same anatomy as every other level.
+    var pagesOrder = 0;
+    for (var p = 0; p < PAGES.length; p++) {
+      var page = PAGES[p];
+      if (page.available && available[page.available] === false) continue;
+      var pbtn = makePetal(page, pagesOrder++, true);
+      pagesPetalsLayer.appendChild(pbtn);
+      pagesPetals.push(pbtn);
     }
 
     // Third level. The live menu fetches the list when RECENT is chosen (see
@@ -1813,10 +1909,12 @@ body { position: relative; }
       try { panel.controller.destroy(); } catch (err) { /* already gone */ }
     }
     panel = null;
+    panelOrigin = "outer";
     pendingPanel = "";
     panelSlot.textContent = "";
     setLevel(outerLayer, true);
     setLevel(nestedLayer, false);
+    setLevel(pagesLayer, false);
     setLevel(sessionsLayer, false);
     setLevel(panelLayer, false);
     setOrbBack(false);
@@ -1826,6 +1924,7 @@ body { position: relative; }
     // once the DOM exists. They are laid out while still hidden; the menu is
     // revealed only after this tick, so nothing ever flashes unplaced.
     layoutPanel(nestedLayer);
+    layoutPanel(pagesLayer, "pages", 466 - 6);
     layoutPanel(sessionsLayer);
 
     // A chord that opens "the menu with the brief" asks for the panel as part
@@ -1971,8 +2070,15 @@ body { position: relative; }
   function enterNested() {
     if (closing) return;
     // From a hosted panel, MORE is "show me the list again": leave the panel
-    // first, then open the second level over the column.
-    if (view === "panel") closePanel(false);
+    // first, then open the second level over the column. This path asks for the
+    // column explicitly, so a page panel's return-to-ring is bypassed.
+    if (view === "panel") closePanel(false, true);
+    // The column stays live on the pages ring, so MORE from there swaps rings
+    // rather than doing nothing.
+    if (view === "pages") {
+      view = "outer";
+      setLevel(pagesLayer, false);
+    }
     if (view !== "outer") return;
     // A second level with nothing on it is a dead end. Every nested action can
     // be unwired except `native`; if even that is gone, hand the user the
@@ -1984,6 +2090,7 @@ body { position: relative; }
     layoutPanel(nestedLayer);
     view = "nested";
     setLevel(nestedLayer, true);
+    setLevel(pagesLayer, false);
     setOrbBack(true);
     hint.textContent = backHint();
     // The icon column is the bar and stays on screen and live while a list is
@@ -2002,12 +2109,43 @@ body { position: relative; }
     layoutPanel(sessionsLayer);
     view = "sessions";
     setLevel(sessionsLayer, true);
+    setLevel(pagesLayer, false);
     setOrbBack(true);
     hint.textContent = backHint();
     // Same focus ordering as enterNested(): leave the RECENT row before the
     // nested level becomes inert, or Chromium refuses the aria-hidden.
     focusRing();
     setLevel(nestedLayer, false);
+  }
+
+  /**
+   * The sixth circle's ring: AIPA's own pages, two rows so far. It is a level
+   * like MORE's, not a panel: the column stays visible, the list slides out
+   * beside it, and its rows open read-only panels in the slot.
+   */
+  function enterPages() {
+    if (closing) return;
+    // From a hosted panel, the sixth circle means "show me the pages ring":
+    // leave the panel first, then open the ring over the column.
+    if (view === "panel") closePanel(false, true);
+    if (view === "pages") return;
+    // The column stays live on the nested ring, so the sixth circle from there
+    // swaps rings rather than doing nothing.
+    if (view === "nested" || view === "sessions") {
+      view = "outer";
+      setLevel(nestedLayer, false);
+      setLevel(sessionsLayer, false);
+    }
+    if (view !== "outer") return;
+    if (!enabledPetals(pagesPetals).length) return;
+    layoutPanel(pagesLayer, "pages", 466 - 6);
+    view = "pages";
+    setLevel(pagesLayer, true);
+    setLevel(nestedLayer, false);
+    setLevel(sessionsLayer, false);
+    setOrbBack(true);
+    hint.textContent = backHint();
+    focusRing();
   }
 
   function stepBack() {
@@ -2017,9 +2155,20 @@ body { position: relative; }
     hint.textContent = closeHint();
     focusRing();
     setLevel(nestedLayer, false);
-    // Defensive: the sessions level is already inactive on this path, but a
+    // Defensive: the other levels are already inactive on this path, but a
     // later edit must not leave two levels marked active.
+    setLevel(pagesLayer, false);
     setLevel(sessionsLayer, false);
+  }
+
+  /** Escape / 0 / the orb from the pages ring returns to the column. */
+  function stepBackPages() {
+    if (view !== "pages" || closing) return;
+    view = "outer";
+    setOrbBack(false);
+    hint.textContent = closeHint();
+    focusRing();
+    setLevel(pagesLayer, false);
   }
 
   function stepBackSessions() {
@@ -2030,6 +2179,7 @@ body { position: relative; }
     hint.textContent = backHint();
     focusRing();
     setLevel(sessionsLayer, false);
+    setLevel(pagesLayer, false);
   }
 
   function choose(btn) {
@@ -2041,8 +2191,25 @@ body { position: relative; }
       enterNested();
       return;
     }
+    if (btn.dataset.action === "pages") {
+      enterPages();
+      return;
+    }
     if (btn.dataset.action === "recent") {
       enterSessions();
+      return;
+    }
+    // Contract AA: the two rows behind the sixth circle. Both are hosted
+    // read-only panels; if a module failed to load, hand off to AIPA rather
+    // than leaving a row that does nothing.
+    if (btn.dataset.action === "history-panel" && view === "pages") {
+      if (openPanel("history")) return;
+      dismiss("recent-all");
+      return;
+    }
+    if (btn.dataset.action === "memory-panel" && view === "pages") {
+      if (openPanel("memory")) return;
+      dismiss("open-aipa");
       return;
     }
     // BRIEF is hosted in place. If the slot cannot take it (an older build with
@@ -2119,6 +2286,7 @@ body { position: relative; }
 
   function activePetals() {
     if (view === "sessions") return sessionPetals;
+    if (view === "pages") return pagesPetals;
     if (view === "nested") return nestedPetals;
     var list = petals.slice();
     var runningChip = focusableRunning();
@@ -2130,6 +2298,7 @@ body { position: relative; }
   function stepBackOne() {
     if (view === "panel") closePanel(true);
     else if (view === "sessions") stepBackSessions();
+    else if (view === "pages") stepBackPages();
     else if (view === "nested") stepBack();
   }
 

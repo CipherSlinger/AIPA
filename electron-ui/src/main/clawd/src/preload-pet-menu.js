@@ -197,3 +197,50 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
   },
   reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
 });
+
+// Contract AA: the History page. Its only data source is the existing
+// `session:list` read (the same rows the renderer's sidebar shows); opening a
+// row is the menu's own `session:<id>` action, which main turns into
+// `menu:openSession` on the AIPA window. The surface has no write method and
+// never loads a transcript.
+contextBridge.exposeInMainWorld("historyPanelAPI", {
+  load: () => ipcRenderer.invoke("session:list").then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () {
+    return [];
+  }),
+  openSession: (sessionId) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    // The same shape the RECENT chips and the Tasks panel accept; a malformed
+    // id is simply not an offer.
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+    ipcRenderer.send("pet-menu-action", "session:" + id);
+    return true;
+  },
+});
+
+// Contract AA: the Memory page. It lists with the existing `memory:list` read
+// and opens one file with `memory:read`; the text is displayed, never written.
+// "Edit in AIPA" is a hand-off: it sends the menu's existing `open-aipa`
+// action, so the main window's single write path owns every edit. This surface
+// deliberately has no write method of any kind.
+contextBridge.exposeInMainWorld("memoryPanelAPI", {
+  load: (scope) => {
+    var wanted = scope === "global" || scope === "project" ? scope : "all";
+    return ipcRenderer.invoke("memory:list", { scope: wanted }).then(function (files) {
+      return Array.isArray(files) ? files : [];
+    }).catch(function () {
+      return [];
+    });
+  },
+  read: (filePath) => {
+    var target = typeof filePath === "string" ? filePath : "";
+    if (!target) return Promise.resolve({ ok: false, code: "not_found", message: "No file selected" });
+    return ipcRenderer.invoke("memory:read", { filePath: target });
+  },
+  openInMain: () => {
+    // The same action the second column circle sends; AIPA owns the editor.
+    ipcRenderer.send("pet-menu-action", "open-aipa");
+    return true;
+  },
+});

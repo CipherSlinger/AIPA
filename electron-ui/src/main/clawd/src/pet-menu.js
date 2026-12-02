@@ -25,8 +25,12 @@ const path = require("path");
 // The SAO menu is a narrow portrait surface: a 54px icon column on the left,
 // a 130px list sliding out beside it, and the footer rows under the column.
 // The window is sized to that content rather than to the old ring's square.
+// Contract AA added a sixth circle under the old five (the AIPA pages mark),
+// which needs the column to be 544px tall: the icons now end at 456 and the
+// running line sits at 466, so the taller window keeps the foot clear. The
+// hosted window uses the same floor; its width (664) is unchanged.
 const MENU_WIDTH = 272;
-const MENU_HEIGHT = 480;
+const MENU_HEIGHT = 544;
 // A hosted panel takes the list lane: the panel starts at the list edge (x106)
 // and runs to the window edge. The column-only 272px is therefore also the
 // hosted window's floor, and the extra width is the panel itself. The page's
@@ -88,8 +92,11 @@ module.exports = function initPetMenu(ctx) {
    * column's centre is 47px from the window's left edge (20 + 54/2). The
    * vertical centre of the column is the MORE icon, at COLUMN_CENTRE_Y = 365
    * (icons start at 82 and step by 64; the fifth icon's centre is 338 + 27).
-   * Keep these two numbers in step with pet-menu.html's --col-x/--icons-top
-   * and with the geometry assertions in .scratch/wave14/menu/harness.js.
+   * The sixth circle sits below MORE and does not move this anchor: the
+   * column still opens centred on the sprite, with the new row and the foot
+   * extending downward. Keep these two numbers in step with pet-menu.html's
+   * --col-x/--icons-top and with the geometry assertions in
+   * .scratch/wave14/menu/harness.js (which now expects 272x544).
    */
   const COLUMN_CENTRE_X = 47;
   const COLUMN_CENTRE_Y = 365;
