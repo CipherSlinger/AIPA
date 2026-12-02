@@ -1,0 +1,256 @@
+/* pet-settings-panel.css — the read-only Settings summary, hosted in the pet menu.
+ *
+ * The menu's surface is the panel's surface: no plate, no frame, no cut
+ * corners. The shadow tree keeps these selectors inside the guest and reads
+ * the menu's custom properties through the boundary. Light/dark follows the
+ * menu's `data-mode`.
+ *
+ * The body is the History detail's grammar: quiet label/value rows separated
+ * by hairlines, one section title per group. Nothing here is editable; the
+ * only control is the footer's hand-off to AIPA.
+ *
+ * Both non-text marks that carry meaning take inks that clear 3:1: the
+ * eyebrow's diamond and the button's focus ring use `--accent-ink`, and the
+ * hand-off button's border uses 70% of `--muted`, which measures 3.6:1 in
+ * daylight and 5.3:1 on the dark glass. The count's border takes 72% of
+ * `--accent-ink` (3.7:1 light, 5.4:1 dark) so the badge stays legible as a
+ * badge rather than only its number. Hairlines are decoration, not state.
+ */
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --accent: var(--amber, #f3af12);
+  --accent-ink: var(--amber, #f3af12);
+  --line: var(--col-border, rgba(158, 172, 176, 0.38));
+  --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  --control-border: color-mix(in srgb, var(--muted) 70%, transparent);
+  --count-border: color-mix(in srgb, var(--accent-ink) 72%, transparent);
+  --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  --ok: #7fe0a0;
+  --error: #ffb454;
+  color: var(--text);
+}
+:host([data-mode="light"]) {
+  /* Amber is a fill and a border, not a text ink on white glass. */
+  --accent-ink: #7a5000;
+  --ok: #1d6b3d;
+  --error: #9a5400;
+}
+
+/* ── Panel ────────────────────────────────────────────────────────────────── */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 0;
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: none;
+  opacity: 0;
+  transition: opacity 120ms linear;
+  font-family: var(--ui-font);
+}
+.panel.visible { opacity: 1; }
+
+.head,
+.body,
+.foot { position: relative; z-index: 1; }
+.head,
+.foot { flex: none; }
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 9px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--head-bg);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.eyebrow::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: currentColor;
+  flex: none;
+}
+.count {
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--count-border);
+  border-radius: 1px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.count[data-zero="true"] { color: var(--muted); }
+.spacer { flex: 1; }
+.scope {
+  flex: none;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ── Body ─────────────────────────────────────────────────────────────────── */
+.body {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 2px 12px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--row-bg);
+}
+.body::-webkit-scrollbar { width: 6px; }
+.body::-webkit-scrollbar-track { background: transparent; }
+.body::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+  transition: background 200ms linear;
+}
+.body:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+/* ── Sections ─────────────────────────────────────────────────────────────── */
+.sections { display: flex; flex-direction: column; }
+.section { margin-top: 11px; }
+.section:first-child { margin-top: 7px; }
+.section-title {
+  margin-bottom: 4px;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--hairline);
+}
+.field {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.fields .field:last-child { border-bottom: 0; }
+.field-label {
+  flex: none;
+  width: 74px;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.field-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.field-value.is-missing { color: var(--muted); }
+.field-value.is-ok { color: var(--ok); font-weight: 600; }
+/* The one long value: the middle is cut in script and the full path stays in
+   the tooltip. The ellipsis here is the fallback if the row is ever narrower
+   than the measurement expected. */
+.field-value.is-path {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-ligatures: none;
+}
+
+/* ── Footer ───────────────────────────────────────────────────────────────── */
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 7px 10px 2px;
+  border-top: 1px solid var(--hairline);
+  background: var(--head-bg);
+}
+.foot-note {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.foot-note.is-error { color: var(--error); }
+.ghost {
+  appearance: none;
+  flex: none;
+  padding: 4px 9px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.ghost:hover,
+.ghost:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.ghost:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+}

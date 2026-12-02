@@ -407,3 +407,14 @@ contextBridge.exposeInMainWorld("petChatAPI", {
     return true;
   },
 });
+
+// The Settings panel only needs a summary — enough to confirm "which engine,
+// which model, which folder, is a key configured, which version". The key
+// itself never crosses this bridge; the main process answers with a boolean.
+contextBridge.exposeInMainWorld("settingsPanelAPI", {
+  load: () => ipcRenderer.invoke("pet-settings:summary").then(function (summary) {
+    return summary && typeof summary === "object" ? summary : {};
+  }).catch(function () {
+    return {};
+  }),
+});

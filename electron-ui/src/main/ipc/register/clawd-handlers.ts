@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
+import { getApiKey, getPref } from '../../config/config-manager'
 import { isClawdRunning, launchClawd } from '../../clawd-bridge'
 import {
   applyClawdPetPref,
@@ -92,6 +93,35 @@ export function registerClawdHandlers(): void {
         eveningWrap: pick('settingsPetEveningWrap'),
         eveningWrapHint: pick('settingsPetEveningWrapHint'),
       },
+    }
+  })
+
+  /**
+   * The summary the pet's Settings panel shows. Deliberately narrow: a reader
+   * wants to confirm "what engine, which model, which folder, is a key set,
+   * which version" without opening the settings window. No key material ever
+   * crosses this channel — only whether one exists.
+   */
+  safeHandle('pet-settings:summary', () => {
+    let hasApiKey = false
+    let keyCount = 0
+    try {
+      hasApiKey = Boolean(getApiKey())
+      const pool = getPref('apiKeyPool' as any)
+      keyCount = Array.isArray(pool) ? pool.length : (hasApiKey ? 1 : 0)
+    } catch {
+      hasApiKey = false
+      keyCount = 0
+    }
+    return {
+      model: cleanText(getPref('model' as any), 120),
+      workingDir: cleanText(getPref('workingDir' as any), 400),
+      theme: cleanText(getPref('theme' as any), 40),
+      language: cleanText(getPref('language' as any), 40),
+      hasApiKey,
+      keyCount,
+      appVersion: app.getVersion(),
+      engine: 'codex',
     }
   })
 

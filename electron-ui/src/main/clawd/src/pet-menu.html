@@ -990,6 +990,7 @@ body { position: relative; }
 <script src="pet-run-panel.js"></script>
 <script src="pet-skills-panel.js"></script>
 <script src="pet-workflows-panel.js"></script>
+<script src="pet-settings-panel.js"></script>
 <script src="pet-chat-panel.js"></script>
 <script>
 (function () {
@@ -1140,6 +1141,25 @@ body { position: relative; }
       mount: function (host, hostApi) {
         if (!window.PetWorkflowsPanel || typeof window.PetWorkflowsPanel.mount !== "function") return null;
         return window.PetWorkflowsPanel.mount(host, hostApi);
+      },
+    },
+    // A read-only summary of the app's own settings, so a user can confirm the
+    // engine, model, folder, key presence and version without opening the
+    // settings window. Editing stays there; the footer hands off.
+    settings: {
+      id: "settings",
+      mount: function (host, hostApi) {
+        if (!window.PetSettingsPanel || typeof window.PetSettingsPanel.mount !== "function") return null;
+        var bridged = Object.assign({}, hostApi, {
+          load: function () {
+            if (!window.settingsPanelAPI || typeof window.settingsPanelAPI.load !== "function") {
+              return Promise.resolve({});
+            }
+            return window.settingsPanelAPI.load();
+          },
+          openInMain: function () { dismiss("settings"); },
+        });
+        return window.PetSettingsPanel.mount(host, bridged);
       },
     },
     // Contract AD, first page. The only interactive hosted panel: it talks to
@@ -2390,6 +2410,12 @@ body { position: relative; }
       // The module could not mount: fall back to the app's own Tasks view.
       dismiss("tasks");
       return;
+    }
+    // SETTINGS shows a read-only summary in the slot; editing still happens in
+    // AIPA's own settings window, which the panel's footer opens. A module that
+    // failed to load falls through to the old hand-off, so the row is never dead.
+    if (btn.dataset.action === "settings" && view === "nested") {
+      if (openPanel("settings")) return;
     }
     dismiss(btn.dataset.action);
   }
