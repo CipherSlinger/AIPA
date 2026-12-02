@@ -458,11 +458,247 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   },
 });
 
-// Settings. A read-only summary; the key itself never crosses this bridge.
+// ── Settings ──────────────────────────────────────────────────────────────
+// The read is the same summary as before. The five writes below reuse the
+// channels the renderer already uses for each setting — nothing new is
+// registered in main:
+//
+//   model     prefs:set('model')
+//   key       config:setApiKey (+ the active apiKeyPool entry, in this preload)
+//   folder    fs:showOpenDialog then prefs:set('workingDir')
+//   theme     prefs:set('theme')
+//   language  prefs:set('language')
+//
+// The key is write-only through this bridge. `load()` carries presence, never
+// material; `setApiKey` answers with a status object. The pool read needed to
+// replace the entry the next turn would use stays in this preload process and
+// is never returned across contextBridge. Every payload is length-capped and
+// an unknown value is refused before it reaches main.
+var SETTINGS_THEMES = ["system", "vscode", "light"];
+var SETTINGS_LANGUAGES = ["en", "zh-CN"];
+// The same format main's validateApiKey enforces. Refusing here keeps a
+// malformed key out of the IPC; main still validates whatever reaches it.
+var SETTINGS_KEY_RE = /^(sk-ant-|sk-)[A-Za-z0-9_-]+$/;
+
+function settingsText(value, max) {
+  if (typeof value !== "string") return "";
+  var text = value.trim();
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+function settingsModelId(value) {
+  var id = settingsText(value, 120);
+  return id && !/\s/.test(id) ? id : "";
+}
+
+function settingsError(err) {
+  return (err instanceof Error ? err.message : String(err || ""))
+    .replace(/^Error invoking remote method '[^']+':\s*/, "")
+    .replace(/^Error:\s*/, "")
+    .slice(0, 200);
+}
+
+function settingsReadPref(key) {
+  return Promise.resolve(ipcRenderer.invoke("prefs:get", key)).catch(function () {
+    return undefined;
+  });
+}
+
+function settingsWithTimeout(promise, fallback, ms) {
+  return new Promise(function (resolve) {
+    var settled = false;
+    var timer = setTimeout(function () {
+      if (settled) return;
+      settled = true;
+      resolve(fallback);
+    }, ms);
+    Promise.resolve(promise).then(function (value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    }, function () {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(fallback);
+    });
+  });
+}
+
+function settingsListModels(cwd) {
+  var dir = settingsText(cwd, 400);
+  // The engine's own catalogue is the list the picker uses. It may need a
+  // short-lived app-server probe, so it is capped: the saved catalogue below
+  // still answers if the probe is slow or the engine is not installed.
+  var fromCodex = settingsWithTimeout(
+    ipcRenderer.invoke("codex:modelList", dir ? { cwd: dir } : undefined).then(function (result) {
+      if (!result || result.success !== true || !Array.isArray(result.models)) return [];
+      return result.models;
+    }).catch(function () {
+      return [];
+    }),
+    [],
+    8000,
+  );
+  var fromPrefs = ipcRenderer.invoke("prefs:get", "availableModels").then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () {
+    return [];
+  });
+
+  return Promise.all([fromCodex, fromPrefs]).then(function (pair) {
+    var out = [];
+    var seen = Object.create(null);
+    function add(id, label) {
+      if (!id || seen[id] || out.length >= 200) return;
+      seen[id] = true;
+      out.push({ id: id, label: label || id });
+    }
+    var codex = pair[0];
+    for (var i = 0; i < codex.length; i++) {
+      var model = codex[i];
+      if (!model || typeof model !== "object" || model.hidden === true) continue;
+      add(settingsText(model.id, 120),
+        settingsText(model.displayName, 120) || settingsText(model.model, 120));
+    }
+    // The engine's catalogue is the list the next turn can actually run. The
+    // saved key catalogue is only the fallback when that probe answers
+    // nothing — mixing the two would offer Anthropic ids to a Codex engine.
+    if (out.length) return out;
+    var stored = pair[1];
+    for (var j = 0; j < stored.length; j++) {
+      var row = stored[j];
+      if (!row || typeof row !== "object") continue;
+      add(settingsText(row.id, 120), settingsText(row.name, 120));
+    }
+    return out;
+  });
+}
+
+function settingsSetModel(value) {
+  var id = settingsModelId(value);
+  if (!id) return Promise.resolve({ ok: false, code: "invalid" });
+  return ipcRenderer.invoke("prefs:set", "model", id).then(function () {
+    return settingsReadPref("model");
+  }).then(function (stored) {
+    return { ok: stored === id, model: typeof stored === "string" && stored ? stored : id };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsSetTheme(value) {
+  var theme = settingsText(value, 20);
+  if (SETTINGS_THEMES.indexOf(theme) === -1) return Promise.resolve({ ok: false, code: "invalid" });
+  return ipcRenderer.invoke("prefs:set", "theme", theme).then(function () {
+    return settingsReadPref("theme");
+  }).then(function (stored) {
+    return { ok: stored === theme, theme: typeof stored === "string" && stored ? stored : theme };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsSetLanguage(value) {
+  var language = settingsText(value, 20);
+  if (SETTINGS_LANGUAGES.indexOf(language) === -1) return Promise.resolve({ ok: false, code: "invalid" });
+  return ipcRenderer.invoke("prefs:set", "language", language).then(function () {
+    return settingsReadPref("language");
+  }).then(function (stored) {
+    return {
+      ok: stored === language,
+      language: typeof stored === "string" && stored ? stored : language,
+    };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsSetApiKey(value) {
+  var key = settingsText(value, 512);
+  // Empty is a refusal, not a clear: this control replaces a key.
+  if (!key) return Promise.resolve({ ok: false, code: "empty" });
+  if (!SETTINGS_KEY_RE.test(key)) return Promise.resolve({ ok: false, code: "invalid" });
+
+  return ipcRenderer.invoke("config:setApiKey", key).then(function (result) {
+    if (result && typeof result === "object" && typeof result.error === "string") {
+      return { ok: false, code: "rejected", error: settingsError(result.error) };
+    }
+    // Key-pool semantics: the pool entry the next turn would use is the one
+    // that must change, or a pool user keeps running on the old key. This
+    // read-modify-write stays in the preload; only the counts return.
+    return ipcRenderer.invoke("prefs:get", "apiKeyPool").catch(function () {
+      return null;
+    }).then(function (pool) {
+      var list = Array.isArray(pool) ? pool : [];
+      if (!list.length) return { ok: true, hasApiKey: true, keyCount: 1 };
+      return ipcRenderer.invoke("prefs:get", "activeApiKeyId").catch(function () {
+        return null;
+      }).then(function (activeId) {
+        var target = null;
+        for (var i = 0; i < list.length; i++) {
+          var entry = list[i];
+          if (!entry || typeof entry !== "object") continue;
+          if (entry.enabled !== true || entry.exhausted === true) continue;
+          if (typeof entry.apiKey !== "string" || !entry.apiKey) continue;
+          if (typeof activeId === "string" && entry.id === activeId) {
+            target = entry;
+            break;
+          }
+          if (!target) target = entry;
+        }
+        if (!target) return { ok: true, hasApiKey: true, keyCount: list.length };
+        var next = [];
+        for (var j = 0; j < list.length; j++) {
+          var current = list[j];
+          next.push(current === target
+            ? Object.assign({}, current, { apiKey: key, exhausted: false })
+            : current);
+        }
+        return ipcRenderer.invoke("prefs:set", "apiKeyPool", next).then(function () {
+          return { ok: true, hasApiKey: true, keyCount: next.length };
+        }).catch(function () {
+          // The single key is already saved; the active entry is not. Say so
+          // without pretending nothing changed (never include key material).
+          return { ok: true, hasApiKey: true, keyCount: list.length, poolUpdated: false };
+        });
+      });
+    });
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsChooseFolder(defaultPath) {
+  var seed = settingsText(defaultPath, 400);
+  return ipcRenderer.invoke("fs:showOpenDialog", seed ? { defaultPath: seed } : undefined)
+    .then(function (picked) {
+      var dir = settingsText(picked, 400);
+      if (!dir) return { cancelled: true };
+      return ipcRenderer.invoke("prefs:set", "workingDir", dir).then(function () {
+        return settingsReadPref("workingDir");
+      }).then(function (stored) {
+        var path = typeof stored === "string" && stored ? stored : dir;
+        return { cancelled: false, ok: path === dir, path: path };
+      }).catch(function (err) {
+        return { cancelled: false, ok: false, error: settingsError(err) };
+      });
+    }).catch(function (err) {
+      return { cancelled: false, ok: false, error: settingsError(err) };
+    });
+}
+
 contextBridge.exposeInMainWorld("settingsPanelAPI", {
   load: () => ipcRenderer.invoke("pet-settings:summary").then(function (summary) {
     return summary && typeof summary === "object" ? summary : {};
   }).catch(function () {
     return {};
   }),
+  listModels: (cwd) => settingsListModels(cwd),
+  setModel: (value) => settingsSetModel(value),
+  setApiKey: (value) => settingsSetApiKey(value),
+  chooseFolder: (defaultPath) => settingsChooseFolder(defaultPath),
+  setTheme: (value) => settingsSetTheme(value),
+  setLanguage: (value) => settingsSetLanguage(value),
 });

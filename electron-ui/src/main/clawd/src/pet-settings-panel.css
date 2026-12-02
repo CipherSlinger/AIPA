@@ -1,20 +1,21 @@
-/* pet-settings-panel.css — the read-only Settings summary, hosted in the pet menu.
+/* pet-settings-panel.css — the editable Settings surface.
  *
  * The menu's surface is the panel's surface: no plate, no frame, no cut
  * corners. The shadow tree keeps these selectors inside the guest and reads
  * the menu's custom properties through the boundary. Light/dark follows the
- * menu's `data-mode`.
+ * panel host's `data-mode`.
  *
- * The body is the History detail's grammar: quiet label/value rows separated
- * by hairlines, one section title per group. Nothing here is editable; the
- * only control is the footer's hand-off to AIPA.
+ * The body stays the History detail's grammar — quiet label/value rows
+ * separated by hairlines, one section title per group — but five rows now
+ * carry a control: a model select, a password entry for the key, a folder
+ * button, and two segmented pickers. Controls use the row material and the
+ * same hairlines; the accent is a border/ink, never a filled text surface.
  *
- * Both non-text marks that carry meaning take inks that clear 3:1: the
- * eyebrow's diamond and the button's focus ring use `--accent-ink`, and the
- * hand-off button's border uses 70% of `--muted`, which measures 3.6:1 in
- * daylight and 5.3:1 on the dark glass. The count's border takes 72% of
- * `--accent-ink` (3.7:1 light, 5.4:1 dark) so the badge stays legible as a
- * badge rather than only its number. Hairlines are decoration, not state.
+ * Inks are held to the surface's floors: text controls and values use
+ * `--text`, quiet labels use `--muted`, and accent/ok/error inks resolve per
+ * mode below. The light values clear 4.5:1 on the near-white plate; the dark
+ * values clear it on the near-black glass. Hairlines and borders are
+ * decoration, not state.
  */
 *,
 *::before,
@@ -34,17 +35,20 @@
   --line: var(--col-border, rgba(158, 172, 176, 0.38));
   --hairline: color-mix(in srgb, var(--text) 13%, transparent);
   --control-border: color-mix(in srgb, var(--muted) 70%, transparent);
+  --control-bg: color-mix(in srgb, var(--row-bg) 92%, var(--text) 2%);
   --count-border: color-mix(in srgb, var(--accent-ink) 72%, transparent);
   --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
   --ok: #7fe0a0;
   --error: #ffb454;
   color: var(--text);
+  color-scheme: dark;
 }
 :host([data-mode="light"]) {
   /* Amber is a fill and a border, not a text ink on white glass. */
   --accent-ink: #7a5000;
   --ok: #1d6b3d;
   --error: #9a5400;
+  color-scheme: light;
 }
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
@@ -170,15 +174,16 @@
 }
 .field {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 10px;
-  padding: 5px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--hairline);
 }
 .fields .field:last-child { border-bottom: 0; }
 .field-label {
   flex: none;
   width: 74px;
+  padding-top: 5px;
   font-size: 8px;
   font-weight: 700;
   line-height: 14px;
@@ -187,9 +192,16 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.field-value {
+.field-control {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
+}
+.field-value {
+  min-width: 0;
+  padding-top: 5px;
   font-size: 9.5px;
   line-height: 14px;
   letter-spacing: 0.02em;
@@ -208,6 +220,139 @@
   text-overflow: ellipsis;
   font-variant-ligatures: none;
 }
+
+/* ── Controls ─────────────────────────────────────────────────────────────── */
+.control {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: var(--control-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+.control::placeholder { color: var(--muted); opacity: 0.72; }
+.control:hover { border-color: color-mix(in srgb, var(--muted) 92%, transparent); }
+.control:focus-visible {
+  border-color: var(--accent-ink);
+  outline: 1px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+.control:disabled { opacity: 0.55; cursor: default; }
+select.control { cursor: pointer; padding-right: 22px; }
+select.control option {
+  color: var(--text);
+  background: var(--row-bg);
+}
+.select-wrap { position: relative; display: flex; min-width: 0; }
+.select-wrap::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-right: 1px solid var(--muted);
+  border-bottom: 1px solid var(--muted);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.key-status { padding-top: 0; }
+.key-entry {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+.key-entry .control { flex: 1 1 auto; }
+.action {
+  appearance: none;
+  flex: none;
+  padding: 4px 9px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.action:hover,
+.action:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.action:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.action:disabled { opacity: 0.55; cursor: default; }
+
+.dir-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.dir-line .field-value { flex: 1 1 auto; }
+.dir-line .action { margin-top: 1px; }
+
+.seg-group {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.seg {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 54px;
+  padding: 4px 6px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 13px;
+  letter-spacing: 0.06em;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.seg:hover,
+.seg:focus-visible { color: var(--text); border-color: color-mix(in srgb, var(--muted) 92%, transparent); }
+.seg[aria-pressed="true"] {
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.seg:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.seg:disabled { opacity: 0.55; cursor: default; }
+
+.note {
+  font-size: 8px;
+  line-height: 12px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.note.is-error { color: var(--error); }
+.note.is-ok { color: var(--ok); }
+.key-note { min-height: 12px; }
 
 /* ── Footer ───────────────────────────────────────────────────────────────── */
 .foot {
@@ -229,6 +374,7 @@
   color: var(--muted);
 }
 .foot-note.is-error { color: var(--error); }
+.foot-note.is-ok { color: var(--ok); }
 .ghost {
   appearance: none;
   flex: none;
@@ -253,4 +399,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .panel { transition: none; }
+  .control,
+  .action,
+  .seg { transition: none; }
 }
