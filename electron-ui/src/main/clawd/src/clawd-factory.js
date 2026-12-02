@@ -839,6 +839,11 @@ let permDebugLog = null;
 let updateDebugLog = null;
 let sessionDebugLog = null;
 
+// update-bubble.js is upstream 1.7's module and reads more of the context than
+// this factory used to supply. The gap surfaced as "showClawdNotice failed:
+// ctx.getPetWindowBounds is not a function" on the boot greeting — the first
+// notice anyone sees — so every member the module actually touches is now
+// provided, with the pet's own window as the anchor source.
 const _updateBubbleCtx = {
   get win() { return win; },
   get bubbleFollowPet() { return bubbleFollowPet; },
@@ -848,6 +853,24 @@ const _updateBubbleCtx = {
   getHitRectScreen,
   guardAlwaysOnTop,
   reapplyMacVisibility,
+  getPetWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
+  getBubblePolicy: () => ({}),
+  getBubbleWorkArea: (bounds) => getNearestWorkArea(
+    bounds && typeof bounds.x === "number" ? bounds.x : 0,
+    bounds && typeof bounds.y === "number" ? bounds.y : 0,
+  ),
+  getUpdateBubbleAnchorRect: () => (win && !win.isDestroyed() ? win.getBounds() : null),
+  getTextScale: () => 1,
+  // The card's Copy action writes through this. null disables Copy with a
+  // "clipboard unavailable" error; the factory has Electron's clipboard, so it
+  // says so rather than letting the action fail for no reason.
+  get clipboard() {
+    try { return require("electron").clipboard; } catch { return null; }
+  },
+  bubbleFixedCorner: false,
+  get bubbleFollowPreference() { return bubbleFollowPet; },
+  repositionQuotaRing: () => {},
+  repositionSessionHud: () => {},
 };
 const _updateBubble = require("./update-bubble")(_updateBubbleCtx);
 const {
@@ -872,6 +895,24 @@ const _attentionBubbleCtx = {
   getHitRectScreen,
   guardAlwaysOnTop,
   reapplyMacVisibility,
+  // The same members the update bubble needed: both are instances of the one
+  // upstream module, and the greeting notice rides this instance. Missing
+  // `getPetWindowBounds` here is what failed `showClawdNotice` at boot.
+  getPetWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
+  getBubblePolicy: () => ({}),
+  getBubbleWorkArea: (bounds) => getNearestWorkArea(
+    bounds && typeof bounds.x === "number" ? bounds.x : 0,
+    bounds && typeof bounds.y === "number" ? bounds.y : 0,
+  ),
+  getUpdateBubbleAnchorRect: () => (win && !win.isDestroyed() ? win.getBounds() : null),
+  getTextScale: () => 1,
+  get clipboard() {
+    try { return require("electron").clipboard; } catch { return null; }
+  },
+  bubbleFixedCorner: false,
+  get bubbleFollowPreference() { return bubbleFollowPet; },
+  repositionQuotaRing: () => {},
+  repositionSessionHud: () => {},
   // The card hid itself — the user clicked it, or its own hide animation ran.
   // Clearing here is what lets the next card through and stops the hit window
   // routing clicks to an item that is already gone.
