@@ -568,6 +568,18 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   },
 });
 
+// Contract: a whole nav plugin opens as its own window. The menu only needs to
+// know the bridge exists (it gates the Work Calendar row on it) and to send one
+// plugin id; main resolves the manifest and hosts the page. No capability is
+// exposed here — the plugin's own window has the gated bridge.
+contextBridge.exposeInMainWorld("pluginSurfaceAPI", {
+  openPlugin: (pluginId) => {
+    if (typeof pluginId !== "string" || !/^[A-Za-z0-9._-]{1,120}$/.test(pluginId)) return false;
+    ipcRenderer.send("pet-menu-open-surface", "plugin:" + pluginId);
+    return true;
+  },
+});
+
 // The Settings panel only needs a summary — enough to confirm "which engine,
 // which model, which folder, is a key configured, which version". The key
 // itself never crosses this bridge; the main process answers with a boolean.

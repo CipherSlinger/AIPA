@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- Local-only page. `'self'` serves the sibling shell stylesheet and the one
+     page script; the plugin frame is the app's own `aipa-plugin:` scheme, so it
+     is named explicitly in frame-src. Nothing leaves disk. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-src aipa-plugin:">
+<link rel="stylesheet" href="pet-surface.css">
+<style>
+  /* A plugin is a working page, so the plate's host is an iframe rather than a
+     shadow-mounted panel. Everything above it (row, cut silhouette, shadow)
+     is the same instrument chrome the pet's other surfaces use. */
+  .plugin-host {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    background: var(--row-bg);
+  }
+  .plugin-frame {
+    display: block;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    border: none;
+    background: var(--row-bg);
+  }
+  .plugin-fallback {
+    margin: auto;
+    padding: 24px;
+    max-width: 440px;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .toast-root {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: 30px;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .toast {
+    align-self: flex-start;
+    max-width: 80%;
+    padding: 7px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--col-border);
+    background: var(--head-bg);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 1.45;
+    box-shadow: var(--panel-shadow);
+  }
+  .toast.is-error { border-color: rgba(248, 113, 113, 0.55); }
+  .toast.is-success { border-color: rgba(52, 211, 153, 0.55); }
+
+  /* One host control in the row. The plugin's own Settings tab says the work
+     model is chosen "in the plugin toolbar above"; this window is that
+     toolbar's model picker, so the calendar does not need the main window to
+     choose what its reports run on. Quiet by design: the same hairline, the
+     same amber hover as the close. */
+  .surface-model {
+    appearance: none;
+    flex: none;
+    max-width: 168px;
+    height: 22px;
+    margin: 0 2px 0 0;
+    padding: 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 1px solid var(--surface-row-line);
+    border-radius: 5px;
+    background: transparent;
+    color: var(--surface-name);
+    font: inherit;
+    font-size: 10px;
+    line-height: 20px;
+    cursor: pointer;
+    outline: none;
+    -webkit-app-region: no-drag;
+    transition: color 120ms linear, background 120ms linear, border-color 120ms linear;
+  }
+  .surface-model:hover,
+  .surface-model:focus-visible,
+  .surface-model[aria-expanded="true"] {
+    color: var(--ink);
+    background: var(--amber);
+    border-color: var(--amber);
+  }
+  .surface-model:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+  .surface-model[hidden] { display: none; }
+  .model-menu {
+    position: absolute;
+    top: 29px;
+    right: 34px;
+    z-index: 60;
+    min-width: 210px;
+    max-width: 320px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--col-border);
+    border-radius: 7px;
+    background: var(--head-bg);
+    box-shadow: var(--panel-shadow);
+    -webkit-app-region: no-drag;
+  }
+  .model-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 11px;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+  }
+  .model-option:hover,
+  .model-option:focus-visible { background: rgba(243, 175, 18, 0.16); outline: none; }
+  .model-option.is-current { color: var(--amber); }
+  .model-option[disabled] { color: var(--muted); cursor: default; }
+  .model-option .model-note {
+    margin-left: auto;
+    font-size: 9px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .model-notice {
+    padding: 6px 8px;
+    font-size: 10px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<!-- Same frame/plate/surface-row anatomy as pet-surface.html. The row is the
+     drag handle and the close; the plugin owns everything below it. The name
+     stays empty because the plugin's own top bar prints it, exactly like the
+     panel surfaces that have their own eyebrow. -->
+<div class="surface-frame">
+  <div class="surface" id="surface">
+    <div class="surface-row" id="surfaceRow">
+      <span class="surface-mark" id="surfaceMark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.4" y="4.6" width="17.2" height="15.8" rx="1.6"/>
+          <path d="M8 2.8v3.6M16 2.8v3.6M3.4 9.4h17.2"/>
+          <path d="M7.4 13h.01M11.8 13h.01M16.2 13h.01M7.4 16.8h.01M11.8 16.8h.01M16.2 16.8h.01"/>
+        </svg>
+      </span>
+      <span class="surface-name" id="surfaceName"></span>
+      <span class="surface-spacer"></span>
+      <button class="surface-model" id="surfaceModel" type="button"
+              aria-haspopup="listbox" aria-expanded="false" hidden></button>
+      <button class="surface-close" id="surfaceClose" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" aria-hidden="true">
+          <path d="M5.4 5.4l13.2 13.2M18.6 5.4 5.4 18.6"/>
+        </svg>
+      </button>
+    </div>
+    <div class="plugin-host" id="host"></div>
+  </div>
+</div>
+<div class="toast-root" id="toastRoot" aria-live="polite"></div>
+<script>
+(function () {
+  "use strict";
+
+  var api = window.pluginSurfaceAPI || null;
+  var hostEl = document.getElementById("host");
+  var nameEl = document.getElementById("surfaceName");
+  var closeBtn = document.getElementById("surfaceClose");
+  var modelBtn = document.getElementById("surfaceModel");
+  var toastRoot = document.getElementById("toastRoot");
+
+  var CLOSE_LABELS = { en: "Close", zh: "关闭", ko: "닫기" };
+  var OPEN_AIPA = {
+    en: "Open AIPA to continue with this prompt.",
+    zh: "请在 AIPA 中继续使用这条提示。",
+    ko: "이 프롬프트를 계속하려면 AIPA를 여세요.",
+  };
+  var MODEL_LABELS = {
+    en: { pick: "Model", none: "No model", unavailable: "unavailable", loading: "Loading…", empty: "No models available", failed: "Could not load models" },
+    zh: { pick: "选择模型", none: "不使用模型", unavailable: "不可用", loading: "载入中…", empty: "没有可用模型", failed: "无法载入模型" },
+    ko: { pick: "모델", none: "모델 없음", unavailable: "사용 불가", loading: "불러오는 중…", empty: "사용 가능한 모델 없음", failed: "모델을 불러오지 못했습니다" },
+  };
+
+  var frame = null;
+  var pluginId = "";
+  var mode = "dark";
+  var lang = "en";
+  var readySent = false;
+
+  function idFromQuery() {
+    try {
+      return new URLSearchParams(window.location.search).get("plugin") || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function pluginLang(value) {
+    return String(value || "").indexOf("zh") === 0 ? "zh-CN" : "en";
+  }
+
+  function withLang(url, value) {
+    var sep = url.indexOf("?") === -1 ? "?" : "&";
+    return url + sep + "lang=" + encodeURIComponent(pluginLang(value));
+  }
+
+  function sendTheme() {
+    if (!frame || !frame.contentWindow) return;
+    try {
+      frame.contentWindow.postMessage({ type: "aipa:theme", theme: mode === "dark" ? "dark" : "light" }, "*");
+    } catch (err) { /* the frame may be navigating */ }
+  }
+
+  function ready() {
+    if (readySent) return;
+    readySent = true;
+    if (api) api.ready();
+  }
+
+  function close() {
+    if (api) api.close();
+    else window.close();
+  }
+
+  function toast(type, message) {
+    if (!toastRoot || !message) return;
+    var el = document.createElement("div");
+    el.className = "toast" + (type === "error" ? " is-error" : type === "success" ? " is-success" : "");
+    el.textContent = String(message).slice(0, 600);
+    toastRoot.appendChild(el);
+    window.setTimeout(function () {
+      try { el.remove(); } catch (err) { /* already gone */ }
+    }, 3200);
+  }
+
+  /** Paint the surface row: the calendar mark and the close's accessible name. */
+  function paintRow(name) {
+    if (nameEl) nameEl.textContent = "";
+    if (closeBtn) {
+      var label = (CLOSE_LABELS[lang] || CLOSE_LABELS.en) + (name ? " " + name : "");
+      closeBtn.setAttribute("aria-label", label);
+      closeBtn.title = label;
+    }
+  }
+
+  function storageKey(key) {
+    return "aipa_plugin_" + pluginId + "_" + String(key == null ? "" : key);
+  }
+
+  // ── Work model ───────────────────────────────────────────────────────────
+  // The plugin's Settings tab names a host toolbar as the only place the work
+  // model is chosen. In a dedicated window that toolbar is this row, so the
+  // picker lives here: `ai.model.get` / `ai.models` / `ai.model.set` are the
+  // same permission-gated capabilities the main window's host uses, and a
+  // change is pushed back into the plugin so its Settings row follows.
+  var modelState = null;
+  var modelOptions = null;
+  var modelError = "";
+
+  function modelLabels() {
+    return MODEL_LABELS[lang] || MODEL_LABELS.en;
+  }
+
+  function modelName(state) {
+    return state && state.model ? (state.name || state.model) : "";
+  }
+
+  function renderModelButton() {
+    if (!modelBtn) return;
+    if (!modelState) {
+      modelBtn.hidden = true;
+      modelBtn.textContent = "";
+      return;
+    }
+    modelBtn.hidden = false;
+    var text = modelName(modelState) || modelLabels().pick;
+    modelBtn.textContent = text;
+    modelBtn.title = modelState.model
+      ? text + (modelState.available === false ? " · " + modelLabels().unavailable : "")
+      : modelLabels().pick;
+  }
+
+  function closeModelMenu() {
+    if (modelBtn) modelBtn.setAttribute("aria-expanded", "false");
+    var open = document.querySelector(".model-menu");
+    if (open) open.remove();
+    if (api && typeof api.overlay === "function") api.overlay(false);
+  }
+
+  function postModelToFrame() {
+    if (!frame || !frame.contentWindow || !modelState) return;
+    try {
+      frame.contentWindow.postMessage({ type: "aipa:ai:model", payload: modelState }, "*");
+    } catch (err) { /* the frame may be gone */ }
+  }
+
+  function chooseModel(modelId) {
+    closeModelMenu();
+    if (!api || typeof api.invoke !== "function") return;
+    api.invoke("ai.model.set", { model: String(modelId == null ? "" : modelId) }).then(function (res) {
+      if (!res || !res.ok) {
+        toast("error", (res && res.error) || modelLabels().failed);
+        return;
+      }
+      modelState = res.result && typeof res.result === "object" ? res.result : modelState;
+      renderModelButton();
+      postModelToFrame();
+    }, function (err) {
+      toast("error", err instanceof Error ? err.message : String(err));
+    });
+  }
+
+  function optionRow(label, modelId, opts) {
+    var row = document.createElement("button");
+    var options = opts || {};
+    row.type = "button";
+    row.className = "model-option" + (options.current ? " is-current" : "");
+    row.dataset.model = String(modelId == null ? "" : modelId);
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", options.current ? "true" : "false");
+    if (options.disabled) row.setAttribute("disabled", "true");
+    var name = document.createElement("span");
+    name.textContent = label;
+    row.appendChild(name);
+    if (options.note) {
+      var note = document.createElement("span");
+      note.className = "model-note";
+      note.textContent = options.note;
+      row.appendChild(note);
+    }
+    if (!options.disabled) {
+      row.addEventListener("click", function () { chooseModel(modelId); });
+    }
+    return row;
+  }
+
+  function noticeRow(text) {
+    var el = document.createElement("div");
+    el.className = "model-notice";
+    el.textContent = text;
+    return el;
+  }
+
+  function renderModelMenu(menu) {
+    menu.textContent = "";
+    var labels = modelLabels();
+    var current = modelState && modelState.model ? modelState.model : "";
+    menu.appendChild(optionRow(labels.none, "", { current: !current }));
+    // A saved id the catalogue no longer offers stays visible as the current
+    // choice; it is not clickable because saving it again would be refused.
+    if (current && modelState.available === false) {
+      menu.appendChild(optionRow(modelName(modelState) || current, "", {
+        current: true,
+        disabled: true,
+        note: labels.unavailable,
+      }));
+    }
+    if (modelError) {
+      menu.appendChild(noticeRow(modelError));
+      return;
+    }
+    if (modelOptions === null) {
+      menu.appendChild(noticeRow(labels.loading));
+      return;
+    }
+    if (!modelOptions.length) {
+      menu.appendChild(noticeRow(labels.empty));
+      return;
+    }
+    var sawCurrent = false;
+    modelOptions.forEach(function (option) {
+      if (!option || typeof option !== "object") return;
+      var id = typeof option.id === "string" ? option.id : "";
+      if (!id) return;
+      var same = !!current && id === current;
+      if (same) sawCurrent = true;
+      menu.appendChild(optionRow(option.name || id, id, {
+        current: same,
+        note: typeof option.providerName === "string" ? option.providerName : "",
+      }));
+    });
+    if (current && modelState.available !== false && !sawCurrent) {
+      // The saved id is not in the current catalogue, so it is shown as the
+      // current, non-clickable choice rather than silently disappearing.
+      menu.appendChild(optionRow(modelName(modelState) || current, "", {
+        current: true,
+        disabled: true,
+        note: labels.unavailable,
+      }));
+    }
+  }
+
+  function openModelMenu() {
+    if (!modelBtn || !modelState) return;
+    if (document.querySelector(".model-menu")) {
+      closeModelMenu();
+      return;
+    }
+    modelBtn.setAttribute("aria-expanded", "true");
+    var menu = document.createElement("div");
+    menu.className = "model-menu";
+    menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-label", modelLabels().pick);
+    renderModelMenu(menu);
+    document.querySelector(".surface-row").appendChild(menu);
+    // Main keeps this flag synchronously: Escape stops at the window and asks
+    // the page to close the menu instead of destroying the window.
+    if (api && typeof api.overlay === "function") api.overlay(true);
+
+    // The catalogue changes only with the provider setup; load it the first
+    // time the menu opens and keep it for this window.
+    if (modelOptions !== null || modelError) return;
+    if (!api || typeof api.invoke !== "function") return;
+    api.invoke("ai.models").then(function (res) {
+      if (!res || !res.ok) {
+        modelError = (res && res.error) || modelLabels().failed;
+        modelOptions = null;
+        if (document.querySelector(".model-menu")) renderModelMenu(document.querySelector(".model-menu"));
+        return;
+      }
+      modelOptions = Array.isArray(res.result) ? res.result : [];
+      if (document.querySelector(".model-menu")) renderModelMenu(document.querySelector(".model-menu"));
+    }, function (err) {
+      modelError = err instanceof Error ? err.message : String(err);
+      if (document.querySelector(".model-menu")) renderModelMenu(document.querySelector(".model-menu"));
+    });
+  }
+
+  function loadModelState() {
+    if (!api || typeof api.invoke !== "function") return;
+    api.invoke("ai.model.get").then(function (res) {
+      // A plugin that did not declare `ai` gets a refusal here; that is the
+      // manifest gate working, and the control stays hidden.
+      if (!res || !res.ok) {
+        modelState = null;
+        renderModelButton();
+        return;
+      }
+      modelState = res.result && typeof res.result === "object"
+        ? res.result
+        : { model: "", name: "", providerName: "", available: false };
+      renderModelButton();
+    }, function () {
+      modelState = null;
+      renderModelButton();
+    });
+  }
+
+  function handleBridgeMessage(event) {
+    if (!frame || event.source !== frame.contentWindow) return;
+    var data = event.data;
+    if (!data || typeof data !== "object") return;
+
+    if (data.type === "aipa:invoke") {
+      var method = String(data.method || "");
+      var respond = function (body) {
+        if (!frame || !frame.contentWindow) return;
+        try {
+          frame.contentWindow.postMessage(Object.assign({
+            type: "aipa:response",
+            requestId: data.requestId,
+          }, body), "*");
+        } catch (err) { /* the frame may be gone */ }
+      };
+      if (!api || typeof api.invoke !== "function") {
+        respond({ ok: false, error: "宿主桥不可用", code: "unknown_host" });
+        return;
+      }
+      api.invoke(method, data.payload).then(respond, function (err) {
+        respond({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      });
+    } else if (data.type === "aipa:ready") {
+      sendTheme();
+    } else if (data.type === "aipa:toast") {
+      var payload = data.payload && typeof data.payload === "object" ? data.payload : {};
+      toast(payload.type || "info", payload.message || String(data.payload || ""));
+    } else if (data.type === "aipa:sendPrompt") {
+      // The host's behaviour is "switch the main window to chat and insert the
+      // text". That window does not exist in a pet-only boot, so this window
+      // says so instead of silently dropping the prompt.
+      toast("info", OPEN_AIPA[lang] || OPEN_AIPA.en);
+    } else if (data.type === "aipa:openPlugin" || data.type === "aipa:switchPlugin") {
+      var target = (data.payload && data.payload.pluginId) || data.pluginId;
+      if (api && typeof api.openPlugin === "function" && typeof target === "string" && target) {
+        api.openPlugin(target);
+      }
+    } else if (data.type === "aipa:openFolder") {
+      if (api && typeof api.openFolder === "function") api.openFolder();
+    } else if (data.type === "aipa:storage:set") {
+      var setPayload = data.payload && typeof data.payload === "object" ? data.payload : {};
+      try {
+        localStorage.setItem(storageKey(setPayload.key), JSON.stringify(setPayload.value));
+      } catch (err) { /* quota or a disabled store */ }
+    } else if (data.type === "aipa:storage:get") {
+      var getPayload = data.payload && typeof data.payload === "object" ? data.payload : {};
+      var stored = null;
+      try {
+        var raw = localStorage.getItem(storageKey(getPayload.key));
+        stored = raw ? JSON.parse(raw) : null;
+      } catch (err) {
+        stored = null;
+      }
+      if (frame && frame.contentWindow) {
+        try {
+          frame.contentWindow.postMessage({
+            type: "aipa:storage:response",
+            requestId: data.requestId,
+            value: stored,
+          }, "*");
+        } catch (err) { /* gone */ }
+      }
+    }
+  }
+
+  function build(payload) {
+    var data = payload && typeof payload === "object" ? payload : {};
+    pluginId = typeof data.pluginId === "string" && data.pluginId ? data.pluginId : idFromQuery();
+    lang = typeof data.lang === "string" && data.lang ? data.lang : "en";
+    mode = data.mode === "light" ? "light" : "dark";
+    document.documentElement.lang = lang;
+    document.documentElement.dataset.mode = mode;
+    paintRow(String(data.name || ""));
+
+    // One fresh frame per open. The window is destroyed on close, so there is
+    // no reload path inside this page; a second show would be a fresh boot in
+    // a fresh window.
+    hostEl.textContent = "";
+    frame = null;
+
+    if (!api || typeof data.url !== "string" || !/^aipa-plugin:\/\//.test(data.url)) {
+      var fallback = document.createElement("div");
+      fallback.className = "plugin-fallback";
+      fallback.textContent = "Plugin window unavailable.";
+      hostEl.appendChild(fallback);
+      ready();
+      return;
+    }
+
+    var el = document.createElement("iframe");
+    el.className = "plugin-frame";
+    el.setAttribute("title", String(data.name || pluginId || "Plugin"));
+    // Same sandbox as the main window's host. `allow-same-origin` is what lets
+    // the plugin use sessionStorage; isolation comes from the per-plugin host
+    // in the aipa-plugin: URL, not from dropping the origin.
+    el.setAttribute("sandbox", "allow-scripts allow-forms allow-same-origin allow-modals allow-popups allow-downloads");
+    el.addEventListener("load", sendTheme);
+    el.src = withLang(data.url, lang);
+    hostEl.appendChild(el);
+    frame = el;
+
+    // Reveal as soon as the shell is painted; the plugin's own loading state
+    // is inside the frame and is part of the page the user asked for.
+    loadModelState();
+    window.setTimeout(ready, 30);
+  }
+
+  if (closeBtn) {
+    closeBtn.addEventListener("click", function (event) {
+      event.preventDefault();
+      close();
+    });
+  }
+  if (modelBtn) {
+    modelBtn.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      openModelMenu();
+    });
+  }
+
+  window.addEventListener("message", handleBridgeMessage);
+
+  // Clicking anywhere outside the chip and its menu closes the menu, the same
+  // rule the main window's toolbar picker uses.
+  document.addEventListener("mousedown", function (event) {
+    if (!document.querySelector(".model-menu")) return;
+    if (modelBtn && modelBtn.contains(event.target)) return;
+    var menu = document.querySelector(".model-menu");
+    if (menu && menu.contains(event.target)) return;
+    closeModelMenu();
+  });
+
+  // Keyboard focus may be on the surface row or the close button. When it is
+  // inside the iframe, main's before-input-event handler owns Escape (and
+  // yields it to the plugin's own modals and to this menu).
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" || event.repeat || event.isComposing || event.keyCode === 229) return;
+    if (document.querySelector(".model-menu")) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeModelMenu();
+      return;
+    }
+    event.preventDefault();
+    close();
+  });
+
+  if (api && typeof api.onDismissOverlay === "function") {
+    api.onDismissOverlay(function () { closeModelMenu(); });
+  }
+
+  if (api && typeof api.onShow === "function") {
+    api.onShow(build);
+    // A harness that loads this page without the show push still gets a shell.
+    window.setTimeout(function () { if (!readySent) ready(); }, 400);
+  } else {
+    build({ pluginId: idFromQuery(), lang: "en", mode: "dark" });
+  }
+})();
+</script>
+</body>
+</html>

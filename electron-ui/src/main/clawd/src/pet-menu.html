@@ -1231,9 +1231,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", chat: "Chat", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", runs: "Run activity", skills: "Skills", workflows: "Workflows" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", runs: "运行活动", skills: "技能", workflows: "工作流" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", runs: "실행 기록", skills: "스킬", workflows: "워크플로" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", chat: "Chat", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", runs: "Run activity", skills: "Skills", workflows: "Workflows", calendar: "Work Calendar" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", runs: "运行活动", skills: "技能", workflows: "工作流", calendar: "工作日历" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", runs: "실행 기록", skills: "스킬", workflows: "워크플로", calendar: "워크 캘린더" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1302,6 +1302,9 @@ body { position: relative; }
     // Contract AD: three boxes on a branching path — an ordered sequence of
     // instructions, distinct from the spark that marks a learned skill.
     workflows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="3.6" width="6" height="5" rx="1"/><rect x="14.6" y="9.5" width="6" height="5" rx="1"/><rect x="3.4" y="15.4" width="6" height="5" rx="1"/><path d="M9.4 6.1h2.6a2 2 0 0 1 2 2v3.4M9.4 17.9h2.6a2 2 0 0 0 2-2v-3.4"/></svg>',
+    // A ruled calendar: the Work Calendar plugin, the first page that is a
+    // complete plugin rather than a read-only panel.
+    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="4.6" width="17.2" height="15.8" rx="1.6"/><path d="M8 2.8v3.6M16 2.8v3.6M3.4 9.4h17.2"/><path d="M7.4 13h.01M11.8 13h.01M16.2 13h.01M7.4 16.8h.01M11.8 16.8h.01M16.2 16.8h.01"/></svg>',
   };
 
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
@@ -1344,6 +1347,12 @@ body { position: relative; }
     // Contract AD: the workflows AIPA's own Workflows page lists, read through
     // the same preference. Read-only: the only exit is "Edit in AIPA".
     { action: "workflows-panel", key: "7", label: "workflows", available: null, accent: "#f3af12", glyph: "workflows", fallback: "Workflows" },
+    // The first page that is a whole plugin, not a panel: the Work Calendar.
+    // It opens its own window (one per plugin) through the plugin surface
+    // bridge, so it is offered only when that bridge exists. Harness pages
+    // that stand in for the product preload keep the seven read-only rows and
+    // their fixed 1–7 digits.
+    { action: "calendar-panel", key: "8", label: "calendar", available: null, accent: "#f3af12", glyph: "calendar", fallback: "Work Calendar", requiresCalendar: true },
   ];
 
   // The list behind MORE. Same contents, same numbers, same order as the old
@@ -2025,11 +2034,16 @@ body { position: relative; }
     // the rest follow. This is what lets the chat row lead without breaking the
     // existing contract's fixed digit map.
     var chatBridge = !!(window.petChatAPI && typeof window.petChatAPI.send === "function");
+    // The plugin page needs the menu's narrow plugin bridge. Without it (a
+    // screenshot harness, an older preload) the row is not offered, so the
+    // seven read-only pages keep their historical 1–7 row map.
+    var calendarBridge = !!(window.pluginSurfaceAPI && typeof window.pluginSurfaceAPI.openPlugin === "function");
     var pagesOrder = 0;
     for (var p = 0; p < PAGES.length; p++) {
       var page = PAGES[p];
       if (page.available && available[page.available] === false) continue;
       if (page.requiresChat && !chatBridge) continue;
+      if (page.requiresCalendar && !calendarBridge) continue;
       var pageMeta = {
         action: page.action,
         key: String(pagesOrder + 1),
@@ -2422,6 +2436,13 @@ body { position: relative; }
     if (btn.dataset.action === "workflows-panel" && view === "pages") {
       if (requestSurface("workflows")) return;
       dismiss("open-aipa");
+      return;
+    }
+    // The Work Calendar is a whole plugin. `<plugin id>` is the factory's
+    // plugin-surface route; the window manager owns one window per plugin and
+    // creates no main window.
+    if (btn.dataset.action === "calendar-panel" && view === "pages") {
+      requestSurface("plugin:aipa-work-calendar");
       return;
     }
     // BRIEF is hosted in place. If the slot cannot take it (an older build with

@@ -333,6 +333,9 @@ let _petMenu = null;
 // Contract AH: one standalone window per surface. Lazy like the menu; the
 // manager is compiled next to it (dist/main/clawd/src/pet-surface.js).
 let _petSurface = null;
+// One standalone window per nav plugin (the Work Calendar today). Lazy like
+// the other surfaces; reopening a plugin focuses its existing window.
+let _pluginSurface = null;
 // Lazy like the radial menu: created on first use, destroyed on close, and
 // removed with the pet on quit. The module lives one level up in the compiled
 // tree (dist/main/quick-command.js).
@@ -1677,6 +1680,9 @@ const _petMenuCtx = {
  * is a refused open rather than an empty window. The list mirrors the panel
  * registry in pet-surface.html and the modules the menu used to host.
  */
+// A route id with this prefix names a nav plugin instead of a panel surface.
+const PLUGIN_SURFACE_PREFIX = "plugin:";
+
 const PET_SURFACE_IDS = new Set([
   "chat",
   "history",
@@ -1730,6 +1736,28 @@ function getPetSurface() {
 }
 
 /**
+ * The plugin window manager. It hosts a nav plugin's own page (the Work
+ * Calendar) in the surface shell. The context is the same one the panel
+ * surfaces get; the plugin module resolves its own manifest and capabilities,
+ * so a build without AIPA's plugins simply has no plugin surfaces.
+ */
+const _pluginSurfaceCtx = {
+  get win() { return win; },
+  getNearestWorkArea,
+  getHitRectScreen,
+  getPayload: (directive) => getPetSurfacePayload(directive),
+  onAction: (actionId) => handlePetMenuAction(actionId),
+  guardAlwaysOnTop,
+  reapplyMacVisibility,
+  hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
+};
+
+function getPluginSurface() {
+  if (!_pluginSurface) _pluginSurface = require("./plugin-surface")(_pluginSurfaceCtx);
+  return _pluginSurface;
+}
+
+/**
  * Open (or focus) one surface window. A surface never creates the AIPA main
  * window; the panel's own hand-off is what decides to go there. Returns false
  * when the pet or the surface manager is gone, so every route stays a visible
@@ -1737,15 +1765,29 @@ function getPetSurface() {
  */
 function openPetSurface(panelId, directive) {
   if (isQuitting || !win || win.isDestroyed()) return false;
-  if (typeof panelId !== "string" || !PET_SURFACE_IDS.has(panelId)) return false;
+  if (typeof panelId !== "string" || !panelId) return false;
   let opened = false;
-  try {
-    // The directive crosses from a renderer into a sandboxed page, so it is
-    // narrowed here exactly as the menu payload narrows it.
-    opened = getPetSurface().open(panelId, sanitizePetMenuDirective(directive)) === true;
-  } catch (err) {
-    console.warn("Clawd: pet surface could not open:", err && err.message);
-    opened = false;
+  // `plugin:<id>` is a hosted nav plugin; every other id is one of the pet's
+  // own panel surfaces. Both routes open a window and never the main app.
+  if (panelId.startsWith(PLUGIN_SURFACE_PREFIX)) {
+    const pluginId = panelId.slice(PLUGIN_SURFACE_PREFIX.length);
+    if (!pluginId) return false;
+    try {
+      opened = getPluginSurface().open(pluginId) === true;
+    } catch (err) {
+      console.warn("Clawd: plugin surface could not open:", err && err.message);
+      opened = false;
+    }
+  } else {
+    if (!PET_SURFACE_IDS.has(panelId)) return false;
+    try {
+      // The directive crosses from a renderer into a sandboxed page, so it is
+      // narrowed here exactly as the menu payload narrows it.
+      opened = getPetSurface().open(panelId, sanitizePetMenuDirective(directive)) === true;
+    } catch (err) {
+      console.warn("Clawd: pet surface could not open:", err && err.message);
+      opened = false;
+    }
   }
   // A surface is a menu choice: if the ring is somehow still up (the tray and
   // chord paths call this directly), it closes after the window exists rather
@@ -3022,6 +3064,10 @@ module.exports = function createClawdIntegration(aipaContext) {
       _petSurface.cleanup();
       _petSurface = null;
     }
+    if (_pluginSurface) {
+      _pluginSurface.cleanup();
+      _pluginSurface = null;
+    }
     if (_quickCommand) {
       _quickCommand.cleanup();
       _quickCommand = null;
@@ -3233,12 +3279,21 @@ module.exports = function createClawdIntegration(aipaContext) {
     openPetSurface: (panel, directive) => openPetSurface(panel, directive),
     /** Close one surface window by id, or every one when no id is given. */
     closePetSurface: (panel) => {
-      if (!_petSurface) return;
-      if (typeof panel === "string" && panel) {
-        _petSurface.close(panel);
+      if (typeof panel === "string" && panel.startsWith(PLUGIN_SURFACE_PREFIX)) {
+        if (_pluginSurface) _pluginSurface.close(panel.slice(PLUGIN_SURFACE_PREFIX.length));
         return;
       }
-      for (const id of _petSurface.listOpen()) _petSurface.close(id);
+      if (_petSurface) {
+        if (typeof panel === "string" && panel) {
+          _petSurface.close(panel);
+        } else {
+          for (const id of _petSurface.listOpen()) _petSurface.close(id);
+        }
+      }
+      if (typeof panel === "string" && panel) return;
+      if (_pluginSurface) {
+        for (const id of _pluginSurface.listOpen()) _pluginSurface.close(id);
+      }
     },
     /** Close the radial menu if it is up. */
     closePetMenu: () => closePetMenu(),
