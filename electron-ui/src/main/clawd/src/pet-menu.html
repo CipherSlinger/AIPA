@@ -990,6 +990,7 @@ body { position: relative; }
 <script src="pet-run-panel.js"></script>
 <script src="pet-skills-panel.js"></script>
 <script src="pet-workflows-panel.js"></script>
+<script src="pet-chat-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1141,6 +1142,16 @@ body { position: relative; }
         return window.PetWorkflowsPanel.mount(host, hostApi);
       },
     },
+    // Contract AD, first page. The only interactive hosted panel: it talks to
+    // the same main-process bridge the renderer's chat uses and renders only
+    // text, one-line tools and a hand-off. Everything else stays in AIPA.
+    chat: {
+      id: "chat",
+      mount: function (host, hostApi) {
+        if (!window.PetChatPanel || typeof window.PetChatPanel.mount !== "function") return null;
+        return window.PetChatPanel.mount(host, hostApi);
+      },
+    },
   };
   // The hosted window is the column-only 272px plus the panel lane and its
   // margin; the panel's own height is reported by its module and clamped here.
@@ -1187,9 +1198,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", runs: "Run activity", skills: "Skills", workflows: "Workflows" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", runs: "运行活动", skills: "技能", workflows: "工作流" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", runs: "실행 기록", skills: "스킬", workflows: "워크플로" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", chat: "Chat", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", runs: "Run activity", skills: "Skills", workflows: "Workflows" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", runs: "运行活动", skills: "技能", workflows: "工作流" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", runs: "실행 기록", skills: "스킬", workflows: "워크플로" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1280,6 +1291,13 @@ body { position: relative; }
   // and Workflows are the pages migrated so far; all seven open a read-only
   // panel in the slot, so this ring never leaves the window.
   var PAGES = [
+    // Contract AD: the conversation itself. It is the first page because it is
+    // the one interactive surface; the seven read-only pages follow. The row is
+    // offered only when the narrow chat bridge is actually present
+    // (`window.petChatAPI`), so a standalone page or an older preload never
+    // shows a panel it cannot fill. Digits are assigned after that gate below,
+    // which is also what keeps every existing page harness's 1–7 row map.
+    { action: "chat-panel", key: "1", label: "chat", available: null, accent: "#f3af12", glyph: "chat", fallback: "Chat", requiresChat: true },
     { action: "history-panel", key: "1", label: "history", available: null, accent: "#f3af12", glyph: "history", fallback: "History" },
     { action: "memory-panel", key: "2", label: "memory", available: null, accent: "#f3af12", glyph: "memory", fallback: "Memory" },
     { action: "archive-panel", key: "3", label: "archive", available: null, accent: "#f3af12", glyph: "archive", fallback: "Archive" },
@@ -1938,13 +1956,31 @@ body { position: relative; }
       nestedPetals.push(nbtn);
     }
 
-    // Contract AA: the sixth circle's ring. Fixed order, fixed digits; the
+    // Contract AA: the sixth circle's ring. Fixed order and fixed digits; the
     // rows use the same anatomy as every other level.
+    //
+    // Contract AD: the chat row is offered only when its narrow bridge exists,
+    // and every page's digit is assigned AFTER that gate. Without the bridge
+    // (standalone page, older preload, every existing page harness) the seven
+    // read-only pages keep their historical 1–7 keys; with it, Chat takes 1 and
+    // the rest follow. This is what lets the chat row lead without breaking the
+    // existing contract's fixed digit map.
+    var chatBridge = !!(window.petChatAPI && typeof window.petChatAPI.send === "function");
     var pagesOrder = 0;
     for (var p = 0; p < PAGES.length; p++) {
       var page = PAGES[p];
       if (page.available && available[page.available] === false) continue;
-      var pbtn = makePetal(page, pagesOrder++, true);
+      if (page.requiresChat && !chatBridge) continue;
+      var pageMeta = {
+        action: page.action,
+        key: String(pagesOrder + 1),
+        label: page.label,
+        available: page.available,
+        accent: page.accent,
+        glyph: page.glyph,
+        fallback: page.fallback,
+      };
+      var pbtn = makePetal(pageMeta, pagesOrder++, true);
       pagesPetalsLayer.appendChild(pbtn);
       pagesPetals.push(pbtn);
     }
@@ -2278,6 +2314,13 @@ body { position: relative; }
     // Contract AA: the rows behind the sixth circle. All are hosted read-only
     // panels; if a module failed to load, hand off to AIPA rather than leaving
     // a row that does nothing.
+    // Contract AD: the one interactive page. A missing module falls back to
+    // AIPA's own chat, never to a dead row.
+    if (btn.dataset.action === "chat-panel" && view === "pages") {
+      if (openPanel("chat")) return;
+      dismiss("open-aipa");
+      return;
+    }
     if (btn.dataset.action === "history-panel" && view === "pages") {
       if (openPanel("history")) return;
       dismiss("recent-all");

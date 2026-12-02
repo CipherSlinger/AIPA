@@ -1,0 +1,513 @@
+/* pet-chat-panel.css — the chat panel, hosted in the pet menu.
+ *
+ * The menu's surface is the panel's surface: no plate, no frame, no cut
+ * corners. The shadow tree keeps these selectors inside the guest and reads
+ * the menu's custom properties through the boundary. Light/dark follows the
+ * menu's `data-mode`.
+ *
+ * This is v1 "talk and read": message prose, fenced code kept verbatim, and
+ * one-line tool states. There are no tool cards, diffs, forms or terminal here;
+ * those stay in AIPA and are reached by the footer / hand-off button.
+ */
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+:host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --accent: var(--amber, #f3af12);
+  --accent-ink: var(--amber, #f3af12);
+  --line: var(--col-border, rgba(158, 172, 176, 0.38));
+  --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  --key-border: color-mix(in srgb, var(--text) 24%, transparent);
+  --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  --error: #ffb454;
+  color: var(--text);
+}
+:host([data-mode="light"]) {
+  /* Amber is a fill and a border, not a text ink on white glass. */
+  --accent-ink: #7a5000;
+  --error: #9a5400;
+}
+
+/* ── Panel ────────────────────────────────────────────────────────────────── */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px 0 8px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  outline: none;
+  opacity: 0;
+  transition: opacity 120ms linear;
+  font-family: var(--ui-font);
+}
+.panel.visible { opacity: 1; }
+
+.head,
+.body,
+.composer,
+.foot { position: relative; z-index: 1; }
+.head,
+.composer,
+.foot { flex: none; }
+
+/* ── Header ───────────────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 9px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--head-bg);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.eyebrow::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: currentColor;
+  flex: none;
+}
+.session-pill {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 1px;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  white-space: nowrap;
+}
+.session-pill[data-new="true"] {
+  border-color: var(--key-border);
+  color: var(--muted);
+}
+.spacer { flex: 1; }
+
+/* ── Body ─────────────────────────────────────────────────────────────────── */
+.body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--row-bg);
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 12px 8px;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+}
+.list::-webkit-scrollbar { width: 6px; }
+.list::-webkit-scrollbar-track { background: transparent; }
+.list::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+  transition: background 200ms linear;
+}
+.list:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+/* ── Messages ─────────────────────────────────────────────────────────────── */
+.msg {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  animation: msgIn 160ms ease both;
+}
+.who {
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.msg.user .who { color: var(--accent-ink); }
+.msg-body {
+  min-width: 0;
+  font-size: 10.5px;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.msg.user .msg-body {
+  padding: 5px 8px;
+  border-left: 2px solid var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.text-part { min-width: 0; }
+.prose {
+  display: inline;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* Fenced code is a block, not a Markdown construct: the code text is copied
+   verbatim, and a long line scrolls inside the block instead of widening the
+   panel. */
+.code-block {
+  margin: 6px 0;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.code-lang {
+  display: block;
+  padding: 3px 7px;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.code {
+  display: block;
+  margin: 0;
+  padding: 7px 8px;
+  overflow-x: auto;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.01em;
+  white-space: pre;
+  user-select: text;
+}
+.code code {
+  font-family: inherit;
+  white-space: pre;
+}
+
+/* ── One-line tools ───────────────────────────────────────────────────────── */
+.tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 5px;
+}
+.tool-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 8.5px;
+  line-height: 12px;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.tool-dot {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+  background: transparent;
+}
+.tool-line.is-running .tool-dot {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+  animation: toolPulse 1.4s ease-in-out infinite;
+}
+.tool-line.is-done .tool-dot { opacity: 0.65; }
+.tool-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Notices: error / hand-off / stopped ──────────────────────────────────── */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  font-size: 9px;
+  line-height: 14px;
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+.notice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notice.error {
+  border-color: color-mix(in srgb, var(--error) 48%, transparent);
+  color: var(--error);
+}
+.notice.handoff {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+}
+.notice.info { color: var(--muted); }
+.notice-btn {
+  appearance: none;
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid var(--accent-ink);
+  border-radius: 0;
+  background: var(--amber-fill, #dea620);
+  color: var(--ink, #241a05);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+}
+.notice-btn:hover,
+.notice-btn:focus-visible { background: var(--accent, #f3af12); }
+.notice-btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+
+/* ── Empty ────────────────────────────────────────────────────────────────── */
+.empty {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 18px;
+  background: var(--row-bg);
+}
+.empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  max-width: 360px;
+  text-align: center;
+}
+.empty-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+.empty-sub {
+  font-size: 9px;
+  line-height: 15px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+/* ── Composer ─────────────────────────────────────────────────────────────── */
+.composer {
+  padding: 8px 10px 6px;
+  border-top: 1px solid var(--hairline);
+  background: var(--head-bg);
+}
+.composer-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.composer textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 38px;
+  max-height: 96px;
+  padding: 7px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+  resize: none;
+  outline: none;
+  caret-color: var(--accent-ink);
+  user-select: text;
+  transition: border-color 140ms ease, opacity 140ms ease;
+}
+.composer textarea:focus { border-color: var(--accent-ink); }
+.composer textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.9;
+}
+.composer.is-unavailable textarea { opacity: 0.55; }
+
+.send,
+.stop {
+  appearance: none;
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--accent-ink);
+  border-radius: 0;
+  background: var(--amber-fill, #dea620);
+  color: var(--ink, #241a05);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.send:hover,
+.send:focus-visible { background: var(--accent, #f3af12); }
+.send:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.send:disabled {
+  border-color: var(--key-border);
+  background: var(--row-bg);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+/* Stop is a different act from Send: it is drawn in the error ink, not amber. */
+.stop {
+  border-color: color-mix(in srgb, var(--error) 62%, transparent);
+  background: transparent;
+  color: var(--error);
+}
+.stop:hover,
+.stop:focus-visible {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+  border-color: var(--error);
+}
+.stop:focus-visible { outline: 1px solid var(--error); outline-offset: 1px; }
+.stop:disabled { opacity: 0.6; cursor: progress; }
+
+.composer-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  min-height: 12px;
+}
+.composer-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.composer.is-unavailable .composer-hint { color: var(--error); }
+.composer-count {
+  flex: none;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Footer / buttons ─────────────────────────────────────────────────────── */
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 7px 10px 2px;
+  border-top: 1px solid var(--hairline);
+  background: var(--head-bg);
+}
+.foot-note {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.ghost {
+  appearance: none;
+  flex: none;
+  padding: 4px 9px;
+  border: 1px solid var(--key-border);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.ghost:hover,
+.ghost:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.ghost:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.ghost:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  color: var(--muted);
+  border-color: var(--key-border);
+}
+.new-session {
+  padding: 3px 7px;
+  font-size: 8px;
+}
+
+@keyframes msgIn {
+  from { opacity: 0; transform: translateY(3px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes toolPulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  .msg { animation: none; }
+  .tool-line.is-running .tool-dot { animation: none; }
+  .composer textarea,
+  .send,
+  .stop,
+  .ghost { transition: none; }
+}

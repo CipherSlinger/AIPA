@@ -15,7 +15,7 @@ import { runAutomation } from '../automation/runner'
 import { runInternalTurn } from './register/cli/internal-turns'
 import { safeHandle } from './register/safe-handle'
 import { registerPtyHandlers } from './register/pty-handlers'
-import { registerCliHandlers } from './register/cli/register-cli-handlers'
+import { forwardPetChatEvent, registerCliHandlers } from './register/cli/register-cli-handlers'
 import { registerSessionCoreHandlers } from './register/session-handlers'
 import { registerSessionSearchHandlers } from './register/session-search-handlers'
 import { registerAskHistoryHandlers } from './register/ask-history-handlers'
@@ -84,6 +84,10 @@ export function registerAllHandlers(
   const send = (channel: string, ...args: unknown[]) => {
     const target = liveWindow
     if (target && !target.isDestroyed()) target.webContents.send(channel, ...args)
+    // The pet menu's hosted chat panel follows one bridge at a time. Forward
+    // only its narrow event set, only after the renderer has been served, and
+    // never let a closing panel break the renderer's stream.
+    try { forwardPetChatEvent(channel, args) } catch { /* best-effort panel fan-out */ }
     // The scheduler has a single "something changed" signal, and the menus need
     // it too: they exist while the window is hidden in the tray, where the
     // renderer (and this broadcast) is not what the user is looking at. A

@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron'
+import type { WebContents } from 'electron'
+import os from 'os'
 import { createLogger } from '../../../utils/logger'
 import {
   codexBridgeManager,
@@ -9,9 +11,12 @@ import {
   fetchCodexSkills,
   fetchCodexHooks,
 } from '../../../codex/codex-bridge'
+import { loadSession as loadCodexSession } from '../../../codex/codex-session-reader'
+import { loadSession as loadClaudeSession } from '../../../sessions/session-reader'
 import { streamBridgeManager } from '../../../pty/stream-bridge'
 import { resolveAuxiliaryEngine } from '../../../llm/auxiliary-engine'
-import { getPref } from '../../../config/config-manager'
+import { getPref, getRawPref } from '../../../config/config-manager'
+import { getActiveSessionId } from '../../../active-session'
 import {
   safePath,
   getAllowedFsRoots,
@@ -21,7 +26,7 @@ import {
 } from '../../../utils/validate'
 import { clearAttentionForBridge, resolveAttention } from '../../../clawd-attention'
 import { dreamNoteTurnCancelled } from '../../../memory/dream-runtime'
-import { markBridgeAborted } from './bridge-state'
+import { markBridgeAborted, sessionForBridge } from './bridge-state'
 import { codexProbeEnv, resolveCodexProbeCwd } from './bridge-wiring'
 import { registerCodexSendMessage, registerLegacySendMessage } from './send-message'
 import { runInternalTurn } from './internal-turns'
@@ -61,6 +66,201 @@ export function abortCliTurn(sessionId: string): boolean {
     return true
   }
   return false
+}
+
+// ── Pet chat panel bridge (Contract AD) ─────────────────────────────────────
+//
+// The pet menu's chat panel is not a second chat engine. It invokes the same
+// `registerCodexSendMessage` / `registerLegacySendMessage` pair the renderer's
+// `cli:sendMessage` handler uses, with the same `send` sink, so a turn started
+// in the panel is a normal user-facing turn: it reuses a live bridge for the
+// active thread, persists to the same Codex rollout, and the renderer receives
+// every event it already subscribes to. This layer only decides *which*
+// bridge the panel follows and forwards a narrow event set to its window.
+//
+// The forwarded set is deliberately smaller than the renderer's ~35 channels:
+// text, turn boundaries, one-line tools, errors, results, the two server
+// questions that need a hand-off, and process exit (so a dead app-server cannot
+// leave the panel's composer stuck in "running"). Everything else — diffs,
+// permission cards, plan forms, the terminal — stays in AIPA.
+const PET_CHAT_CHANNELS = new Set([
+  'cli:assistantText',
+  'cli:messageStart',
+  'cli:messageEnd',
+  'cli:toolUse',
+  'cli:toolResult',
+  'cli:turnError',
+  'cli:result',
+  'cli:permissionRequest',
+  'cli:elicitation',
+  'cli:processExit',
+])
+
+interface PetChatState {
+  /** Codex thread id (or legacy Claude session id) the panel is showing. */
+  threadId: string | null
+  /** Bridge whose events the panel is currently following, when one is live. */
+  bridgeId: string | null
+  /** A prompt is in flight; one turn at a time from this panel. */
+  sending: boolean
+  /** Stop was pressed before the send resolved; abort once the id is known. */
+  cancelRequested: boolean
+  /** A result arrived for the current turn (processExit must not double-report). */
+  sawResult: boolean
+}
+
+interface PetChatEntry {
+  wc: WebContents
+  state: PetChatState
+}
+
+const petChatPanels = new Map<number, PetChatEntry>()
+
+/** Only the sandboxed pet menu may use the narrow chat bridge. */
+function isPetMenuSender(sender: WebContents | undefined): sender is WebContents {
+  try {
+    return !!sender && !sender.isDestroyed() && sender.getURL().includes('/pet-menu.html')
+  } catch {
+    return false
+  }
+}
+
+function petChatEntryFor(event: { sender: WebContents }): PetChatEntry | null {
+  if (!isPetMenuSender(event.sender)) return null
+  const existing = petChatPanels.get(event.sender.id)
+  if (existing) return existing
+  const entry: PetChatEntry = {
+    wc: event.sender,
+    state: {
+      threadId: null,
+      bridgeId: null,
+      sending: false,
+      cancelRequested: false,
+      sawResult: false,
+    },
+  }
+  petChatPanels.set(event.sender.id, entry)
+  event.sender.once('destroyed', () => petChatPanels.delete(event.sender.id))
+  return entry
+}
+
+interface PetChatKey {
+  key: string
+  /** The key's own endpoint (relay/proxy), empty for the official host. */
+  baseUrl: string
+}
+
+/**
+ * The key the renderer's next turn would use, read from the same preference
+ * pool (`getActiveKeyEntry`): the named active entry when it is enabled and not
+ * exhausted, otherwise the first usable one, then the single-key fallback.
+ *
+ * This is the one piece of renderer state the panel must share to be on the
+ * *same* engine path: a pool key with a relay base URL is what makes a turn
+ * work at all for those users, and the main process is where the env has to be
+ * assembled. The key never leaves main; only the turn's child process sees it.
+ */
+function petChatKey(): PetChatKey {
+  try {
+    const pool = getRawPref('apiKeyPool')
+    const activeId = getRawPref('activeApiKeyId')
+    if (Array.isArray(pool)) {
+      const usable = pool.filter((entry): entry is Record<string, unknown> => {
+        if (!entry || typeof entry !== 'object') return false
+        const record = entry as Record<string, unknown>
+        return record.enabled === true && record.exhausted !== true &&
+          typeof record.apiKey === 'string' && record.apiKey.length > 0
+      })
+      const active = typeof activeId === 'string'
+        ? usable.find(entry => entry.id === activeId)
+        : undefined
+      const chosen = active || usable[0]
+      if (chosen) {
+        return {
+          key: chosen.apiKey as string,
+          baseUrl: typeof chosen.baseUrl === 'string' ? chosen.baseUrl.trim() : '',
+        }
+      }
+    }
+    const single = getRawPref('apiKey')
+    return { key: typeof single === 'string' ? single : '', baseUrl: '' }
+  } catch {
+    return { key: '', baseUrl: '' }
+  }
+}
+
+/** The renderer's send `env`: both key names, and both base-URL names. */
+function petChatEnv(key: PetChatKey): Record<string, string> {
+  const env: Record<string, string> = {}
+  if (!key.key) return env
+  env.OPENAI_API_KEY = key.key
+  env.ANTHROPIC_API_KEY = key.key
+  if (key.baseUrl) {
+    env.ANTHROPIC_BASE_URL = key.baseUrl
+    env.OPENAI_BASE_URL = key.baseUrl
+  }
+  return env
+}
+
+/** The engine the panel's next turn would run on; a cheap credential probe. */
+function petChatEngineStatus(): { available: boolean; kind: 'codex' | 'claude' | 'none'; reason?: string } {
+  try {
+    // A usable pool key makes the renderer choose the Codex transport (it sends
+    // both key names, and `cli:sendMessage` takes Codex when OPENAI_API_KEY is
+    // present). Mirror that decision here rather than probing a different key.
+    if (petChatKey().key) return { available: true, kind: 'codex' }
+    const engine = resolveAuxiliaryEngine()
+    if (engine.kind === 'none') {
+      return { available: false, kind: 'none', reason: engine.reason || 'no_authenticated_engine' }
+    }
+    return { available: true, kind: engine.kind }
+  } catch {
+    return { available: false, kind: 'none', reason: 'probe_failed' }
+  }
+}
+
+/**
+ * Fan one cli event out to any open chat panel that follows its bridge.
+ *
+ * Called from the main process's `send` wrapper after the renderer has been
+ * served, so the renderer's stream is never delayed or suppressed by a panel.
+ * Errors are contained: a closing panel must not break the renderer's chat.
+ */
+export function forwardPetChatEvent(channel: string, args: unknown[]): void {
+  if (!PET_CHAT_CHANNELS.has(channel)) return
+  const data = args[0]
+  if (!data || typeof data !== 'object') return
+  const record = data as Record<string, unknown>
+  const sessionId = typeof record.sessionId === 'string' ? record.sessionId : ''
+  if (!sessionId) return
+
+  for (const entry of petChatPanels.values()) {
+    const { wc, state } = entry
+    if (wc.isDestroyed()) {
+      petChatPanels.delete(wc.id)
+      continue
+    }
+    // Only the bridge the panel is following. A renderer turn on the same
+    // thread has a different bridge id and is intentionally not mirrored:
+    // the panel would show an answer without its prompt. It is still on disk,
+    // so reopening the panel loads it from the same session history.
+    if (!state.bridgeId || state.bridgeId !== sessionId) continue
+    try {
+      wc.send('pet-chat:event', { event: channel.slice(4), data })
+    } catch {
+      // The window went away between the guard and the send.
+    }
+    if (channel === 'cli:result') {
+      state.sawResult = true
+      const thread = record.codexThreadId ?? record.threadId ?? record.claudeSessionId
+      if (typeof thread === 'string' && thread) state.threadId = thread
+    }
+    if (channel === 'cli:processExit') {
+      // No process remains to abort or resume on this bridge; keep the thread
+      // id so a later reopen can still load the conversation.
+      state.bridgeId = null
+    }
+  }
 }
 
 export function registerCliHandlers(send: SendFn): void {
@@ -376,5 +576,156 @@ export function registerCliHandlers(send: SendFn): void {
   ipcMain.handle('cli:updateEnv', (_e, { sessionId, vars }: { sessionId: string; vars: Record<string, string> }) => {
     const bridge = streamBridgeManager.get(sessionId)
     if (bridge) bridge.updateEnv(vars)
+  })
+
+  // ── Pet chat panel (Contract AD) ──────────────────────────────────────────
+  // Three narrow calls and one push. `history` is a read of the same session
+  // files `session:load` reads; `send` and `abort` are the only mutating paths
+  // and both go through the renderer's own send/abort code.
+
+  ipcMain.handle('pet-chat:history', (event) => {
+    const entry = petChatEntryFor(event)
+    if (!entry) {
+      return { ok: false, reason: 'forbidden', sessionId: null, messages: [], engine: petChatEngineStatus() }
+    }
+    const state = entry.state
+    let sessionId = getActiveSessionId()
+    if (!sessionId || !isValidSessionId(sessionId)) sessionId = null
+    state.threadId = sessionId
+    state.bridgeId = null
+    // A live bridge for the followed thread is adopted so the panel can stream
+    // the rest of an in-flight turn and can stop it. If the turn is the
+    // renderer's, the panel still reads the same conversation; the prompt is in
+    // the persisted history.
+    if (sessionId) {
+      const live = codexBridgeManager.findByThreadId(sessionId)
+      if (live) state.bridgeId = live.bridgeId
+    }
+    let messages: unknown[] = []
+    if (sessionId) {
+      try {
+        messages = loadCodexSession(sessionId)
+        if (!messages.length) messages = loadClaudeSession(sessionId)
+      } catch (err) {
+        log.warn('pet-chat:history error:', String(err))
+        messages = []
+      }
+    }
+    return { ok: true, sessionId, messages, engine: petChatEngineStatus() }
+  })
+
+  ipcMain.handle('pet-chat:send', async (event, payload: unknown) => {
+    const entry = petChatEntryFor(event)
+    if (!entry) return { success: false, error: 'forbidden' }
+    const state = entry.state
+    const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+    const prompt = typeof record.prompt === 'string' ? record.prompt.trim() : ''
+    if (!prompt) return { success: false, error: 'empty' }
+    if (state.sending) return { success: false, error: 'busy' }
+
+    // "新会话": the panel clears locally; the fresh thread is created by this
+    // send, exactly like the renderer's new-conversation path.
+    if (record.newConversation === true) {
+      state.threadId = null
+      state.bridgeId = null
+    }
+
+    // Assemble the same `env` the renderer's `sendArgs` would, then apply the
+    // same engine decision `cli:sendMessage` uses. This is what keeps a pool
+    // key and its relay endpoint working from the panel.
+    const key = petChatKey()
+    const env = petChatEnv(key)
+    let useCodex: boolean
+    if (env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY) {
+      useCodex = !env.ANTHROPIC_API_KEY || Boolean(env.OPENAI_API_KEY)
+    } else {
+      let probe: ReturnType<typeof resolveAuxiliaryEngine>
+      try {
+        probe = resolveAuxiliaryEngine()
+      } catch {
+        probe = { kind: 'none', reason: 'probe_failed' }
+      }
+      if (probe.kind === 'none') {
+        return { success: false, error: probe.reason || 'no_authenticated_engine' }
+      }
+      useCodex = probe.kind === 'codex'
+      if (probe.kind === 'claude') Object.assign(env, probe.env)
+    }
+
+    let cwd: string
+    try {
+      const workingDir = getPref('workingDir') || os.homedir()
+      cwd = safePath(workingDir, getAllowedFsRoots(workingDir))
+    } catch (err) {
+      return { success: false, error: String(err) }
+    }
+
+    // Follow the bridge for this thread from before the first event: a reused
+    // bridge already has a sink that may not know about this panel window.
+    if (state.bridgeId && state.threadId) {
+      const mapped = sessionForBridge(state.bridgeId)
+      if (mapped && mapped !== state.threadId) state.bridgeId = null
+    }
+    if (!state.bridgeId && state.threadId) {
+      const live = codexBridgeManager.findByThreadId(state.threadId)
+      if (live) state.bridgeId = live.bridgeId
+    }
+
+    state.sending = true
+    state.cancelRequested = false
+    state.sawResult = false
+
+    // The sink is the same event path as the renderer's. It learns a brand-new
+    // bridge id before asking the main send wrapper to fan the event out.
+    const sink = (channel: string, data: Record<string, unknown>) => {
+      if (!state.bridgeId && typeof data?.sessionId === 'string' && data.sessionId) {
+        state.bridgeId = data.sessionId
+      }
+      send(channel, data)
+    }
+
+    const model = getPref('model')
+    const permissionMode = getPref('permissionMode')
+    const args: Record<string, unknown> = {
+      prompt,
+      cwd,
+      ...(state.threadId ? { sessionId: state.threadId } : {}),
+      ...(state.bridgeId ? { activeBridgeId: state.bridgeId } : {}),
+      ...(typeof model === 'string' && model ? { model } : {}),
+      ...(typeof permissionMode === 'string' ? { permissionMode } : {}),
+    }
+
+    try {
+      const result = useCodex
+        ? await registerCodexSendMessage({ ...args, env }, sink, false, { requireAuth: true })
+        : await registerLegacySendMessage({ ...args, env }, sink, false)
+      if (result.success && typeof result.sessionId === 'string' && result.sessionId) {
+        state.bridgeId = result.sessionId
+        // Stop was pressed while the app-server was starting; nothing the user
+        // cancelled may keep running.
+        if (state.cancelRequested) {
+          try { abortCliTurn(result.sessionId) } catch { /* already gone */ }
+        }
+      }
+      return result
+    } catch (err) {
+      return { success: false, error: String(err) }
+    } finally {
+      state.sending = false
+    }
+  })
+
+  ipcMain.handle('pet-chat:abort', (event) => {
+    const entry = petChatEntryFor(event)
+    if (!entry) return false
+    const state = entry.state
+    state.cancelRequested = true
+    let bridgeId = state.bridgeId
+    if (!bridgeId && state.threadId) {
+      const live = codexBridgeManager.findByThreadId(state.threadId)
+      if (live) bridgeId = live.bridgeId
+    }
+    if (!bridgeId) return false
+    return abortCliTurn(bridgeId)
   })
 }

@@ -379,3 +379,31 @@ contextBridge.exposeInMainWorld("workflowsPanelAPI", {
     return true;
   },
 });
+
+// Contract AD: the chat panel's narrow bridge. This is deliberately NOT a
+// second chat surface: `send` and `abort` reach the same main-process bridge
+// the renderer's `cli:sendMessage` / `cli:abort` reach, and `onEvent` only
+// carries the handful of events v1 draws (text, turn boundaries, one-line
+// tools, errors/results, the two server questions, process exit). No event,
+// setting, tool call, permission answer, diff, terminal or model picker can
+// cross this surface. `openInMain` is the single hand-off for everything v1
+// does not do.
+contextBridge.exposeInMainWorld("petChatAPI", {
+  // The active conversation's history, through the same session reader the
+  // renderer's own conversation load uses. Returns `{ ok, sessionId, messages,
+  // engine }`; `engine.available` being false disables the composer with
+  // `engine.reason`.
+  load: () => ipcRenderer.invoke("pet-chat:history"),
+  send: (prompt, options) => {
+    const payload = { prompt: typeof prompt === "string" ? prompt : "" };
+    if (options && options.newConversation === true) payload.newConversation = true;
+    return ipcRenderer.invoke("pet-chat:send", payload);
+  },
+  abort: () => ipcRenderer.invoke("pet-chat:abort"),
+  onEvent: (cb) => subscribe("pet-chat:event", cb),
+  openInMain: () => {
+    // The same hand-off every page uses: close the menu, focus AIPA.
+    ipcRenderer.send("pet-menu-action", "open-aipa");
+    return true;
+  },
+});
