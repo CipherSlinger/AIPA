@@ -244,3 +244,61 @@ contextBridge.exposeInMainWorld("memoryPanelAPI", {
     return true;
   },
 });
+
+// Contract AA, third page: Archive. `session:list` already carries every
+// conversation (Codex + Claude) and the existing `archivedSessions`
+// preference names the archived subset — the renderer's Archive view reads
+// the same two sources. Both are reads; this surface has no method that can
+// change the archived set. Opening a row is the same `session:<id>` action
+// the History page sends, which main forwards to `menu:openSession`.
+contextBridge.exposeInMainWorld("archivePanelAPI", {
+  load: () => Promise.all([
+    ipcRenderer.invoke("session:list"),
+    ipcRenderer.invoke("prefs:get", "archivedSessions"),
+  ]).then(function (result) {
+    var rows = Array.isArray(result[0]) ? result[0] : [];
+    var archived = Array.isArray(result[1]) ? result[1].filter(function (id) {
+      return typeof id === "string" && id;
+    }) : [];
+    return { sessions: rows, archived: archived };
+  }).catch(function () {
+    return { sessions: [], archived: [] };
+  }),
+  openSession: (sessionId) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    // The same shape the History page, the RECENT chips and the Tasks panel
+    // accept; a malformed id is simply not an offer.
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+    ipcRenderer.send("pet-menu-action", "session:" + id);
+    return true;
+  },
+  openInMain: () => {
+    // The same hand-off the History and Memory pages use.
+    ipcRenderer.send("pet-menu-action", "open-aipa");
+    return true;
+  },
+});
+
+// Contract AA, fourth page: Notes. AIPA keeps notes in the `notes` preference
+// and their categories in `noteCategories`; the renderer's Notes view reads
+// exactly these two keys. This surface reads them through the existing
+// `prefs:get` and exposes no way to change either one. "Open AIPA" is the
+// single hand-off, where the renderer's editor owns every write.
+contextBridge.exposeInMainWorld("notesPanelAPI", {
+  load: () => Promise.all([
+    ipcRenderer.invoke("prefs:get", "notes"),
+    ipcRenderer.invoke("prefs:get", "noteCategories"),
+  ]).then(function (result) {
+    return {
+      notes: Array.isArray(result[0]) ? result[0] : [],
+      categories: Array.isArray(result[1]) ? result[1] : [],
+    };
+  }).catch(function () {
+    return { notes: [], categories: [] };
+  }),
+  openInMain: () => {
+    // The same action the second column circle sends; AIPA owns the editor.
+    ipcRenderer.send("pet-menu-action", "open-aipa");
+    return true;
+  },
+});

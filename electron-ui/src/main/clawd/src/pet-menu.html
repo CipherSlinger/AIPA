@@ -985,6 +985,8 @@ body { position: relative; }
 <script src="pet-tasks-panel.js"></script>
 <script src="pet-history-panel.js"></script>
 <script src="pet-memory-panel.js"></script>
+<script src="pet-archive-panel.js"></script>
+<script src="pet-notes-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1073,8 +1075,8 @@ body { position: relative; }
         return window.PetTasksPanel.mount(host, hostApi);
       },
     },
-    // Contract AA: the two pages migrated from AIPA's main interface. Both are
-    // read-only; opening a conversation or choosing "edit in AIPA" is a
+    // Contract AA: the pages migrated from AIPA's main interface. All are
+    // read-only; opening a conversation or choosing "open AIPA" is a
     // hand-off, never a write from here.
     history: {
       id: "history",
@@ -1088,6 +1090,23 @@ body { position: relative; }
       mount: function (host, hostApi) {
         if (!window.PetMemoryPanel || typeof window.PetMemoryPanel.mount !== "function") return null;
         return window.PetMemoryPanel.mount(host, hostApi);
+      },
+    },
+    // Contract AA, third and fourth pages. Archive paints the conversations
+    // AIPA has archived; Notes paints the app's notes. Both are read-only and
+    // hand every edit or open back to the main window.
+    archive: {
+      id: "archive",
+      mount: function (host, hostApi) {
+        if (!window.PetArchivePanel || typeof window.PetArchivePanel.mount !== "function") return null;
+        return window.PetArchivePanel.mount(host, hostApi);
+      },
+    },
+    notes: {
+      id: "notes",
+      mount: function (host, hostApi) {
+        if (!window.PetNotesPanel || typeof window.PetNotesPanel.mount !== "function") return null;
+        return window.PetNotesPanel.mount(host, hostApi);
       },
     },
   };
@@ -1136,9 +1155,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", history: "History", memory: "Memory" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", history: "会话历史", memory: "记忆" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", history: "대화 기록", memory: "기억" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", history: "History", memory: "Memory", archive: "Archive", notes: "Notes" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1193,6 +1212,11 @@ body { position: relative; }
     pages: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.4 3.6h8.2a1.6 1.6 0 0 1 1.6 1.6v11.2"/><rect x="4.6" y="6.6" width="9.6" height="13.2" rx="1.2"/><path d="M7.2 10.2h4.4M7.2 13.2h4.4"/></svg>',
     // A ruled note card: a memory file is a note that is kept.
     memory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="4.8" width="15.2" height="14.4" rx="1.4"/><path d="M8 9h8M8 12.4h8M8 15.8h4.8"/></svg>',
+    // A lidded box: the conversations moved out of the way, still kept.
+    archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="7.6" width="15.2" height="12.2" rx="1.2"/><path d="M3.4 4.2h17.2v3.4H3.4z"/><path d="M9.4 11.6h5.2"/></svg>',
+    // A sheet with a folded corner and ruled lines: a note, not the kept
+    // memory card and not the capture pencil.
+    notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 4.4h9.4l4.2 4.2v11H5.2z"/><path d="M14.6 4.4v4.2h4.2"/><path d="M8.4 12h7.2M8.4 15.2h4.8"/></svg>',
   };
 
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
@@ -1205,18 +1229,20 @@ body { position: relative; }
     { action: "silence", key: "4", label: "silence", available: "silence", accent: "#f3af12", glyph: "bellOff", fallback: "Silence", arc: true },
     { action: "more", key: "5", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
     // Contract AA: the sixth circle opens the ring of AIPA's own pages. It is
-    // always offered (there is no app callback to gate); the two rows behind
-    // it are the pages migrated so far.
+    // always offered (there is no app callback to gate); the rows behind it
+    // are the pages migrated so far.
     { action: "pages", key: "6", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
   ];
 
   // The sixth circle's ring. Same row anatomy as every other level: glyph,
-  // label, one digit. History and Memory are the two pages migrated so far;
-  // both open a read-only panel in the slot, so this ring never leaves the
-  // window.
+  // label, one digit. History, Memory, Archive and Notes are the pages
+  // migrated so far; all four open a read-only panel in the slot, so this
+  // ring never leaves the window.
   var PAGES = [
     { action: "history-panel", key: "1", label: "history", available: null, accent: "#f3af12", glyph: "history", fallback: "History" },
     { action: "memory-panel", key: "2", label: "memory", available: null, accent: "#f3af12", glyph: "memory", fallback: "Memory" },
+    { action: "archive-panel", key: "3", label: "archive", available: null, accent: "#f3af12", glyph: "archive", fallback: "Archive" },
+    { action: "notes-panel", key: "4", label: "notes", available: null, accent: "#f3af12", glyph: "notes", fallback: "Notes" },
   ];
 
   // The list behind MORE. Same contents, same numbers, same order as the old
@@ -2119,7 +2145,7 @@ body { position: relative; }
   }
 
   /**
-   * The sixth circle's ring: AIPA's own pages, two rows so far. It is a level
+   * The sixth circle's ring: AIPA's own pages. It is a level
    * like MORE's, not a panel: the column stays visible, the list slides out
    * beside it, and its rows open read-only panels in the slot.
    */
@@ -2199,9 +2225,9 @@ body { position: relative; }
       enterSessions();
       return;
     }
-    // Contract AA: the two rows behind the sixth circle. Both are hosted
-    // read-only panels; if a module failed to load, hand off to AIPA rather
-    // than leaving a row that does nothing.
+    // Contract AA: the rows behind the sixth circle. All are hosted read-only
+    // panels; if a module failed to load, hand off to AIPA rather than leaving
+    // a row that does nothing.
     if (btn.dataset.action === "history-panel" && view === "pages") {
       if (openPanel("history")) return;
       dismiss("recent-all");
@@ -2209,6 +2235,16 @@ body { position: relative; }
     }
     if (btn.dataset.action === "memory-panel" && view === "pages") {
       if (openPanel("memory")) return;
+      dismiss("open-aipa");
+      return;
+    }
+    if (btn.dataset.action === "archive-panel" && view === "pages") {
+      if (openPanel("archive")) return;
+      dismiss("open-aipa");
+      return;
+    }
+    if (btn.dataset.action === "notes-panel" && view === "pages") {
+      if (openPanel("notes")) return;
       dismiss("open-aipa");
       return;
     }
