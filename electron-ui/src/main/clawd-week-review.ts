@@ -34,7 +34,7 @@
 import { BrowserWindow, clipboard, ipcMain, screen } from 'electron'
 import * as path from 'path'
 import { getPref } from './config/config-manager'
-import { getClawdLanguage, getClawdPetRect, withClawdMainWindow } from './clawd-integration'
+import { getClawdLanguage, getClawdPetRect, withClawdMainWindow, withExistingClawdMainWindow } from './clawd-integration'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
 import { readTaskStore, updateTask, type TaskRecord, type TaskStatus } from './tasks/task-store'
 import {
@@ -1004,7 +1004,9 @@ function isOnDesk(task: TaskRecord): boolean {
 
 function notifyTasksChanged(): void {
   try {
-    withClawdMainWindow(win => {
+    // Broadcast only: a pet running alone must not spawn a hidden AIPA window
+    // just to announce a task change.
+    withExistingClawdMainWindow(win => {
       if (!win.webContents.isDestroyed()) win.webContents.send('tasks:changed')
     })
   } catch { /* no main window */ }

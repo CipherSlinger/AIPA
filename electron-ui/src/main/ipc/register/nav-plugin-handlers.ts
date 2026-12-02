@@ -16,7 +16,7 @@ import {
   openPluginFolder,
 } from '../../plugins/nav-plugin-manager'
 import { pluginUrl } from '../../plugins/plugin-url'
-import { migrateLegacyTasks, startWorkCalendarReminders } from '../../plugins/work-calendar-reminders'
+import { migrateLegacyTasks, startWorkCalendarReminders, WORK_CALENDAR_ID } from '../../plugins/work-calendar-reminders'
 import {
   readPluginData,
   writePluginData,
@@ -42,7 +42,7 @@ import { shouldAnnouncePluginConversation } from '../../plugins/plugin-chat-cont
 import { recordPluginSessionOrigin } from '../../sessions/session-origins'
 import { getApiKey, getPref } from '../../config/config-manager'
 import { safePath, getAllowedFsRoots } from '../../utils/validate'
-import { getClawdLanguage } from '../../clawd-integration'
+import { getClawdLanguage, withClawdMainWindow } from '../../clawd-integration'
 import { raiseAttention } from '../../clawd-attention'
 import {
   pluginAskTargetEngine,
@@ -91,7 +91,7 @@ function withPluginUrls<T extends { manifest: { id: string }; entryPath: string 
   return plugins.map(p => ({ ...p, url: pluginUrl(p.manifest.id, p.entryPath) }))
 }
 
-export function registerNavPluginHandlers(win: BrowserWindow, send: SendFn): void {
+export function registerNavPluginHandlers(getWin: () => BrowserWindow | null, send: SendFn): void {
   const getWorkingDir = () => ((getPref as any)('workingDir') as string) || ''
   initNavPluginManager(
     getWorkingDir,
@@ -101,7 +101,16 @@ export function registerNavPluginHandlers(win: BrowserWindow, send: SendFn): voi
   )
   // Tasks panel moved into the Work Calendar plugin — carry old data over
   migrateLegacyTasks()
-  startWorkCalendarReminders(win)
+  // Reminders outlive any window: the ticker runs for the whole process and a
+  // click on its notification ensures a window, then opens the plugin there.
+  startWorkCalendarReminders(() => {
+    withClawdMainWindow(win => {
+      if (win.isMinimized()) win.restore()
+      win.show()
+      win.focus()
+      win.webContents.send('plugin:open', WORK_CALENDAR_ID)
+    })
+  })
 
   safeHandle('plugin:nav:list', () => withPluginUrls(listNavPlugins()))
   safeHandle('plugin:nav:reload', () => withPluginUrls(reloadNavPlugins(getWorkingDir())))
@@ -147,7 +156,8 @@ export function registerNavPluginHandlers(win: BrowserWindow, send: SendFn): voi
   })
   safeHandle('plugin:fs:pickFolder', async (_e, { pluginId, title }: { pluginId: string; title?: string }) => {
     requirePermission(pluginId, 'fs')
-    const result = win.isDestroyed()
+    const win = getWin()
+    const result = !win
       ? await dialog.showOpenDialog({ title, properties: ['openDirectory'] })
       : await dialog.showOpenDialog(win, { title, properties: ['openDirectory'] })
     const picked = result.canceled ? null : result.filePaths[0] ?? null

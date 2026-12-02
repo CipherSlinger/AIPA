@@ -5,7 +5,7 @@
  * plugin UI owns them, but they must fire even when the plugin iframe is not
  * mounted — so the scheduler runs here in the main process.
  */
-import { BrowserWindow, Notification } from 'electron'
+import { Notification } from 'electron'
 import { readPluginData, writePluginData } from './plugin-services'
 import { listNavPlugins } from './nav-plugin-manager'
 import { getRawPref, deleteRawPref } from '../config/config-manager'
@@ -137,7 +137,12 @@ export function migrateLegacyTasks(): void {
   }
 }
 
-function fireDueReminders(win: BrowserWindow): void {
+/**
+ * Show one OS notification per due reminder. A click runs `openWorkCalendar`,
+ * supplied by the IPC layer as an ensure-then-open hand-off: the reminder
+ * ticker runs with zero windows, so there may be no renderer to message yet.
+ */
+function fireDueReminders(openWorkCalendar: () => void): void {
   if (!listNavPlugins().some(p => p.manifest.id === WORK_CALENDAR_ID)) return
   const reminders = readList<CalendarReminder>('reminders')
   const now = Date.now()
@@ -147,12 +152,7 @@ function fireDueReminders(win: BrowserWindow): void {
   for (const r of due) {
     if (!Notification.isSupported()) break
     const notif = new Notification({ title: '工作日历提醒', body: r.text })
-    notif.on('click', () => {
-      if (win.isDestroyed()) return
-      win.show()
-      win.focus()
-      win.webContents.send('plugin:open', WORK_CALENDAR_ID)
-    })
+    notif.on('click', () => { openWorkCalendar() })
     notif.show()
   }
 
@@ -168,12 +168,14 @@ function fireDueReminders(win: BrowserWindow): void {
   writePluginData(WORK_CALENDAR_ID, 'reminders', reminders.filter(r => !dueIds.has(r.id)).concat(rescheduled))
 }
 
-export function startWorkCalendarReminders(win: BrowserWindow): void {
+export function startWorkCalendarReminders(openWorkCalendar: () => void): void {
   const tick = () => {
-    try { fireDueReminders(win) } catch (err) { log.warn('Reminder check failed:', err) }
+    try { fireDueReminders(openWorkCalendar) } catch (err) { log.warn('Reminder check failed:', err) }
   }
   tick()
+  // The ticker belongs to the process, not to a window: the app can now live
+  // with zero windows, and a window closing must not stop reminders. `unref`
+  // keeps it from holding the process open on its own.
   const timer = setInterval(tick, CHECK_INTERVAL_MS)
   timer.unref()
-  win.on('closed', () => clearInterval(timer))
 }

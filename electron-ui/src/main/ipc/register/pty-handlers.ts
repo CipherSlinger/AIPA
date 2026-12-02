@@ -84,7 +84,7 @@ function normalizeCreateArgs(args: any): NormalizedPtyCreateArgs {
   }
 }
 
-export function registerPtyHandlers(_win: BrowserWindow, send: SendFn): void {
+export function registerPtyHandlers(_win: BrowserWindow | null, send: SendFn): void {
   safeHandle('pty:create', (_e, rawArgs) => {
     // The working directory is validated before either spawning path, so a
     // rejected path can never be papered over by the fallback shell.

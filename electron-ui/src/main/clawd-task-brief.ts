@@ -36,7 +36,7 @@
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import * as path from 'path'
 import { getPref } from './config/config-manager'
-import { getClawdLanguage, withClawdMainWindow } from './clawd-integration'
+import { getClawdLanguage, withClawdMainWindow, withExistingClawdMainWindow } from './clawd-integration'
 import { readDeptHandbookSnapshot } from './automation/dept-handbook-store'
 import { createTask, listTasks, updateTask, type TaskRecord, type TaskStatus, type TaskView } from './tasks/task-store'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
@@ -1019,13 +1019,15 @@ function focusAipa(target: AipaTarget): boolean {
 
 /**
  * Tell AIPA's renderer the store changed, the same way the capture bar and
- * notice centre do after mutating it. Guarded by `withClawdMainWindow`: a pet
- * running with AIPA closed simply has nowhere to send, and the card reports
- * that rather than pretending the app's list is current.
+ * notice centre do after mutating it. Guarded by
+ * `withExistingClawdMainWindow`: a pet running with AIPA closed simply has
+ * nowhere to send, and the card reports that rather than pretending the app's
+ * list is current — and, crucially, the broadcast does not open a window just
+ * to deliver it.
  */
 function notifyTasksChanged(): boolean {
   let sent = false
-  withClawdMainWindow(win => {
+  withExistingClawdMainWindow(win => {
     if (win.webContents.isDestroyed()) return
     win.webContents.send('tasks:changed')
     sent = true

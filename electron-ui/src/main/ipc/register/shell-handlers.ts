@@ -12,7 +12,7 @@ const log = createLogger('ipc')
 // ----------------------------------------
 // Shell handlers
 // ----------------------------------------
-export function registerShellHandlers(_win: BrowserWindow, send: SendFn): void {
+export function registerShellHandlers(_win: BrowserWindow | null, send: SendFn): void {
   const shellExec = createShellExecRegistry()
 
   safeHandle('shell:exec', (_e, args: { runId?: unknown; command?: unknown; cwd?: unknown }) => {

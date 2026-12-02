@@ -1,7 +1,14 @@
 import { app, BrowserWindow, Menu, Tray, globalShortcut, nativeImage, shell, session, clipboard, Notification, screen, protocol } from 'electron'
 import path from 'path'
 import fs from 'fs'
-import { initClawdIntegration, shutdownClawdIntegration, getClawdSubmenu } from './clawd-integration'
+import {
+  initClawdIntegration,
+  shutdownClawdIntegration,
+  getClawdSubmenu,
+  isClawdAttentionAvailable,
+  noteClawdMainWindow,
+  setClawdMainWindowRunner,
+} from './clawd-integration'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
 import { scheduleClawdBootGreeting } from './clawd-notice-sources'
 import { initClawdAttention, shutdownClawdAttention } from './clawd-attention'
@@ -33,9 +40,34 @@ import { createLogger } from './utils/logger'
 const log = createLogger('main')
 const isDev = process.env.NODE_ENV === 'development'
 
+/**
+ * AF3 — the one reversible switch for "does launch open the main window?".
+ *
+ * `false` (the default) boots AIPA as the desktop pet alone: no renderer
+ * window exists until a hand-off asks for one. Flipping it to `true` restores
+ * the pre-AF launch: `whenReady` creates the window exactly as it always did.
+ * Nothing else changes with the flag — the on-demand path stays in place and
+ * simply finds the window already there.
+ */
+const CREATE_MAIN_WINDOW_AT_LAUNCH = false
+
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
+
+/**
+ * False until the current main window's renderer has finished its first load.
+ * `menu:*` messages are attached by `App`'s first React commit, which happens
+ * before `did-finish-load`; sending while this is false would drop them. Reset
+ * on every navigation (`did-start-loading`) and set on `did-finish-load`.
+ */
+let mainWindowReady = false
+/**
+ * Callbacks waiting for the first `did-finish-load`. A hand-off that creates
+ * the window queues here; a hand-off against a reloading window queues here
+ * too, so its `menu:*` message is not sent into a page that has no listeners.
+ */
+const mainWindowReadyWaiters: Array<(win: BrowserWindow) => void> = []
 
 /**
  * The session rows last handed to `rebuildAppMenu`. Automation changes force a
@@ -76,7 +108,19 @@ function resolveAppIcon(): string | null {
   return null
 }
 
-function createWindow(): void {
+/**
+ * Create the main renderer window, or return the live one. It is no longer
+ * called only from `whenReady`: `withMainWindow` creates it on demand, so the
+ * guard keeps two hand-offs landing at once from opening two windows.
+ *
+ * `show: false` is for the on-demand path. The window is revealed by the
+ * hand-off's own callback once the renderer is ready — which avoids a white
+ * flash, and lets `showInactive()`-style hand-offs (the notice log's Tasks
+ * row) keep focus where the user put it.
+ */
+function createWindow(options: { show?: boolean } = {}): BrowserWindow | null {
+  if (mainWindow && !mainWindow.isDestroyed()) return mainWindow
+
   // Restore saved window bounds, or use defaults
   const savedBounds = getPref('windowBounds' as any) as { x: number; y: number; width: number; height: number; isMaximized: boolean } | null
 
@@ -90,6 +134,9 @@ function createWindow(): void {
   const iconFile = resolveAppIcon()
 
   const windowOptions: Electron.BrowserWindowConstructorOptions = {
+    // Launch (and macOS activate) keep the default: the window appears at
+    // once. On-demand creation stays hidden until the hand-off shows it.
+    show: options.show !== false,
     width: savedBounds?.width || 1400,
     height: savedBounds?.height || 900,
     minWidth: 800,
@@ -138,12 +185,40 @@ function createWindow(): void {
   }
 
   mainWindow = new BrowserWindow(windowOptions)
+  const win = mainWindow
+  mainWindowReady = false
+  // Broadcasts that must not create a window read this reference; keep it
+  // current even when the window came from the tray/app menu rather than a
+  // withClawdMainWindow hand-off.
+  noteClawdMainWindow(win)
 
   // A renderer reload makes the chat view unknown. A conversation the renderer
   // restores re-reports itself through `session:detectInterruption` or
   // `session:setActive`; keeping the previous pointer would let the pet's quick
   // command label a fresh draft with the conversation from before the reload.
-  mainWindow.webContents.on('did-start-loading', () => clearActiveSession())
+  // It also means listeners are being torn down and rebuilt: every hand-off
+  // waits for the next `did-finish-load` again.
+  win.webContents.on('did-start-loading', () => {
+    mainWindowReady = false
+    clearActiveSession()
+  })
+
+  // The renderer's listeners exist by the time the load event is dispatched
+  // (App attaches them during the first React commit), so this is the first
+  // moment a `menu:*` send cannot be lost. The empty initial document is
+  // ignored: only the app's own document marks the window ready.
+  const onFinishedLoad = () => {
+    if (win.isDestroyed()) return
+    const url = win.webContents.getURL()
+    if (!url || url === 'about:blank') return
+    if (win !== mainWindow) return
+    mainWindowReady = true
+    while (mainWindowReadyWaiters.length > 0) {
+      const waiter = mainWindowReadyWaiters.shift()
+      if (waiter) runMainWindowCallback(win, waiter)
+    }
+  }
+  win.webContents.on('did-finish-load', onFinishedLoad)
 
   // Restore maximized state after window is created
   if (savedBounds?.isMaximized) {
@@ -201,52 +276,6 @@ function createWindow(): void {
     mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
   }
 
-  // Initialize embedded clawd desktop pet AFTER renderer has started loading.
-  // setImmediate yields to the event loop so loadFile can begin rendering.
-  setImmediate(() => {
-    if (!mainWindow) return
-    try {
-      // Attention first: it only registers focus listeners and a window
-      // getter, and events must be routable as soon as a bridge can raise one.
-      initClawdAttention(() => mainWindow)
-      initClawdIntegration(mainWindow)
-      scheduleClawdBootGreeting()
-      rebuildTrayMenu()
-    } catch (err) {
-      log.warn('initClawdIntegration failed (non-fatal):', String(err))
-    }
-    // After the task store exists and attention can route a raise. The
-    // scheduler checks immediately (silent before 08:00), then on a daily
-    // timer aimed at the next local 08:00, a minute heartbeat and system
-    // resume. It never writes a task; it only reads the store and speaks
-    // through the attention queue.
-    try {
-      startDueReminder({ getQuitting: () => isQuitting })
-    } catch (err) {
-      log.warn('startDueReminder failed (non-fatal):', String(err))
-    }
-    // The once-a-week look back at the week that just ended, on the same
-    // scheduler discipline (Monday 08:00, a minute heartbeat, resume). It
-    // only reads the store and speaks through the attention queue; it never
-    // writes a task.
-    try {
-      startWeeklyReview({ getQuitting: () => isQuitting })
-    } catch (err) {
-      log.warn('startWeeklyReview failed (non-fatal):', String(err))
-    }
-    // The opt-in evening wrap: one card at 18:30 local saying what got done
-    // today and what waits for tomorrow. Off unless `petEveningWrap` is true;
-    // when disabled it never reads the store or raises anything.
-    try {
-      startDayWrap({
-        getQuitting: () => isQuitting,
-        getEnabled: () => getPref('petEveningWrap') === true,
-      })
-    } catch (err) {
-      log.warn('startDayWrap failed (non-fatal):', String(err))
-    }
-  })
-
   // Detect renderer load failure and attempt recovery
   let loadResolved = false
   mainWindow.webContents.once('did-finish-load', () => {
@@ -299,17 +328,60 @@ function createWindow(): void {
   })
   mainWindow.webContents.session.setPermissionCheckHandler((_wc, permission) => permission === CLIPBOARD_WRITE)
 
-  mainWindow.on('closed', () => {
+  win.on('closed', () => {
+    if (win !== mainWindow) return
     mainWindow = null
+    mainWindowReady = false
+    // Callbacks queued for this renderer cannot run against a window that no
+    // longer exists; a later hand-off creates a fresh window and starts over.
+    mainWindowReadyWaiters.length = 0
   })
 
   // Minimize to tray instead of closing
-  mainWindow.on('close', (e) => {
+  win.on('close', (e) => {
     if (!isQuitting) {
       e.preventDefault()
-      mainWindow?.hide()
+      win.hide()
     }
   })
+
+  return win
+}
+
+/**
+ * Run `fn` against the AIPA main window, creating it if there is none.
+ *
+ * A `menu:*` message sent before the renderer's listeners exist is lost, so
+ * this waits for `did-finish-load` (the signal `App`'s first React commit
+ * precedes) whenever the window is still loading or reloading. Callers keep
+ * their old shape: show/focus, then send.
+ */
+function withMainWindow(fn: (win: BrowserWindow) => void): void {
+  let win = mainWindow
+  if (!win || win.isDestroyed()) {
+    try {
+      win = createWindow({ show: false })
+    } catch (err) {
+      log.error('Could not create the main window on demand:', String(err))
+      return
+    }
+  }
+  if (!win || win.isDestroyed()) return
+  if (win === mainWindow && mainWindowReady) {
+    runMainWindowCallback(win, fn)
+    return
+  }
+  mainWindowReadyWaiters.push(fn)
+}
+
+/** Try/catch around one queued hand-off; a broken callback must not poison the queue. */
+function runMainWindowCallback(win: BrowserWindow, fn: (win: BrowserWindow) => void): void {
+  if (win.isDestroyed()) return
+  try {
+    fn(win)
+  } catch (err) {
+    log.warn('main-window callback threw:', String(err))
+  }
 }
 
 function setupCSP(): void {
@@ -376,9 +448,7 @@ function createAppMenu(): void {
         recentSessionItems = sorted.map(s => ({
           label: (s.title || s.lastPrompt || 'Untitled').slice(0, 60),
           click: () => {
-            mainWindow?.show()
-            mainWindow?.focus()
-            mainWindow?.webContents.send('menu:openSession', s.sessionId)
+            sendMenu('menu:openSession', s.sessionId)
           },
         }))
       } else {
@@ -405,16 +475,35 @@ function isZhMenu(): boolean {
 }
 
 function showMainWindow(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  if (mainWindow.isMinimized()) mainWindow.restore()
-  mainWindow.show()
-  mainWindow.focus()
+  withMainWindow(win => {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  })
 }
 
 function openAutomationsSettings(): void {
-  showMainWindow()
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  mainWindow.webContents.send('menu:openAutomations')
+  withMainWindow(win => {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send('menu:openAutomations')
+  })
+}
+
+/**
+ * Send a `menu:*` hand-off, creating the window first when it is absent. A
+ * window created from the tray must come forward as well: the old rows showed
+ * and focused the existing window before sending, and a newly created window
+ * is not guaranteed to take focus on Windows.
+ */
+function sendMenu(channel: string, ...args: unknown[]): void {
+  withMainWindow(win => {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send(channel, ...args)
+  })
 }
 
 function runAutomationNowFromMenu(id: string): void {
@@ -504,8 +593,8 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
     {
       label: 'File',
       submenu: [
-        { label: 'New Session', accelerator: 'CmdOrCtrl+N', click: () => { clearActiveSession(); mainWindow?.webContents.send('menu:newSession') } },
-        { label: 'Open Folder...', accelerator: 'CmdOrCtrl+O', click: () => mainWindow?.webContents.send('menu:openFolder') },
+        { label: 'New Session', accelerator: 'CmdOrCtrl+N', click: () => { clearActiveSession(); sendMenu('menu:newSession') } },
+        { label: 'Open Folder...', accelerator: 'CmdOrCtrl+O', click: () => sendMenu('menu:openFolder') },
         {
           label: 'Recent Sessions',
           submenu: recentSessionItems,
@@ -513,7 +602,7 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
         { type: 'separator' },
         automationsMenuItem(isZh),
         { type: 'separator' },
-        { label: 'Export Conversation', accelerator: 'CmdOrCtrl+Shift+E', click: () => mainWindow?.webContents.send('menu:exportConversation') },
+        { label: 'Export Conversation', accelerator: 'CmdOrCtrl+Shift+E', click: () => sendMenu('menu:exportConversation') },
         { type: 'separator' },
         { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() },
       ],
@@ -529,7 +618,7 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
         { role: 'paste' },
         { role: 'selectAll' },
         { type: 'separator' },
-        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => mainWindow?.webContents.send('menu:openSettings') },
+        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => sendMenu('menu:openSettings') },
       ],
     },
     {
@@ -541,12 +630,12 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
         // front. This row is the fallback when another app owns every chord.
         { label: showAipaMenuLabel(isZh), click: () => showMainWindow() },
         { type: 'separator' },
-        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => mainWindow?.webContents.send('menu:toggleSidebar') },
-        { label: 'Toggle Terminal', accelerator: 'CmdOrCtrl+`', click: () => mainWindow?.webContents.send('menu:toggleTerminal') },
-        { label: 'Command Palette', accelerator: 'CmdOrCtrl+Shift+P', click: () => mainWindow?.webContents.send('menu:commandPalette') },
+        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendMenu('menu:toggleSidebar') },
+        { label: 'Toggle Terminal', accelerator: 'CmdOrCtrl+`', click: () => sendMenu('menu:toggleTerminal') },
+        { label: 'Command Palette', accelerator: 'CmdOrCtrl+Shift+P', click: () => sendMenu('menu:commandPalette') },
         { type: 'separator' },
-        { label: 'Focus Mode', accelerator: 'CmdOrCtrl+Shift+O', click: () => mainWindow?.webContents.send('menu:toggleFocusMode') },
-        { label: 'Always on Top', accelerator: 'CmdOrCtrl+Shift+T', click: () => mainWindow?.webContents.send('menu:toggleAlwaysOnTop') },
+        { label: 'Focus Mode', accelerator: 'CmdOrCtrl+Shift+O', click: () => sendMenu('menu:toggleFocusMode') },
+        { label: 'Always on Top', accelerator: 'CmdOrCtrl+Shift+T', click: () => sendMenu('menu:toggleAlwaysOnTop') },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
@@ -559,9 +648,9 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
     {
       label: 'Help',
       submenu: [
-        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: () => mainWindow?.webContents.send('menu:keyboardShortcuts') },
+        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: () => sendMenu('menu:keyboardShortcuts') },
         { type: 'separator' },
-        { label: 'About AIPA', click: () => mainWindow?.webContents.send('menu:about') },
+        { label: 'About AIPA', click: () => sendMenu('menu:about') },
         {
           label: 'Open Config Folder',
           click: () => {
@@ -602,14 +691,14 @@ function createTray(): void {
     rebuildTrayMenu()
   })
 
-  // Single click on tray icon toggles window visibility
+  // Single click on tray icon toggles window visibility. With no window the
+  // click is the user asking for AIPA, so it creates one.
   tray.on('click', () => {
-    if (mainWindow?.isVisible()) {
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
       mainWindow.hide()
-    } else {
-      mainWindow?.show()
-      mainWindow?.focus()
+      return
     }
+    showMainWindow()
   })
 }
 
@@ -679,9 +768,7 @@ function rebuildTrayMenu(options: { reuseSessionCache?: boolean } = {}): void {
         recentSessionItems = sorted.map(s => ({
           label: (s.title || s.lastPrompt || 'Untitled').slice(0, 50),
           click: () => {
-            mainWindow?.show()
-            mainWindow?.focus()
-            mainWindow?.webContents.send('menu:openSession', s.sessionId)
+            sendMenu('menu:openSession', s.sessionId)
           },
         }))
       } else {
@@ -708,19 +795,14 @@ function rebuildTrayMenu(options: { reuseSessionCache?: boolean } = {}): void {
   const contextMenu = Menu.buildFromTemplate([
     {
       label: showAipaMenuLabel(isZh),
-      click: () => {
-        mainWindow?.show()
-        mainWindow?.focus()
-      },
+      click: () => showMainWindow(),
     },
     { type: 'separator' },
     {
       label: isZh ? '新建会话' : 'New Chat',
       click: () => {
-        mainWindow?.show()
-        mainWindow?.focus()
         clearActiveSession()
-        mainWindow?.webContents.send('menu:newSession')
+        sendMenu('menu:newSession')
       },
     },
     // Automations sit next to New Chat because both are ways to start work;
@@ -730,11 +812,11 @@ function rebuildTrayMenu(options: { reuseSessionCache?: boolean } = {}): void {
       label: isZh ? '询问剪贴板内容' : 'Ask about Clipboard',
       click: () => {
         const clipboardText = clipboard.readText().trim()
-        mainWindow?.show()
-        mainWindow?.focus()
-        if (clipboardText) {
-          mainWindow?.webContents.send('menu:clipboardQuickAction', clipboardText)
+        if (!clipboardText) {
+          showMainWindow()
+          return
         }
+        sendMenu('menu:clipboardQuickAction', clipboardText)
       },
     },
     {
@@ -791,17 +873,19 @@ let summonUnavailableNoticeSent = false
  * shown, a minimized one restored, and only then focused — `focus()` on a
  * hidden or minimized window does not put it in front on Windows.
  */
-function bringMainWindowForward(): void {
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  const actions = summonWindowActions({
-    visible: mainWindow.isVisible(),
-    minimized: mainWindow.isMinimized(),
+function bringMainWindowForward(after?: (win: BrowserWindow) => void): void {
+  withMainWindow(win => {
+    const actions = summonWindowActions({
+      visible: win.isVisible(),
+      minimized: win.isMinimized(),
+    })
+    for (const action of actions) {
+      if (action === 'show') win.show()
+      else if (action === 'restore') win.restore()
+      else win.focus()
+    }
+    after?.(win)
   })
-  for (const action of actions) {
-    if (action === 'show') mainWindow.show()
-    else if (action === 'restore') mainWindow.restore()
-    else mainWindow.focus()
-  }
 }
 
 /**
@@ -812,14 +896,15 @@ function bringMainWindowForward(): void {
  */
 function notifySummonUnavailable(): void {
   if (summonUnavailableNoticeSent) return
-  if (!mainWindow || mainWindow.isDestroyed()) return
   summonUnavailableNoticeSent = true
-  const send = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return
-    mainWindow.webContents.send('menu:globalShortcutUnavailable')
+  const send = (win: BrowserWindow) => {
+    win.webContents.send('menu:globalShortcutUnavailable')
   }
-  if (mainWindow.webContents.isLoading()) mainWindow.webContents.once('did-finish-load', send)
-  else send()
+  // Do not open a window just to deliver a warning. If the user has not asked
+  // for AIPA yet, the notice waits in the readiness queue and rides in with
+  // the first window that opens later; an already-ready window gets it now.
+  if (mainWindow && !mainWindow.isDestroyed() && mainWindowReady) send(mainWindow)
+  else mainWindowReadyWaiters.push(send)
 }
 
 /**
@@ -837,12 +922,13 @@ function registerSummonShortcut(): void {
   summonShortcutAttempted = true
 
   const onTrigger = () => {
-    bringMainWindowForward()
-    // Only after the window is on screen. A capture request reaching a hidden
-    // window would focus a composer the user cannot see, and the request would
-    // be spent before they ever look at it.
-    if (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) return
-    mainWindow.webContents.send('menu:quickCapture')
+    // Only after the window is on screen — and only after it can receive the
+    // message. A capture request reaching a hidden or still-loading window
+    // would focus a composer the user cannot see, and the request would be
+    // spent before they ever look at it.
+    bringMainWindowForward(win => {
+      if (!win.isDestroyed() && win.isVisible()) win.webContents.send('menu:quickCapture')
+    })
   }
 
   const { chord, attempts } = claimSummonChord(candidate => globalShortcut.register(candidate, onTrigger))
@@ -869,11 +955,11 @@ function registerGlobalHotkey(): void {
   // Quick clipboard action — reads clipboard, opens AIPA, sends to chat
   const clipboardRegistered = globalShortcut.register(CLIPBOARD_QUICK_ACTION_CHORD, () => {
     const clipboardText = clipboard.readText().trim()
-    mainWindow?.show()
-    mainWindow?.focus()
-    if (clipboardText) {
-      mainWindow?.webContents.send('menu:clipboardQuickAction', clipboardText)
+    if (!clipboardText) {
+      showMainWindow()
+      return
     }
+    sendMenu('menu:clipboardQuickAction', clipboardText)
   })
   // Same boolean the OS returned; the status snapshot never re-derives it.
   recordClipboardRegistration(clipboardRegistered)
@@ -1019,6 +1105,68 @@ function servePluginProtocol(): void {
 
 registerPluginScheme()
 
+// Every pet-surface hand-off goes through the main window, and the main window
+// may not exist yet. Register the ensure-then-run path with the integration so
+// `withClawdMainWindow` creates the window instead of no-opping.
+setClawdMainWindowRunner(withMainWindow)
+
+/**
+ * AF1 — boot the pet with no main window to point at.
+ *
+ * Attention, the integration, the boot greeting and the tray's pet submenu all
+ * exist without a renderer window. Only the hand-offs in `petMenuCallbacks`
+ * (new chat, settings, tasks, a recent session, a notice row) need one, and
+ * those now create it through `withClawdMainWindow`.
+ *
+ * Deferred a turn so the tray and the global hotkeys are registered first: with
+ * the window absent they are the only way to summon AIPA, and they must not
+ * wait on the pet's heavier init.
+ */
+function bootPetSurfaces(): void {
+  try {
+    // Attention first: it only registers focus listeners and a window
+    // getter, and events must be routable as soon as a bridge can raise one.
+    initClawdAttention(() => mainWindow)
+    // No window yet is a supported state: the pet's own surfaces (menu,
+    // bubbles, brief, notices) do not need one; only hand-offs do.
+    initClawdIntegration(mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
+    scheduleClawdBootGreeting()
+    rebuildTrayMenu()
+  } catch (err) {
+    log.warn('initClawdIntegration failed (non-fatal):', String(err))
+  }
+  // After the task store exists and attention can route a raise. The
+  // scheduler checks immediately (silent before 08:00), then on a daily
+  // timer aimed at the next local 08:00, a minute heartbeat and system
+  // resume. It never writes a task; it only reads the store and speaks
+  // through the attention queue.
+  try {
+    startDueReminder({ getQuitting: () => isQuitting })
+  } catch (err) {
+    log.warn('startDueReminder failed (non-fatal):', String(err))
+  }
+  // The once-a-week look back at the week that just ended, on the same
+  // scheduler discipline (Monday 08:00, a minute heartbeat, resume). It
+  // only reads the store and speaks through the attention queue; it never
+  // writes a task.
+  try {
+    startWeeklyReview({ getQuitting: () => isQuitting })
+  } catch (err) {
+    log.warn('startWeeklyReview failed (non-fatal):', String(err))
+  }
+  // The opt-in evening wrap: one card at 18:30 local saying what got done
+  // today and what waits for tomorrow. Off unless `petEveningWrap` is true;
+  // when disabled it never reads the store or raises anything.
+  try {
+    startDayWrap({
+      getQuitting: () => isQuitting,
+      getEnabled: () => getPref('petEveningWrap') === true,
+    })
+  } catch (err) {
+    log.warn('startDayWrap failed (non-fatal):', String(err))
+  }
+}
+
 app.whenReady().then(() => {
   // Ensure Windows groups all windows from this process under one taskbar button.
   // Must match the appId used in electron-builder.yml and be set before any
@@ -1043,8 +1191,29 @@ app.whenReady().then(() => {
   } catch (err) {
     log.warn('createAppMenu failed (non-fatal):', String(err))
   }
-  // createWindow is critical -- if this fails, the app is unusable
-  createWindow()
+  // AF3 — the single switch. `false` (default) boots pet-only; `true` restores
+  // the old launch-with-window behaviour with no other change.
+  if (CREATE_MAIN_WINDOW_AT_LAUNCH) {
+    try {
+      createWindow()
+    } catch (err) {
+      log.error('createWindow failed at launch:', String(err))
+    }
+  }
+
+  // IPC handlers must exist even with zero windows: the pet's hosted menu
+  // panels (brief, notices, history, memory, tasks, settings, chat) invoke the
+  // same channels the renderer does, and nothing else registers them at boot.
+  // `createWindow` re-registers only the live-window reference later.
+  try {
+    registerAllHandlers(mainWindow && !mainWindow.isDestroyed() ? mainWindow : null, {
+      onAutomationsChanged: scheduleAutomationMenuRefresh,
+      onTasksChanged: refreshClawdTaskBadge,
+    })
+  } catch (err) {
+    log.warn('registerAllHandlers failed (non-fatal):', String(err))
+  }
+
   try {
     createTray()
   } catch (err) {
@@ -1055,15 +1224,34 @@ app.whenReady().then(() => {
   } catch (err) {
     log.warn('registerGlobalHotkey failed (non-fatal):', String(err))
   }
-  log.info('AIPA started')
+
+  // The pet comes up after the tray and hotkeys, so a slow pet init can never
+  // delay the only surfaces available while there is no window.
+  setImmediate(bootPetSurfaces)
+
+  log.info(
+    CREATE_MAIN_WINDOW_AT_LAUNCH
+      ? 'AIPA started (main window at launch)'
+      : 'AIPA started (pet only; main window created on demand)',
+  )
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    // The pet's own windows count in getAllWindows(), so the old "no windows
+    // at all" test skipped the window on macOS while the pet was running. A
+    // dock click should also reveal a hidden window, not only create a missing
+    // one, which is what showMainWindow does.
+    showMainWindow()
   })
 })
 
 app.on('window-all-closed', () => {
-  // Clean up all PTY sessions
+  // The pet is a zero-window application. While it is running, losing the last
+  // window (a crash, a destroyed renderer) must not take the pet, the tray, the
+  // hotkeys or the automation scheduler with it. Quit through the explicit
+  // paths instead (tray Quit, Cmd+Q, the app menu); those run `before-quit`,
+  // which still destroys PTYs and the pet.
+  if (isClawdAttentionAvailable()) return
+  // Pet not running: preserve the legacy behaviour — nothing is left to keep.
   ptyManager.destroyAll()
   if (process.platform !== 'darwin') app.quit()
 })

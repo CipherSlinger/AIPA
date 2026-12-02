@@ -2,7 +2,7 @@ import { ipcMain, BrowserWindow, desktopCapturer, powerSaveBlocker, dialog, app 
 import { createLogger } from '../utils/logger'
 import { getPref } from '../config/config-manager'
 import { shouldSuppressNativeNotification } from '../clawd-attention'
-import { getClawdLanguage, showClawdNotice } from '../clawd-integration'
+import { getClawdLanguage, showClawdNotice, withClawdMainWindow } from '../clawd-integration'
 import { findTaskBySessionId } from '../tasks/task-store'
 import { shortcutStatusSnapshot } from '../window/shortcut-status'
 
@@ -36,7 +36,7 @@ function isZhLocale(): boolean {
 let captureAllowed = false
 let pendingConsent: Promise<boolean> | null = null
 
-async function requestCaptureConsent(win: BrowserWindow): Promise<boolean> {
+async function requestCaptureConsent(win: BrowserWindow | null): Promise<boolean> {
   if (pendingConsent) return pendingConsent
   const isZh = isZhLocale()
   const options: Electron.MessageBoxOptions = {
@@ -70,19 +70,21 @@ async function requestCaptureConsent(win: BrowserWindow): Promise<boolean> {
   return pendingConsent
 }
 
-export function registerWindowHandlers(win: BrowserWindow): void {
+export function registerWindowHandlers(getWin: () => BrowserWindow | null): void {
   // What the OS actually accepted at launch. Registration runs once and is not
   // retried here: calling this channel reports the recorded result, so Settings
   // can never turn a refused chord into an "available" row.
   ipcMain.handle('window:shortcutStatus', () => shortcutStatusSnapshot({ isZh: isZhLocale() }))
 
   ipcMain.handle('window:setTitleBarOverlay', (_e, opts: { color: string; symbolColor: string }) => {
-    win.setTitleBarOverlay(opts)
+    const win = getWin()
+    if (win && !win.isDestroyed()) win.setTitleBarOverlay(opts)
   })
 
   // Flash the taskbar icon to attract attention (when window is not focused)
   ipcMain.handle('window:flashFrame', (_e, flash: boolean) => {
-    if (!win.isDestroyed()) {
+    const win = getWin()
+    if (win && !win.isDestroyed()) {
       win.flashFrame(flash)
     }
   })
@@ -106,7 +108,7 @@ export function registerWindowHandlers(win: BrowserWindow): void {
     // about every completed turn — but a focused window still suppresses the
     // *native* fallback below, because toasting someone who is already watching
     // the app is noise, not a notification.
-    if (getPref('petTurnNotices' as any) !== false && !win.isDestroyed()) {
+    if (getPref('petTurnNotices' as any) !== false) {
       // If the conversation belongs to a task, the card names that task — the
       // work on the user's desk — and reopens the task rather than a bare
       // thread. A lookup failure just leaves the generic title in place.
@@ -126,18 +128,23 @@ export function registerWindowHandlers(win: BrowserWindow): void {
         clickAction: 'open',
         typed: true,
       }, 7000, () => {
-        if (win.isDestroyed()) return
-        if (win.isMinimized()) win.restore()
-        win.show()
-        win.focus()
-        if (task) win.webContents.send('menu:openTask', task.id)
-        else if (sessionId) win.webContents.send('menu:openSession', sessionId)
+        // The bubble can outlive the window (pet-only boot), so a click is a
+        // hand-off: ensure the window and route through it once it is ready.
+        withClawdMainWindow(win => {
+          if (win.isMinimized()) win.restore()
+          win.show()
+          win.focus()
+          if (task) win.webContents.send('menu:openTask', task.id)
+          else if (sessionId) win.webContents.send('menu:openSession', sessionId)
+        })
       }, { nativeFallback: true })
       if (shown) return
     }
     // The pet could not speak (quiet hours, hidden bubbles, bubbles off). Fall
-    // back to the OS notification only when the user is looking elsewhere.
-    if (!win.isDestroyed() && win.isFocused()) return
+    // back to the OS notification only when the user is looking elsewhere. A
+    // window created on demand starts unfocused, so "no window" is not focus.
+    const win = getWin()
+    if (win && !win.isDestroyed() && win.isFocused()) return
     const { Notification } = require('electron')
     if (!Notification.isSupported()) return
     const notif = new Notification({
@@ -146,16 +153,18 @@ export function registerWindowHandlers(win: BrowserWindow): void {
       silent: true, // We handle our own completion sound
     })
     notif.on('click', () => {
-      if (!win.isDestroyed()) {
-        win.show()
-        win.focus()
-      }
+      withClawdMainWindow(w => {
+        if (w.isMinimized()) w.restore()
+        w.show()
+        w.focus()
+      })
     })
     notif.show()
   })
 
   ipcMain.handle('window:toggleMaximize', () => {
-    if (win.isDestroyed()) return
+    const win = getWin()
+    if (!win || win.isDestroyed()) return
     if (win.isMaximized()) {
       win.unmaximize()
     } else {
@@ -165,7 +174,8 @@ export function registerWindowHandlers(win: BrowserWindow): void {
 
   // Always-on-top (pin window above all others)
   ipcMain.handle('window:setAlwaysOnTop', (_e, onTop: boolean) => {
-    if (!win.isDestroyed()) {
+    const win = getWin()
+    if (win && !win.isDestroyed()) {
       win.setAlwaysOnTop(onTop, 'floating')
     }
   })
@@ -182,7 +192,7 @@ export function registerWindowHandlers(win: BrowserWindow): void {
         return null
       }
       if (!captureAllowed) {
-        const owner = BrowserWindow.fromWebContents(event.sender) ?? win
+        const owner = BrowserWindow.fromWebContents(event.sender) ?? getWin()
         if (!(await requestCaptureConsent(owner))) {
           log.warn('window:captureScreen denied — no user consent')
           return null

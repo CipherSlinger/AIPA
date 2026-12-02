@@ -57,10 +57,15 @@ let handlersRegistered = false
 let liveWindow: BrowserWindow | null = null
 
 export function registerAllHandlers(
-  win: BrowserWindow,
+  win: BrowserWindow | null,
   options: { onAutomationsChanged?: () => void; onTasksChanged?: () => void } = {},
 ): void {
   liveWindow = win
+  // Handlers that act on "the window" resolve it at call time. Boots can now
+  // happen with no main window (pet-only launch), and a window created later
+  // must still be the one they act on.
+  const getLiveWindow = (): BrowserWindow | null =>
+    (liveWindow && !liveWindow.isDestroyed() ? liveWindow : null)
   if (handlersRegistered) {
     log.info('IPC handlers already registered, updating window reference only')
     // `send` and the scheduler read `liveWindow`, so a recreated window is
@@ -149,14 +154,14 @@ export function registerAllHandlers(
     registerFsStatHandlers()
     registerAttachmentHandlers()
     registerShellHandlers(win, send)
-    registerWindowHandlers(win)
+    registerWindowHandlers(getLiveWindow)
     registerSkillsHandlers()
     registerDiagnosticsHandlers()
     registerBackupHandlers(send)
     registerSpeculationHandlers()
     registerClawdHandlers()
     registerRecruitHandlers(send)
-    registerNavPluginHandlers(win, send)
+    registerNavPluginHandlers(getLiveWindow, send)
     registerAutomationHandlers()
     // Tasks own a directory and its materials. Increment 1 is foundation only:
     // nothing here reads or writes a conversation, a department or workingDir.

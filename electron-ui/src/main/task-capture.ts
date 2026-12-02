@@ -19,7 +19,7 @@ import path from 'path'
 import { createTask, type TaskRepeat, type TaskView } from './tasks/task-store'
 import { normalizeRepeatEvery } from './tasks/task-repeat'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
-import { getClawdLanguage, showClawdNotice, withClawdMainWindow } from './clawd-integration'
+import { getClawdLanguage, showClawdNotice, withClawdMainWindow, withExistingClawdMainWindow } from './clawd-integration'
 import type { IpcMainEvent, IpcMainInvokeEvent, Rectangle } from 'electron'
 
 const WIDTH = 368
@@ -716,7 +716,9 @@ function createCapture(initialCtx: TaskCaptureContext): CaptureRuntime {
    * switches to AIPA by hand.
    */
   function notifyTasksChanged(): void {
-    withClawdMainWindow(win => {
+    // A capture from the pet can happen with AIPA closed; the broadcast must
+    // not create a window merely to tell an absent renderer about the write.
+    withExistingClawdMainWindow(win => {
       if (!win.isDestroyed()) win.webContents.send('tasks:changed')
     })
   }

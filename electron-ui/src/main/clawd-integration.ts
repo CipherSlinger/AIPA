@@ -610,11 +610,26 @@ const petMenuCallbacks = {
 
 /**
  * Initialize the embedded clawd desktop pet.
- * Called once from createWindow() after the main BrowserWindow is created.
+ *
+ * Called once at boot by the main process. `mainWindow` may be null: since AF,
+ * the app can start pet-only, and the pet's own surfaces do not need the main
+ * window. The factory only uses it as the pet windows' parent (taskbar merge);
+ * a null parent is a supported state, and hand-offs reach a window created
+ * later through `withClawdMainWindow`.
+ *
  * Only initializes if the user has clawd enabled in preferences.
  */
-export function initClawdIntegration(mainWindow: BrowserWindow): void {
-  mainWindowRef = mainWindow
+export function initClawdIntegration(mainWindow: BrowserWindow | null = mainWindowRef): void {
+  // A second call while a live instance exists would build a second pet. One
+  // instance owns the surfaces. A dead instance (its window was destroyed) is
+  // torn down first, which is the same path "Launch Desktop Pet" always used.
+  if (clawdInstance) {
+    let running = false
+    try { running = clawdInstance.isRunning() } catch { /* treat as dead */ }
+    if (running) return
+    shutdownClawdIntegration()
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindowRef = mainWindow
   const clawdEnabled = getPref('clawdEnabled' as any) as boolean | undefined
   log.info('initClawdIntegration called, clawdEnabled =', clawdEnabled)
   if (!clawdEnabled) {
@@ -641,7 +656,9 @@ export function initClawdIntegration(mainWindow: BrowserWindow): void {
     log.info('Factory loaded, calling createClawd...')
 
     clawdInstance = createClawd({
-      mainWindow,
+      // Parent for the pet windows (taskbar merge). Null until a window exists;
+      // the pet still renders and answers, only the taskbar grouping is absent.
+      mainWindow: mainWindow && !mainWindow.isDestroyed() ? mainWindow : null,
       isQuitting: () => globalThis.__aipaIsQuitting ?? false,
       onQuit: (fn: () => void) => {
         if (!globalThis.__clawdOnQuitHooks) globalThis.__clawdOnQuitHooks = []
@@ -842,10 +859,63 @@ export function getClawdLanguage(): string {
 }
 
 /**
- * Run `fn` against the AIPA main window when it still exists. Used by notice
- * click-throughs, which must focus/open something without owning the window.
+ * The main-process "ensure the window, then run" path. Registered by index.ts,
+ * the only module that can create the window and knows when its renderer can
+ * receive a `menu:*` message. Kept as a hook so this module stays importable
+ * on its own (harnesses load the pet without the app entry point).
+ */
+type MainWindowRunner = (fn: (win: BrowserWindow) => void) => void
+let mainWindowRunner: MainWindowRunner | null = null
+
+/** Install (or, with null, clear) the on-demand main-window runner. */
+export function setClawdMainWindowRunner(runner: MainWindowRunner | null): void {
+  mainWindowRunner = runner
+}
+
+/**
+ * Keep the integration's window reference in step when the main process
+ * creates a window outside a `withClawdMainWindow` hand-off (tray click, app
+ * menu, launch-with-window). Broadcasts that must not create a window rely on
+ * this being current.
+ */
+export function noteClawdMainWindow(win: BrowserWindow | null): void {
+  if (!win || win.isDestroyed()) return
+  mainWindowRef = win
+}
+
+/**
+ * Run `fn` only when a main window already exists. This is the old
+ * `withClawdMainWindow` shape, kept for background broadcasts: "the store
+ * changed" must never open a window just to tell a renderer that is not there.
+ */
+export function withExistingClawdMainWindow(fn: (win: BrowserWindow) => void): void {
+  const win = mainWindowRef
+  if (!win || win.isDestroyed()) return
+  try {
+    fn(win)
+  } catch (err) {
+    log.warn('withExistingClawdMainWindow callback threw:', String(err))
+  }
+}
+
+/**
+ * Run `fn` against the AIPA main window, creating it if there is none and
+ * waiting until it can receive a `menu:*` message.
+ *
+ * Every pet-surface hand-off (new chat, open AIPA, tasks, settings, a recent
+ * session, a notice row, a bubble's Open) flows through here. The window may
+ * legitimately not exist at boot; the registered runner ensures it and defers
+ * the callback to the first `did-finish-load`. With no runner (harnesses), the
+ * old shape remains: run against the window if it exists, otherwise no-op.
  */
 export function withClawdMainWindow(fn: (win: BrowserWindow) => void): void {
+  if (mainWindowRunner) {
+    mainWindowRunner(win => {
+      if (!win.isDestroyed()) mainWindowRef = win
+      fn(win)
+    })
+    return
+  }
   const win = mainWindowRef
   if (!win || win.isDestroyed()) return
   try {
@@ -1832,10 +1902,11 @@ export function getClawdSubmenu(
           label: isZh ? '启动桌面宠物' : 'Launch Desktop Pet',
           click: () => {
             setPref('clawdEnabled' as any, true)
-            const mainWin = mainWindowRef
-            if (mainWin && !mainWin.isDestroyed()) {
-              initClawdIntegration(mainWin)
-            }
+            // No window is fine: the pet boots without one and hand-offs
+            // create it on demand.
+            initClawdIntegration(
+              mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : null,
+            )
             onMenuAction?.()
           },
         },
