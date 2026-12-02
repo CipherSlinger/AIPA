@@ -90,6 +90,22 @@ export function registerAllHandlers(
     // listener that throws must not break the renderer notification above.
     if (channel === 'automation:changed') {
       try { options.onAutomationsChanged?.() } catch { /* menu refresh is best-effort */ }
+      // The pet's hosted Run Activity panel reads `automation:list` and
+      // `automation:runActivity` on demand. The broadcast above only reaches
+      // the main window, which is often hidden when the pet is the surface in
+      // use; retarget the same signal to the menu so an open panel re-reads
+      // those channels in place. This is a push only — no second payload and
+      // no new channel — exactly as `tasks:changed` below does for the Tasks
+      // panel.
+      try {
+        for (const candidate of BrowserWindow.getAllWindows()) {
+          if (candidate.isDestroyed()) continue
+          let url = ''
+          try { url = candidate.webContents.getURL() } catch { continue }
+          if (!url.includes('/pet-menu.html')) continue
+          candidate.webContents.send('pet-menu-runs-updated')
+        }
+      } catch { /* no menu window */ }
     }
     // The pet's needs-you badge exists while the main window is hidden, so the
     // renderer broadcast above is not enough: the badge needs the count too.

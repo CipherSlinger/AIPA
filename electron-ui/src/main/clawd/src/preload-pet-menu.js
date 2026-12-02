@@ -302,3 +302,27 @@ contextBridge.exposeInMainWorld("notesPanelAPI", {
     return true;
   },
 });
+
+// Contract AB: the Run Activity page. Two existing reads and nothing else:
+// `automation:list` carries each job's live `running` flag and trigger, and
+// `automation:runActivity` carries every remembered run newest-first. The
+// panel's push is a bare signal (`pet-menu-runs-updated`, retargeted from the
+// existing `automation:changed` broadcast) that makes it re-read these same
+// two channels; no payload shape travels with it. This surface has no
+// runNow, setEnabled, approval or save method by construction — repeating a
+// run is AIPA's job, and the footer is the only hand-off.
+contextBridge.exposeInMainWorld("runPanelAPI", {
+  loadJobs: () => ipcRenderer.invoke("automation:list").then(function (listed) {
+    var jobs = listed && Array.isArray(listed.jobs) ? listed.jobs : [];
+    return { jobs: jobs, limits: listed && listed.limits ? listed.limits : null };
+  }).catch(function () {
+    return { jobs: [], limits: null };
+  }),
+  loadRunActivity: () => ipcRenderer.invoke("automation:runActivity"),
+  onUpdate: (cb) => subscribe("pet-menu-runs-updated", cb),
+  openInMain: () => {
+    // The same hand-off the other pages use; AIPA owns the scheduler controls.
+    ipcRenderer.send("pet-menu-action", "open-aipa");
+    return true;
+  },
+});
