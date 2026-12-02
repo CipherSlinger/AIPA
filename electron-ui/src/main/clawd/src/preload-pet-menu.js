@@ -360,3 +360,22 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
     return true;
   },
 });
+
+// Contract AD: the Workflows page. Its only data source is the existing
+// `prefs:get('workflows')` read — the same key the renderer's workflow list
+// reads. This surface deliberately has no preference write, config write,
+// editor or run method: it can paint the list and one workflow's steps, and
+// its single hand-off focuses the main window, where every edit and every run
+// lives.
+contextBridge.exposeInMainWorld("workflowsPanelAPI", {
+  list: () => ipcRenderer.invoke("prefs:get", "workflows").then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () {
+    return [];
+  }),
+  openInMain: () => {
+    // The same hand-off the other pages use; AIPA owns the workflow editor.
+    ipcRenderer.send("pet-menu-action", "open-aipa");
+    return true;
+  },
+});
