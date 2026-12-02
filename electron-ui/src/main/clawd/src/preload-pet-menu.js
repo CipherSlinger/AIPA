@@ -326,3 +326,37 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
     return true;
   },
 });
+
+// Contract AC: the Skills page. Two existing reads and nothing else:
+// `skills:list` paints the same rows AIPA's Skills page shows, and
+// `skills:read` returns one SKILL.md. This surface deliberately exposes only
+// the body, never the edit token the app's editor needs, and has no method
+// that can create, change, move or remove a skill. "Manage in AIPA" is the
+// single hand-off, where the main window owns every edit.
+contextBridge.exposeInMainWorld("skillsPanelAPI", {
+  list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () {
+    return [];
+  }),
+  read: (dirPath) => {
+    var target = typeof dirPath === "string" ? dirPath : "";
+    if (!target) return Promise.resolve({ ok: false, error: "no_path" });
+    return ipcRenderer.invoke("skills:read", target).then(function (result) {
+      if (!result || typeof result.content !== "string") {
+        return {
+          ok: false,
+          error: typeof result?.error === "string" ? result.error : "read_failed",
+        };
+      }
+      return { ok: true, content: result.content };
+    }).catch(function () {
+      return { ok: false, error: "read_failed" };
+    });
+  },
+  openInMain: () => {
+    // The same hand-off the other pages use; AIPA owns the skill editor.
+    ipcRenderer.send("pet-menu-action", "open-aipa");
+    return true;
+  },
+});

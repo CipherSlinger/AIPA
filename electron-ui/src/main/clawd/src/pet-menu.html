@@ -988,6 +988,7 @@ body { position: relative; }
 <script src="pet-archive-panel.js"></script>
 <script src="pet-notes-panel.js"></script>
 <script src="pet-run-panel.js"></script>
+<script src="pet-skills-panel.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1120,6 +1121,15 @@ body { position: relative; }
         return window.PetRunPanel.mount(host, hostApi);
       },
     },
+    // Contract AC, sixth page. The installed skills, read through
+    // `skills:list` and `skills:read`. It only reads; every edit stays in AIPA.
+    skills: {
+      id: "skills",
+      mount: function (host, hostApi) {
+        if (!window.PetSkillsPanel || typeof window.PetSkillsPanel.mount !== "function") return null;
+        return window.PetSkillsPanel.mount(host, hostApi);
+      },
+    },
   };
   // The hosted window is the column-only 272px plus the panel lane and its
   // margin; the panel's own height is reported by its module and clamped here.
@@ -1166,9 +1176,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", runs: "Run activity" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", runs: "运行活动" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", runs: "실행 기록" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", pages: "AIPA Pages", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", runs: "Run activity", skills: "Skills" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", pages: "AIPA 页面", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", runs: "运行活动", skills: "技能" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", pages: "AIPA 페이지", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", runs: "실행 기록", skills: "스킬" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1231,6 +1241,9 @@ body { position: relative; }
     // Contract AB: a pulse line. Run activity is the scheduler's heartbeat,
     // distinct from the clock that marks History's look-back.
     runs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 12h4.2l2.2-5.4 4.2 10.8 2.2-5.4h4.4"/></svg>',
+    // Contract AC: a four-point spark over a smaller one — a capability that
+    // was learned, not another written page.
+    skills: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 3.6l1.7 4.5 4.5 1.7-4.5 1.7-1.7 4.5-1.7-4.5L4.2 9.8l4.5-1.7z"/><path d="M17.8 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>',
   };
 
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
@@ -1249,9 +1262,9 @@ body { position: relative; }
   ];
 
   // The sixth circle's ring. Same row anatomy as every other level: glyph,
-  // label, one digit. History, Memory, Archive, Notes and Run activity are the
-  // pages migrated so far; all five open a read-only panel in the slot, so
-  // this ring never leaves the window.
+  // label, one digit. History, Memory, Archive, Notes, Run activity and Skills
+  // are the pages migrated so far; all six open a read-only panel in the slot,
+  // so this ring never leaves the window.
   var PAGES = [
     { action: "history-panel", key: "1", label: "history", available: null, accent: "#f3af12", glyph: "history", fallback: "History" },
     { action: "memory-panel", key: "2", label: "memory", available: null, accent: "#f3af12", glyph: "memory", fallback: "Memory" },
@@ -1260,6 +1273,9 @@ body { position: relative; }
     // Contract AB: the scheduler's remembered runs, kept live by the
     // retargeted `automation:changed` signal. Read-only: no run, no switch.
     { action: "run-panel", key: "5", label: "runs", available: null, accent: "#f3af12", glyph: "runs", fallback: "Run activity" },
+    // Contract AC: the installed skills, listed through the same read AIPA's
+    // Skills page uses. Read-only: the only exit is "Manage in AIPA".
+    { action: "skills-panel", key: "6", label: "skills", available: null, accent: "#f3af12", glyph: "skills", fallback: "Skills" },
   ];
 
   // The list behind MORE. Same contents, same numbers, same order as the old
@@ -2267,6 +2283,11 @@ body { position: relative; }
     }
     if (btn.dataset.action === "run-panel" && view === "pages") {
       if (openPanel("runs")) return;
+      dismiss("open-aipa");
+      return;
+    }
+    if (btn.dataset.action === "skills-panel" && view === "pages") {
+      if (openPanel("skills")) return;
       dismiss("open-aipa");
       return;
     }
