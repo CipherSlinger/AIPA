@@ -22,6 +22,26 @@
     var items = store.listPersonDays(view.weekStart)
     var total = items.reduce(function (s, p) { return s + p.days }, 0)
     var isThisWeek = view.weekStart === D.weekStart(D.todayKey())
+    // Where the auto-generate button would take its numbers from, and why it
+    // cannot run when no source is available.
+    var source = store.personDaySource(view.weekStart)
+    var autoLabel = source.source === 'tasks'
+      ? WC.L('从任务自动生成', 'Generate from tasks')
+      : WC.L('从周报生成', 'Generate from report')
+    var sourceLine = source.source === 'report'
+      ? WC.L('<div class="pd-source">来源：本周周报的人天分配</div>', '<div class="pd-source">Source: this week\'s weekly-report allocation</div>')
+      : source.source === 'tasks'
+        // A week with a report that carries no allocation falls back to the
+        // task split; say so rather than pretending there is no report.
+        ? '<div class="pd-source">' + (source.reason
+          ? WC.esc(source.reason)
+          : WC.L('来源：本周任务（本周暂无周报，按任务均摊）', 'Source: this week\'s tasks (no weekly report — split evenly)')) + '</div>'
+        : '<div class="pd-source pd-source-off">' + WC.L('无法自动生成：', 'Cannot auto-generate: ') + WC.esc(source.reason) + '</div>'
+    var emptyMsg = source.source === 'report'
+      ? WC.L('本周暂无人天记录，可手动添加或点击「从周报生成」', 'No person-day entries this week. Add one or click "Generate from report".')
+      : source.source === 'tasks'
+        ? WC.L('本周暂无人天记录，可手动添加或点击「从任务自动生成」', 'No person-day entries this week. Add one or click "Generate from tasks".')
+        : WC.L('本周暂无人天记录，可手动添加', 'No person-day entries this week. Add one by hand.')
     var rows = items.map(function (p) {
       if (p.id === view.editingId) {
         return '<tr><td><input class="input inline-input" data-e="desc" value="' + WC.esc(p.workDesc) + '"></td>' +
@@ -40,12 +60,13 @@
           '<button class="btn btn-icon" data-act="next-week">' + WC.icon('right') + '</button>' +
           '<b style="margin-left:6px">' + view.weekStart + WC.L(' 至 ', ' to ') + D.addDays(view.weekStart, 6) + '</b></div>' +
         WC.L('<div class="row"><span class="pd-total">本周合计<b>', '<div class="row"><span class="pd-total">Week total<b>') + fmtDays(total) + WC.L('</b>人天</span>', '</b> person-days</span>') +
-          '<button class="btn" data-act="auto">' + WC.icon('sparkles', 13) + WC.L('从任务自动生成</button></div>', 'Generate from tasks</button></div>') +
+          '<button class="btn" data-act="auto"' + (source.source ? '' : ' disabled') + '>' + WC.icon('sparkles', 13) + WC.esc(autoLabel) + '</button></div>' +
+          sourceLine +
       '</div>' +
       WC.L('<div class="section-title">本周投入明细</div>', '<div class="section-title">This week\'s breakdown</div>') +
       (items.length
         ? WC.L('<div class="table-wrap"><table class="grid"><thead><tr><th>工作内容</th><th style="width:120px">人天</th><th style="width:150px">操作</th></tr></thead><tbody>', '<div class="table-wrap"><table class="grid"><thead><tr><th>Work</th><th style="width:120px">Person-days</th><th style="width:150px">Actions</th></tr></thead><tbody>') + rows + '</tbody></table></div>'
-        : WC.L('<div class="card empty">本周暂无人天记录，可手动添加或点击「从任务自动生成」</div>', '<div class="card empty">No person-day entries this week. Add one or click "Generate from tasks".</div>')) +
+        : '<div class="card empty">' + WC.esc(emptyMsg) + '</div>') +
       WC.L('<div class="pd-add"><input class="input" data-f="desc" placeholder="工作内容，如：需求评审与方案设计">', '<div class="pd-add"><input class="input" data-f="desc" placeholder="Work, e.g. requirements review and design">') +
         WC.L('<input class="input" type="number" data-f="days" min="0.5" max="31" step="0.5" placeholder="人天" value="1">', '<input class="input" type="number" data-f="days" min="0.5" max="31" step="0.5" placeholder="Days" value="1">') +
         '<button class="btn btn-primary" data-act="add">' + WC.icon('plus') + WC.L('添加</button></div>', 'Add</button></div>')
@@ -125,11 +146,17 @@
         })
         return
       }
-      case 'auto':
-        WC.attempt(function () { return store.autoGeneratePersonDays(view.weekStart) })
+      case 'auto': {
+        var source = store.personDaySource(view.weekStart)
+        if (!source.source) {
+          AIPA.toast('error', WC.L('无法自动生成：', 'Cannot auto-generate: ') + source.reason)
+          return
+        }
+        WC.attempt(function () { return store.autoGeneratePersonDays(view.weekStart, { from: source.source }) })
           .then(function (created) { AIPA.toast('success', WC.L('生成了 ', 'Generated ') + created.length + WC.L(' 条人天记录', ' person-day entries')) })
           .catch(function (err) { AIPA.toast('error', WC.L('自动生成失败：', 'Auto-generate failed: ') + WC.errMsg(err)) })
         return
+      }
       default: return
     }
     render()

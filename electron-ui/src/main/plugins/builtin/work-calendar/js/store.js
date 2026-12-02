@@ -41,6 +41,14 @@
     '',
     WC.L('3. 输出要求：', '3. Output:'),
     WC.L('   - 直接输出周报内容，不需要额外的解释说明', '   - Output only the report, with no extra explanation'),
+    '',
+    WC.L('4. 人天分配（机器可读块）：在正文最后附加且仅附加一个块，格式严格如下，正文中不要提及它：', '4. Person-days (machine-readable block): end the reply with exactly one block in this exact format, and do not mention it in the prose:'),
+    '<!--aipa:person-days',
+    '[{"workDesc":"…","days":2},{"workDesc":"…","days":3}]',
+    '-->',
+    WC.L('   - 每个不同的工作方向一条，不是每个任务一条，也不是每天一条', '   - One entry per distinct stream of work — not per task and not per day'),
+    WC.L('   - workDesc 使用与正文相同的语言，是简短名词短语', '   - workDesc is a short noun phrase in the same language as the report'),
+    WC.L('   - days 为 0.5 的倍数，所有条目合计必须正好为 5（一个五天工作周）', '   - days is a number in 0.5 steps and all entries must sum to exactly 5 (a five-day week)'),
   ].join('\n')
 
   var DEFAULT_MONTHLY_PROMPT = [
@@ -290,6 +298,10 @@
         createdAt: nowIso(),
         updatedAt: nowIso(),
       }
+      // The allocation travels with the report it was summarised from.
+      if (report.reportType === 'weekly' && dto.personDays != null) {
+        report.personDays = store.validatePersonDays(dto.personDays)
+      }
       state.reports.push(report)
       return persist('reports').then(function () { return report })
     },
@@ -301,6 +313,14 @@
       if (patch.content !== undefined && !String(patch.content).trim()) fail(WC.L('content 不能为空', 'content is required'))
       if (patch.title !== undefined) report.title = patch.title
       if (patch.content !== undefined) report.content = patch.content
+      // `null` clears it (a regeneration without a valid block); an array replaces it.
+      if (patch.personDays !== undefined && report.reportType === 'weekly') {
+        if (patch.personDays === null || (Array.isArray(patch.personDays) && !patch.personDays.length)) {
+          delete report.personDays
+        } else {
+          report.personDays = store.validatePersonDays(patch.personDays)
+        }
+      }
       report.updatedAt = nowIso()
       return persist('reports').then(function () { return report })
     },
@@ -456,6 +476,47 @@
       if (!(days > 0) || days > 31) fail(WC.L('投入天数必须大于 0 且不超过 31', 'Days must be greater than 0 and at most 31'))
     },
 
+    /**
+     * Strict check for a report's machine-readable allocation. Used both when
+     * extracting the block from a model reply and when persisting it, so an
+     * allocation that does not add up can never reach a report. Returns a code
+     * (not a message) so the caller can stay language-neutral.
+     *
+     * @returns {{ ok: true, entries: Array<{workDesc:string,days:number}>, sum: number }
+     *          | { ok: false, reason: string, index?: number, sum?: number }}
+     */
+    checkPersonDays: function (list) {
+      if (!Array.isArray(list)) return { ok: false, reason: 'not_array' }
+      if (!list.length) return { ok: false, reason: 'empty' }
+      var entries = []
+      var sum = 0
+      for (var i = 0; i < list.length; i++) {
+        var row = list[i]
+        if (!row || typeof row !== 'object' || Array.isArray(row)) return { ok: false, reason: 'entry', index: i }
+        var desc = String(row.workDesc == null ? '' : row.workDesc).trim()
+        if (!desc) return { ok: false, reason: 'desc', index: i }
+        var days = Number(row.days)
+        if (!isFinite(days) || days <= 0 || days > 31) return { ok: false, reason: 'days', index: i }
+        entries.push({ workDesc: desc, days: days })
+        sum += days
+      }
+      if (Math.abs(sum - 5) > 0.5 + 1e-9) return { ok: false, reason: 'sum', sum: Math.round(sum * 10) / 10 }
+      return { ok: true, entries: entries, sum: Math.round(sum * 10) / 10 }
+    },
+
+    /** Same check, throwing a user-facing message on failure. */
+    validatePersonDays: function (list) {
+      var check = store.checkPersonDays(list)
+      if (check.ok) return check.entries
+      var reason = check.reason
+      if (reason === 'not_array') fail(WC.L('人天分配必须是数组', 'The person-days allocation must be an array'))
+      if (reason === 'empty') fail(WC.L('人天分配不能为空', 'The person-days allocation is empty'))
+      if (reason === 'entry') fail(WC.L('第 ' + ((check.index || 0) + 1) + ' 条人天分配格式非法', 'Person-days entry ' + ((check.index || 0) + 1) + ' is malformed'))
+      if (reason === 'desc') fail(WC.L('人天分配的工作内容不能为空', 'A person-days entry needs a work description'))
+      if (reason === 'days') fail(WC.L('人天分配的 days 必须大于 0 且不超过 31', 'Person-days days must be greater than 0 and at most 31'))
+      fail(WC.L('人天分配合计应接近 5 天', 'Person-days entries must sum to about 5'))
+    },
+
     createPersonDay: function (dto) {
       assertMonday(dto.weekStart)
       var desc = String(dto.workDesc || '').trim()
@@ -488,25 +549,83 @@
       return persist('personDays')
     },
 
-    /** Spread 5 workdays evenly over the week's tasks (0.5 steps, min 0.5). */
-    autoGeneratePersonDays: function (weekStart) {
+    /**
+     * Where this week's allocation would come from:
+     *   report — the week's weekly report has a validated `personDays`
+     *   tasks  — no weekly report exists, so the old even task split applies
+     *   null   — neither is available (or entries already exist); `reason` says why
+     */
+    personDaySource: function (weekStart) {
       assertMonday(weekStart)
+      var weekEnd = D.addDays(weekStart, 6)
+      if (store.listPersonDays(weekStart).length > 0) {
+        return {
+          source: null,
+          reason: WC.L('该周已有人天记录，请先删除后重新生成', 'This week already has person-day entries; delete them before regenerating'),
+        }
+      }
+      var report = store.findWeeklyReport(weekStart, weekEnd)
+      if (report) {
+        if (store.checkPersonDays(report.personDays).ok) return { source: 'report', report: report, reason: null }
+        // A report written before the allocation existed carries none. Blocking
+        // the week until it is regenerated would leave someone with an older
+        // report unable to fill in their person-days at all, so the task split
+        // stays available and the view says why it is being used.
+        var olderTasks = state.tasks.filter(function (t) { return spanIntersects(t, weekStart, weekEnd) })
+        if (olderTasks.length) {
+          return {
+            source: 'tasks',
+            report: report,
+            reason: WC.L('本周周报没有有效的人天分配，已改用任务均摊；重新生成周报可获得按报告总结的分配', 'This report has no valid person-days allocation, so the task split will be used; regenerate the report to get an allocation summed from it'),
+          }
+        }
+        return {
+          source: null,
+          reason: WC.L('本周周报没有有效的人天分配，请重新生成周报', 'This week\'s report has no valid person-days allocation; regenerate the report'),
+        }
+      }
+      var tasks = state.tasks.filter(function (t) { return spanIntersects(t, weekStart, weekEnd) })
+      if (tasks.length) return { source: 'tasks', report: null, reason: null }
+      return {
+        source: null,
+        reason: WC.L('本周没有周报，也没有可分配的任务', 'There is no weekly report for this week and no tasks to allocate'),
+      }
+    },
+
+    /**
+     * Write the week's person-days from the report's allocation
+     * (`from: 'report'`, the default) or, for weeks with no report, from the
+     * old even split over tasks (`from: 'tasks'`).
+     */
+    autoGeneratePersonDays: function (weekStart, opts) {
+      assertMonday(weekStart)
+      opts = opts || {}
+      var from = opts.from == null ? 'report' : opts.from
+      if (from !== 'report' && from !== 'tasks') fail(WC.L("from 仅支持 'report' 或 'tasks'", "from must be 'report' or 'tasks'"))
       if (store.listPersonDays(weekStart).length > 0) fail(WC.L('该周已有人天记录，请先删除后重新生成', 'This week already has person-day entries; delete them before regenerating'))
       var weekEnd = D.addDays(weekStart, 6)
-      var tasks = state.tasks
-        .filter(function (t) { return spanIntersects(t, weekStart, weekEnd) })
-        .sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt) })
-      if (!tasks.length) fail(WC.L('本周暂无任务，无法自动生成人天', 'No tasks this week, cannot auto-generate person-days'))
-      var perTask = Math.max(0.5, Math.round((5 / tasks.length) * 2) / 2)
-      var created = tasks.map(function (t) {
-        return {
-          id: WC.uid(),
-          weekStart: weekStart,
-          workDesc: t.description && t.description.trim() ? t.title + WC.L('：', ': ') + t.description.slice(0, 60) : t.title,
-          days: perTask,
-          category: null,
-          createdAt: nowIso(),
-        }
+      var entries
+      if (from === 'report') {
+        var report = store.findWeeklyReport(weekStart, weekEnd)
+        if (!report) fail(WC.L('本周暂无周报，无法从周报生成人天；请先生成周报，或改用任务均摊', 'No weekly report for this week, so there is no allocation to apply; generate the report first, or use the task split'))
+        var check = store.checkPersonDays(report.personDays)
+        if (!check.ok) fail(WC.L('该周报没有有效的人天分配，请重新生成周报后再试', 'This report has no valid person-days allocation; regenerate it and try again'))
+        entries = check.entries
+      } else {
+        var tasks = state.tasks
+          .filter(function (t) { return spanIntersects(t, weekStart, weekEnd) })
+          .sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt) })
+        if (!tasks.length) fail(WC.L('本周暂无任务，无法自动生成人天', 'No tasks this week, cannot auto-generate person-days'))
+        var perTask = Math.max(0.5, Math.round((5 / tasks.length) * 2) / 2)
+        entries = tasks.map(function (t) {
+          return {
+            workDesc: t.description && t.description.trim() ? t.title + WC.L('：', ': ') + t.description.slice(0, 60) : t.title,
+            days: perTask,
+          }
+        })
+      }
+      var created = entries.map(function (e) {
+        return { id: WC.uid(), weekStart: weekStart, workDesc: e.workDesc, days: e.days, category: null, createdAt: nowIso() }
       })
       state.personDays = state.personDays.concat(created)
       return persist('personDays').then(function () { return created })

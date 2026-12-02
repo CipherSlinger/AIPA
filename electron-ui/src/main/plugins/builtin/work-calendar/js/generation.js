@@ -14,6 +14,88 @@
     WC.L('只根据用户消息中提供的素材撰写报告，直接输出 Markdown 格式的报告正文，', 'Write the report only from the material provided in the user message and output the report body directly in Markdown. ') +
     WC.L('不要输出任何前言、说明或结束语。不要执行命令、读取文件或调用任何工具。', 'Do not add any preamble, explanation or closing remarks. Do not run commands, read files or call any tools.')
 
+  /**
+   * The weekly report also carries the person-day allocation, because the
+   * report is the best summary of what the week actually consisted of. It is
+   * appended to the system instructions (not the prompt template) so a user's
+   * custom weekly template still gets it. Monthly reports never emit a block.
+   */
+  var WEEKLY_INSTRUCTIONS =
+    WC.L('对于周报，在 Markdown 正文结束后附加且仅附加一个机器可读的人天分配块，',
+      'For a weekly report, append exactly one machine-readable person-days block after the Markdown body, ') +
+    WC.L('格式严格如下（块内是 JSON 数组）：<!--aipa:person-days 换行 [{"workDesc":"…","days":2}] 换行 -->。',
+      'in exactly this format (the block contains a JSON array): <!--aipa:person-days, a newline, [{"workDesc":"…","days":2}], a newline, then -->. ') +
+    WC.L('按不同的工作方向列条目，不是按任务、也不是按天；workDesc 是简短名词短语，使用与报告正文相同的语言；',
+      'List one entry per distinct stream of work — not per task and not per day; workDesc is a short noun phrase in the same language as the report; ') +
+    WC.L('days 为 0.5 的倍数，所有条目合计必须正好为 5（一个五天工作周）。正文中不要提及这个块。',
+      'days is a number in 0.5 steps and all entries must sum to exactly 5 (a five-day week). Do not mention this block in the prose.')
+
+  function instructionsFor(reportType) {
+    return reportType === 'weekly' ? INSTRUCTIONS + '\n\n' + WEEKLY_INSTRUCTIONS : INSTRUCTIONS
+  }
+
+  var PERSON_DAYS_BLOCK = /<!--\s*aipa:person-days\s*([\s\S]*?)-->/g
+
+  /** Strip every complete person-days block and collapse the gap it leaves. */
+  function stripPersonDaysBlocks(text) {
+    return String(text == null ? '' : text)
+      .replace(/<!--\s*aipa:person-days\s*[\s\S]*?-->/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  }
+
+  /**
+   * Parse the last valid person-days block. The model may echo examples or get
+   * chatty, so every block is considered newest-first; a malformed one is
+   * skipped rather than failing the report. All blocks are stripped from the
+   * prose whether or not one is valid, so exports and previews never show
+   * machine markup.
+   *
+   * @returns {{ ok: true, entries: Array<{workDesc:string,days:number}>, total: number, content: string }
+   *          | { ok: false, reason: string, content: string, detail?: object }}
+   */
+  function extractPersonDays(text) {
+    var raw = String(text == null ? '' : text)
+    var blocks = []
+    var m
+    PERSON_DAYS_BLOCK.lastIndex = 0
+    while ((m = PERSON_DAYS_BLOCK.exec(raw)) !== null) blocks.push(m[1])
+    var content = stripPersonDaysBlocks(raw)
+    if (!blocks.length) return { ok: false, reason: 'no_block', content: content }
+    var lastFailure = null
+    for (var i = blocks.length - 1; i >= 0; i--) {
+      var parsed
+      try {
+        parsed = JSON.parse(blocks[i].trim())
+      } catch (err) {
+        if (!lastFailure) lastFailure = { reason: 'json' }
+        continue
+      }
+      var check = store.checkPersonDays(parsed)
+      if (check.ok) return { ok: true, entries: check.entries, total: check.sum, content: content }
+      if (!lastFailure) lastFailure = check
+    }
+    return { ok: false, reason: lastFailure.reason, detail: lastFailure, content: content }
+  }
+
+  /** Live stream text without a complete or still-streaming person-days block. */
+  function displayReportText(text) {
+    var s = stripPersonDaysBlocks(text)
+    var cut = s.search(/<!--\s*aipa/i)
+    if (cut !== -1) s = s.slice(0, cut)
+    return s.replace(/\s+$/, '')
+  }
+
+  var PERSON_DAYS_FAIL_REASON = {
+    json: WC.L('周报已保存，但人天分配块不是合法 JSON，已丢弃。', 'The report was saved, but its person-days block was not valid JSON and was discarded.'),
+    not_array: WC.L('周报已保存，但人天分配块不是数组，已丢弃。', 'The report was saved, but its person-days block was not an array and was discarded.'),
+    empty: WC.L('周报已保存，但人天分配块为空，已丢弃。', 'The report was saved, but its person-days block was empty and was discarded.'),
+    entry: WC.L('周报已保存，但有一条人天分配格式非法，整块已丢弃。', 'The report was saved, but one person-days entry was malformed; the whole block was discarded.'),
+    desc: WC.L('周报已保存，但有一条人天分配缺少工作内容，整块已丢弃。', 'The report was saved, but one person-days entry had no work description; the whole block was discarded.'),
+    days: WC.L('周报已保存，但有一条人天分配的天数不在 0–31 之间，整块已丢弃。', 'The report was saved, but a person-days entry was outside 0–31 days; the whole block was discarded.'),
+    sum: WC.L('周报已保存，但人天分配合计不在 5 天附近，整块已丢弃。', 'The report was saved, but its person-days allocation did not sum to about 5; the whole block was discarded.'),
+  }
+
   var busy = false
   var busyListeners = []
 
@@ -171,8 +253,9 @@
 
       var pending = null
       function render(text) {
-        // Coalesce rapid deltas into one paint per frame
-        pending = text
+        // Coalesce rapid deltas into one paint per frame; the person-days block
+        // is machine markup, so keep it out of the live preview too.
+        pending = displayReportText(text)
         requestAnimationFrame(function () {
           if (pending === null) return
           var stick = bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 24
@@ -196,7 +279,7 @@
         var template = reportType === 'weekly' ? settings.weeklyPrompt : settings.monthlyPrompt
         job = AIPA.ai.generate({
           prompt: fillTemplate(template, from + WC.L(' 至 ', ' to ') + to, material.text),
-          instructions: INSTRUCTIONS,
+          instructions: instructionsFor(reportType),
           model: model,
           onDelta: function (text) {
             setStatus(WC.L('AI 正在撰写', 'AI is writing') + typeLabel + '...')
@@ -208,13 +291,31 @@
       }).then(function (text) {
         var content = String(text || '').trim()
         if (!content) throw new Error(WC.L('生成内容为空，请重试', 'Generated content is empty, please retry'))
+        var allocation = null
+        if (reportType === 'weekly') {
+          allocation = extractPersonDays(content)
+          content = allocation.content
+          if (!content) throw new Error(WC.L('生成内容为空，请重试', 'Generated content is empty, please retry'))
+          if (!allocation.ok && allocation.reason !== 'no_block') {
+            // Record why the allocation was rejected, then carry on: the report
+            // itself is still useful. Never rescale a wrong allocation.
+            console.warn('[work-calendar] person-days block discarded:', allocation.reason, allocation.detail || '')
+            AIPA.toast('warning', PERSON_DAYS_FAIL_REASON[allocation.reason] ||
+              WC.L('人天分配块无效，已丢弃。', 'The person-days block was invalid and has been discarded.'))
+          }
+        }
         if (opts.existingId) {
-          return store.updateReport(opts.existingId, { content: content }).then(function (r) {
+          var patch = { content: content }
+          // Regenerating replaces both halves; no valid block clears the old one.
+          if (reportType === 'weekly') patch.personDays = allocation.ok ? allocation.entries : null
+          return store.updateReport(opts.existingId, patch).then(function (r) {
             AIPA.toast('success', typeLabel + WC.L('已重新生成并更新', 'Regenerated and updated'))
             return r
           })
         }
-        return store.createReport({ reportType: reportType, title: title, periodStart: from, periodEnd: to, content: content })
+        var dto = { reportType: reportType, title: title, periodStart: from, periodEnd: to, content: content }
+        if (reportType === 'weekly' && allocation.ok) dto.personDays = allocation.entries
+        return store.createReport(dto)
           .then(function (r) {
             AIPA.toast('success', typeLabel + WC.L('已生成并保存到历史报告', 'Generated and saved to report history'))
             return r
@@ -486,5 +587,8 @@
     regenerate: regenerate,
     pullSourcesForPeriod: pullSourcesForPeriod,
     buildMaterialText: buildMaterialText,
+    extractPersonDays: extractPersonDays,
+    displayReportText: displayReportText,
+    instructionsFor: instructionsFor,
   }
 })()

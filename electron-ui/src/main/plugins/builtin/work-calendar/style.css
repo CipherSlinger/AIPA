@@ -367,6 +367,8 @@ table.grid tr:hover td { background: var(--hover); }
 .pd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .pd-total { font-size: 13px; color: var(--text-2); }
 .pd-total b { color: var(--accent-strong); font-size: 18px; margin: 0 2px; }
+.pd-source { flex-basis: 100%; font-size: 11.5px; color: var(--muted); }
+.pd-source-off { color: var(--danger); }
 .pd-add { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin-top: 12px; }
 .pd-week { background: var(--surface); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
 .pd-week-head { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 8px; }
