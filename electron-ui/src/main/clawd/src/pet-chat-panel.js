@@ -9,7 +9,12 @@
  *     (there is no Markdown pipeline: prose is pre-wrapped text, fences become
  *     <pre> blocks, everything else is literal);
  *   - tool calls as one quiet line each: "running <tool>" → "used <tool>",
- *     never a card;
+ *     never a card, with a collapsed one-line result preview beneath the line
+ *     that expands to the full text (binary output is a placeholder, not
+ *     mojibake);
+ *   - file diffs as collapsed cards (path, +added/−removed) that expand to the
+ *     unified diff in monospace, read-only, with an edit permission card placed
+ *     after the diff it refers to;
  *   - three compact answer cards, appended in conversation order: a permission
  *     request (允许 / 始终允许 / 拒绝), a question (single choice, multi choice,
  *     free text) and a plan approval (批准 / 驳回). Every decision goes through
@@ -19,7 +24,7 @@
  *
  * What this panel still deliberately does NOT do (the honest boundary):
  *   - no Markdown beyond fenced code blocks;
- *   - no tool cards, diffs, patch previews or file previews;
+ *   - no file editing, applying or re-running: results and diffs are previews;
  *   - no terminal, no @-mentions, no attachments;
  *   - no model/persona pickers, no session management.
  *
@@ -76,7 +81,7 @@
       stop: "Stop",
       stopping: "Stopping…",
       composerHint: "Enter to send · Shift+Enter for a new line",
-      readOnly: "Talk & answer · diffs and tools open in AIPA",
+      readOnly: "Talk & answer · results and diffs are read-only · edit in AIPA",
       openAipa: "Open AIPA",
       emptyTitle: "Start a conversation",
       emptySub: "The turn runs in AIPA's own conversation, so it is here when you open the app.",
@@ -130,6 +135,16 @@
       openUrlHint: "Open this link in AIPA to finish the sign-in.",
       showAllLines: "Show all {n} lines",
       showLess: "Show less",
+      showResult: "Show result",
+      hideResult: "Hide result",
+      resultEmpty: "No output",
+      resultTruncated: "… {n} more lines not shown",
+      resultBinary: "Binary output ({n} bytes) — not shown",
+      resultImage: "Image output — not shown here",
+      showDiff: "Show diff",
+      hideDiff: "Hide diff",
+      turnChanges: "Turn changes",
+      diffTruncated: "… diff truncated by the engine",
     },
     zh: {
       eyebrow: "对话",
@@ -141,7 +156,7 @@
       stop: "停止",
       stopping: "正在停止…",
       composerHint: "Enter 发送 · Shift+Enter 换行",
-      readOnly: "对话与回答 · 差异与工具仍在 AIPA",
+      readOnly: "对话与回答 · 结果与差异只读 · 修改请在 AIPA",
       openAipa: "打开 AIPA",
       emptyTitle: "开始一段对话",
       emptySub: "这一轮在 AIPA 自己的会话里运行，打开应用时也会在这里。",
@@ -195,6 +210,16 @@
       openUrlHint: "请在 AIPA 中打开下面的链接完成登录。",
       showAllLines: "展开全部 {n} 行",
       showLess: "收起",
+      showResult: "展开结果",
+      hideResult: "收起结果",
+      resultEmpty: "无输出",
+      resultTruncated: "… 还有 {n} 行未显示",
+      resultBinary: "二进制输出（{n} 字节），不显示",
+      resultImage: "图片输出，不在此显示",
+      showDiff: "展开差异",
+      hideDiff: "收起差异",
+      turnChanges: "本轮改动",
+      diffTruncated: "… 差异已被引擎截断",
     },
     ko: {
       eyebrow: "대화",
@@ -206,7 +231,7 @@
       stop: "중지",
       stopping: "중지 중…",
       composerHint: "Enter 전송 · Shift+Enter 줄바꿈",
-      readOnly: "대화와 응답 · 변경과 도구는 AIPA에서",
+      readOnly: "대화와 응답 · 결과와 변경은 읽기 전용 · 편집은 AIPA에서",
       openAipa: "AIPA 열기",
       emptyTitle: "대화를 시작하세요",
       emptySub: "턴은 AIPA의 대화에서 실행되므로 앱을 열 때도 여기에 있습니다.",
@@ -260,6 +285,16 @@
       openUrlHint: "로그인을 마치려면 AIPA에서 아래 링크를 여세요.",
       showAllLines: "전체 {n}줄 보기",
       showLess: "접기",
+      showResult: "결과 펼치기",
+      hideResult: "결과 접기",
+      resultEmpty: "출력 없음",
+      resultTruncated: "… {n}줄 더 표시되지 않음",
+      resultBinary: "바이너리 출력({n} 바이트) — 표시하지 않음",
+      resultImage: "이미지 출력 — 여기서 표시하지 않음",
+      showDiff: "변경 펼치기",
+      hideDiff: "변경 접기",
+      turnChanges: "이번 턴 변경",
+      diffTruncated: "… 엔진이 변경 내용을 잘랐습니다",
     },
   };
 
@@ -267,6 +302,11 @@
   // reaches it (620 - PANEL_TOP - PANEL_BOTTOM = 594) so a conversation has room
   // to breathe while the menu's own geometry still owns the clamp.
   var CHAT_CONTENT_MIN = 594;
+  // A tool result is a preview, not a transcript: the collapsed line is one
+  // clipped line, and the expanded block stops at 400 lines with an explicit
+  // "not shown" line instead of growing without bound.
+  var RESULT_PREVIEW_CHARS = 160;
+  var RESULT_MAX_LINES = 400;
 
   function mount(host, options) {
     var hostOptions = options || {};
@@ -313,6 +353,10 @@
       // order. They are conversation content like a message: they decide the
       // empty state, the composer lock and what an external resolution retires.
       answers: [],
+      // File diffs the engine has reported this conversation. They are
+      // conversation content like a message or an answer card: read-only and
+      // painted in arrival order.
+      diffs: [],
       // A request main kept while this menu was closed, handed over by
       // `pet-chat:history`. Consumed once by the boot paint.
       pendingSeed: null,
@@ -474,6 +518,369 @@
       }
     }
 
+    // ── Tool results ──────────────────────────────────────────────────────────
+    // A result is a read-only companion to its "used <tool>" line: the first
+    // line collapsed, the full text behind a quiet toggle. Anything that does
+    // not decode as text is a placeholder; the panel never paints mojibake.
+    function byteLength(text) {
+      try {
+        if (typeof TextEncoder === "function") return new TextEncoder().encode(text).length;
+      } catch (err) { /* fall through */ }
+      return String(text || "").length;
+    }
+    // Shell output often carries ANSI colour codes. They are not text the user
+    // can read, so drop the control sequences rather than paint stray escapes;
+    // genuine binary data still trips `looksBinary` below.
+    function stripControlSequences(text) {
+      return String(text || "")
+        .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "")
+        .replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g, "")
+        .replace(/\u001b/g, "");
+    }
+    function looksBinary(text) {
+      var value = String(text || "");
+      if (!value) return false;
+      var sample = value.length > 4096 ? value.slice(0, 4096) : value;
+      var bad = 0;
+      for (var i = 0; i < sample.length; i++) {
+        var code = sample.charCodeAt(i);
+        if (code === 0) return true;
+        if ((code < 9) || (code > 13 && code < 32) || code === 0xfffd) bad++;
+      }
+      return bad / sample.length > 0.02;
+    }
+    function decodeResult(content) {
+      var text = "";
+      var images = 0;
+      if (typeof content === "string") {
+        text = content;
+      } else if (Array.isArray(content)) {
+        var pieces = [];
+        for (var i = 0; i < content.length; i++) {
+          var block = content[i];
+          if (typeof block === "string") pieces.push(block);
+          else if (isObject(block)) {
+            if (block.type === "image") images++;
+            else if (typeof block.text === "string") pieces.push(block.text);
+          }
+        }
+        text = pieces.join("\n");
+      } else if (typeof content === "number" || typeof content === "boolean") {
+        text = String(content);
+      } else if (isObject(content)) {
+        try { text = JSON.stringify(content, null, 2); } catch (err) { text = String(content); }
+      }
+      text = stripControlSequences(text);
+      return { text: text, images: images, binary: looksBinary(text) };
+    }
+    function toolResultPart(content, isError) {
+      var decoded = decodeResult(content);
+      return {
+        text: decoded.text,
+        images: decoded.images,
+        binary: decoded.binary,
+        isError: isError === true,
+        expanded: false,
+      };
+    }
+    function appendToolResult(container, part, message) {
+      var result = part.result;
+      if (!result) return;
+      if (!result.text && !result.images) return;
+      var wrap = make("div", "tool-result" + (result.isError ? " is-error" : ""));
+      if (result.binary || (!result.text && result.images)) {
+        var placeholder = result.binary
+          ? fmt(t().resultBinary, { n: byteLength(result.text) })
+          : t().resultImage;
+        wrap.appendChild(make("div", "tool-result-preview is-binary", placeholder));
+        container.appendChild(wrap);
+        return;
+      }
+      var lines = result.text.split("\n");
+      var firstLine = lines[0] || "";
+      if (!firstLine.trim()) {
+        for (var i = 0; i < lines.length; i++) {
+          if (lines[i].trim()) { firstLine = lines[i]; break; }
+        }
+      }
+      firstLine = firstLine.trim();
+      var previewText = firstLine
+        ? (firstLine.length > RESULT_PREVIEW_CHARS ? firstLine.slice(0, RESULT_PREVIEW_CHARS) + "…" : firstLine)
+        : t().resultEmpty;
+      var head = make("div", "tool-result-head");
+      var preview = make("span", "tool-result-preview", previewText);
+      preview.title = previewText;
+      head.appendChild(preview);
+      var toggle = make("button", "tool-result-toggle", result.expanded ? "▾" : "▸");
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", result.expanded ? "true" : "false");
+      toggle.setAttribute("aria-label", result.expanded ? t().hideResult : t().showResult);
+      toggle.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        result.expanded = !result.expanded;
+        renderAssistant(message);
+      });
+      head.appendChild(toggle);
+      wrap.appendChild(head);
+      if (result.expanded) {
+        var shown = lines.length > RESULT_MAX_LINES ? lines.slice(0, RESULT_MAX_LINES) : lines;
+        var body = make("div", "tool-result-body");
+        body.appendChild(make("pre", "tool-result-pre", shown.join("\n")));
+        if (lines.length > RESULT_MAX_LINES) {
+          body.appendChild(make("div", "tool-result-more",
+            fmt(t().resultTruncated, { n: lines.length - RESULT_MAX_LINES })));
+        }
+        wrap.appendChild(body);
+      }
+      container.appendChild(wrap);
+    }
+
+    // ── Diff cards ────────────────────────────────────────────────────────────
+    // A patch is conversation content like a message: one collapsed card per
+    // changed file, read-only. Nothing here applies, saves or re-runs an edit.
+    function countDiffLines(diff) {
+      var added = 0;
+      var removed = 0;
+      var lines = String(diff || "").split("\n");
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (line.indexOf("+++") === 0 || line.indexOf("---") === 0) continue;
+        if (line.charAt(0) === "+") added++;
+        else if (line.charAt(0) === "-") removed++;
+      }
+      return { added: added, removed: removed };
+    }
+    function pathFromGitLine(line) {
+      var match = /\sb\/(.+)$/.exec(line);
+      return match ? match[1].trim() : "";
+    }
+    function pathFromMarker(line) {
+      var value = line.slice(4).trim();
+      if (!value || value === "/dev/null") return "";
+      if (value.indexOf("b/") === 0 || value.indexOf("a/") === 0) value = value.slice(2);
+      return value;
+    }
+    function splitTurnDiff(diff) {
+      var lines = String(diff || "").split("\n");
+      var sections = [];
+      var current = null;
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (line.indexOf("diff --git ") === 0) {
+          if (current) sections.push(current);
+          current = { path: pathFromGitLine(line), lines: [] };
+          continue;
+        }
+        if (!current) current = { path: "", lines: [] };
+        current.lines.push(line);
+        if (!current.path && line.indexOf("+++ ") === 0) current.path = pathFromMarker(line);
+        else if (!current.path && line.indexOf("--- ") === 0) current.path = pathFromMarker(line);
+      }
+      if (current) sections.push(current);
+      var out = [];
+      for (var j = 0; j < sections.length; j++) {
+        var text = sections[j].lines.join("\n");
+        if (!text.trim()) continue;
+        var stats = countDiffLines(text);
+        out.push({
+          path: sections[j].path || t().turnChanges,
+          diff: text,
+          added: stats.added,
+          removed: stats.removed,
+        });
+      }
+      return out;
+    }
+    function diffLineClass(line) {
+      if (line.indexOf("@@") === 0) return "diff-line is-hunk";
+      if (line.indexOf("diff --git") === 0 || line.indexOf("index ") === 0 ||
+          line.indexOf("--- ") === 0 || line.indexOf("+++ ") === 0) return "diff-line is-meta";
+      if (line.charAt(0) === "+") return "diff-line is-add";
+      if (line.charAt(0) === "-") return "diff-line is-del";
+      return "diff-line is-ctx";
+    }
+    function paintDiffBody(card) {
+      var body = card._body;
+      if (!body) return;
+      body.textContent = "";
+      var lines = String(card.diff || "").split("\n");
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        body.appendChild(make("div", diffLineClass(line), line === "" ? " " : line));
+      }
+      if (card.truncated) body.appendChild(make("div", "diff-truncated", t().diffTruncated));
+    }
+    function setDiffExpanded(card, open) {
+      card.expanded = !!open;
+      if (!card._body) return;
+      card._body.hidden = !card.expanded;
+      card._toggle.textContent = card.expanded ? "▾" : "▸";
+      card._toggle.setAttribute("aria-expanded", card.expanded ? "true" : "false");
+      card._toggle.setAttribute("aria-label", card.expanded ? t().hideDiff : t().showDiff);
+      if (card.expanded) paintDiffBody(card);
+    }
+    function paintDiffCard(card) {
+      if (!card._node) return;
+      card._path.textContent = card.path || t().turnChanges;
+      card._path.title = card.path || "";
+      card._stats.textContent = "";
+      card._stats.appendChild(make("span", "diff-stat is-add", "+" + card.added));
+      card._stats.appendChild(make("span", "diff-stat is-del", "-" + card.removed));
+      setDiffExpanded(card, card.expanded);
+    }
+    function buildDiffCardNode(card) {
+      var node = make("div", "diff-card");
+      node.setAttribute("role", "group");
+      var head = make("div", "diff-head");
+      var toggle = make("button", "diff-toggle", "▸");
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-label", t().showDiff);
+      head.appendChild(toggle);
+      var pathEl = make("span", "diff-path", card.path || t().turnChanges);
+      pathEl.title = card.path || "";
+      head.appendChild(pathEl);
+      var stats = make("span", "diff-stats");
+      head.appendChild(stats);
+      node.appendChild(head);
+      var body = make("div", "diff-body");
+      body.hidden = true;
+      node.appendChild(body);
+      card._node = node;
+      card._head = head;
+      card._path = pathEl;
+      card._stats = stats;
+      card._body = body;
+      card._toggle = toggle;
+      toggle.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        setDiffExpanded(card, !card.expanded);
+      });
+      head.addEventListener("click", function (event) {
+        if (event.target === toggle) return;
+        event.preventDefault();
+        setDiffExpanded(card, !card.expanded);
+      });
+      return node;
+    }
+    function findDiffCard(key) {
+      for (var i = 0; i < state.diffs.length; i++) {
+        if (state.diffs[i].key === key) return state.diffs[i];
+      }
+      return null;
+    }
+    function latestEditPermissionNode(itemId, path) {
+      var fallback = null;
+      for (var i = state.answers.length - 1; i >= 0; i--) {
+        var answer = state.answers[i];
+        if (!answer.isEdit || !answer._node || answer._node.parentNode !== listEl) continue;
+        // Prefer the approval that names the same item, then the same path.
+        if (itemId && answer.editItemId && answer.editItemId === itemId) return answer._node;
+        if (path && answer.editPath && answer.editPath === path) return answer._node;
+        if (!fallback) fallback = answer._node;
+      }
+      return fallback;
+    }
+    function insertDiffNode(node, itemId, path) {
+      // An edit approval must be read after the change it approves. The engine
+      // usually sends the patch snapshot first, but that order is not promised
+      // by the protocol, so a late diff is placed before the matching card (and,
+      // failing that, before the most recent edit approval).
+      var before = latestEditPermissionNode(itemId, path);
+      if (before) listEl.insertBefore(node, before);
+      else listEl.appendChild(node);
+      listEl.hidden = false;
+      emptyEl.hidden = true;
+    }
+    function upsertDiffCard(key, path, diff, truncated, turnId, source, itemId) {
+      var card = findDiffCard(key);
+      var stats = countDiffLines(diff);
+      if (!card) {
+        card = {
+          key: key,
+          path: path,
+          diff: diff,
+          added: stats.added,
+          removed: stats.removed,
+          truncated: truncated === true,
+          turnId: turnId || "",
+          source: source || "patch",
+          expanded: false,
+          _node: null,
+          _head: null,
+          _path: null,
+          _stats: null,
+          _body: null,
+          _toggle: null,
+        };
+        state.diffs.push(card);
+        card._node = buildDiffCardNode(card);
+        insertDiffNode(card._node, itemId, path);
+      } else {
+        card.path = path;
+        card.diff = diff;
+        card.added = stats.added;
+        card.removed = stats.removed;
+        card.truncated = truncated === true;
+        card.turnId = turnId || card.turnId;
+      }
+      paintDiffCard(card);
+      return card;
+    }
+    function removeDiffCard(card) {
+      if (!card) return;
+      var index = state.diffs.indexOf(card);
+      if (index !== -1) state.diffs.splice(index, 1);
+      if (card._node && card._node.parentNode) card._node.parentNode.removeChild(card._node);
+      card._node = null;
+    }
+    function removeTurnDiffCards(turnId) {
+      if (!turnId) return;
+      for (var i = state.diffs.length - 1; i >= 0; i--) {
+        var card = state.diffs[i];
+        if (card.source === "turn" && card.turnId === turnId) removeDiffCard(card);
+      }
+    }
+    function applyPatchUpdate(payload) {
+      var changes = Array.isArray(payload.changes) ? payload.changes : [];
+      var turnId = typeof payload.turnId === "string" ? payload.turnId : "";
+      var itemId = typeof payload.itemId === "string" ? payload.itemId : "";
+      for (var i = 0; i < changes.length; i++) {
+        var change = isObject(changes[i]) ? changes[i] : {};
+        var path = typeof change.path === "string" ? change.path : "";
+        var diff = typeof change.diff === "string" ? change.diff : "";
+        if (!path || !diff) continue;
+        // Per-file snapshots are authoritative; drop a same-turn aggregate card
+        // so one edit is never painted twice.
+        removeTurnDiffCards(turnId);
+        upsertDiffCard("patch:" + itemId + ":" + path, path, diff,
+          change.truncated === true, turnId, "patch", itemId);
+      }
+    }
+    function hasPatchCardsForTurn(turnId) {
+      if (!turnId) return false;
+      for (var i = 0; i < state.diffs.length; i++) {
+        if (state.diffs[i].source === "patch" && state.diffs[i].turnId === turnId) return true;
+      }
+      return false;
+    }
+    function applyTurnDiff(payload) {
+      var diff = typeof payload.diff === "string" ? payload.diff : "";
+      var turnId = typeof payload.turnId === "string" ? payload.turnId : "";
+      if (!diff || hasPatchCardsForTurn(turnId)) return;
+      var sessionId = typeof payload.sessionId === "string" ? payload.sessionId : "";
+      var files = splitTurnDiff(diff);
+      var base = "turn:" + (turnId || sessionId || "turn");
+      for (var i = 0; i < files.length; i++) {
+        // Key by path, not position: a later snapshot may reorder or grow the
+        // file list, and the same file must update its existing card.
+        upsertDiffCard(base + ":" + files[i].path,
+          files[i].path, files[i].diff, payload.truncated === true, turnId, "turn", "");
+      }
+    }
+
     // ── Message nodes ─────────────────────────────────────────────────────────
     function buildNoticeNode(message) {
       var node = document.createElement("div");
@@ -513,6 +920,9 @@
           line.appendChild(dot);
           line.appendChild(label);
           body.appendChild(line);
+          // The result belongs under the line it answers, collapsed to one
+          // clipped line until the user asks for the text.
+          appendToolResult(body, part, message);
         }
       }
     }
@@ -546,6 +956,10 @@
       var node = buildMessageNode(message);
       message._node = node;
       listEl.appendChild(node);
+      // A conversation that started empty must reveal the list the moment it
+      // gains its first row; `showEmpty` is the only other place that toggles
+      // this, and it is not called on every append.
+      listEl.hidden = false;
       emptyEl.hidden = true;
       if (stick) scrollToEnd(true);
       return node;
@@ -556,7 +970,7 @@
       if (index !== -1) state.messages.splice(index, 1);
       if (message._node && message._node.parentNode) message._node.parentNode.removeChild(message._node);
       message._node = null;
-      if (!state.messages.length && !state.answers.length) showEmpty();
+      if (!state.messages.length && !state.answers.length && !state.diffs.length) showEmpty();
     }
     function clearError() {
       removeMessage(state.errorNotice);
@@ -670,6 +1084,7 @@
       state.current = null;
       state.answers.push(request);
       listEl.appendChild(request._node);
+      listEl.hidden = false;
       emptyEl.hidden = true;
       updateComposer();
       scrollToEnd(true);
@@ -798,12 +1213,26 @@
     function buildPermissionCard(payload) {
       var toolName = typeof payload.toolName === "string" && payload.toolName ? payload.toolName : "tool";
       var title = typeof payload.title === "string" && payload.title ? payload.title : toolName;
+      var toolInput = isObject(payload.toolInput) ? payload.toolInput : {};
       var target = permissionTarget(payload);
       var request = {
         kind: "permission",
         sessionId: answerSessionId(payload),
         requestId: answerRequestId(payload),
         status: "pending",
+        // An edit approval must sit after the diff it approves. The diff
+        // inserter looks for this flag on the card.
+        isEdit: /^(Edit|Write|MultiEdit|apply_patch)$/i.test(toolName) ||
+          !!toolInput.file_path || !!toolInput.path || !!toolInput.itemId || !!toolInput.grantRoot ||
+          /file change|patch|edit|write/i.test(title),
+        // The patch event names the same item (and often the same path); keep
+        // both so a late diff can be placed before *its* approval.
+        editItemId: typeof toolInput.itemId === "string" ? toolInput.itemId : "",
+        editPath: typeof toolInput.file_path === "string"
+          ? toolInput.file_path
+          : typeof toolInput.path === "string"
+            ? toolInput.path
+            : (typeof toolInput.grantRoot === "string" ? toolInput.grantRoot : ""),
         _node: null,
         _actions: null,
         _status: null,
@@ -1408,11 +1837,22 @@
       return kind === "permission" || kind === "elicitation" || kind === "plan" ? kind : "";
     }
     function buildStaleCard(kind, payload) {
+      var staleInput = isObject(payload.toolInput) ? payload.toolInput : {};
+      var staleTool = typeof payload.toolName === "string" ? payload.toolName : "";
       var request = {
         kind: kind,
         sessionId: answerSessionId(payload),
         requestId: answerRequestId(payload),
         status: "stale",
+        isEdit: kind === "permission" &&
+          (/^(Edit|Write|MultiEdit|apply_patch)$/i.test(staleTool) ||
+            !!staleInput.file_path || !!staleInput.path || !!staleInput.itemId || !!staleInput.grantRoot),
+        editItemId: typeof staleInput.itemId === "string" ? staleInput.itemId : "",
+        editPath: typeof staleInput.file_path === "string"
+          ? staleInput.file_path
+          : typeof staleInput.path === "string"
+            ? staleInput.path
+            : (typeof staleInput.grantRoot === "string" ? staleInput.grantRoot : ""),
         _node: null,
         _actions: null,
         _status: null,
@@ -1472,7 +1912,7 @@
       else parts.push({ type: "text", text: text });
       scheduleRender();
     }
-    function markToolDone(toolId) {
+    function markToolDone(toolId, result) {
       if (!toolId) return false;
       for (var i = state.messages.length - 1; i >= 0; i--) {
         var message = state.messages[i];
@@ -1481,6 +1921,7 @@
         for (var j = parts.length - 1; j >= 0; j--) {
           if (parts[j].type === "tool" && parts[j].id === toolId && !parts[j].done) {
             parts[j].done = true;
+            if (result) parts[j].result = result;
             // The issuing assistant block may not be the one currently
             // streaming (a turn can contain several), but its line still has
             // to stop claiming it is running.
@@ -1605,7 +2046,7 @@
       return t().engineUnavailable;
     }
     function showEmpty() {
-      var hasContent = state.messages.length > 0 || state.answers.length > 0;
+      var hasContent = state.messages.length > 0 || state.answers.length > 0 || state.diffs.length > 0;
       listEl.hidden = !hasContent;
       emptyEl.hidden = hasContent;
       if (hasContent) return;
@@ -1771,6 +2212,7 @@
       if (state.closing || state.running || state.stopping || pendingAnswerCount() > 0) return;
       state.messages = [];
       state.answers = [];
+      state.diffs = [];
       state.pendingSeed = null;
       state.current = null;
       state.sessionId = "";
@@ -1815,7 +2257,18 @@
         }
         case "toolResult": {
           var result = isObject(payload.event) ? payload.event : {};
-          markToolDone(typeof result.tool_use_id === "string" ? result.tool_use_id : "");
+          markToolDone(
+            typeof result.tool_use_id === "string" ? result.tool_use_id : "",
+            toolResultPart(result.content, result.is_error === true),
+          );
+          break;
+        }
+        case "patchUpdated": {
+          applyPatchUpdate(payload);
+          break;
+        }
+        case "turnDiffUpdated": {
+          applyTurnDiff(payload);
           break;
         }
         case "messageEnd":
@@ -1970,6 +2423,7 @@
       // This is the boot paint (history has no pending answer cards). Start with
       // an empty card list so a stale card can never outlive a reload.
       state.answers = [];
+      state.diffs = [];
       listEl.textContent = "";
       for (var i = 0; i < state.messages.length; i++) {
         var message = state.messages[i];
