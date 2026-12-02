@@ -161,16 +161,83 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
   reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
 });
 
-// History. Same read and same `session:<id>` hand-off as the hosted page.
+// History. The same `session:list` read and `session:<id>` hand-off as the
+// hosted page, plus the three row edits the main process already owns:
+// `session:rename`, `session:delete` (the trash move) and the one pair that
+// puts a deleted row back. Archiving is not a session write at all — it is the
+// renderer's own `archivedSessions` preference, so it travels through the same
+// `prefs:get` / `prefs:set` pair the Archive surface reads. No new channel.
+var HISTORY_ID = /^[A-Za-z0-9_-]+$/;
+var archivedWrites = Promise.resolve();
+
+function historyIds(value) {
+  return Array.isArray(value) ? value.filter(function (id) {
+    return typeof id === "string" && HISTORY_ID.test(id);
+  }) : [];
+}
+
+function writeArchived(sessionId, archived) {
+  // Serialize the read-modify-write so two quick toggles cannot both start from
+  // the same list and drop one another's change.
+  archivedWrites = archivedWrites.catch(function () {}).then(function () {
+    return ipcRenderer.invoke("prefs:get", "archivedSessions").then(function (current) {
+      var list = historyIds(current);
+      var has = list.indexOf(sessionId) !== -1;
+      var want = archived === true;
+      if (want === has) return list;
+      var next = want ? list.concat([sessionId]) : list.filter(function (id) {
+        return id !== sessionId;
+      });
+      return ipcRenderer.invoke("prefs:set", "archivedSessions", next).then(function () {
+        return next;
+      });
+    });
+  });
+  return archivedWrites;
+}
+
 contextBridge.exposeInMainWorld("historyPanelAPI", {
-  load: () => ipcRenderer.invoke("session:list").then(function (rows) {
-    return Array.isArray(rows) ? rows : [];
+  load: () => Promise.all([
+    ipcRenderer.invoke("session:list"),
+    ipcRenderer.invoke("prefs:get", "archivedSessions"),
+  ]).then(function (result) {
+    return {
+      sessions: Array.isArray(result[0]) ? result[0] : [],
+      archived: historyIds(result[1]),
+    };
   }).catch(function () {
-    return [];
+    return { sessions: [], archived: [] };
   }),
+  rename: (sessionId, title) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    var name = typeof title === "string" ? title.trim() : "";
+    if (!HISTORY_ID.test(id) || !name) return Promise.resolve(false);
+    return ipcRenderer.invoke("session:rename", { sessionId: id, title: name.slice(0, 400) })
+      .then(function (ok) { return ok === true; })
+      .catch(function () { return false; });
+  },
+  setArchived: (sessionId, archived) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    if (!HISTORY_ID.test(id)) return Promise.reject(new Error("invalid session"));
+    return writeArchived(id, archived === true);
+  },
+  delete: (sessionId, title) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    if (!HISTORY_ID.test(id)) {
+      return Promise.resolve({ success: false, code: "not_found", error: "Invalid session" });
+    }
+    var payload = { sessionId: id };
+    if (typeof title === "string" && title.trim()) payload.title = title.trim().slice(0, 400);
+    return ipcRenderer.invoke("session:delete", payload);
+  },
+  restore: (entryId) => {
+    var id = typeof entryId === "string" ? entryId.trim() : "";
+    if (!id) return Promise.resolve({ ok: false, code: "not_found", error: "No item was given" });
+    return ipcRenderer.invoke("session:trash:restore", id);
+  },
   openSession: (sessionId) => {
     var id = typeof sessionId === "string" ? sessionId : "";
-    if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+    if (!HISTORY_ID.test(id)) return false;
     ipcRenderer.send("pet-surface-action", "session:" + id);
     return true;
   },

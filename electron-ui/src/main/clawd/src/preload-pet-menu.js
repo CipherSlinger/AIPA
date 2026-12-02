@@ -210,22 +210,83 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
   reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
 });
 
-// Contract AA: the History page. Its only data source is the existing
-// `session:list` read (the same rows the renderer's sidebar shows); opening a
-// row is the menu's own `session:<id>` action, which main turns into
-// `menu:openSession` on the AIPA window. The surface has no write method and
-// never loads a transcript.
+// Contract AA, revised for conversation management: History reads
+// `session:list` and the renderer's own `archivedSessions` preference, opens a
+// row through the menu's `session:<id>` action, and edits rows through the
+// channels main already owns (`session:rename`, `session:delete`, the trash's
+// `session:trash:restore`). Archiving is a preference write, not a session
+// write: the same `archivedSessions` key the Archive surface reads.
+var HISTORY_ID = /^[A-Za-z0-9_-]+$/;
+var historyArchivedWrites = Promise.resolve();
+
+function historyIds(value) {
+  return Array.isArray(value) ? value.filter(function (id) {
+    return typeof id === "string" && HISTORY_ID.test(id);
+  }) : [];
+}
+
+function historyWriteArchived(sessionId, archived) {
+  historyArchivedWrites = historyArchivedWrites.catch(function () {}).then(function () {
+    return ipcRenderer.invoke("prefs:get", "archivedSessions").then(function (current) {
+      var list = historyIds(current);
+      var has = list.indexOf(sessionId) !== -1;
+      var want = archived === true;
+      if (want === has) return list;
+      var next = want ? list.concat([sessionId]) : list.filter(function (id) {
+        return id !== sessionId;
+      });
+      return ipcRenderer.invoke("prefs:set", "archivedSessions", next).then(function () {
+        return next;
+      });
+    });
+  });
+  return historyArchivedWrites;
+}
+
 contextBridge.exposeInMainWorld("historyPanelAPI", {
-  load: () => ipcRenderer.invoke("session:list").then(function (rows) {
-    return Array.isArray(rows) ? rows : [];
+  load: () => Promise.all([
+    ipcRenderer.invoke("session:list"),
+    ipcRenderer.invoke("prefs:get", "archivedSessions"),
+  ]).then(function (result) {
+    return {
+      sessions: Array.isArray(result[0]) ? result[0] : [],
+      archived: historyIds(result[1]),
+    };
   }).catch(function () {
-    return [];
+    return { sessions: [], archived: [] };
   }),
+  rename: (sessionId, title) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    var name = typeof title === "string" ? title.trim() : "";
+    if (!HISTORY_ID.test(id) || !name) return Promise.resolve(false);
+    return ipcRenderer.invoke("session:rename", { sessionId: id, title: name.slice(0, 400) })
+      .then(function (ok) { return ok === true; })
+      .catch(function () { return false; });
+  },
+  setArchived: (sessionId, archived) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    if (!HISTORY_ID.test(id)) return Promise.reject(new Error("invalid session"));
+    return historyWriteArchived(id, archived === true);
+  },
+  delete: (sessionId, title) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    if (!HISTORY_ID.test(id)) {
+      return Promise.resolve({ success: false, code: "not_found", error: "Invalid session" });
+    }
+    var payload = { sessionId: id };
+    if (typeof title === "string" && title.trim()) payload.title = title.trim().slice(0, 400);
+    return ipcRenderer.invoke("session:delete", payload);
+  },
+  restore: (entryId) => {
+    var entry = typeof entryId === "string" ? entryId.trim() : "";
+    if (!entry) return Promise.resolve({ ok: false, code: "not_found", error: "No item was given" });
+    return ipcRenderer.invoke("session:trash:restore", entry);
+  },
   openSession: (sessionId) => {
     var id = typeof sessionId === "string" ? sessionId : "";
     // The same shape the RECENT chips and the Tasks panel accept; a malformed
     // id is simply not an offer.
-    if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+    if (!HISTORY_ID.test(id)) return false;
     ipcRenderer.send("pet-menu-action", "session:" + id);
     return true;
   },

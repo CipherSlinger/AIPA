@@ -29,12 +29,16 @@
   --key-border: color-mix(in srgb, var(--text) 24%, transparent);
   --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
   --error: #ffb454;
+  --danger: #ff5d5d;
+  --danger-ink: #ff8a8a;
   color: var(--text);
 }
 :host([data-mode="light"]) {
   /* Amber is a fill and a border, not a text ink on white glass. */
   --accent-ink: #7a5000;
   --error: #9a5400;
+  --danger: #c0272d;
+  --danger-ink: #a61b1b;
 }
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
@@ -257,12 +261,14 @@
 }
 
 /* ── Rows ─────────────────────────────────────────────────────────────────── */
+.row-wrap { position: relative; }
+.row-wrap + .row-wrap { margin-top: 3px; }
 .row {
   appearance: none;
   position: relative;
   display: block;
   width: 100%;
-  padding: 6px 12px 6px 14px;
+  padding: 6px 92px 6px 14px;
   border: 1px solid transparent;
   border-radius: 0;
   background:
@@ -275,7 +281,6 @@
   outline: none;
   transition: background 140ms ease, border-color 140ms ease;
 }
-.row + .row { margin-top: 3px; }
 .row::before {
   content: "";
   position: absolute;
@@ -288,7 +293,9 @@
   background: var(--accent-ink);
   opacity: 0.72;
 }
-.row:hover {
+.row:hover,
+.row-wrap:hover .row,
+.row-wrap:focus-within .row {
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 72%),
     var(--row-bg);
@@ -326,6 +333,155 @@
 }
 .meta .sep { opacity: 0.55; margin: 0 4px; }
 .meta .origin { color: var(--muted); }
+.archived-tag {
+  display: inline-block;
+  padding: 0 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent-ink);
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+/* The row's three edits are quiet glyphs riding the row's right edge. They are
+   real buttons in the tab order; focus-within brings them to full ink, so a
+   keyboard user never has to find an invisible control. */
+.row-actions {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 2;
+  /* Still quiet, but bright enough that the glyphs clear the 3.0 non-text
+     floor over the white glass at this opacity — verified by the harness. */
+  opacity: 0.72;
+  transition: opacity 120ms ease;
+}
+.row-wrap:hover .row-actions,
+.row-wrap:focus-within .row-actions { opacity: 1; }
+.row-act {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  outline: none;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.row-act svg { display: block; width: 11px; height: 11px; }
+.row-act:hover,
+.row-act:focus-visible {
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.row-act:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.row-act.act-delete:hover,
+.row-act.act-delete:focus-visible {
+  color: var(--danger-ink);
+  border-color: var(--danger-ink);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+/* Inline rename replaces the row's body in place; the input is a sibling of
+   the row button, never a control nested inside another button. */
+.row-edit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px 5px 12px;
+  border: 1px solid var(--accent-ink);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%),
+    var(--row-bg);
+}
+.rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  outline: none;
+  caret-color: var(--accent-ink);
+  user-select: text;
+}
+.rename-input:focus { border-color: var(--accent-ink); }
+.rename-input[aria-invalid="true"] { border-color: var(--danger-ink); }
+.rename-act {
+  appearance: none;
+  flex: none;
+  padding: 3px 6px;
+  border: 1px solid var(--key-border);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+}
+.rename-act:hover,
+.rename-act:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.rename-act:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.rename-save {
+  border-color: var(--accent-ink);
+  background: var(--amber-fill, #dea620);
+  color: var(--ink, #241a05);
+}
+.rename-save:hover,
+.rename-save:focus-visible { background: var(--accent, #f3af12); color: var(--ink, #241a05); }
+
+/* The archived-set filter shares the header tools line. */
+.archived-toggle {
+  appearance: none;
+  flex: none;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.archived-toggle:hover,
+.archived-toggle:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.archived-toggle:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.archived-toggle[data-active="true"] {
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
 
 /* ── Empty ────────────────────────────────────────────────────────────────── */
 .empty {
@@ -512,6 +668,49 @@
 .primary:hover,
 .primary:focus-visible { background: var(--accent, #f3af12); }
 .primary:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+
+/* ── One-offer strip ──────────────────────────────────────────────────────── */
+.undo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 6px 10px;
+  border-top: 1px solid var(--hairline);
+  background: var(--head-bg);
+}
+.undo-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.undo[data-tone="error"] .undo-text { color: var(--danger-ink); }
+.undo-btn {
+  appearance: none;
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid var(--accent-ink);
+  border-radius: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+}
+.undo-btn:hover,
+.undo-btn:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.undo-btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.undo-btn:disabled { opacity: 0.55; cursor: default; }
 
 /* ── Footer ───────────────────────────────────────────────────────────────── */
 .foot {
