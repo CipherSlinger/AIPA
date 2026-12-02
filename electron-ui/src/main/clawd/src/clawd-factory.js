@@ -794,6 +794,9 @@ function syncHitWin() {
 let eyePauseUntil = null;
 let mouseOverPet = false;
 let dragLocked = false;
+// Where the pointer and the window were when the current drag began. The drag
+// is computed from this origin on every move, never from a running delta.
+let dragAnchor = null;
 let menuOpen = false;
 let idlePaused = false;
 let forceEyeResend = false;
@@ -2459,7 +2462,34 @@ function createWindow() {
 
   ipcMain.on("drag-lock", (event, locked) => {
     dragLocked = !!locked;
-    if (locked) mouseOverPet = true;
+    if (locked) {
+      mouseOverPet = true;
+      // Remember where the pointer and the window were when the gesture began.
+      // Every move is then computed from this origin instead of accumulating
+      // per-event deltas: with deltas, one dropped frame, one rounded pixel or
+      // one out-of-order IPC message left the pet permanently offset from the
+      // pointer, and a few quick flings walked it across the desktop.
+      if (win && !win.isDestroyed()) {
+        dragAnchor = { cursor: screen.getCursorScreenPoint(), bounds: win.getBounds() };
+      }
+    } else {
+      dragAnchor = null;
+    }
+  });
+
+  // Absolute drag: the window follows the pointer's displacement from the grab
+  // point, so the error cannot accumulate however fast the gesture is.
+  ipcMain.on("drag-move-to", (event, cursorX, cursorY) => {
+    if (!dragAnchor || !win || win.isDestroyed()) return;
+    if (_mini.getMiniMode() || _mini.getMiniTransitioning()) return;
+    if (typeof cursorX !== "number" || typeof cursorY !== "number") return;
+    const size = Math.round(getCurrentPixelSize().width);
+    const newX = Math.round(dragAnchor.bounds.x + (cursorX - dragAnchor.cursor.x));
+    const newY = Math.round(dragAnchor.bounds.y + (cursorY - dragAnchor.cursor.y));
+    const looseClamped = looseClampToDisplays(newX, newY, size, size);
+    win.setBounds({ ...looseClamped, width: size, height: size });
+    syncHitWin();
+    if (bubbleFollowPet) repositionFloatingBubbles();
   });
 
   // Reaction relay

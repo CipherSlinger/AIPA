@@ -119,7 +119,6 @@ let isDragging = false;
 let didDrag = false;
 let lastScreenX, lastScreenY;
 let mouseDownX, mouseDownY;
-let pendingDx = 0, pendingDy = 0;
 let dragRAF = null;
 const DRAG_THRESHOLD = 3;
 
@@ -148,8 +147,6 @@ area.addEventListener("pointerdown", (e) => {
     lastScreenY = e.screenY;
     mouseDownX = e.clientX;
     mouseDownY = e.clientY;
-    pendingDx = 0;
-    pendingDy = 0;
     window.hitAPI.dragLock(true);
     area.classList.add("dragging");
   }
@@ -157,8 +154,10 @@ area.addEventListener("pointerdown", (e) => {
 
 document.addEventListener("pointermove", (e) => {
   if (isDragging) {
-    pendingDx += e.screenX - lastScreenX;
-    pendingDy += e.screenY - lastScreenY;
+    // The pointer's absolute screen position. Main computes the window from
+    // the grab origin, so a dropped frame or a rounded pixel cannot leave the
+    // pet permanently offset — which is what accumulating deltas did after a
+    // few quick flings.
     lastScreenX = e.screenX;
     lastScreenY = e.screenY;
 
@@ -173,10 +172,10 @@ document.addEventListener("pointermove", (e) => {
 
     if (!dragRAF) {
       dragRAF = setTimeout(() => {
-        window.hitAPI.moveWindowBy(pendingDx, pendingDy);
-        pendingDx = 0;
-        pendingDy = 0;
         dragRAF = null;
+        if (isDragging && window.hitAPI.dragMoveTo) {
+          window.hitAPI.dragMoveTo(lastScreenX, lastScreenY);
+        }
       }, 0);
     }
   }
@@ -186,13 +185,12 @@ function stopDrag() {
   if (!isDragging) { badgePress = false; return; }
   isDragging = false;
   badgePress = false;
+  // Flush the final pointer position before releasing the lock, so the window
+  // lands exactly where the cursor stopped rather than one message behind.
+  if (dragRAF) { clearTimeout(dragRAF); dragRAF = null; }
+  if (window.hitAPI.dragMoveTo) window.hitAPI.dragMoveTo(lastScreenX, lastScreenY);
   window.hitAPI.dragLock(false);
   area.classList.remove("dragging");
-  if (pendingDx !== 0 || pendingDy !== 0) {
-    if (dragRAF) { clearTimeout(dragRAF); dragRAF = null; }
-    window.hitAPI.moveWindowBy(pendingDx, pendingDy);
-    pendingDx = 0; pendingDy = 0;
-  }
   if (didDrag) {
     window.hitAPI.dragEnd();
   }

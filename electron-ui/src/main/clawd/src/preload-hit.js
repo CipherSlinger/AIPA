@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld("hitAPI", {
   // Sends → main
   dragLock: (locked) => ipcRenderer.send("drag-lock", locked),
   moveWindowBy: (dx, dy) => ipcRenderer.send("move-window-by", dx, dy),
+  // Absolute drag: the pointer's screen position, not a delta, so the window
+  // cannot drift away from the cursor over a fast gesture.
+  dragMoveTo: (x, y) => ipcRenderer.send("drag-move-to", x, y),
   dragEnd: () => ipcRenderer.send("drag-end"),
   showContextMenu: () => ipcRenderer.send("show-context-menu"),
   focusTerminal: () => ipcRenderer.send("focus-terminal"),
