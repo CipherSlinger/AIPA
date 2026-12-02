@@ -7,6 +7,10 @@ electron-ui/docs/superpowers/
 CLAUDE.md
 electron-ui/.scratch/
 
+# Claude Code's own working state: agent memories, agent definitions, local
+# settings and scheduler locks. It is per-machine context, not project content.
+.claude/
+
 # PowerShell writes this module-analysis cache into the current directory when a
 # script imports a module. It is machine state, not project content, and it got
 # committed by accident once already.
