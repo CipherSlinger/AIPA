@@ -72,24 +72,48 @@
         '<button class="btn btn-primary" data-act="add">' + WC.icon('plus') + WC.L('添加</button></div>', 'Add</button></div>')
   }
 
+  // Plain-text month block for pasting into a company document: no Markdown,
+  // no bullets. The number is the displayed number, not a new total.
+  function monthCopyText(data) {
+    var lines = [WC.fmtMonth(view.year, view.month), '']
+    if (!data.weeks.length) {
+      lines.push(WC.L('本月暂无人天记录', 'No person-day entries this month'))
+    } else {
+      data.weeks.forEach(function (w, wi) {
+        if (wi) lines.push('')
+        lines.push(w.label)
+        w.items.forEach(function (p, i) {
+          // Full-width space before the Chinese day count keeps a pasted line
+          // from being reflowed into the description.
+          lines.push((i + 1) + '. ' + p.workDesc + WC.L('　', ' ') + fmtDays(p.contribution) + WC.L(' 天', ' d'))
+        })
+      })
+      lines.push('')
+      lines.push(WC.L('本月合计 ', 'Month total ') + fmtDays(data.total) + WC.L(' 人天', ' person-days'))
+    }
+    return lines.join('\n')
+  }
+
   function renderMonth() {
     var data = store.monthlyPersonDays(view.year, view.month)
     return '<div class="pd-head">' +
         '<div class="row"><button class="btn btn-icon" data-act="prev-month">' + WC.icon('left') + '</button>' +
           '<b>' + WC.fmtMonth(view.year, view.month) + '</b>' +
           '<button class="btn btn-icon" data-act="next-month">' + WC.icon('right') + '</button></div>' +
-        WC.L('<span class="pd-total">本月合计<b>', '<span class="pd-total">Month total<b>') + fmtDays(data.total) + WC.L('</b>人天</span>', '</b> person-days</span>') +
+        '<div class="row">' +
+          WC.L('<span class="pd-total">本月合计<b>', '<span class="pd-total">Month total<b>') + fmtDays(data.total) + WC.L('</b>人天</span>', '</b> person-days</span>') +
+          '<button class="btn" data-act="copy-month">' + WC.icon('copy', 13) + WC.L('复制本月</button>', 'Copy month</button>') +
+        '</div>' +
       '</div>' +
       (data.weeks.length
         ? data.weeks.map(function (w) {
           return '<div class="pd-week"><div class="pd-week-head"><span>' + w.label + '</span><span><b>' + fmtDays(w.total) + WC.L('</b> 人天</span></div>', '</b> person-days</span></div>') +
-            w.items.map(function (p) {
+            w.items.map(function (p, i) {
               return '<div class="pd-line">' +
-                '<span class="pd-line-desc">' + WC.esc(p.workDesc) + '</span>' +
+                '<span class="pd-line-desc"><span class="pd-line-no">' + (i + 1) + '.</span>' + WC.esc(p.workDesc) + '</span>' +
                 '<span class="pd-line-meta"><span class="days-cell">' + fmtDays(p.contribution) + WC.L(' 天', ' d') + '</span>' +
                   '<span class="pd-line-actions">' +
                     '<button class="btn btn-ghost btn-sm" data-act="month-edit" data-id="' + p.id + '">' + WC.icon('edit', 13) + WC.L('编辑</button>', 'Edit</button>') +
-                    '<button class="btn btn-ghost btn-sm" data-act="month-copy" data-id="' + p.id + '">' + WC.icon('copy', 13) + WC.L('复制</button>', 'Copy</button>') +
                   '</span>' +
                 '</span></div>'
             }).join('') + '</div>'
@@ -141,24 +165,9 @@
         view.editingId = entry.id
         break
       }
-      case 'month-copy': {
-        var original = store.state.personDays.find(function (p) { return p.id === id })
-        if (!original) return
-        WC.attempt(function () {
-          return store.createPersonDay({
-            weekStart: original.weekStart, workDesc: original.workDesc, days: original.days, category: original.category,
-          })
-        }).then(function (copy) {
-          view.mode = 'week'
-          view.weekStart = copy.weekStart
-          view.editingId = copy.id
-          AIPA.toast('success', WC.L('已复制，请编辑副本', 'Copied — edit the copy'))
-          render()
-        }).catch(function (err) {
-          AIPA.toast('error', WC.L('复制失败：', 'Failed to copy: ') + WC.errMsg(err))
-        })
+      case 'copy-month':
+        WC.copyText(monthCopyText(store.monthlyPersonDays(view.year, view.month)))
         return
-      }
       case 'add': add(); return
       case 'save-edit': {
         var desc = view.root.querySelector('[data-e="desc"]').value

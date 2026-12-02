@@ -376,6 +376,8 @@ table.grid tr:hover td { background: var(--hover); }
 .pd-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; padding: 4px 0; border-top: 1px dashed var(--border-strong); }
 .pd-line:first-of-type { border-top: none; }
 .pd-line-desc { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Fixed slot for "1." / "10." so the description does not shift. */
+.pd-line-no { display: inline-block; width: 2em; font-variant-numeric: tabular-nums; }
 .pd-line-meta { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .pd-line-actions { display: inline-flex; gap: 2px; }
 .pd-line-actions .btn { padding: 0 8px; }
