@@ -46,7 +46,7 @@
     '[{"workDesc":"…","days":2},{"workDesc":"…","days":3}]',
     '-->',
     WC.L('   - 每个不同的工作方向一条，不是每个任务一条，也不是每天一条', '   - One entry per distinct stream of work — not per task and not per day'),
-    WC.L('   - workDesc 使用与正文相同的语言，是简短名词短语', '   - workDesc is a short noun phrase in the same language as the report'),
+    WC.L('   - workDesc 使用与正文相同的语言，用一句话说清楚这段时间做了什么（20–40 字，动词开头，包含具体对象与结果），不要只写名词短语', '   - workDesc is in the same language as the report and is one sentence saying what was actually done in that stream (roughly 10–20 words, starting with a verb, naming the concrete object and the outcome) — not a bare noun phrase'),
     WC.L('   - days 为 0.5 的倍数，所有条目合计必须正好为 5（一个五天工作周）', '   - days is a number in 0.5 steps and all entries must sum to exactly 5 (a five-day week)'),
   ].join('\n')
 
@@ -648,8 +648,14 @@
         if (!tasks.length) fail(WC.L('本周暂无任务，无法自动生成人天', 'No tasks this week, cannot auto-generate person-days'))
         var perTask = Math.max(0.5, Math.round((5 / tasks.length) * 2) / 2)
         entries = tasks.map(function (t) {
+          // A person-day line has to read as a sentence when it is pasted into
+          // a report, so the task's own description carries it. Without one,
+          // say what was done to the task rather than restating its name.
+          var desc = t.description && t.description.trim()
+            ? t.description.trim().slice(0, 120)
+            : WC.L('推进「', 'Worked on "') + t.title + WC.L('」', '"')
           return {
-            workDesc: t.description && t.description.trim() ? t.title + WC.L('：', ': ') + t.description.slice(0, 60) : t.title,
+            workDesc: desc,
             days: perTask,
           }
         })
