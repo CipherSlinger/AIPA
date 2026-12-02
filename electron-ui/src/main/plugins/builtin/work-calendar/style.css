@@ -373,8 +373,12 @@ table.grid tr:hover td { background: var(--hover); }
 .pd-week { background: var(--surface); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
 .pd-week-head { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 8px; }
 .pd-week-head b { color: var(--accent-strong); }
-.pd-line { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; padding: 4px 0; border-top: 1px dashed var(--border-strong); }
+.pd-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; padding: 4px 0; border-top: 1px dashed var(--border-strong); }
 .pd-line:first-of-type { border-top: none; }
+.pd-line-desc { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pd-line-meta { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.pd-line-actions { display: inline-flex; gap: 2px; }
+.pd-line-actions .btn { padding: 0 8px; }
 .days-cell { font-weight: 700; color: var(--accent-strong); white-space: nowrap; }
 .inline-input { height: 28px; }
 

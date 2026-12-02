@@ -14,6 +14,8 @@
   var MAX_OBJECTIVES = 8
   var MAX_KEY_RESULTS = 8
   var MAX_TITLE = 300
+  // Model input is finite: the whole rendered reports block never exceeds this.
+  var REPORTS_CAP = 6000
 
   var INSTRUCTIONS =
     WC.L('你是嵌入在「工作日历」插件里的 OKR 助手。', 'You are an OKR assistant embedded in the "Work Calendar" plugin. ') +
@@ -33,11 +35,15 @@
     WC.L('工作素材：', 'Material:'),
     '{{material}}',
     '',
+    WC.L('本周期报告：', 'Reports this period:'),
+    '{{reports}}',
+    '',
     WC.L('生成要求：', 'Requirements:'),
     WC.L('1. 目标必须来自工作素材中真实做过或明确计划过的工作，不得虚构。', '1. Objectives must come from work actually recorded or clearly planned in the material; do not invent any.'),
     WC.L('2. 每个关键结果都要可衡量：写清指标与目标值（如「合并 12 个 PR」「覆盖率达到 80%」）。', '2. Every Key Result must be measurable: state the metric and its target (e.g. "merge 12 PRs", "reach 80% coverage").'),
     WC.L('3. 新提出的关键结果尚未开始，percent 一律写 null，不要写 0。', '3. New Key Results have not started, so set percent to null for all of them — never 0.'),
-    WC.L('4. 只输出严格 JSON，不要 Markdown 代码块，不要任何解释：', '4. Output strict JSON only — no Markdown fence and no explanation:'),
+    WC.L('4. 目标与关键结果必须与报告中记录的已完成工作一致，不得与之矛盾。', '4. Objectives and Key Results must agree with what the reports say was actually done and must not contradict them.'),
+    WC.L('5. 只输出严格 JSON，不要 Markdown 代码块，不要任何解释：', '5. Output strict JSON only — no Markdown fence and no explanation:'),
     '{"objectives":[{"title":"…","keyResults":[{"title":"…","target":"…","percent":null}]}]}',
   ].join('\n')
 
@@ -86,11 +92,146 @@
     // A function replacement keeps `$&`/`$1` in the value literal
     return template.replace(slotPattern(name), function () { return value })
   }
+  /**
+   * Fill only the first occurrence and blank the rest: a template that repeats
+   * {{reports}} must not echo the whole block twice.
+   */
+  function fillSlotOnce(template, name, value) {
+    var first = true
+    return template.replace(slotPattern(name), function () {
+      if (first) { first = false; return value }
+      return ''
+    })
+  }
+
+  // ── Reports as material ───────────────────────────────
+  function reportKindLabel(reportType) {
+    return (WC.REPORT_TYPE && WC.REPORT_TYPE[reportType]) || String(reportType || '')
+  }
+
+  function reportHeader(report) {
+    var start = String(report.periodStart == null ? '' : report.periodStart)
+    var end = String(report.periodEnd == null ? '' : report.periodEnd)
+    return '## ' + start + WC.L(' 至 ', ' to ') + end +
+      WC.L('（', ' (') + reportKindLabel(report.reportType) + WC.L('）', ')')
+  }
+
+  /** Reports whose period overlaps [from, to], newest period first. */
+  function reportsInRange(reports, from, to) {
+    return (Array.isArray(reports) ? reports : []).filter(function (r) {
+      if (!r || !r.periodStart || !r.periodEnd) return false
+      if (r.reportType !== 'weekly' && r.reportType !== 'monthly') return false
+      return r.periodStart <= to && r.periodEnd >= from
+    }).sort(function (a, b) {
+      if (a.periodStart !== b.periodStart) return String(b.periodStart).localeCompare(String(a.periodStart))
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    })
+  }
+
+  /**
+   * Cut `text` to at most `max` characters at a natural boundary. Paragraph
+   * breaks win, then sentence ends, then line/word breaks. If no boundary
+   * exists at all, an ellipsis makes the cut visible — never a silent one.
+   */
+  function truncateAtBoundary(text, max) {
+    var s = String(text == null ? '' : text)
+    if (max <= 0 || !s) return ''
+    if (s.length <= max) return s
+    var slice = s.slice(0, max)
+
+    var para = slice.lastIndexOf('\n\n')
+    if (para > 0) return slice.slice(0, para).replace(/\s+$/, '')
+
+    var sentence = /[\s\S]*[。．.!?！？]/.exec(slice)
+    if (sentence && sentence[0].trim()) return sentence[0].replace(/\s+$/, '')
+
+    var line = slice.lastIndexOf('\n')
+    if (line > 0) return slice.slice(0, line).replace(/\s+$/, '')
+
+    var word = slice.lastIndexOf(' ')
+    if (word > 0) return slice.slice(0, word).replace(/\s+$/, '')
+
+    return slice.slice(0, Math.max(0, max - 1)).replace(/\s+$/, '') + '…'
+  }
+
+  function omittedLine(count) {
+    if (count <= 0) return WC.L('（因长度限制已截断）', '(truncated for length)')
+    return WC.L(
+      '（因长度限制已截断，另有 ' + count + ' 份报告未纳入）',
+      '(truncated for length; ' + count + ' more report' + (count === 1 ? '' : 's') + ' omitted)')
+  }
+
+  /**
+   * Fill entries newest-first within `budget`; when one does not fit, keep its
+   * readable head and report how many whole reports after it were dropped.
+   */
+  function fitReports(entries, budget) {
+    var parts = []
+    var used = 0
+    var dropped = 0
+    var truncated = false
+    for (var i = 0; i < entries.length; i++) {
+      var header = entries[i].header
+      var content = entries[i].content
+      var separator = parts.length ? 2 : 0
+      var headerLen = header.length + 1 // header + newline
+      if (used + separator + headerLen + content.length <= budget) {
+        parts.push(header + '\n' + content)
+        used += separator + headerLen + content.length
+        continue
+      }
+      var available = budget - used - separator - headerLen
+      var head = truncateAtBoundary(content, available)
+      var included = head.trim() ? 1 : 0
+      if (included) {
+        parts.push(header + '\n' + head)
+        truncated = true
+      }
+      dropped = entries.length - i - included
+      break
+    }
+    return { text: parts.join('\n\n'), dropped: dropped, truncated: truncated }
+  }
+
+  /**
+   * Render the quarter's reports for the {{reports}} slot. The block never
+   * exceeds `limit` (default 6000) characters; on overflow the newest reports
+   * are kept, the last is cut at a boundary, and one line states what was left
+   * out. No reports at all yields one short line, so the model cannot invent one.
+   */
+  function buildReportsText(reports, from, to, limit) {
+    var cap = typeof limit === 'number' && limit > 0 ? limit : REPORTS_CAP
+    var list = reportsInRange(reports, from, to)
+    if (!list.length) return WC.L('本周期没有报告。', 'This period has no reports.')
+    var entries = list.map(function (r) {
+      return {
+        header: reportHeader(r),
+        content: String(r.content == null ? '' : r.content).replace(/\r\n/g, '\n').trim(),
+      }
+    })
+
+    var fitted = fitReports(entries, cap)
+    if (!fitted.truncated && !fitted.dropped) return fitted.text
+
+    // Reserve room for the omitted line, then re-fit. The count changes only
+    // with the digits of the number, so a few passes are ample.
+    var count = fitted.dropped
+    for (var pass = 0; pass < 4; pass++) {
+      var line = omittedLine(count)
+      fitted = fitReports(entries, cap - line.length - 2)
+      if (fitted.dropped === count) return fitted.text ? fitted.text + '\n\n' + line : line
+      count = fitted.dropped
+    }
+    var finalLine = omittedLine(count)
+    fitted = fitReports(entries, cap - finalLine.length - 2)
+    return fitted.text ? fitted.text + '\n\n' + finalLine : finalLine
+  }
 
   /**
    * Resolve the template. A blank template falls back to the default one, and
    * material is appended when the (user's) template has no {{material}} slot —
    * the material is the point of the prompt, so it is never silently dropped.
+   * The same rule applies to {{reports}}.
    */
   function buildPrompt(opts) {
     opts = opts || {}
@@ -98,14 +239,19 @@
     var template = text(opts.template)
     var resolved = template.trim() ? template : DEFAULT_PROMPT
     var materialText = text(opts.materialText)
+    var reportsText = text(opts.reportsText)
     // Fresh regex each call, so lastIndex never carries over between prompts
     var hasMaterialSlot = slotPattern('material').test(resolved)
+    var hasReportsSlot = slotPattern('reports').test(resolved)
 
     var out = fillSlot(resolved, 'period', text(opts.periodLabel))
     out = fillSlot(out, 'range', text(opts.periodRange))
     out = fillSlot(out, 'previous', text(opts.previousText))
     out = fillSlot(out, 'material', materialText)
     if (!hasMaterialSlot) out += WC.L('\n\n工作素材：\n', '\n\nMaterial:\n') + materialText
+    // A repeated slot is filled once; extra occurrences are blanked.
+    out = fillSlotOnce(out, 'reports', reportsText)
+    if (!hasReportsSlot) out += WC.L('\n\n本周期报告：\n', '\n\nReports this period:\n') + reportsText
     return out
   }
 
@@ -307,11 +453,13 @@
   WC.okr = {
     INSTRUCTIONS: INSTRUCTIONS,
     DEFAULT_PROMPT: DEFAULT_PROMPT,
-    LIMITS: { objectives: MAX_OBJECTIVES, keyResults: MAX_KEY_RESULTS, title: MAX_TITLE },
+    LIMITS: { objectives: MAX_OBJECTIVES, keyResults: MAX_KEY_RESULTS, title: MAX_TITLE, reports: REPORTS_CAP },
     parsePeriodKey: parsePeriodKey,
     quarterOf: quarterOf,
     quarterOptions: quarterOptions,
     buildPrompt: buildPrompt,
+    buildReportsText: buildReportsText,
+    reportsInRange: reportsInRange,
     buildPreviousText: buildPreviousText,
     parseGenerated: parseGenerated,
     objectiveProgress: objectiveProgress,

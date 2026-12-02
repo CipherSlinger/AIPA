@@ -536,6 +536,7 @@
             periodLabel: period.label,
             periodRange: period.from + WC.L(' 至 ', ' to ') + period.to,
             materialText: material.text,
+            reportsText: WC.okr.buildReportsText(store.listReports(), period.from, period.to),
             previousText: previousText,
           }),
           instructions: WC.okr.INSTRUCTIONS,

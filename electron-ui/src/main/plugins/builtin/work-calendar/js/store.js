@@ -27,17 +27,16 @@
     '{{material}}',
     '',
     WC.L('生成要求：', 'Requirements:'),
-    WC.L('1. 输出格式为标准Markdown，包含以下四个固定章节：', '1. Output standard Markdown with exactly these four sections:'),
-    WC.L('   # 本周工作总结', '   # Summary of This Week'),
-    WC.L('   # 任务完成情况', '   # Completed Tasks'),
-    WC.L('   # 进行中事项与风险', '   # In Progress & Risks'),
-    WC.L('   # 下周计划', '   # Next Week\'s Plan'),
+    WC.L('1. 输出格式为标准 Markdown，不使用任何固定章节标题（不要出现「本周工作总结」「任务完成情况」「下周计划」这类通用标题），结构按下面的层级组织：', '1. Output standard Markdown. Do not use any fixed section headings (no "Weekly Summary", "Completed Tasks", "Next Week\'s Plan" or similar). Organise it in this hierarchy:'),
+    WC.L('   - 一级标题：一、二、三……（中文数字加顿号），标题必须是工作素材中**任务的标题原文**，按原样使用，不要改写、概括或另起项目名；一个任务就是一个一级标题', '   - Level 1: 1., 2., 3. — each heading must be the **exact title of a task** from the material, used verbatim; do not rewrite, summarise or invent a project name. One task is one level-1 heading'),
+    WC.L('   - 二级标题：1.1、1.2、2.1、2.2……（与所属一级标题的序号对应），在同一个任务下按具体实现内容划分项目项', '   - Level 2: 1.1, 1.2, 2.1, 2.2 — numbered under their level-1 task, one per concrete piece of work within that task'),
+    WC.L('   - 不设三级标题；二级标题下直接描述完成的工作内容', '   - No level 3. Under a level-2 item, describe the work directly'),
     '',
     WC.L('2. 内容要求：', '2. Content:'),
-    WC.L('   - 语言简洁专业，符合企业内部汇报风格', '   - Concise, professional language suitable for internal reporting'),
+    WC.L('   - 语言简洁概括，符合企业内部汇报风格；不要展开过多细节', '   - Concise and summarising, in the register of internal reporting; do not expand into detail'),
     WC.L('   - 所有内容严格基于提供的素材撰写，不得虚构或添加素材中不存在的信息', '   - Base everything strictly on the material; do not invent anything that is not in it'),
     WC.L('   - 若工作素材为空，则在周报开头明确说明「本周暂无任务记录」', '   - If the material is empty, state "No task records this week" at the top'),
-    WC.L('   - 每个章节内容根据素材信息合理分类呈现，条理清晰', '   - Organise each section logically based on the material'),
+    WC.L('   - 项目与项目项按工作量从大到小排列，条理清晰', '   - Order projects and their items from most to least work'),
     '',
     WC.L('3. 输出要求：', '3. Output:'),
     WC.L('   - 直接输出周报内容，不需要额外的解释说明', '   - Output only the report, with no extra explanation'),
@@ -448,26 +447,57 @@
         .sort(function (a, b) { return a.createdAt.localeCompare(b.createdAt) })
     },
 
+    /**
+     * Month view: a week is apportioned by the workdays that actually fall in
+     * the month. An entry carries days for one week, spread evenly across its
+     * Monday–Friday workdays (5). A week wholly inside the month contributes
+     * all of `days`; a straddling week contributes `days × inMonthWorkdays / 5`.
+     * Entries whose `days` exceed 5 are spread over the same five workdays —
+     * a person-day entry is a week's worth of work however it is recorded, so
+     * the formula is not clamped. Contributions are summed unrounded; callers
+     * format to one decimal for display.
+     */
     monthlyPersonDays: function (year, month) {
       var from = D.monthStart(year, month)
       var to = D.monthEnd(year, month)
-      var rows = store.personDaysInRange(from, to)
+      // Keep any week whose Monday–Sunday span overlaps the month; weeks with
+      // no workday inside it are dropped below.
+      var rows = state.personDays
+        .filter(function (p) { return p.weekStart <= to && D.addDays(p.weekStart, 6) >= from })
+        .sort(function (a, b) { return a.weekStart.localeCompare(b.weekStart) || a.createdAt.localeCompare(b.createdAt) })
       var groups = []
       var total = 0
       rows.forEach(function (p) {
+        var inMonth = 0
+        for (var i = 0; i < 5; i++) {
+          var key = D.addDays(p.weekStart, i)
+          if (key >= from && key <= to) inMonth++
+        }
+        if (!inMonth) return // weekend-only overlap — nothing of this week is in the month
+        var contribution = p.days * inMonth / 5
         var g = groups[groups.length - 1]
         if (!g || g.weekStart !== p.weekStart) {
+          var weekEnd = D.addDays(p.weekStart, 6)
+          // Keep the familiar day-only end for a same-month week; a week that
+          // crosses a month boundary needs the end month, or the range reads
+          // backwards (12.29-04).
+          var endLabel = weekEnd.slice(5, 7) === p.weekStart.slice(5, 7)
+            ? weekEnd.slice(8)
+            : D.fmtDot(weekEnd)
           g = {
             weekStart: p.weekStart,
-            label: D.fmtDot(p.weekStart) + '-' + D.addDays(p.weekStart, 6).slice(8),
+            label: D.fmtDot(p.weekStart) + '-' + endLabel,
+            partial: inMonth < 5,
+            workdaysInMonth: inMonth,
             total: 0,
             items: [],
           }
+          if (g.partial) g.label += WC.L(' · ' + inMonth + '/5 天', ' · ' + inMonth + '/5 d')
           groups.push(g)
         }
-        g.items.push(p)
-        g.total += p.days
-        total += p.days
+        g.items.push(Object.assign({}, p, { contribution: contribution }))
+        g.total += contribution
+        total += contribution
       })
       return { total: total, weeks: groups }
     },

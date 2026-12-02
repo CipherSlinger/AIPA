@@ -84,7 +84,14 @@
         ? data.weeks.map(function (w) {
           return '<div class="pd-week"><div class="pd-week-head"><span>' + w.label + '</span><span><b>' + fmtDays(w.total) + WC.L('</b> 人天</span></div>', '</b> person-days</span></div>') +
             w.items.map(function (p) {
-              return '<div class="pd-line"><span>' + WC.esc(p.workDesc) + '</span><span class="days-cell">' + fmtDays(p.days) + WC.L(' 天</span></div>', ' d</span></div>')
+              return '<div class="pd-line">' +
+                '<span class="pd-line-desc">' + WC.esc(p.workDesc) + '</span>' +
+                '<span class="pd-line-meta"><span class="days-cell">' + fmtDays(p.contribution) + WC.L(' 天', ' d') + '</span>' +
+                  '<span class="pd-line-actions">' +
+                    '<button class="btn btn-ghost btn-sm" data-act="month-edit" data-id="' + p.id + '">' + WC.icon('edit', 13) + WC.L('编辑</button>', 'Edit</button>') +
+                    '<button class="btn btn-ghost btn-sm" data-act="month-copy" data-id="' + p.id + '">' + WC.icon('copy', 13) + WC.L('复制</button>', 'Copy</button>') +
+                  '</span>' +
+                '</span></div>'
             }).join('') + '</div>'
         }).join('')
         : WC.L('<div class="card empty">本月暂无人天记录</div>', '<div class="card empty">No person-day entries this month</div>'))
@@ -126,6 +133,32 @@
         break
       case 'edit': view.editingId = id; break
       case 'cancel-edit': view.editingId = null; break
+      case 'month-edit': {
+        var entry = store.state.personDays.find(function (p) { return p.id === id })
+        if (!entry) return
+        view.mode = 'week'
+        view.weekStart = entry.weekStart
+        view.editingId = entry.id
+        break
+      }
+      case 'month-copy': {
+        var original = store.state.personDays.find(function (p) { return p.id === id })
+        if (!original) return
+        WC.attempt(function () {
+          return store.createPersonDay({
+            weekStart: original.weekStart, workDesc: original.workDesc, days: original.days, category: original.category,
+          })
+        }).then(function (copy) {
+          view.mode = 'week'
+          view.weekStart = copy.weekStart
+          view.editingId = copy.id
+          AIPA.toast('success', WC.L('已复制，请编辑副本', 'Copied — edit the copy'))
+          render()
+        }).catch(function (err) {
+          AIPA.toast('error', WC.L('复制失败：', 'Failed to copy: ') + WC.errMsg(err))
+        })
+        return
+      }
       case 'add': add(); return
       case 'save-edit': {
         var desc = view.root.querySelector('[data-e="desc"]').value
