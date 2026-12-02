@@ -270,6 +270,11 @@
 
   function mount(host, options) {
     var hostOptions = options || {};
+    // AG: the one-shot instruction from this menu open. `fresh` is the only
+    // member today; an older host that sends none boots exactly as before.
+    var directive = hostOptions.directive && typeof hostOptions.directive === "object"
+      ? hostOptions.directive
+      : null;
     var sh = host.attachShadow({ mode: "open" });
     sh.innerHTML = '<link rel="stylesheet" href="pet-chat-panel.css">' + TEMPLATE;
     if (hostOptions.mode) host.dataset.mode = hostOptions.mode;
@@ -2015,6 +2020,18 @@
         if (!reply || reply.ok === false) {
           state.engine = { available: false, kind: "none", reason: "load_failed" };
           showError(t().loadFailed);
+        } else if (directive && directive.fresh === true) {
+          // 新任务: a fresh conversation, not the tail of the active one. This
+          // is the same local state its 新会话 button sets — the first send
+          // asks main for a new thread. The loaded history and any pending
+          // answer from the previous conversation are deliberately dropped.
+          state.engine = isObject(reply.engine) ? reply.engine : { available: true, kind: "codex" };
+          state.sessionId = "";
+          state.messages = [];
+          state.pendingNew = true;
+          state.pendingSeed = null;
+          state.running = false;
+          state.current = null;
         } else {
           state.engine = isObject(reply.engine) ? reply.engine : { available: true, kind: "codex" };
           state.sessionId = typeof reply.sessionId === "string" ? reply.sessionId : "";

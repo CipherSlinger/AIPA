@@ -1296,6 +1296,23 @@ const PET_MENU_SESSION_LIMIT = 5;
 // result is cached on the same fifteen-second cadence the AIPA callback uses.
 const PET_MENU_SESSION_COUNT_TTL_MS = 15_000;
 let _petMenuSessionCountCache = null;
+// A per-open instruction for the panel the menu is about to mount (e.g. the
+// chat panel's fresh-conversation directive). It is copied into the next
+// `pet-menu-show` payload and cleared there, which is what makes it one-shot:
+// a later right-click or chord builds a payload without it.
+let _pendingPetMenuDirective = null;
+
+/**
+ * Keep only the fields the page understands. The directive crosses from AIPA's
+ * main process into a sandboxed page, so it is narrowed here like every other
+ * value on this payload.
+ */
+function sanitizePetMenuDirective(directive) {
+  if (!directive || typeof directive !== "object") return null;
+  const out = {};
+  if (directive.fresh === true) out.fresh = true;
+  return out.fresh === true ? out : null;
+}
 
 /**
  * How many conversations the RECENT ring is hiding.
@@ -1472,6 +1489,10 @@ function getPetMenuPayload() {
   // name one. Sanitized here like the session chips: a half-updated callback
   // must not put a non-string into the chip's label or its action id. Null (no
   // turn, unknown session, missing callback) keeps the plain RUNNING line.
+  // The directive belongs to exactly this open. Consume it here so a later
+  // open cannot start another fresh conversation by accident.
+  const initialDirective = _pendingPetMenuDirective;
+  _pendingPetMenuDirective = null;
   const runningRaw = callPetMenuCallback("runningSession");
   const runningSession = runningRaw && typeof runningRaw === "object"
     && typeof runningRaw.id === "string" && runningRaw.id
@@ -1486,6 +1507,9 @@ function getPetMenuPayload() {
     : null;
   return {
     lang,
+    // Present only on the open that carried one; the page applies it once
+    // while mounting the initial panel.
+    ...(initialDirective ? { initialDirective } : {}),
     // Resolved here, not at startup: the ring window is recreated on every
     // open, so the next right-click sees the theme AIPA last pushed.
     mode: resolvePetMenuMode(
@@ -1569,9 +1593,9 @@ function getPetMenuPayload() {
       // BRIEF is an AIPA window like NOTICES; without the callback there is
       // nothing to open.
       brief: hasPetMenuCallback("openTaskBrief"),
-      // The "+N" overflow indicator opens AIPA itself, where the full session
-      // list lives, so it needs the same callback the OPEN AIPA petal uses.
-      recentAll: hasPetMenuCallback("openMain"),
+      // The "+N" overflow opens the pet menu's own history panel, so it needs
+      // the routing callback rather than the OPEN AIPA one.
+      recentAll: hasPetMenuCallback("openHistory"),
     },
   };
 }
@@ -1610,9 +1634,9 @@ function handlePetMenuAction(actionId) {
       callPetMenuCallback("openTaskBrief", _taskBriefChord || "");
       break;
     // The RECENT ring's "+N": the five chips are a finger index, not the whole
-    // list. Opening AIPA is the one-click door to the sessions it does not
-    // show; doing nothing would make the cap silent again.
-    case "recent-all": callPetMenuCallback("openMain"); break;
+    // list. The history panel is the list it is a count of, and it lives in
+    // this same menu rather than in AIPA's window.
+    case "recent-all": callPetMenuCallback("openHistory"); break;
     default:
       // The RUNNING chip's id travels with the action, so a turn ending while
       // the ring is up cannot redirect the click to a different conversation.
@@ -1814,17 +1838,31 @@ function startPetMenuTelemetryRefresh() {
   _petMenuTelemetryTimer.unref?.();
 }
 
-function openPetMenu(panelId) {
+function openPetMenu(panelId, directive) {
   try {
-    const opened = getPetMenu().open(
+    const menuModule = getPetMenu();
+    // An already-open menu switches its panel in place, so this open will not
+    // build a payload. A directive then has nowhere to travel; it must not
+    // leak into the next, unrelated open.
+    const alreadyOpen = typeof menuModule.isOpen === "function" && menuModule.isOpen();
+    // A directive only means something alongside a panel, and only for the open
+    // it was requested with. Store it for the payload this open will send; a
+    // plain right-click clears any stale one.
+    _pendingPetMenuDirective = !alreadyOpen && typeof panelId === "string" && panelId
+      ? sanitizePetMenuDirective(directive)
+      : null;
+    const opened = menuModule.open(
       typeof panelId === "string" && panelId ? { panel: panelId } : undefined
     );
     // `open()` also returns true when it just toggled an open menu shut; the
-    // refresh then has no window and stops itself.
+    // refresh then has no window and stops itself. A menu that did not open
+    // must not leave its directive waiting for the next, unrelated open.
+    if (!opened) _pendingPetMenuDirective = null;
     if (opened) startPetMenuTelemetryRefresh();
     else stopPetMenuTelemetryRefresh();
     return opened;
   } catch (err) {
+    _pendingPetMenuDirective = null;
     stopPetMenuTelemetryRefresh();
     console.warn("Clawd: pet menu could not open:", err && err.message);
     return false;
@@ -3081,7 +3119,7 @@ module.exports = function createClawdIntegration(aipaContext) {
      * `panel` opens one hosted panel as part of the menu; on an already open
      * menu it switches that menu's slot instead of opening a second window.
      */
-    openPetMenu: (panel) => openPetMenu(panel),
+    openPetMenu: (panel, directive) => openPetMenu(panel, directive),
     /** Close the radial menu if it is up. */
     closePetMenu: () => closePetMenu(),
     /** Whether the radial menu window is currently visible. */

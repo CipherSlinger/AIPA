@@ -28,7 +28,7 @@ import {
 } from './clawd-morning-brief'
 import { createLogger } from './utils/logger'
 import { isValidSessionId } from './utils/validate'
-import { clearActiveSession } from './active-session'
+import { noteActiveSession } from './active-session'
 import type { PetActivity } from './pet-activity'
 
 // One switch for where the four panels live. See the module for the rollback.
@@ -36,8 +36,27 @@ const { PANELS_IN_MENU } = require('./clawd/src/panels-in-menu') as {
   PANELS_IN_MENU: boolean
 }
 
-/** The four panels the pet menu can host. */
-export type ClawdPetMenuPanel = 'brief' | 'notices' | 'review' | 'capture'
+/** The panels the pet menu can host. */
+export type ClawdPetMenuPanel =
+  | 'brief'
+  | 'notices'
+  | 'review'
+  | 'capture'
+  | 'tasks'
+  | 'history'
+  | 'chat'
+
+/**
+ * A per-open instruction for the hosting panel. It travels only in the payload
+ * of the menu open that carries it, so it is one-shot by construction: a later
+ * right-click, chord or panel reopen builds a payload without it.
+ *
+ * `fresh` means "start a new conversation in the chat panel" — the same local
+ * state its own 新会话 control sets, not a second new-session mechanism.
+ */
+export interface ClawdPetMenuDirective {
+  fresh?: boolean
+}
 
 // Type declarations for global properties shared with clawd-factory.js
 declare global {
@@ -197,7 +216,7 @@ interface ClawdInstance {
   getMorningBriefDate: () => string
   setMorningBriefDate: (day: string) => void
   /** Open the ring, optionally with one hosted panel already selected. */
-  openPetMenu: (panel?: ClawdPetMenuPanel) => boolean
+  openPetMenu: (panel?: ClawdPetMenuPanel, directive?: ClawdPetMenuDirective) => boolean
   closePetMenu: () => void
   isPetMenuOpen: () => boolean
   /** Open the one-line task capture bar; false when the pet is not up. */
@@ -302,21 +321,49 @@ export function getClawdPetRect():
 /**
  * Open the pet menu with one panel hosted. This is the single door every
  * non-menu entry point (a chord, a tray row, an attention card, a Settings
- * button) uses while `PANELS_IN_MENU` is on, so the routing table lives in one
- * place instead of each caller reaching for a standalone opener.
+ * button, and the four routes that used to summon AIPA itself) uses while
+ * `PANELS_IN_MENU` is on, so the routing table lives in one place instead of
+ * each caller reaching for a standalone opener.
  *
  * An already open menu switches its slot rather than opening a second window;
- * the factory's `openPetMenu(panel)` owns that behaviour. Returns false when
- * hosting is off or the pet is not up, which is the caller's signal to take
- * its rollback path (or do nothing).
+ * the factory's `openPetMenu(panel, directive)` owns that behaviour. Returns
+ * false when hosting is off, the pet is hidden, or the pet is not up. Callers
+ * of the pet's own routes treat false as "do nothing", never as "open the main
+ * window" — that fallback is exactly what AG removes.
  */
-export function openClawdPetMenuPanel(panel: ClawdPetMenuPanel): boolean {
+export function openClawdPetMenuPanel(
+  panel: ClawdPetMenuPanel,
+  directive?: ClawdPetMenuDirective,
+): boolean {
   if (!PANELS_IN_MENU) return false
-  try {
-    return clawdInstance?.openPetMenu(panel) === true
-  } catch {
+  if (!clawdInstance) return false
+  // The ring is anchored to the sprite. With the pet hidden there is no anchor
+  // and no surface to open beside; a route must not summon the main window to
+  // compensate.
+  if (isClawdPetHidden()) {
+    log.warn(`openClawdPetMenuPanel(${panel}) ignored: the pet is hidden`)
     return false
   }
+  try {
+    return clawdInstance.openPetMenu(panel, directive) === true
+  } catch (err) {
+    log.warn(`openClawdPetMenuPanel(${panel}) failed:`, String(err))
+    return false
+  }
+}
+
+/**
+ * The pet's own routing table for panels that used to hand off to the main
+ * window. A failed open is a visible no-op with a log, never a fallback to the
+ * window these routes exist to avoid.
+ */
+function openPetSurfaceRoute(
+  panel: ClawdPetMenuPanel,
+  directive?: ClawdPetMenuDirective,
+): boolean {
+  const opened = openClawdPetMenuPanel(panel, directive)
+  if (!opened) log.warn(`petMenu: the ${panel} panel route could not open the menu`)
+  return opened
 }
 
 /**
@@ -397,17 +444,14 @@ function recentSessionAge(timestamp: number, now: number): string {
  * always supplies them all, but the pet is also loaded by harnesses.
  */
 const petMenuCallbacks = {
-  newChat: (): void => {
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      // The same renderer entry point the app menu uses — one definition of
-      // "start a new conversation", not a second one for the pet.
-      clearActiveSession()
-      win.webContents.send('menu:newSession')
-    })
-  },
+  /**
+   * 新任务: the pet menu's own chat panel, starting a fresh conversation. The
+   * one-shot directive is read by the panel on mount; it is not persisted, so
+   * reopening the panel later resumes whatever conversation is active. The
+   * active pointer is deliberately left alone — the previous conversation
+   * stays active until the fresh send names the new thread.
+   */
+  newChat: (): boolean => openPetSurfaceRoute('chat', { fresh: true }),
   openMain: (): void => {
     withClawdMainWindow(win => {
       if (win.isMinimized()) win.restore()
@@ -416,20 +460,10 @@ const petMenuCallbacks = {
     })
   },
   /**
-   * The ring's third petal. It opens AIPA on the Tasks view rather than a new
-   * window: the list the pet is a short notice about already lives there, and a
-   * second rendering of it would have to be kept in step with the first. The
-   * renderer's own `menu:openTasks` handler is the one definition of "show me
-   * the task list".
+   * The ring's third petal. The task list is a panel the pet menu already
+   * hosts, so the petal opens it in place instead of summoning AIPA's window.
    */
-  openTaskList: (): void => {
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      win.webContents.send('menu:openTasks')
-    })
-  },
+  openTaskList: (): boolean => openPetSurfaceRoute('tasks'),
   isBusy: (): boolean => {
     const activity = petActivitySnapshot()
     return !!activity && activity.phase !== 'idle'
@@ -592,20 +626,33 @@ const petMenuCallbacks = {
       return []
     }
   },
-  /** Focus AIPA and open the session chosen from the RECENT ring. */
-  openRecentSession: (sessionId: string): void => {
+  /**
+   * A session chip from the RECENT ring (or the RUNNING line): the pet menu's
+   * chat panel, showing that conversation.
+   *
+   * The chat panel follows main's active-session pointer — the same pointer
+   * the quick command's Continue reads — so switching it is how the panel
+   * lands on the chip's conversation. The history reader then loads exactly
+   * that thread's messages; the panel never keeps showing the previous one.
+   */
+  openRecentSession: (sessionId: string): boolean => {
     // The id arrives from a renderer, so hold it to the same shape the session
     // store accepts before it travels any further.
-    if (!isValidSessionId(sessionId)) return
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      // The same renderer entry point the tray's notice rows and the app menu
-      // use; the pet does not get its own way of opening a session.
-      win.webContents.send('menu:openSession', sessionId)
-    })
+    if (!isValidSessionId(sessionId)) return false
+    // Open first: a hidden pet or a missing menu must "do nothing", and moving
+    // the active pointer for a panel that never appears would not. The panel
+    // reads the pointer asynchronously on mount, so setting it right after the
+    // open is still ahead of its history request.
+    const opened = openPetSurfaceRoute('chat')
+    if (!opened) return false
+    noteActiveSession(sessionId)
+    return true
   },
+  /**
+   * The RECENT ring's "+N": the full conversation list is the history panel
+   * the menu already hosts, not a reason to open AIPA.
+   */
+  openHistory: (): boolean => openPetSurfaceRoute('history'),
 }
 
 /**

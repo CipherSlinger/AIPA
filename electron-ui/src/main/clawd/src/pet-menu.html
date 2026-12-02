@@ -1187,6 +1187,11 @@ body { position: relative; }
   var PANEL_MAX_HEIGHT = 620;
   var panel = null;
   var pendingPanel = "";
+  // A per-open instruction for the panel about to mount, e.g. the chat panel's
+  // `{ fresh: true }`. It comes in the menu payload (or the open-panel push),
+  // is handed to that one mount, and is cleared — one-shot by construction.
+  var pendingDirective = null;
+  var panelDirective = null;
   var briefShortcut = "";
   // The factory's internal flag. False keeps the BRIEF row on the standalone
   // window path (its old behaviour) while the panel module stays loaded.
@@ -1472,15 +1477,20 @@ body { position: relative; }
    * re-attached to the same host, and this is also what makes a reopened panel
    * as clean as the standalone window that used to be destroyed each time.
    */
-  function openPanel(id) {
+  function openPanel(id, directive) {
     if (closing) return false;
     var meta = PANELS[id];
     if (!meta) return false;
+    var nextDirective = directive && typeof directive === "object" ? directive : null;
     if (!ready) {
       pendingPanel = id;
+      pendingDirective = nextDirective;
       return false;
     }
-    if (view === "panel" && panel && panel.id === id) {
+    // Reopening the same panel without an instruction is just "bring it back";
+    // with one, the panel must be re-mounted so it can apply the instruction
+    // (a fresh conversation cannot be painted into the old host).
+    if (view === "panel" && panel && panel.id === id && !nextDirective) {
       if (panel.controller && typeof panel.controller.focus === "function") panel.controller.focus();
       return true;
     }
@@ -1500,11 +1510,15 @@ body { position: relative; }
     hostEl.dataset.panel = id;
     panelSlot.appendChild(hostEl);
 
+    panelDirective = nextDirective;
     var controller = null;
     try {
       controller = meta.mount(hostEl, {
         mode: isLight() ? "light" : "dark",
         shortcut: briefShortcut,
+        // The one-shot instruction for this mount. A panel that does not know
+        // the key simply ignores it.
+        directive: panelDirective,
         // The panel reports what its whole content wants; the menu turns that
         // into a window height, since it (not the panel) owns the window.
         reportHeight: function (contentHeight) {
@@ -2043,6 +2057,8 @@ body { position: relative; }
     panel = null;
     panelOrigin = "outer";
     pendingPanel = "";
+    pendingDirective = null;
+    panelDirective = null;
     panelSlot.textContent = "";
     setLevel(outerLayer, true);
     setLevel(nestedLayer, false);
@@ -2064,16 +2080,23 @@ body { position: relative; }
     // resizes the window before it is ever shown.
     if (typeof data.initialPanel === "string" && PANELS[data.initialPanel]) {
       pendingPanel = data.initialPanel;
+      // The directive belongs to this open only. It is consumed by the mount
+      // below and never stored anywhere a reopen could see it.
+      pendingDirective = data.initialDirective && typeof data.initialDirective === "object"
+        ? data.initialDirective
+        : null;
     }
 
     window.setTimeout(function () {
       ready = true;
       var startPanel = pendingPanel;
+      var startDirective = pendingDirective;
       pendingPanel = "";
+      pendingDirective = null;
       if (startPanel) {
         // If the slot cannot host it (an older build, a missing module), the
         // chord falls back to the standalone brief window exactly as before.
-        if (!openPanel(startPanel)) {
+        if (!openPanel(startPanel, startDirective)) {
           // Only the brief has a standalone window to fall back to; any later
           // panel without its module simply closes the menu it could not fill.
           dismiss(startPanel === "brief" ? "brief" : null);
@@ -2635,10 +2658,11 @@ body { position: relative; }
   // The brief's summon chord while this menu is already up means "brief", not
   // "open a second menu". Main asks for the panel on the menu it already owns.
   if (api && api.onOpenPanel) {
-    api.onOpenPanel(function (id) {
+    api.onOpenPanel(function (id, directive) {
       if (closing || typeof id !== "string" || !PANELS[id]) return;
-      if (!ready) { pendingPanel = id; return; }
-      openPanel(id);
+      var nextDirective = directive && typeof directive === "object" ? directive : null;
+      if (!ready) { pendingPanel = id; pendingDirective = nextDirective; return; }
+      openPanel(id, nextDirective);
     });
   }
 
