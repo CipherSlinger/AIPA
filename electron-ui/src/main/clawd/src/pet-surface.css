@@ -3,9 +3,9 @@
  * Contract AH: a surface is its own window, but it must read as the same
  * instrument as the ring. The tokens below are the menu's own (pet-menu.html
  * :root / [data-mode="light"]), so the panel modules keep reading the words,
- * borders and fills they already know. The shell is only a plate and the
- * padding the old slot had: 14px top, 12px bottom, no horizontal inset, so a
- * panel's rows still run edge to edge exactly as they did in the menu lane.
+ * borders and fills they already know. The shell is a plate, a 32px surface
+ * row and a 12px foot, no horizontal inset, so a panel's rows still run edge
+ * to edge exactly as they did in the menu lane.
  */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
@@ -20,6 +20,10 @@ html, body {
 body { position: relative; }
 
 :root {
+  /* The window carries a transparent gutter so the plate's layered shadow can
+     fall away outside its silhouette. Keep in step with SHADOW_PAD in
+     pet-surface.js and SURFACE_SHADOW_PAD in pet-surface.html. */
+  --shadow-pad: 18px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --amber: #f3af12;
   --amber-fill: rgb(222, 166, 32);
@@ -41,6 +45,19 @@ body { position: relative; }
   --label-text: #eaf6f4;
   --hint: #b8cbc8;
   --footer-bg: rgba(8, 18, 21, 0.82);
+  /* The row's quiet inks: mark and close are non-text (3:1 on the plate),
+     the name is text (4.5:1). The close lifts to the menu's amber on hover,
+     with the amber's fixed ink, exactly like the list's overflow chips. */
+  --surface-mark: var(--glyph);
+  --surface-close: var(--muted);
+  --surface-name: var(--text);
+  --surface-row-line: rgba(214, 232, 230, 0.14);
+  /* Soft layered shadow, carried by the frame so the plate's clip-path can
+     still follow the silhouette. Three falls: contact, body, ambient. */
+  --surface-drop:
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.30))
+    drop-shadow(0 8px 18px rgba(0, 0, 0, 0.26))
+    drop-shadow(0 24px 48px rgba(0, 0, 0, 0.22));
 }
 
 :root[data-mode="light"] {
@@ -61,23 +78,41 @@ body { position: relative; }
   --label-text: #202a2f;
   --hint: #4a555c;
   --footer-bg: rgba(255, 255, 255, 0.92);
+  --surface-mark: var(--glyph);
+  --surface-close: var(--muted);
+  --surface-name: var(--text);
+  --surface-row-line: rgba(82, 94, 96, 0.26);
+  --surface-drop:
+    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.12))
+    drop-shadow(0 8px 18px rgba(16, 42, 46, 0.14))
+    drop-shadow(0 24px 48px rgba(16, 42, 46, 0.10));
+}
+
+/* The frame carries the shadow. A clip-path clips its own box-shadow, so the
+   plate's silhouette and the shadow cannot live on the same box; the frame's
+   filter follows the clipped child's alpha instead. */
+.surface-frame {
+  position: absolute;
+  inset: var(--shadow-pad);
+  filter: var(--surface-drop);
 }
 
 /* The plate. The panel draws its own header and rows; this is the surface
    under them, the same near-opaque row material the menu's lane provided.
-   The border is an inset shadow, not a layout border, so the page's 26px of
-   padding is exactly the height the panel's report needs. */
+   The border is an inset shadow, not a layout border, so the page's 44px of
+   chrome (32px row + 12px foot) is exactly the height the panel's report needs.
+   No rounded app-window corners: the cut plate is the window's silhouette. */
 .surface {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
-  padding: 14px 0 12px;
+  padding: 0 0 12px;
   background: linear-gradient(180deg, var(--head-bg), var(--row-bg));
   box-shadow:
     inset 0 0 0 1px var(--col-border),
     inset 0 1px 0 var(--col-rim),
-    var(--panel-shadow);
+    inset 0 -1px 0 var(--col-rim);
   clip-path: polygon(
     0 10px, 10px 0,
     calc(100% - 12px) 0, 100% 12px,
@@ -86,6 +121,80 @@ body { position: relative; }
   );
   overflow: hidden;
 }
+
+/* ── Surface row ───────────────────────────────────────────────────────────
+   The quiet strip above the panel: the ring's glyph, the name only where the
+   panel's own header does not print it, and the close at the far right. The
+   whole row is the drag region; the close is the one control and opts out. */
+.surface-row {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 15px;
+  background: var(--head-bg);
+  border-bottom: 1px solid var(--surface-row-line);
+  -webkit-app-region: drag;
+}
+.surface-mark {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--surface-mark);
+  pointer-events: none;
+}
+.surface-mark svg { display: block; width: 100%; height: 100%; }
+.surface-name {
+  flex: none;
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--surface-name);
+  pointer-events: none;
+}
+.surface-name:empty { display: none; }
+.surface-spacer { flex: 1 1 auto; min-width: 0; }
+.surface-close {
+  appearance: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--surface-close);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  -webkit-app-region: no-drag;
+  transition: color 120ms linear, background 120ms linear, border-color 120ms linear;
+}
+.surface-close svg { display: block; width: 12px; height: 12px; }
+.surface-close:hover,
+.surface-close:focus-visible {
+  color: var(--ink);
+  background: var(--amber);
+  border-color: var(--amber);
+}
+.surface-close:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 
 .host {
   flex: 1 1 auto;
@@ -101,6 +210,5 @@ body { position: relative; }
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: 100%;
   min-height: 0;
 }

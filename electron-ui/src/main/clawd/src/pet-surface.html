@@ -10,11 +10,26 @@
 <link rel="stylesheet" href="pet-surface.css">
 </head>
 <body>
-<!-- Contract AH: the surface is one panel module in its own window. The plate
-     and the host are the entire page chrome; the panel owns everything inside
-     the host exactly as it did in the menu's slot. -->
-<div class="surface" id="surface">
-  <div class="host surface-host" id="host"></div>
+<!-- Contract AI: the window is an instrument, not a page in a box. The plate
+     is the silhouette (cut corners, hairline, inner highlight, layered shadow
+     on the frame), a quiet surface row is the drag handle and close, and the
+     panel owns everything below the row exactly as it did in the menu's slot.
+     The frame exists only so the shadow can follow the clipped silhouette. -->
+<div class="surface-frame">
+  <div class="surface" id="surface">
+    <div class="surface-row" id="surfaceRow">
+      <span class="surface-mark" id="surfaceMark" aria-hidden="true"></span>
+      <span class="surface-name" id="surfaceName"></span>
+      <span class="surface-spacer"></span>
+      <button class="surface-close" id="surfaceClose" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" aria-hidden="true">
+          <path d="M5.4 5.4l13.2 13.2M18.6 5.4 5.4 18.6"/>
+        </svg>
+      </button>
+    </div>
+    <div class="host surface-host" id="host"></div>
+  </div>
 </div>
 <!-- The same modules the menu hosts. Each registers itself on a window.*Panel
      global; loading all of them keeps the query parameter the only choice of
@@ -42,6 +57,9 @@
 
   var api = window.petSurfaceAPI || null;
   var hostEl = document.getElementById("host");
+  var markEl = document.getElementById("surfaceMark");
+  var nameEl = document.getElementById("surfaceName");
+  var closeBtn = document.getElementById("surfaceClose");
 
   // The one line each panel module exports. The id is the query parameter main
   // wrote when it created the window; the global is the same one the menu's
@@ -63,9 +81,46 @@
     chat: "PetChatPanel",
   };
 
-  // The menu slot's top + bottom padding. The panel reports the content it
-  // wants; this is the chrome around it, exactly as the hosted slot added it.
-  var PANEL_PAD = 26;
+  // The same stroke-only marks the ring draws on its circles and rows. The
+  // surface row repeats the glyph the user chose, so the window is recognisably
+  // the instrument they opened rather than a generic plate.
+  var GLYPHS = {
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4.2H4v11.6h4.6L12 20l3.4-4.2H20z"/><path d="M12 7.4v5M9.5 9.9h5"/></svg>',
+    history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 6.8V12l3.6 2.2"/></svg>',
+    memory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="4.8" width="15.2" height="14.4" rx="1.4"/><path d="M8 9h8M8 12.4h8M8 15.8h4.8"/></svg>',
+    archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="7.6" width="15.2" height="12.2" rx="1.2"/><path d="M3.4 4.2h17.2v3.4H3.4z"/><path d="M9.4 11.6h5.2"/></svg>',
+    notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 4.4h9.4l4.2 4.2v11H5.2z"/><path d="M14.6 4.4v4.2h4.2"/><path d="M8.4 12h7.2M8.4 15.2h4.8"/></svg>',
+    runs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 12h4.2l2.2-5.4 4.2 10.8 2.2-5.4h4.4"/></svg>',
+    skills: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 3.6l1.7 4.5 4.5 1.7-4.5 1.7-1.7 4.5-1.7-4.5L4.2 9.8l4.5-1.7z"/><path d="M17.8 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>',
+    workflows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="3.6" width="6" height="5" rx="1"/><rect x="14.6" y="9.5" width="6" height="5" rx="1"/><rect x="3.4" y="15.4" width="6" height="5" rx="1"/><path d="M9.4 6.1h2.6a2 2 0 0 1 2 2v3.4M9.4 17.9h2.6a2 2 0 0 0 2-2v-3.4"/></svg>',
+    settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5"/></svg>',
+    brief: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.4" y="4.6" width="13.2" height="15" rx="1.4"/><path d="M9 3.2h6v3H9z"/><path d="M9 10h6M9 13.6h6M9 17.2h3.4"/></svg>',
+    notices: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4a5.6 5.6 0 0 1 5.6 5.6v4.2l1.5 2.8H5L6.4 13.2V9A5.6 5.6 0 0 1 12 3.4z"/><path d="M9.8 18.6a2.3 2.3 0 0 0 4.4 0"/></svg>',
+    review: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 12A7.6 7.6 0 1 0 12 4.4"/><path d="M12 4.4l2.6 1.7M12 4.4l2.6-1.7"/><path d="M12 8.1V12l2.6 1.5"/></svg>',
+    capture: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 18.8l3.8-.8L19.2 7.8a1.9 1.9 0 0 0-2.7-2.7L6.3 15.3z"/><path d="M14.6 5.6l3.8 3.8"/><path d="M5 21h14"/></svg>',
+    tasks: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.4h11M9 12h11M9 17.6h11"/><circle cx="4.4" cy="6.4" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.4" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.4" cy="17.6" r="1.1" fill="currentColor" stroke="none"/></svg>',
+  };
+
+  // The row prints a name only where the panel's own header does not. Every
+  // panel except Review opens with its name in the eyebrow; Review's header is
+  // the week range ("LAST WEEK", "NOV 23 – NOV 29"), so its surface name lives
+  // here. Keeping the other rows to mark + close is what stops two titles
+  // stacking on top of each other.
+  var NAME_IN_ROW = { review: true };
+  var SURFACE_NAMES = {
+    en: { chat: "Chat", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", runs: "Run activity", skills: "Skills", workflows: "Workflows", settings: "Settings", brief: "Brief", notices: "Notices", review: "Review", capture: "Capture", tasks: "Tasks" },
+    zh: { chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", runs: "运行活动", skills: "技能", workflows: "工作流", settings: "设置", brief: "简报", notices: "通知中心", review: "回顾", capture: "记一笔", tasks: "任务" },
+    ko: { chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", runs: "실행 기록", skills: "스킬", workflows: "워크플로", settings: "설정", brief: "브리핑", notices: "알림 센터", review: "리뷰", capture: "기록", tasks: "작업" },
+  };
+  var CLOSE_LABELS = { en: "Close", zh: "关闭", ko: "닫기" };
+
+  // The surface row, the plate's foot and the transparent shadow gutter. The
+  // panel reports the content it wants; this is the chrome around it. Keep in
+  // step with the row height / bottom padding / --shadow-pad in pet-surface.css
+  // and SHADOW_PAD in pet-surface.js.
+  var SURFACE_ROW_HEIGHT = 32;
+  var SURFACE_SHADOW_PAD = 18;
+  var PANEL_PAD = SURFACE_ROW_HEIGHT + 12 + SURFACE_SHADOW_PAD * 2;
   // A panel whose stylesheet never finishes loading must not leave an
   // invisible, focused window up. The host reveals after the first height
   // report; this is the belt to that brace.
@@ -112,21 +167,36 @@
   }
 
   /**
-   * Let the panel's own header row drag the window. The header lives inside
-   * the module's shadow root, so the rule is injected there; every control
-   * inside it (close, filter, tools) stays a click target rather than a drag
-   * handle. This is presentation of the host, not a change to the module.
+   * Paint the quiet surface row. The mark is the ring's glyph; the name is
+   * printed only when the panel's own header does not print it (Review); the
+   * close button is the row's one control and stays outside the drag region.
    */
-  function enableHeaderDrag(host) {
+  /**
+   * Let the panel's own header sit directly under the surface row. The row is
+   * now the window's top chrome; the panel's old 10px top padding would leave
+   * a blank strip between the row's hairline and the header band. Only the top
+   * inset yields — the module's content, colours and spacing below it are
+   * untouched.
+   */
+  function yieldHeaderTop(host) {
     var sh = host.shadowRoot;
     if (!sh) return;
     var style = document.createElement("style");
-    style.textContent =
-      ".head { -webkit-app-region: drag; }" +
-      ".head button, .head a, .head input, .head select, .head textarea," +
-      ".head [role=\"button\"], .head [tabindex], .head .filter," +
-      ".head .tools, .head .head-line, .head .close { -webkit-app-region: no-drag; }";
+    style.textContent = ".panel { padding-top: 0; }";
     sh.appendChild(style);
+  }
+
+  function paintRow(id, lang) {
+    var glyph = GLYPHS[id] || "";
+    if (markEl) markEl.innerHTML = glyph;
+    var names = SURFACE_NAMES[lang] || SURFACE_NAMES.en;
+    var name = names[id] || id;
+    if (nameEl) nameEl.textContent = NAME_IN_ROW[id] ? name : "";
+    if (closeBtn) {
+      var label = (CLOSE_LABELS[lang] || CLOSE_LABELS.en) + " " + name;
+      closeBtn.setAttribute("aria-label", label);
+      closeBtn.title = label;
+    }
   }
 
   /**
@@ -167,6 +237,7 @@
     document.documentElement.lang = typeof data.lang === "string" ? data.lang : "en";
     var mode = data.mode === "light" ? "light" : "dark";
     document.documentElement.dataset.mode = mode;
+    paintRow(surfaceId, document.documentElement.lang);
 
     // One fresh host. A shadow root cannot be re-attached to the same host,
     // and a fresh window is a fresh mount anyway.
@@ -190,7 +261,7 @@
       return;
     }
 
-    enableHeaderDrag(hostEl);
+    yieldHeaderTop(hostEl);
     if (typeof mounted.focus === "function") {
       try { mounted.focus(); } catch (err) { /* the panel may not be focusable yet */ }
     }
@@ -198,6 +269,13 @@
     // Some panels report on their first paint; if one does not, reveal anyway.
     revealTimer = setTimeout(ready, REVEAL_FALLBACK_MS);
     revealTimer.unref?.();
+  }
+
+  if (closeBtn) {
+    closeBtn.addEventListener("click", function (event) {
+      event.preventDefault();
+      close();
+    });
   }
 
   // The panel's own Escape layers stop the event before it reaches here. This
