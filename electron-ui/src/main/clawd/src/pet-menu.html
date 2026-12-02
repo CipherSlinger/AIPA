@@ -1216,6 +1216,14 @@ body { position: relative; }
   // own Tasks view are unchanged either way.
   var hostTasks = true;
 
+  // Contract AH: the ring is a menu. Every surface row opens its own window
+  // through `api.openSurface` instead of mounting into the slot beside the
+  // column. The hosted slot is kept whole behind this flag so the old shape
+  // can be restored by flipping it, but no UI path reaches it while false.
+  // The no-preload fallback (a screenshot harness) still mounts in place:
+  // that is not a product path, it is the only host that page has.
+  var HOST_PANELS_IN_SLOT = false;
+
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   // HUD chrome the factory does not translate. The running indicator is drawn
@@ -1616,6 +1624,23 @@ body { position: relative; }
     }
     if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
     if (restoreFocus) focusRing();
+  }
+
+  /**
+   * Contract AH: open a surface as its own window and close this menu. Main
+   * owns the window (one per id, reopening focuses it); the page only asks.
+   * With the slot flag on, the old in-place mount is the path. Without the
+   * bridge — a page loaded by a screenshot harness, not the product — the
+   * slot remains the only host available and is used as before.
+   */
+  function requestSurface(id, directive) {
+    if (closing) return false;
+    if (HOST_PANELS_IN_SLOT) return openPanel(id, directive);
+    if (api && typeof api.openSurface === "function") {
+      api.openSurface(id, directive && typeof directive === "object" ? directive : null);
+      return true;
+    }
+    return openPanel(id, directive);
   }
 
   function makePetal(meta, order, nested) {
@@ -2360,42 +2385,42 @@ body { position: relative; }
     // Contract AD: the one interactive page. A missing module falls back to
     // AIPA's own chat, never to a dead row.
     if (btn.dataset.action === "chat-panel" && view === "pages") {
-      if (openPanel("chat")) return;
+      if (requestSurface("chat")) return;
       dismiss("open-aipa");
       return;
     }
     if (btn.dataset.action === "history-panel" && view === "pages") {
-      if (openPanel("history")) return;
+      if (requestSurface("history")) return;
       dismiss("recent-all");
       return;
     }
     if (btn.dataset.action === "memory-panel" && view === "pages") {
-      if (openPanel("memory")) return;
+      if (requestSurface("memory")) return;
       dismiss("open-aipa");
       return;
     }
     if (btn.dataset.action === "archive-panel" && view === "pages") {
-      if (openPanel("archive")) return;
+      if (requestSurface("archive")) return;
       dismiss("open-aipa");
       return;
     }
     if (btn.dataset.action === "notes-panel" && view === "pages") {
-      if (openPanel("notes")) return;
+      if (requestSurface("notes")) return;
       dismiss("open-aipa");
       return;
     }
     if (btn.dataset.action === "run-panel" && view === "pages") {
-      if (openPanel("runs")) return;
+      if (requestSurface("runs")) return;
       dismiss("open-aipa");
       return;
     }
     if (btn.dataset.action === "skills-panel" && view === "pages") {
-      if (openPanel("skills")) return;
+      if (requestSurface("skills")) return;
       dismiss("open-aipa");
       return;
     }
     if (btn.dataset.action === "workflows-panel" && view === "pages") {
-      if (openPanel("workflows")) return;
+      if (requestSurface("workflows")) return;
       dismiss("open-aipa");
       return;
     }
@@ -2403,33 +2428,33 @@ body { position: relative; }
     // no panel module), the legacy path — close the menu and open the
     // standalone window — is kept.
     if (hostBrief && btn.dataset.action === "brief" && view === "nested") {
-      if (openPanel("brief")) return;
+      if (requestSurface("brief")) return;
     }
     // NOTICES is hosted in place too. If the slot cannot take it (an older
     // build with no panel module), the legacy path — close the menu and open
     // the standalone window — is kept.
     if (hostNotices && btn.dataset.action === "notices" && view === "nested") {
-      if (openPanel("notices")) return;
+      if (requestSurface("notices")) return;
     }
     // REVIEW is hosted in place too. If the slot cannot take it (a module that
     // failed to load), the menu stays on the column rather than closing onto a
     // standalone window it cannot ask for from here.
     if (hostReview && btn.dataset.action === "review" && view === "nested") {
-      openPanel("review");
+      requestSurface("review");
       return;
     }
     // CAPTURE is hosted in place too. If its module failed to load the menu
     // stays on the column; the chord and the tray row still open the standalone
     // bar, so there is no dead end to fall through to here.
     if (hostCapture && btn.dataset.action === "capture" && view === "nested") {
-      openPanel("capture");
+      requestSurface("capture");
       return;
     }
     // Contract U: the read-only Tasks panel. If its module failed to load the
     // row is still an offer, so fall through to the old TASKS hand-off (AIPA's
     // own Tasks view) rather than leaving a dead row.
     if (hostTasks && btn.dataset.action === "tasks-panel" && view === "nested") {
-      if (openPanel("tasks")) return;
+      if (requestSurface("tasks")) return;
       // The module could not mount: fall back to the app's own Tasks view.
       dismiss("tasks");
       return;
@@ -2438,7 +2463,7 @@ body { position: relative; }
     // AIPA's own settings window, which the panel's footer opens. A module that
     // failed to load falls through to the old hand-off, so the row is never dead.
     if (btn.dataset.action === "settings" && view === "nested") {
-      if (openPanel("settings")) return;
+      if (requestSurface("settings")) return;
     }
     dismiss(btn.dataset.action);
   }

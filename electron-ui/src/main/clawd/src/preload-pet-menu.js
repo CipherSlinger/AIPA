@@ -24,6 +24,18 @@ contextBridge.exposeInMainWorld("petMenuAPI", {
   // A summon chord pressed while the menu is already up asks for one of the
   // hosted panels instead of opening a second menu.
   onOpenPanel: (cb) => ipcRenderer.on("pet-menu-open-panel", (_, id) => cb(id)),
+  // Contract AH: a surface row asks main to open that surface as its own
+  // window. Main opens the window and closes this menu; the page does not
+  // mount anything into the slot. `directive` is the one-shot instruction
+  // (today only the chat panel's `{ fresh: true }`).
+  openSurface: (id, directive) => {
+    if (typeof id !== "string" || !id) return;
+    ipcRenderer.send(
+      "pet-menu-open-surface",
+      id,
+      directive && typeof directive === "object" ? directive : null,
+    );
+  },
   // A hosted panel's own "close the surface" (Enter on a filed line, Escape)
   // comes back here: the panel leaves the slot, the menu window stays up.
   onClosePanel: (cb) => {

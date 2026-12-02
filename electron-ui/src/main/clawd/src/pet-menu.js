@@ -46,8 +46,10 @@ const LINUX_WINDOW_TYPE = "toolbar";
 
 // A local file either loads or does not; this only guards the ready handshake
 // so a renderer that never reports back cannot leave an invisible, focused
-// window sitting over the desktop.
-const REVEAL_TIMEOUT_MS = 700;
+// window sitting over the desktop. The page loads every panel module, so a
+// cold file cache (the first open after an update) can take longer than the
+// old 700ms.
+const REVEAL_TIMEOUT_MS = 2500;
 // The window is revealed after it painted. A blur in the first moment is the
 // owner window losing activation, not the user clicking away.
 const BLUR_ARM_MS = 250;
@@ -503,6 +505,23 @@ module.exports = function initPetMenu(ctx) {
     if (hosted) setHosted(true, height);
   };
   /**
+   * Contract AH: a surface row asks for its own window. Main opens it (the
+   * factory owns the surface manager) and then closes this menu without
+   * restoring focus, so the new window keeps the activation the user just
+   * asked for. The menu is a menu, not a host: nothing is mounted here.
+   */
+  const handleOpenSurface = (event, id, directive) => {
+    if (!isSender(event)) return;
+    if (typeof id !== "string" || !id) return;
+    if (typeof ctx.openSurface !== "function") return;
+    try {
+      ctx.openSurface(id, directive && typeof directive === "object" ? directive : null);
+    } catch (err) {
+      console.warn("Clawd: pet surface could not open:", err && err.message);
+    }
+    close(false);
+  };
+  /**
    * The RECENT ring asks for the conversation list on demand. Building it into
    * every payload would put a session-store walk between the page loading and
    * the menu appearing, inside the reveal budget. A reply that arrives after
@@ -546,6 +565,7 @@ module.exports = function initPetMenu(ctx) {
   ipcMain.on("pet-menu-sessions", handleSessions);
   ipcMain.on("pet-menu-hosted", handleHosted);
   ipcMain.on("pet-menu-panel-height", handlePanelHeight);
+  ipcMain.on("pet-menu-open-surface", handleOpenSurface);
 
   function cleanup() {
     close(false);
@@ -555,6 +575,7 @@ module.exports = function initPetMenu(ctx) {
     ipcMain.removeListener("pet-menu-sessions", handleSessions);
     ipcMain.removeListener("pet-menu-hosted", handleHosted);
     ipcMain.removeListener("pet-menu-panel-height", handlePanelHeight);
+    ipcMain.removeListener("pet-menu-open-surface", handleOpenSurface);
   }
 
   return {

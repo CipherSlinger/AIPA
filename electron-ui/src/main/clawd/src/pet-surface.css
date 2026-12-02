@@ -1,0 +1,106 @@
+/* pet-surface.css — the shell around one standalone pet surface.
+ *
+ * Contract AH: a surface is its own window, but it must read as the same
+ * instrument as the ring. The tokens below are the menu's own (pet-menu.html
+ * :root / [data-mode="light"]), so the panel modules keep reading the words,
+ * borders and fills they already know. The shell is only a plate and the
+ * padding the old slot had: 14px top, 12px bottom, no horizontal inset, so a
+ * panel's rows still run edge to edge exactly as they did in the menu lane.
+ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body { position: relative; }
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --amber: #f3af12;
+  --amber-fill: rgb(222, 166, 32);
+  --ink: #241a05;
+  --text: #eaf6f4;
+  --muted: #a9c2be;
+  --faint: #708684;
+  --col-border: rgba(158, 172, 176, 0.38);
+  --col-rim: rgba(214, 232, 230, 0.08);
+  --col-outer: rgba(170, 200, 200, 0.10);
+  --col-disc: rgba(26, 42, 48, 0.90);
+  --glyph: #dbe9e8;
+  --row-bg: rgba(12, 24, 28, 0.94);
+  --row-text: #eaf6f4;
+  --row-muted: #a9c2be;
+  --head-bg: rgba(12, 24, 28, 0.97);
+  --panel-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  --label-bg: rgba(12, 24, 28, 0.96);
+  --label-text: #eaf6f4;
+  --hint: #b8cbc8;
+  --footer-bg: rgba(8, 18, 21, 0.82);
+}
+
+:root[data-mode="light"] {
+  --text: #202a2f;
+  --muted: #48565c;
+  --faint: #66757b;
+  --col-border: rgba(108, 118, 122, 0.60);
+  --col-rim: rgba(255, 255, 255, 0.60);
+  --col-outer: rgba(255, 255, 255, 0.50);
+  --col-disc: rgba(255, 255, 255, 0.92);
+  --glyph: #58636a;
+  --row-bg: rgba(255, 255, 255, 0.94);
+  --row-text: #202a2f;
+  --row-muted: #4b565c;
+  --head-bg: rgba(255, 255, 255, 0.97);
+  --panel-shadow: 0 6px 16px rgba(16, 42, 46, 0.16);
+  --label-bg: rgba(255, 255, 255, 0.95);
+  --label-text: #202a2f;
+  --hint: #4a555c;
+  --footer-bg: rgba(255, 255, 255, 0.92);
+}
+
+/* The plate. The panel draws its own header and rows; this is the surface
+   under them, the same near-opaque row material the menu's lane provided.
+   The border is an inset shadow, not a layout border, so the page's 26px of
+   padding is exactly the height the panel's report needs. */
+.surface {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 12px;
+  background: linear-gradient(180deg, var(--head-bg), var(--row-bg));
+  box-shadow:
+    inset 0 0 0 1px var(--col-border),
+    inset 0 1px 0 var(--col-rim),
+    var(--panel-shadow);
+  clip-path: polygon(
+    0 10px, 10px 0,
+    calc(100% - 12px) 0, 100% 12px,
+    100% calc(100% - 8px), calc(100% - 8px) 100%,
+    8px 100%, 0 calc(100% - 8px)
+  );
+  overflow: hidden;
+}
+
+.host {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+/* One fresh host per surface window; the panel module lives entirely inside
+   it and reads the tokens above through the shadow boundary. */
+.surface-host {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}

@@ -330,6 +330,9 @@ let _aipaAttentionActivate = null;
 // the petal that would call it (see getPetMenuPayload).
 let _aipaPetMenu = null;
 let _petMenu = null;
+// Contract AH: one standalone window per surface. Lazy like the menu; the
+// manager is compiled next to it (dist/main/clawd/src/pet-surface.js).
+let _petSurface = null;
 // Lazy like the radial menu: created on first use, destroyed on close, and
 // removed with the pet on quit. The module lives one level up in the compiled
 // tree (dist/main/quick-command.js).
@@ -505,9 +508,9 @@ const TASK_CAPTURE_CHORDS = [
 
 function openTaskCaptureFromShortcut() {
   if (isQuitting || !win || win.isDestroyed()) return;
-  // The capture bar is hosted in the menu now. Opening the chord while the
-  // ring is already up means "capture": the same window switches its panel
-  // instead of the ring closing and a second surface opening.
+  // The capture bar is a surface now. The chord opens (or focuses) its own
+  // window; opening the surface closes any ring that happened to be up, so
+  // the user gets one instrument, not a menu plus a panel.
   if (PANELS_IN_MENU) {
     if (openPetMenu("capture")) return;
     // No standalone fallback while hosting is on: a chord must not quietly
@@ -560,15 +563,13 @@ const TASK_BRIEF_CHORDS = [
   "CommandOrControl+Alt+B",
 ];
 
-// The brief lives in the pet menu's panel slot now. The standalone window is
-// kept alive behind PANELS_IN_MENU for the rollback path (and for a standalone
-// pet without the menu module); flipping that one constant is the whole revert.
+// The brief is a surface now. The standalone window is kept alive behind
+// PANELS_IN_MENU for the rollback path (and for a standalone pet without the
+// menu module); flipping that one constant is the whole revert.
 function openTaskBriefFromShortcut() {
   if (isQuitting || petHidden || !win || win.isDestroyed()) return;
-  // The ring and the brief both own the keyboard while up. Opening the brief
-  // from the shortcut while the ring is open means "brief", so open the menu's
-  // panel in the same window rather than closing the ring and opening a second
-  // surface.
+  // The chord opens (or focuses) the brief's own window. Any ring that was up
+  // closes, so the brief is the surface in front rather than a second object.
   if (PANELS_IN_MENU) {
     if (openPetMenu("brief")) return;
     // No standalone fallback while hosting is on: a chord must not quietly
@@ -1663,10 +1664,102 @@ const _petMenuCtx = {
   // MORE no longer ends here: it opens the second ring inside the menu window,
   // and only the petal chosen there comes back as an action id.
   onUnavailable: () => showPetContextMenu(),
+  // Contract AH: a surface row hands its id to the surface manager. The menu
+  // closes itself after this returns; the window is not the menu's child.
+  openSurface: (id, directive) => openPetSurface(id, directive),
   guardAlwaysOnTop,
   reapplyMacVisibility,
   hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
 };
+
+/**
+ * Contract AH: the surfaces the ring can open. A surface id outside this set
+ * is a refused open rather than an empty window. The list mirrors the panel
+ * registry in pet-surface.html and the modules the menu used to host.
+ */
+const PET_SURFACE_IDS = new Set([
+  "chat",
+  "history",
+  "memory",
+  "archive",
+  "notes",
+  "runs",
+  "skills",
+  "workflows",
+  "settings",
+  "brief",
+  "notices",
+  "review",
+  "capture",
+  "tasks",
+]);
+
+/**
+ * The smaller payload a surface window needs: the language, the skin, and the
+ * two shortcut hints the panels draw in their footers. It deliberately does
+ * not consume `_pendingPetMenuDirective` (that belongs to the ring payload);
+ * the caller passes the one-shot directive explicitly.
+ */
+function getPetSurfacePayload(directive) {
+  return {
+    lang,
+    mode: resolvePetMenuMode(
+      appTheme,
+      nativeTheme && nativeTheme.shouldUseDarkColors === true
+    ),
+    shortcut: formatPetMenuChord(_petMenuChord),
+    briefShortcut: formatPetMenuChord(_taskBriefChord),
+    ...(directive && typeof directive === "object" ? { directive } : {}),
+  };
+}
+
+const _petSurfaceCtx = {
+  get win() { return win; },
+  getNearestWorkArea,
+  getHitRectScreen,
+  getPayload: (directive) => getPetSurfacePayload(directive),
+  onAction: (actionId) => handlePetMenuAction(actionId),
+  guardAlwaysOnTop,
+  reapplyMacVisibility,
+  hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
+};
+
+function getPetSurface() {
+  if (!_petSurface) _petSurface = require("./pet-surface")(_petSurfaceCtx);
+  return _petSurface;
+}
+
+/**
+ * Open (or focus) one surface window. A surface never creates the AIPA main
+ * window; the panel's own hand-off is what decides to go there. Returns false
+ * when the pet or the surface manager is gone, so every route stays a visible
+ * no-op rather than a fallback to the window these surfaces exist to avoid.
+ */
+function openPetSurface(panelId, directive) {
+  if (isQuitting || !win || win.isDestroyed()) return false;
+  if (typeof panelId !== "string" || !PET_SURFACE_IDS.has(panelId)) return false;
+  let opened = false;
+  try {
+    // The directive crosses from a renderer into a sandboxed page, so it is
+    // narrowed here exactly as the menu payload narrows it.
+    opened = getPetSurface().open(panelId, sanitizePetMenuDirective(directive)) === true;
+  } catch (err) {
+    console.warn("Clawd: pet surface could not open:", err && err.message);
+    opened = false;
+  }
+  // A surface is a menu choice: if the ring is somehow still up (the tray and
+  // chord paths call this directly), it closes after the window exists rather
+  // than sitting beside the surface the user just asked for. Focus is not
+  // handed back to the app the menu interrupted: the surface is about to take
+  // it, and restoring focus in between would flash the desktop.
+  if (_petMenu) {
+    stopPetMenuTelemetryRefresh();
+    try { _petMenu.close(false); } catch (err) {
+      console.warn("Clawd: pet menu could not close for a surface:", err && err.message);
+    }
+  }
+  return opened;
+}
 
 function getPetMenu() {
   if (!_petMenu) _petMenu = require("./pet-menu")(_petMenuCtx);
@@ -1839,6 +1932,14 @@ function startPetMenuTelemetryRefresh() {
 }
 
 function openPetMenu(panelId, directive) {
+  // Contract AH: a named panel opens its own surface window. The ring itself
+  // (no panelId) is still the menu. This is also the door the four routes from
+  // e28798c6 reach, so "新任务", "任务列表", a session chip and "+N" no longer
+  // mount a panel in the menu they just closed — and never create the AIPA
+  // window.
+  if (typeof panelId === "string" && panelId) {
+    return openPetSurface(panelId, directive);
+  }
   try {
     const menuModule = getPetMenu();
     // An already-open menu switches its panel in place, so this open will not
@@ -2917,6 +3018,10 @@ module.exports = function createClawdIntegration(aipaContext) {
       _petMenu.cleanup();
       _petMenu = null;
     }
+    if (_petSurface) {
+      _petSurface.cleanup();
+      _petSurface = null;
+    }
     if (_quickCommand) {
       _quickCommand.cleanup();
       _quickCommand = null;
@@ -3120,6 +3225,21 @@ module.exports = function createClawdIntegration(aipaContext) {
      * menu it switches that menu's slot instead of opening a second window.
      */
     openPetMenu: (panel, directive) => openPetMenu(panel, directive),
+    /**
+     * Contract AH: open or focus one surface window. Named separately from
+     * `openPetMenu` so a caller that means "this surface" says so; the menu
+     * itself is never opened on the way.
+     */
+    openPetSurface: (panel, directive) => openPetSurface(panel, directive),
+    /** Close one surface window by id, or every one when no id is given. */
+    closePetSurface: (panel) => {
+      if (!_petSurface) return;
+      if (typeof panel === "string" && panel) {
+        _petSurface.close(panel);
+        return;
+      }
+      for (const id of _petSurface.listOpen()) _petSurface.close(id);
+    },
     /** Close the radial menu if it is up. */
     closePetMenu: () => closePetMenu(),
     /** Whether the radial menu window is currently visible. */

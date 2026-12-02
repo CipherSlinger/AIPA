@@ -1,0 +1,401 @@
+/**
+ * preload-pet-surface.js — the bridge for a standalone pet surface window.
+ *
+ * Contract AH: each surface is its own window, but the panel modules are the
+ * same ones the menu hosted. This preload therefore exposes exactly the same
+ * panel bridges those modules already read from `window.*`, with the two
+ * hosting differences the menu preload also had:
+ *
+ *   - a height report goes to the surface window's geometry
+ *     (`pet-surface-height`), not to a panel slot;
+ *   - "close the surface" goes to `pet-surface-close`, so the panel's own
+ *     close really closes the window.
+ *
+ * Hand-offs (Open AIPA, open a conversation, the settings footer) travel over
+ * `pet-surface-action` as one action id, which main routes through the same
+ * factory table the menu uses. No panel gets a broader bridge than it has
+ * today: every `load`, `save`, `action`, `copy` and `respond*` channel keeps
+ * its existing shape and narrow validation.
+ *
+ * The page itself uses `petSurfaceAPI` for the show payload, the ready
+ * handshake, height reports and close. That is page infrastructure, not a
+ * panel bridge, and is the only addition.
+ */
+const { contextBridge, ipcRenderer } = require("electron");
+
+function subscribe(channel, cb) {
+  if (typeof cb !== "function") return () => {};
+  const handler = (_event, payload) => cb(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+// Page infrastructure. One show payload in, one ready + height + close out.
+contextBridge.exposeInMainWorld("petSurfaceAPI", {
+  onShow: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    const handler = (_event, payload) => cb(payload);
+    ipcRenderer.on("pet-surface-show", handler);
+    return () => ipcRenderer.removeListener("pet-surface-show", handler);
+  },
+  ready: () => ipcRenderer.send("pet-surface-ready"),
+  reportHeight: (height) => ipcRenderer.send("pet-surface-height", Number(height) || 0),
+  close: () => ipcRenderer.send("pet-surface-close"),
+  action: (actionId) => {
+    if (typeof actionId !== "string" || !actionId) return;
+    ipcRenderer.send("pet-surface-action", actionId);
+  },
+});
+
+// The brief module's own bridge. Its load/action/update channels are the same
+// ones the standalone card and the hosted slot use; only the geometry and
+// close channels are the surface's.
+contextBridge.exposeInMainWorld("taskBriefAPI", {
+  load: () => ipcRenderer.invoke("task-brief:load"),
+  action: (action) => ipcRenderer.invoke("task-brief:action", action),
+  onUpdate: (cb) => subscribe("task-brief:update", cb),
+  close: () => ipcRenderer.send("pet-surface-close"),
+  reportHeight: (height) => ipcRenderer.send("pet-surface-height", height),
+});
+
+// The notice log. `close(options)` is the marking close the module already
+// means (the painted-rows rule), so it keeps `notice-center:close`; the page's
+// host close follows it and closes the window.
+contextBridge.exposeInMainWorld("noticeCenterAPI", {
+  load: () => ipcRenderer.invoke("notice-center:load"),
+  action: (action) => ipcRenderer.invoke("notice-center:action", action),
+  copy: (id) => ipcRenderer.invoke("notice-center:copy", id),
+  onUpdate: (cb) => subscribe("notice-center:update", cb),
+  close: (options) => ipcRenderer.send("notice-center:close", options),
+  reportHeight: (height) => ipcRenderer.send("pet-surface-height", height),
+});
+
+// The week review. Its window-path close is routed by main to whichever
+// surface is hosting; the panel normally uses the page's host close instead.
+contextBridge.exposeInMainWorld("weekReviewAPI", {
+  load: (offset) => ipcRenderer.invoke("week-review:load", offset),
+  action: (action) => ipcRenderer.invoke("week-review:action", action),
+  copy: (text) => ipcRenderer.invoke("week-review:copy", text),
+  close: () => ipcRenderer.send("week-review:close"),
+  reportHeight: (height) => ipcRenderer.send("pet-surface-height", height),
+});
+
+// The capture bar. Its save/ready/focus channels are unchanged; `load` answers
+// with the same labels/history/language the hosted slot received, and close
+// returns to the host (which closes this surface).
+contextBridge.exposeInMainWorld("taskCaptureAPI", {
+  load: () => ipcRenderer.invoke("task-capture-load"),
+  onShow: (cb) => subscribe("task-capture-show", cb),
+  onSaved: (cb) => subscribe("task-capture-saved", cb),
+  onError: (cb) => subscribe("task-capture-error", cb),
+  onFocus: (cb) => subscribe("task-capture-focus", cb),
+  save: (title, dueOn, repeat, stay, repeatEvery) => {
+    ipcRenderer.send(
+      "task-capture-save",
+      String(title || ""),
+      dueOn == null ? null : String(dueOn),
+      repeat == null ? null : String(repeat),
+      stay === true,
+      repeatEvery == null ? null : Number(repeatEvery),
+    );
+  },
+  close: () => ipcRenderer.send("task-capture-close"),
+  ready: () => ipcRenderer.send("task-capture-ready"),
+  resize: (extra) => ipcRenderer.send("task-capture-resize", { extra: Number(extra) || 0 }),
+});
+
+// The Tasks panel. Same read-only shape as the hosted slot: `tasks:list` plus
+// the usage ledger, the brief's three reversible row actions, the brief's
+// open hand-offs, the menu's `session:<id>` action and `tasks:reveal`.
+function loadTasksPanel() {
+  return Promise.resolve(ipcRenderer.invoke("tasks:list")).then(function (tasks) {
+    var list = Array.isArray(tasks) ? tasks : [];
+    var ids = [];
+    for (var i = 0; i < list.length; i++) {
+      var sessions = list[i] && Array.isArray(list[i].sessions) ? list[i].sessions : [];
+      for (var j = 0; j < sessions.length; j++) {
+        var id = sessions[j] && sessions[j].sessionId;
+        if (typeof id === "string" && id && ids.indexOf(id) === -1 && ids.length < 200) ids.push(id);
+      }
+    }
+    if (!ids.length) return { tasks: list, usage: [] };
+    return Promise.resolve(ipcRenderer.invoke("usage:getForSessions", ids))
+      .then(function (usage) {
+        return { tasks: list, usage: Array.isArray(usage) ? usage : [] };
+      })
+      .catch(function () {
+        return { tasks: list, usage: [] };
+      });
+  }).catch(function () {
+    return { tasks: [], usage: [] };
+  });
+}
+
+contextBridge.exposeInMainWorld("tasksPanelAPI", {
+  load: () => loadTasksPanel(),
+  onUpdate: (cb) => subscribe("pet-menu-tasks-updated", cb),
+  action: (action) => {
+    var type = action && typeof action === "object" ? action.type : "";
+    if (type !== "done" && type !== "defer" && type !== "undo") return Promise.resolve(null);
+    var out = { type: type };
+    if (typeof action.id === "string" && action.id) out.id = action.id;
+    if (type === "defer") {
+      if (action.dueOn === null) out.dueOn = null;
+      else if (typeof action.dueOn === "string") out.dueOn = action.dueOn;
+    }
+    return ipcRenderer.invoke("task-brief:action", out);
+  },
+  openInMain: (taskId) => {
+    var id = typeof taskId === "string" ? taskId : "";
+    return ipcRenderer.invoke(
+      "task-brief:action",
+      id ? { type: "open", id: id } : { type: "open-tasks" },
+    );
+  },
+  openConversation: (sessionId) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+    ipcRenderer.send("pet-surface-action", "session:" + id);
+    return true;
+  },
+  reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
+});
+
+// History. Same read and same `session:<id>` hand-off as the hosted page.
+contextBridge.exposeInMainWorld("historyPanelAPI", {
+  load: () => ipcRenderer.invoke("session:list").then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () {
+    return [];
+  }),
+  openSession: (sessionId) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+    ipcRenderer.send("pet-surface-action", "session:" + id);
+    return true;
+  },
+});
+
+// Memory. Same read-only `memory:list` / `memory:read` pair.
+contextBridge.exposeInMainWorld("memoryPanelAPI", {
+  load: (scope) => {
+    var wanted = scope === "global" || scope === "project" ? scope : "all";
+    return ipcRenderer.invoke("memory:list", { scope: wanted }).then(function (files) {
+      return Array.isArray(files) ? files : [];
+    }).catch(function () {
+      return [];
+    });
+  },
+  read: (filePath) => {
+    var target = typeof filePath === "string" ? filePath : "";
+    if (!target) return Promise.resolve({ ok: false, code: "not_found", message: "No file selected" });
+    return ipcRenderer.invoke("memory:read", { filePath: target });
+  },
+  openInMain: () => {
+    ipcRenderer.send("pet-surface-action", "open-aipa");
+    return true;
+  },
+});
+
+// Archive. Same two reads and `session:<id>` hand-off.
+contextBridge.exposeInMainWorld("archivePanelAPI", {
+  load: () => Promise.all([
+    ipcRenderer.invoke("session:list"),
+    ipcRenderer.invoke("prefs:get", "archivedSessions"),
+  ]).then(function (result) {
+    var rows = Array.isArray(result[0]) ? result[0] : [];
+    var archived = Array.isArray(result[1]) ? result[1].filter(function (id) {
+      return typeof id === "string" && id;
+    }) : [];
+    return { sessions: rows, archived: archived };
+  }).catch(function () {
+    return { sessions: [], archived: [] };
+  }),
+  openSession: (sessionId) => {
+    var id = typeof sessionId === "string" ? sessionId : "";
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+    ipcRenderer.send("pet-surface-action", "session:" + id);
+    return true;
+  },
+  openInMain: () => {
+    ipcRenderer.send("pet-surface-action", "open-aipa");
+    return true;
+  },
+});
+
+// Notes. Same two preference reads; every edit stays in AIPA.
+contextBridge.exposeInMainWorld("notesPanelAPI", {
+  load: () => Promise.all([
+    ipcRenderer.invoke("prefs:get", "notes"),
+    ipcRenderer.invoke("prefs:get", "noteCategories"),
+  ]).then(function (result) {
+    return {
+      notes: Array.isArray(result[0]) ? result[0] : [],
+      categories: Array.isArray(result[1]) ? result[1] : [],
+    };
+  }).catch(function () {
+    return { notes: [], categories: [] };
+  }),
+  openInMain: () => {
+    ipcRenderer.send("pet-surface-action", "open-aipa");
+    return true;
+  },
+});
+
+// Run activity. Same two reads and the same push signal the menu retargeted.
+contextBridge.exposeInMainWorld("runPanelAPI", {
+  loadJobs: () => ipcRenderer.invoke("automation:list").then(function (listed) {
+    var jobs = listed && Array.isArray(listed.jobs) ? listed.jobs : [];
+    return { jobs: jobs, limits: listed && listed.limits ? listed.limits : null };
+  }).catch(function () {
+    return { jobs: [], limits: null };
+  }),
+  loadRunActivity: () => ipcRenderer.invoke("automation:runActivity"),
+  onUpdate: (cb) => subscribe("pet-menu-runs-updated", cb),
+  openInMain: () => {
+    ipcRenderer.send("pet-surface-action", "open-aipa");
+    return true;
+  },
+});
+
+// Skills. Same read-only pair; the editor stays in AIPA.
+contextBridge.exposeInMainWorld("skillsPanelAPI", {
+  list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () {
+    return [];
+  }),
+  read: (dirPath) => {
+    var target = typeof dirPath === "string" ? dirPath : "";
+    if (!target) return Promise.resolve({ ok: false, error: "no_path" });
+    return ipcRenderer.invoke("skills:read", target).then(function (result) {
+      if (!result || typeof result.content !== "string") {
+        return {
+          ok: false,
+          error: typeof result?.error === "string" ? result.error : "read_failed",
+        };
+      }
+      return { ok: true, content: result.content };
+    }).catch(function () {
+      return { ok: false, error: "read_failed" };
+    });
+  },
+  openInMain: () => {
+    ipcRenderer.send("pet-surface-action", "open-aipa");
+    return true;
+  },
+});
+
+// Workflows. Same `prefs:get('workflows')` read; the editor stays in AIPA.
+contextBridge.exposeInMainWorld("workflowsPanelAPI", {
+  list: () => ipcRenderer.invoke("prefs:get", "workflows").then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () {
+    return [];
+  }),
+  openInMain: () => {
+    ipcRenderer.send("pet-surface-action", "open-aipa");
+    return true;
+  },
+});
+
+// Chat. The same narrow bridge the menu's chat panel uses: one send, one
+// abort, one event stream, and exactly the three answer channels.
+function petChatString(value, max) {
+  if (typeof value !== "string") return "";
+  var text = value.trim();
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+function petChatElicitationResult(result) {
+  var record = result && typeof result === "object" ? result : {};
+  var action = record.action === "decline" || record.action === "cancel" ? record.action : "accept";
+  var out = { action: action };
+  if (action !== "accept") return out;
+  var content = record.content && typeof record.content === "object" && !Array.isArray(record.content)
+    ? record.content
+    : {};
+  var clean = {};
+  var keys = Object.keys(content).slice(0, 20);
+  for (var i = 0; i < keys.length; i++) {
+    var key = petChatString(keys[i], 200);
+    if (!key) continue;
+    var value = content[keys[i]];
+    if (typeof value === "string") {
+      clean[key] = value.slice(0, 4000);
+    } else if (typeof value === "number" || typeof value === "boolean") {
+      clean[key] = value;
+    } else if (Array.isArray(value)) {
+      var list = [];
+      for (var j = 0; j < value.length && list.length < 20; j++) {
+        var item = value[j];
+        if (typeof item === "string") list.push(item.slice(0, 2000));
+        else if (typeof item === "number" || typeof item === "boolean") list.push(item);
+      }
+      clean[key] = list;
+    }
+  }
+  out.content = clean;
+  return out;
+}
+
+contextBridge.exposeInMainWorld("petChatAPI", {
+  load: () => ipcRenderer.invoke("pet-chat:history"),
+  send: (prompt, options) => {
+    const payload = { prompt: typeof prompt === "string" ? prompt : "" };
+    if (options && options.newConversation === true) payload.newConversation = true;
+    return ipcRenderer.invoke("pet-chat:send", payload);
+  },
+  abort: () => ipcRenderer.invoke("pet-chat:abort"),
+  onEvent: (cb) => subscribe("pet-chat:event", cb),
+  respondPermission: (args) => {
+    const record = args && typeof args === "object" ? args : {};
+    const sessionId = petChatString(record.sessionId, 300);
+    const requestId = petChatString(record.requestId, 300);
+    if (!sessionId || !requestId) return Promise.resolve(false);
+    return ipcRenderer.invoke("cli:respondPermission", {
+      sessionId: sessionId,
+      requestId: requestId,
+      allowed: record.allowed === true,
+    });
+  },
+  respondElicitation: (args) => {
+    const record = args && typeof args === "object" ? args : {};
+    const sessionId = petChatString(record.sessionId, 300);
+    const requestId = petChatString(record.requestId, 300);
+    if (!sessionId || !requestId) return Promise.resolve(false);
+    return ipcRenderer.invoke("cli:respondElicitation", {
+      sessionId: sessionId,
+      requestId: requestId,
+      result: petChatElicitationResult(record.result),
+    });
+  },
+  respondPlanApproval: (args) => {
+    const record = args && typeof args === "object" ? args : {};
+    const sessionId = petChatString(record.sessionId, 300);
+    const requestId = petChatString(record.requestId, 300);
+    if (!sessionId || !requestId) return Promise.resolve(false);
+    const payload = {
+      sessionId: sessionId,
+      requestId: requestId,
+      approved: record.approved === true,
+    };
+    if (typeof record.feedback === "string" && record.feedback.trim()) {
+      payload.feedback = record.feedback.trim().slice(0, 2000);
+    }
+    return ipcRenderer.invoke("cli:respondPlanApproval", payload);
+  },
+  openInMain: () => {
+    ipcRenderer.send("pet-surface-action", "open-aipa");
+    return true;
+  },
+});
+
+// Settings. A read-only summary; the key itself never crosses this bridge.
+contextBridge.exposeInMainWorld("settingsPanelAPI", {
+  load: () => ipcRenderer.invoke("pet-settings:summary").then(function (summary) {
+    return summary && typeof summary === "object" ? summary : {};
+  }).catch(function () {
+    return {};
+  }),
+});

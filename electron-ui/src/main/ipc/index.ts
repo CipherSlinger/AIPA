@@ -111,7 +111,10 @@ export function registerAllHandlers(
           if (candidate.isDestroyed()) continue
           let url = ''
           try { url = candidate.webContents.getURL() } catch { continue }
-          if (!url.includes('/pet-menu.html')) continue
+          // The pet's surfaces are two windows now: the ring itself and each
+          // standalone surface window. A push that reached only the ring would
+          // leave an open surface stale, so both are addressed by the same rule.
+          if (!url.includes('/pet-menu.html') && !url.includes('/pet-surface.html')) continue
           candidate.webContents.send('pet-menu-runs-updated')
         }
       } catch { /* no menu window */ }
@@ -130,7 +133,10 @@ export function registerAllHandlers(
           if (candidate.isDestroyed()) continue
           let url = ''
           try { url = candidate.webContents.getURL() } catch { continue }
-          if (!url.includes('/pet-menu.html')) continue
+          // The pet's surfaces are two windows now: the ring itself and each
+          // standalone surface window. A push that reached only the ring would
+          // leave an open surface stale, so both are addressed by the same rule.
+          if (!url.includes('/pet-menu.html') && !url.includes('/pet-surface.html')) continue
           candidate.webContents.send('pet-menu-tasks-updated')
         }
       } catch { /* no menu window */ }

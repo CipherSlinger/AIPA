@@ -143,7 +143,12 @@ const petChatPanels = new Map<number, PetChatEntry>()
 /** Only the sandboxed pet menu may use the narrow chat bridge. */
 function isPetMenuSender(sender: WebContents | undefined): sender is WebContents {
   try {
-    return !!sender && !sender.isDestroyed() && sender.getURL().includes('/pet-menu.html')
+    // The chat panel runs in its own surface window now, not only inside the
+    // ring, so the gate admits both pages by name instead of the surface page
+    // carrying a fake menu fragment to sneak past it.
+    if (!sender || sender.isDestroyed()) return false
+    const url = sender.getURL()
+    return url.includes('/pet-menu.html') || url.includes('/pet-surface.html')
   } catch {
     return false
   }

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- Local-only page. `'self'` is for the sibling shell stylesheet, the panel
+     modules and each panel's shadow-root stylesheet; `'unsafe-inline'` is for
+     the one page script and the drag rule injected into the guest shadow tree.
+     Nothing leaves disk. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="pet-surface.css">
+</head>
+<body>
+<!-- Contract AH: the surface is one panel module in its own window. The plate
+     and the host are the entire page chrome; the panel owns everything inside
+     the host exactly as it did in the menu's slot. -->
+<div class="surface" id="surface">
+  <div class="host surface-host" id="host"></div>
+</div>
+<!-- The same modules the menu hosts. Each registers itself on a window.*Panel
+     global; loading all of them keeps the query parameter the only choice of
+     which one mounts. aipa-strings/i18n are here for the notice log, which
+     reads the shared pet string table through `window.clawdI18n`. -->
+<script src="aipa-strings.js"></script>
+<script src="i18n.js"></script>
+<script src="pet-brief-panel.js"></script>
+<script src="pet-notice-panel.js"></script>
+<script src="pet-review-panel.js"></script>
+<script src="pet-capture-panel.js"></script>
+<script src="pet-tasks-panel.js"></script>
+<script src="pet-history-panel.js"></script>
+<script src="pet-memory-panel.js"></script>
+<script src="pet-archive-panel.js"></script>
+<script src="pet-notes-panel.js"></script>
+<script src="pet-run-panel.js"></script>
+<script src="pet-skills-panel.js"></script>
+<script src="pet-workflows-panel.js"></script>
+<script src="pet-settings-panel.js"></script>
+<script src="pet-chat-panel.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var api = window.petSurfaceAPI || null;
+  var hostEl = document.getElementById("host");
+
+  // The one line each panel module exports. The id is the query parameter main
+  // wrote when it created the window; the global is the same one the menu's
+  // registry reads.
+  var PANELS = {
+    brief: "PetBriefPanel",
+    notices: "PetNoticePanel",
+    review: "PetReviewPanel",
+    capture: "PetCapturePanel",
+    tasks: "PetTasksPanel",
+    history: "PetHistoryPanel",
+    memory: "PetMemoryPanel",
+    archive: "PetArchivePanel",
+    notes: "PetNotesPanel",
+    runs: "PetRunPanel",
+    skills: "PetSkillsPanel",
+    workflows: "PetWorkflowsPanel",
+    settings: "PetSettingsPanel",
+    chat: "PetChatPanel",
+  };
+
+  // The menu slot's top + bottom padding. The panel reports the content it
+  // wants; this is the chrome around it, exactly as the hosted slot added it.
+  var PANEL_PAD = 26;
+  // A panel whose stylesheet never finishes loading must not leave an
+  // invisible, focused window up. The host reveals after the first height
+  // report; this is the belt to that brace.
+  var REVEAL_FALLBACK_MS = 400;
+
+  var surfaceId = "";
+  var mounted = null;
+  var reportedHeight = 0;
+  var revealed = false;
+  var revealTimer = null;
+
+  function idFromQuery() {
+    try {
+      return new URLSearchParams(window.location.search).get("surface") || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function ready() {
+    if (revealed) return;
+    revealed = true;
+    if (revealTimer) {
+      clearTimeout(revealTimer);
+      revealTimer = null;
+    }
+    if (api) api.ready();
+  }
+
+  function close() {
+    if (api) api.close();
+    else window.close();
+  }
+
+  function reportHeight(contentHeight) {
+    var wanted = Math.ceil(contentHeight) + PANEL_PAD;
+    if (wanted === reportedHeight) {
+      ready();
+      return;
+    }
+    reportedHeight = wanted;
+    if (api) api.reportHeight(wanted);
+    ready();
+  }
+
+  /**
+   * Let the panel's own header row drag the window. The header lives inside
+   * the module's shadow root, so the rule is injected there; every control
+   * inside it (close, filter, tools) stays a click target rather than a drag
+   * handle. This is presentation of the host, not a change to the module.
+   */
+  function enableHeaderDrag(host) {
+    var sh = host.shadowRoot;
+    if (!sh) return;
+    var style = document.createElement("style");
+    style.textContent =
+      ".head { -webkit-app-region: drag; }" +
+      ".head button, .head a, .head input, .head select, .head textarea," +
+      ".head [role=\"button\"], .head [tabindex], .head .filter," +
+      ".head .tools, .head .head-line, .head .close { -webkit-app-region: no-drag; }";
+    sh.appendChild(style);
+  }
+
+  /**
+   * The panel's host API. Every module receives the same shape the menu gave
+   * it: mode, its shortcut hint, the one-shot directive, reportHeight and
+   * close. The Settings panel is the one module that reads `load` and
+   * `openInMain` from this object rather than from its own window global.
+   */
+  function hostApi(payload) {
+    var options = {
+      mode: document.documentElement.dataset.mode,
+      shortcut: typeof payload.briefShortcut === "string" ? payload.briefShortcut : "",
+      directive: payload.directive && typeof payload.directive === "object" ? payload.directive : null,
+      reportHeight: reportHeight,
+      close: close,
+    };
+    if (surfaceId === "settings") {
+      options.load = function () {
+        if (!window.settingsPanelAPI || typeof window.settingsPanelAPI.load !== "function") {
+          return Promise.resolve({});
+        }
+        return window.settingsPanelAPI.load();
+      };
+      options.openInMain = function () {
+        if (api) api.action("settings");
+        else close();
+      };
+    }
+    return options;
+  }
+
+  function build(payload) {
+    var data = payload && typeof payload === "object" ? payload : {};
+    surfaceId = typeof data.surface === "string" && data.surface ? data.surface : idFromQuery();
+    var globalName = PANELS[surfaceId];
+    var meta = globalName ? window[globalName] : null;
+
+    document.documentElement.lang = typeof data.lang === "string" ? data.lang : "en";
+    var mode = data.mode === "light" ? "light" : "dark";
+    document.documentElement.dataset.mode = mode;
+
+    // One fresh host. A shadow root cannot be re-attached to the same host,
+    // and a fresh window is a fresh mount anyway.
+    hostEl.textContent = "";
+    hostEl.dataset.panel = surfaceId;
+
+    if (!meta || typeof meta.mount !== "function") {
+      console.warn("Clawd: pet surface module missing:", surfaceId);
+      close();
+      return;
+    }
+
+    try {
+      mounted = meta.mount(hostEl, hostApi(data));
+    } catch (err) {
+      mounted = null;
+      console.warn("Clawd: pet surface mount failed:", surfaceId, err && err.message);
+    }
+    if (!mounted) {
+      close();
+      return;
+    }
+
+    enableHeaderDrag(hostEl);
+    if (typeof mounted.focus === "function") {
+      try { mounted.focus(); } catch (err) { /* the panel may not be focusable yet */ }
+    }
+
+    // Some panels report on their first paint; if one does not, reveal anyway.
+    revealTimer = setTimeout(ready, REVEAL_FALLBACK_MS);
+    revealTimer.unref?.();
+  }
+
+  // The panel's own Escape layers stop the event before it reaches here. This
+  // is the fallback for a panel that does not handle Escape itself: one press
+  // closes the surface, exactly like the window path always did.
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" || event.repeat || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    close();
+  });
+
+  // A harness that loads this page without the product preload still gets a
+  // usable dark/English stand-in, like the menu page's fallback payload.
+  if (api && typeof api.onShow === "function") {
+    api.onShow(build);
+  } else {
+    build({ surface: idFromQuery(), lang: "en", mode: "dark" });
+  }
+})();
+</script>
+</body>
+</html>
