@@ -7,15 +7,19 @@ import {
   applyClawdPetPref,
   getClawdInitError,
   getClawdLanguage,
+  isClawdDoNotDisturb,
   openClawdPetMenuPanel,
+  openClawdSessionRoute,
   showClawdNotice,
-  withClawdMainWindow,
   type ClawdBubbleKind,
 } from '../../clawd-integration'
 import { clearClawdNotices, listClawdNotices } from '../../clawd-notifications'
 import { openClawdNoticeCenter } from '../../clawd-notice-center'
 import { showClawdTestNotice } from '../../clawd-notice-sources'
+import { createLogger } from '../../utils/logger'
 import { safeHandle } from './safe-handle'
+
+const log = createLogger('ipc:clawd')
 
 // Where the four panels live; see clawd/src/panels-in-menu.js for the rollback.
 const { PANELS_IN_MENU } = require('../../clawd/src/panels-in-menu') as {
@@ -30,16 +34,44 @@ function cleanText(value: unknown, max = 600): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
 }
 
-/** Focus the main window, optionally opening a session at the same time. */
-function bringAipaForward(sessionId: string | null): void {
-  withClawdMainWindow(win => {
-    if (win.isMinimized()) win.restore()
-    win.show()
-    win.focus()
-    if (sessionId) {
-      win.webContents.send('menu:openSession', sessionId)
-    }
-  })
+const PERMISSION_MODES = [
+  'default', 'acceptEdits', 'dontAsk', 'plan', 'bypassPermissions',
+] as const
+
+/**
+ * The pet's persisted preferences (`clawd-prefs.json`). The settings summary
+ * uses it read-only: the surface bridge has no writes for these, so the full
+ * pet Settings window remains their only editor. An unreadable file answers
+ * with `{}`, which the caller treats as defaults.
+ */
+function readPetPrefsFile(): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(
+      fs.readFileSync(path.join(app.getPath('userData'), 'clawd-prefs.json'), 'utf8'),
+    )
+    return raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? raw as Record<string, unknown>
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function booleanPref(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+/**
+ * Open what a renderer-sent notice is about: its conversation in the pet's
+ * chat surface, or the notice log when the notice carries no session. A pet
+ * that cannot open either is a warning — never a reason to summon the AIPA
+ * window the notice was sent from.
+ */
+function openNoticeTarget(sessionId: string | null): void {
+  if (sessionId && openClawdSessionRoute(sessionId)) return
+  if (!openClawdPetMenuPanel('notices')) {
+    log.warn('clawd:notify click: no pet surface could open')
+  }
 }
 
 // ----------------------------------------
@@ -101,6 +133,12 @@ export function registerClawdHandlers(): void {
    * wants to confirm "what engine, which model, which folder, is a key set,
    * which version" without opening the settings window. No key material ever
    * crosses this channel — only whether one exists.
+   *
+   * The read-only status fields below exist so the panel can show the settings
+   * it cannot write (its preload exposes only model/key/folder/theme/language).
+   * They are values, never controls: the full AIPA / pet Settings windows own
+   * every write. All fields are coerced here so a malformed store cannot hand
+   * the surface anything but the expected primitives.
    */
   safeHandle('pet-settings:summary', () => {
     let hasApiKey = false
@@ -113,6 +151,17 @@ export function registerClawdHandlers(): void {
       hasApiKey = false
       keyCount = 0
     }
+
+    const petPrefs = readPetPrefsFile()
+    const rawFontSize = getPref('fontSize' as any)
+    const fontSize = typeof rawFontSize === 'number' && Number.isFinite(rawFontSize)
+      ? Math.max(10, Math.min(32, Math.round(rawFontSize)))
+      : 14
+    const storedMode = cleanText(getPref('permissionMode' as any), 40)
+    const permissionMode = (PERMISSION_MODES as readonly string[]).includes(storedMode)
+      ? storedMode
+      : (getPref('skipPermissions' as any) === true ? 'bypassPermissions' : 'default')
+
     return {
       model: cleanText(getPref('model' as any), 120),
       workingDir: cleanText(getPref('workingDir' as any), 400),
@@ -122,6 +171,17 @@ export function registerClawdHandlers(): void {
       keyCount,
       appVersion: app.getVersion(),
       engine: 'codex',
+      // AIPA prefs (read-only here; edited in AIPA Settings).
+      fontSize,
+      permissionMode,
+      notifySound: booleanPref(getPref('notifySound' as any), true),
+      desktopNotifications: booleanPref(getPref('desktopNotifications' as any), true),
+      // Pet prefs (read-only here; edited in the full pet Settings window).
+      petSize: cleanText(petPrefs.size, 20) || 'P:9',
+      petSoundMuted: booleanPref(petPrefs.soundMuted, false),
+      // DND is runtime state, not a persisted pref: the live pet is the truth.
+      petDoNotDisturb: isClawdDoNotDisturb(),
+      launchAtLogin: booleanPref(petPrefs.openAtLogin, false),
     }
   })
 
@@ -200,7 +260,7 @@ export function registerClawdHandlers(): void {
       typed: true,
       ...(meta.length ? { meta } : {}),
       countdownMs: ttlMs,
-    }, ttlMs, () => bringAipaForward(sessionId))
+    }, ttlMs, () => openNoticeTarget(sessionId))
     return { shown }
   })
 

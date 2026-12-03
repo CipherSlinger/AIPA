@@ -34,7 +34,13 @@
 import { BrowserWindow, clipboard, ipcMain, screen } from 'electron'
 import * as path from 'path'
 import { getPref } from './config/config-manager'
-import { getClawdLanguage, getClawdPetRect, withClawdMainWindow, withExistingClawdMainWindow } from './clawd-integration'
+import {
+  getClawdLanguage,
+  getClawdPetRect,
+  openClawdSessionRoute,
+  openClawdTasksRoute,
+  withExistingClawdMainWindow,
+} from './clawd-integration'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
 import { readTaskStore, updateTask, type TaskRecord, type TaskStatus } from './tasks/task-store'
 import {
@@ -920,47 +926,19 @@ interface AipaTarget {
   openTasks?: boolean
 }
 
-function sendAipaTarget(webContents: Electron.WebContents, target: AipaTarget): void {
-  if (target.sessionId) webContents.send('menu:openSession', target.sessionId)
-  else if (target.taskId) webContents.send('menu:openTask', target.taskId)
-  else if (target.openTasks) webContents.send('menu:openTasks')
-}
-
 /**
- * Focus AIPA and hand it one navigation event. Returns false when the main
- * window is gone, so the caller can keep the card up instead of closing onto
- * an unchanged desktop.
+ * Open what the review row is about on a pet surface. Returns false when no
+ * surface could open, so the caller can keep the card up instead of closing
+ * onto an unchanged desktop.
+ *
+ * The window scan is gone: with a pet-only boot its only candidates are pet
+ * surfaces, none of which listens for `menu:*`.
  */
 function focusAipa(target: AipaTarget): boolean {
-  let handled = false
-  try {
-    withClawdMainWindow(win => {
-      handled = true
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      sendAipaTarget(win.webContents, target)
-    })
-  } catch { /* fall through to the window scan */ }
-
-  if (handled) return true
-
-  try {
-    const windows = BrowserWindow.getAllWindows().filter(candidate =>
-      candidate !== weekReviewWin && !candidate.isDestroyed())
-    const found =
-      windows.find(candidate => candidate.getTitle() === 'AIPA') ??
-      windows.find(candidate => candidate.isVisible())
-    if (!found) return false
-    if (found.isMinimized()) found.restore()
-    found.show()
-    found.focus()
-    sendAipaTarget(found.webContents, target)
-    return true
-  } catch (err) {
-    log.warn('Could not focus AIPA for the week review:', err)
-    return false
-  }
+  if (target.sessionId) return openClawdSessionRoute(target.sessionId)
+  if (target.taskId) return openClawdTasksRoute(target.taskId)
+  if (target.openTasks) return openClawdTasksRoute()
+  return false
 }
 
 /**

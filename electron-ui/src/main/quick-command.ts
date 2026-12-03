@@ -30,7 +30,7 @@ import { getPref } from './config/config-manager'
 import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
 import { registerCodexSendMessage } from './ipc/register/cli/send-message'
 import { abortCliTurn } from './ipc/register/cli/register-cli-handlers'
-import { showClawdNotice, withClawdMainWindow } from './clawd-integration'
+import { openClawdSessionRoute, showClawdNotice } from './clawd-integration'
 import { resolveQuickCommandTarget, type QuickCommandTarget } from './active-session'
 import type { BridgeSink } from './ipc/register/types'
 import type { IpcMainEvent, Rectangle } from 'electron'
@@ -586,13 +586,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
   }
 
   function focusSession(sessionId: string): void {
+    // The reply card's conversation opens in the pet's chat surface. The id is
+    // validated again inside the route; this early return just keeps a bad id
+    // from being logged as a surface failure.
     if (!isValidSessionId(sessionId)) return
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      win.webContents.send('menu:openSession', sessionId)
-    })
+    if (!openClawdSessionRoute(sessionId)) {
+      console.warn('Clawd: quick command reply click found no pet chat surface')
+    }
   }
 
   /**

@@ -42,7 +42,7 @@ import { shouldAnnouncePluginConversation } from '../../plugins/plugin-chat-cont
 import { recordPluginSessionOrigin } from '../../sessions/session-origins'
 import { getApiKey, getPref } from '../../config/config-manager'
 import { safePath, getAllowedFsRoots } from '../../utils/validate'
-import { getClawdLanguage, withClawdMainWindow } from '../../clawd-integration'
+import { getClawdLanguage, openClawdPluginRoute } from '../../clawd-integration'
 import { raiseAttention } from '../../clawd-attention'
 import {
   pluginAskTargetEngine,
@@ -102,14 +102,14 @@ export function registerNavPluginHandlers(getWin: () => BrowserWindow | null, se
   // Tasks panel moved into the Work Calendar plugin — carry old data over
   migrateLegacyTasks()
   // Reminders outlive any window: the ticker runs for the whole process and a
-  // click on its notification ensures a window, then opens the plugin there.
+  // click on its notification opens the plugin in the pet's plugin-surface
+  // window, beside the pet. The Work Calendar owns the Tasks page that used to
+  // be AIPA's own, so a plugin surface that cannot open falls back to the pet's
+  // Tasks panel rather than to the AIPA window.
   startWorkCalendarReminders(() => {
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      win.webContents.send('plugin:open', WORK_CALENDAR_ID)
-    })
+    if (!openClawdPluginRoute(WORK_CALENDAR_ID, 'tasks')) {
+      log.warn('Work Calendar reminder click: no pet surface could open')
+    }
   })
 
   safeHandle('plugin:nav:list', () => withPluginUrls(listNavPlugins()))

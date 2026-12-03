@@ -27,7 +27,9 @@ import * as path from 'path'
 import {
   getClawdLanguage,
   openClawdPetMenuPanel,
-  withClawdMainWindow,
+  openClawdSessionRoute,
+  openClawdTasksRoute,
+  withExistingClawdMainWindow,
   type ClawdBubbleMetaRow,
 } from './clawd-integration'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
@@ -683,48 +685,20 @@ interface AipaTarget {
   taskId?: string
 }
 
-function sendAipaTarget(webContents: WebContents, target: AipaTarget): void {
-  if (target.sessionId) webContents.send('menu:openSession', target.sessionId)
-  else if (target.taskId) webContents.send('menu:openTask', target.taskId)
-  else if (target.openTasks) webContents.send('menu:openTasks')
-}
-
 /**
- * Focus AIPA, optionally opening a session, a task or the Tasks view. Returns
- * false when no window exists.
+ * Open what the notice is about on a pet surface: its conversation in the chat
+ * surface, a task's work in the Tasks panel, or the list. Returns false when no
+ * surface could open.
+ *
+ * No window scan behind this: with a pet-only boot the visible windows are pet
+ * surfaces, and none listens for `menu:*`; the scan used to "succeed" by
+ * sending into a window that would never act on it.
  */
 function focusAipaMainWindow(target: AipaTarget = {}): boolean {
-  let handled = false
-  // The integration owns the real main window; getAllWindows is the fallback
-  // for harnesses and for the window between app start and integration init.
-  try {
-    withClawdMainWindow(win => {
-      handled = true
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      sendAipaTarget(win.webContents, target)
-    })
-  } catch { /* fall through to the window scan */ }
-
-  if (handled) return true
-
-  try {
-    const windows = BrowserWindow.getAllWindows().filter(candidate =>
-      candidate !== noticeWin && !candidate.isDestroyed())
-    const found =
-      windows.find(candidate => candidate.getTitle() === 'AIPA') ??
-      windows.find(candidate => candidate.isVisible())
-    if (!found) return false
-    if (found.isMinimized()) found.restore()
-    found.show()
-    found.focus()
-    sendAipaTarget(found.webContents, target)
-    return true
-  } catch (err) {
-    log.warn('Could not focus AIPA for a notice:', err)
-    return false
-  }
+  if (target.sessionId) return openClawdSessionRoute(target.sessionId)
+  if (target.taskId) return openClawdTasksRoute(target.taskId)
+  if (target.openTasks) return openClawdTasksRoute()
+  return false
 }
 
 /** The task created from a notice this run; the store holds the durable copy. */
@@ -828,26 +802,24 @@ function saveNoticeAsTask(record: ClawdNoticeRecord): SaveNoticeResult {
 }
 
 /**
- * Show the Tasks view without yanking focus out of the notice log. A blur here
- * destroys this window, which would also destroy the row status that confirms
- * the save; `showInactive` opens a hidden AIPA window without acting like the
- * user clicked away. A minimized window has to be restored, which does focus.
+ * Show the pet's Tasks surface after a notice became a task. Pet surfaces do
+ * not close on blur, so opening the list beside the notice log keeps the row
+ * status that confirms the save. An already-open AIPA window is told about the
+ * write (main owns the store; the renderer only mirrors it) but is never
+ * summoned to show it.
  */
 function handOffToTasks(): boolean {
-  let handled = false
-  withClawdMainWindow(win => {
-    handled = true
-    if (win.isMinimized()) win.restore()
-    if (!win.isVisible()) win.showInactive()
-    // Main owns the task store; the renderer only mirrors it. Send the change
-    // before the view so the new task is already in the list when it appears.
-    win.webContents.send('tasks:changed')
-    // This path writes the task store directly, so it never passes through the
-    // IPC broadcast closure that normally refreshes the pet's badge.
-    refreshClawdTaskBadge()
-    win.webContents.send('menu:openTasks')
+  withExistingClawdMainWindow(win => {
+    if (!win.webContents.isDestroyed()) win.webContents.send('tasks:changed')
   })
-  return handled
+  // This path writes the task store directly, so it never passes through the
+  // IPC broadcast closure that normally refreshes the pet's badge.
+  refreshClawdTaskBadge()
+  if (!openClawdTasksRoute()) {
+    log.warn('notice save: the pet Tasks surface could not open')
+    return false
+  }
+  return true
 }
 
 /**

@@ -36,7 +36,12 @@
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import * as path from 'path'
 import { getPref } from './config/config-manager'
-import { getClawdLanguage, withClawdMainWindow, withExistingClawdMainWindow } from './clawd-integration'
+import {
+  getClawdLanguage,
+  openClawdSessionRoute,
+  openClawdTasksRoute,
+  withExistingClawdMainWindow,
+} from './clawd-integration'
 import { readDeptHandbookSnapshot } from './automation/dept-handbook-store'
 import { createTask, listTasks, updateTask, type TaskRecord, type TaskStatus, type TaskView } from './tasks/task-store'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
@@ -973,48 +978,28 @@ interface AipaTarget {
   openTasks?: boolean
 }
 
-function sendAipaTarget(webContents: Electron.WebContents, target: AipaTarget): void {
-  if (target.sessionId) webContents.send('menu:openSession', target.sessionId)
-  else if (target.taskId) webContents.send('menu:openTask', target.taskId)
-  else if (target.startTaskId) webContents.send('menu:startTask', target.startTaskId)
-  else if (target.openTasks) webContents.send('menu:openTasks')
-}
-
 /**
- * Focus AIPA and hand it one navigation event. Returns false when the main
- * window is gone, so the caller can keep the brief up instead of closing onto
- * an unchanged desktop.
+ * Open what the brief's action is about on a pet surface. Returns false when
+ * no surface could open, so the caller can keep the brief up instead of
+ * closing onto an unchanged desktop.
+ *
+ * There is deliberately no window scan behind this: after a pet-only boot the
+ * only windows are pet surfaces, none of which listens for `menu:*`, so the
+ * old fallback could "succeed" by sending into a void.
  */
 function focusAipa(target: AipaTarget): boolean {
-  let handled = false
-  try {
-    withClawdMainWindow(win => {
-      handled = true
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      sendAipaTarget(win.webContents, target)
-    })
-  } catch { /* fall through to the window scan */ }
-
-  if (handled) return true
-
-  try {
-    const windows = BrowserWindow.getAllWindows().filter(candidate =>
-      candidate !== briefWin && !candidate.isDestroyed())
-    const found =
-      windows.find(candidate => candidate.getTitle() === 'AIPA') ??
-      windows.find(candidate => candidate.isVisible())
-    if (!found) return false
-    if (found.isMinimized()) found.restore()
-    found.show()
-    found.focus()
-    sendAipaTarget(found.webContents, target)
-    return true
-  } catch (err) {
-    log.warn('Could not focus AIPA for the task brief:', err)
-    return false
+  if (target.sessionId) return openClawdSessionRoute(target.sessionId)
+  if (target.taskId) return openClawdTasksRoute(target.taskId)
+  if (target.startTaskId) {
+    // Dispatch-from-the-card (a chat rooted in the task folder with the brief
+    // in the composer) has no pet equivalent: the chat surface's only directive
+    // is `fresh`. Open the list, where the task can be dispatched by hand, and
+    // say so rather than pretending the start happened.
+    log.warn('task brief start: no pet dispatch-with-brief hand-off; opening the Tasks list')
+    return openClawdTasksRoute()
   }
+  if (target.openTasks) return openClawdTasksRoute()
+  return false
 }
 
 /**

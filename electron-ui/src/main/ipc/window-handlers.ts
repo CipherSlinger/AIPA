@@ -2,7 +2,13 @@ import { ipcMain, BrowserWindow, desktopCapturer, powerSaveBlocker, dialog, app 
 import { createLogger } from '../utils/logger'
 import { getPref } from '../config/config-manager'
 import { shouldSuppressNativeNotification } from '../clawd-attention'
-import { getClawdLanguage, showClawdNotice, withClawdMainWindow } from '../clawd-integration'
+import {
+  getClawdLanguage,
+  openClawdPetMenuPanel,
+  openClawdSessionRoute,
+  openClawdTasksRoute,
+  showClawdNotice,
+} from '../clawd-integration'
 import { findTaskBySessionId } from '../tasks/task-store'
 import { shortcutStatusSnapshot } from '../window/shortcut-status'
 
@@ -128,15 +134,13 @@ export function registerWindowHandlers(getWin: () => BrowserWindow | null): void
         clickAction: 'open',
         typed: true,
       }, 7000, () => {
-        // The bubble can outlive the window (pet-only boot), so a click is a
-        // hand-off: ensure the window and route through it once it is ready.
-        withClawdMainWindow(win => {
-          if (win.isMinimized()) win.restore()
-          win.show()
-          win.focus()
-          if (task) win.webContents.send('menu:openTask', task.id)
-          else if (sessionId) win.webContents.send('menu:openSession', sessionId)
-        })
+        // The card's click belongs on a pet surface, whether or not AIPA's
+        // window exists: the task's panel when the turn belonged to a task,
+        // otherwise the conversation in the chat surface. A surface that
+        // cannot open is logged; it never summons the window.
+        if (task && openClawdTasksRoute(task.id)) return
+        if (sessionId && openClawdSessionRoute(sessionId)) return
+        log.warn('notification click: no pet surface could open')
       }, { nativeFallback: true })
       if (shown) return
     }
@@ -153,11 +157,13 @@ export function registerWindowHandlers(getWin: () => BrowserWindow | null): void
       silent: true, // We handle our own completion sound
     })
     notif.on('click', () => {
-      withClawdMainWindow(w => {
-        if (w.isMinimized()) w.restore()
-        w.show()
-        w.focus()
-      })
+      // The OS toast is the fallback for a pet that could not speak, so its
+      // click still belongs on a pet surface: the conversation when it has one,
+      // the chat surface otherwise. Never the AIPA window.
+      if (sessionId && openClawdSessionRoute(sessionId)) return
+      if (!openClawdPetMenuPanel('chat')) {
+        log.warn('OS notification click: no pet chat surface could open')
+      }
     })
     notif.show()
   })

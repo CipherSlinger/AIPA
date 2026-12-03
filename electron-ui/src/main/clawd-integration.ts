@@ -36,7 +36,13 @@ const { PANELS_IN_MENU } = require('./clawd/src/panels-in-menu') as {
   PANELS_IN_MENU: boolean
 }
 
-/** The panels the pet menu can host. */
+/**
+ * The panels the pet can host. The first seven were the menu's original slots;
+ * the rest are the standalone surface windows the same manager opens (the same
+ * ids as `pet-surface.js`'s SURFACE_IDS plus the terminal, which has its own
+ * window manager). Keeping one union means every route below names a surface
+ * the factory can actually open instead of inventing a second registry.
+ */
 export type ClawdPetMenuPanel =
   | 'brief'
   | 'notices'
@@ -45,6 +51,15 @@ export type ClawdPetMenuPanel =
   | 'tasks'
   | 'history'
   | 'chat'
+  | 'settings'
+  | 'runs'
+  | 'memory'
+  | 'notes'
+  | 'archive'
+  | 'skills'
+  | 'workflows'
+  | 'org'
+  | 'terminal'
 
 /**
  * A per-open instruction for the hosting panel. It travels only in the payload
@@ -367,6 +382,85 @@ function openPetSurfaceRoute(
 }
 
 /**
+ * Open the pet's chat surface on one conversation. Every session-shaped click
+ * (a notice row, a tray announcement, a quick-command reply, a saved task's
+ * session) ends here instead of summoning the AIPA window.
+ *
+ * Order matters: open first, then move the active pointer. The panel reads the
+ * pointer on mount, so setting it right after the open is still ahead of its
+ * history request; and a hidden pet or absent surface stays a no-op instead of
+ * silently switching what the next open will show.
+ */
+export function openClawdSessionRoute(sessionId: unknown): boolean {
+  // The id arrives from a renderer, a notice store or a task record, so it is
+  // held to the same shape the session store accepts before it travels on.
+  if (!isValidSessionId(sessionId)) {
+    log.warn('openClawdSessionRoute ignored: not a session id')
+    return false
+  }
+  if (!openPetSurfaceRoute('chat')) return false
+  noteActiveSession(sessionId)
+  return true
+}
+
+/**
+ * Open the pet's Tasks surface. `taskId` travels with the click so a future
+ * reveal directive can select the row, but the surface has none today: the
+ * only directive `pet-surface.js` forwards is the chat panes' `fresh`. The list
+ * is still the honest destination, and the id that could not be revealed is
+ * logged rather than dropped in silence.
+ */
+export function openClawdTasksRoute(taskId?: unknown): boolean {
+  if (typeof taskId === 'string' && taskId) {
+    log.warn(`petMenu: no tasks reveal directive; opening the list instead of task ${taskId}`)
+  }
+  return openPetSurfaceRoute('tasks')
+}
+
+/** The pet's Settings surface (not AIPA's modal, and never the main window). */
+export function openClawdSettingsRoute(): boolean {
+  return openPetSurfaceRoute('settings')
+}
+
+/**
+ * A hosted nav plugin (`plugin:<id>`) in the plugin-surface window manager.
+ * That manager is the same door the pet's own surfaces use, so a plugin click
+ * never creates the AIPA window.
+ *
+ * `fallback` is the pet panel to open when the plugin surface refuses — the
+ * Work Calendar owns the Tasks page that used to be AIPA's own, so its
+ * reminder falls back to `tasks`. Without a fallback a refused plugin is a
+ * warning and nothing more: the caller still gets false and must not substitute
+ * the main window.
+ */
+export function openClawdPluginRoute(
+  pluginId: unknown,
+  fallback?: ClawdPetMenuPanel,
+): boolean {
+  // Mirrors `plugin-surface.js`'s PLUGIN_ID_RE: a bad id is refused before it
+  // reaches the window manager rather than opened as an empty page.
+  if (typeof pluginId !== 'string' || !/^[A-Za-z0-9._-]{1,120}$/.test(pluginId)) {
+    log.warn('openClawdPluginRoute ignored: invalid plugin id')
+    return false
+  }
+  if (!clawdInstance) return false
+  if (isClawdPetHidden()) {
+    log.warn(`openClawdPluginRoute(${pluginId}) ignored: the pet is hidden`)
+    return false
+  }
+  let opened = false
+  try {
+    opened = clawdInstance.openPetMenu(`plugin:${pluginId}` as ClawdPetMenuPanel) === true
+  } catch (err) {
+    log.warn(`openClawdPluginRoute(${pluginId}) failed:`, String(err))
+  }
+  if (opened) return true
+  if (!fallback) return false
+  log.warn(`plugin surface refused ${pluginId}; falling back to the ${fallback} panel`)
+  return openPetSurfaceRoute(fallback)
+}
+
+/**
  * Rollback primitive: open the standalone capture bar even while the panels
  * are hosted. No UI entry calls it — the tray row and the chord go through
  * `openTaskCapture`, which routes to the menu. It exists so the window path
@@ -558,15 +652,12 @@ const petMenuCallbacks = {
       return false
     }
   },
-  /** The same Settings modal the app menu opens — one definition, one place to learn it. */
-  openSettings: (): void => {
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      win.webContents.send('menu:openSettings')
-    })
-  },
+  /**
+   * The pet's own Settings surface. The app menu's modal still exists for the
+   * AIPA window; a click from the pet belongs beside the pet, and opening the
+   * window to reach it would defeat the surface it already hosts.
+   */
+  openSettings: (): boolean => openClawdSettingsRoute(),
   /** Hide/show the pet, the same call the tray submenu makes. */
   toggleHidden: (): void => {
     try { clawdInstance?.toggleVisibility() } catch { /* pet already gone */ }
@@ -635,19 +726,7 @@ const petMenuCallbacks = {
    * lands on the chip's conversation. The history reader then loads exactly
    * that thread's messages; the panel never keeps showing the previous one.
    */
-  openRecentSession: (sessionId: string): boolean => {
-    // The id arrives from a renderer, so hold it to the same shape the session
-    // store accepts before it travels any further.
-    if (!isValidSessionId(sessionId)) return false
-    // Open first: a hidden pet or a missing menu must "do nothing", and moving
-    // the active pointer for a panel that never appears would not. The panel
-    // reads the pointer asynchronously on mount, so setting it right after the
-    // open is still ahead of its history request.
-    const opened = openPetSurfaceRoute('chat')
-    if (!opened) return false
-    noteActiveSession(sessionId)
-    return true
-  },
+  openRecentSession: (sessionId: string): boolean => openClawdSessionRoute(sessionId),
   /**
    * The RECENT ring's "+N": the full conversation list is the history panel
    * the menu already hosts, not a reason to open AIPA.
@@ -1370,11 +1449,13 @@ export function showClawdActivity(activity: PetActivity): boolean {
           if (action === 'stop') {
             stopActivityTurn()
           } else if (action === 'open') {
-            withClawdMainWindow((win) => {
-              if (win.isMinimized()) win.restore()
-              win.show()
-              win.focus()
-            })
+            // The strip names a running turn, so its click belongs on that
+            // turn's conversation in the pet's chat surface — the panel follows
+            // main's active-session pointer, which the bridge already moved.
+            // Never summon AIPA to show a card the pet just painted.
+            if (!openPetSurfaceRoute('chat')) {
+              log.warn('activity card click: no pet chat surface could open')
+            }
           }
         })
         .catch(() => { /* pet gone */ })
@@ -1810,20 +1891,17 @@ function noticeDetailRows(detail?: string): ClawdBubbleMetaRow[] | undefined {
   return rows.length > 0 ? rows : undefined
 }
 
-/** A click on a replayed notice focuses AIPA, and its conversation when known. */
+/**
+ * A click on a replayed notice opens its conversation in the pet's chat
+ * surface. A notice with no session (a system line, a card that was only
+ * informational) lands in the notice log instead; both are pet surfaces, and a
+ * surface that cannot open is a warning, never the AIPA window.
+ */
 function openReplayedNotice(record: ClawdNoticeRecord): void {
-  const sessionId = record.sessionId
-  withClawdMainWindow(win => {
-    if (win.isMinimized()) win.restore()
-    if (!win.isVisible()) win.show()
-    win.focus()
-    if (!sessionId) return
-    const deliver = (): void => {
-      if (!win.isDestroyed()) win.webContents.send('menu:openSession', sessionId)
-    }
-    if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
-    else deliver()
-  })
+  if (record.sessionId && openClawdSessionRoute(record.sessionId)) return
+  if (!openPetSurfaceRoute('notices')) {
+    log.warn('replayed notice click: no pet surface could open')
+  }
 }
 
 /**
@@ -1994,12 +2072,12 @@ export function getClawdSubmenu(
     ...notices.map(notice => ({
       label: `${new Date(notice.at).toLocaleTimeString()} · ${notice.title}`,
       click: () => {
-        withClawdMainWindow(win => {
-          if (win.isMinimized()) win.restore()
-          win.show()
-          win.focus()
-          if (notice.sessionId) win.webContents.send('menu:openSession', notice.sessionId)
-        })
+        // A row names a notice, so its conversation (when it has one) opens in
+        // the pet's chat surface; otherwise the notice log is its home.
+        if (notice.sessionId && openClawdSessionRoute(notice.sessionId)) return
+        if (!openPetSurfaceRoute('notices')) {
+          log.warn('tray notice click: no pet surface could open')
+        }
       },
     })),
   ]

@@ -19,7 +19,7 @@ import path from 'path'
 import { createTask, type TaskRepeat, type TaskView } from './tasks/task-store'
 import { normalizeRepeatEvery } from './tasks/task-repeat'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
-import { getClawdLanguage, showClawdNotice, withClawdMainWindow, withExistingClawdMainWindow } from './clawd-integration'
+import { getClawdLanguage, openClawdTasksRoute, showClawdNotice, withExistingClawdMainWindow } from './clawd-integration'
 import type { IpcMainEvent, IpcMainInvokeEvent, Rectangle } from 'electron'
 
 const WIDTH = 368
@@ -724,47 +724,23 @@ function createCapture(initialCtx: TaskCaptureContext): CaptureRuntime {
   }
 
   /**
-   * Focus AIPA and open the Tasks view. The store was written from main, not
-   * through the IPC broadcast, so the open list is told before the view
-   * switches; otherwise the task the notice just announced could be missing
-   * from the list it opens.
+   * Open the pet's Tasks surface after a capture. The panel re-reads the store
+   * on its own; an open AIPA window is told about the write without being
+   * summoned. A surface that cannot open is logged, never replaced by the
+   * window.
    */
-  function focusTasks(): void {
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      win.webContents.send('tasks:changed')
-      win.webContents.send('menu:openTasks')
-    })
+  function focusTasks(): boolean {
+    return openClawdTasksRoute()
   }
 
   /**
-   * Focus AIPA and hand it the task just filed. This is the same hand-off the
-   * pet's brief uses for a row: `menu:openTask` carries only the id, and the
-   * renderer resolves the record itself (its latest conversation, or the
-   * record on the Tasks view when no turn has run yet). Returns false when the
-   * hand-off could not be delivered, which is the one case that falls through
-   * to the list.
+   * Open the task just filed on the pet's Tasks surface. The surface has no
+   * reveal directive yet (`openClawdTasksRoute` logs the id it could not
+   * select), so this is the same destination as `focusTasks` until one exists.
+   * Returns false when no surface could open.
    */
   function focusTask(taskId: string): boolean {
-    let handedOff = false
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-      try {
-        // The store was written from main, not through the IPC broadcast, so
-        // the open list hears about the new task before the record opens.
-        win.webContents.send('tasks:changed')
-        win.webContents.send('menu:openTask', taskId)
-        handedOff = true
-      } catch {
-        // The window went away between the guard and the send; the caller's
-        // fallback makes one fresh attempt at the Tasks view.
-      }
-    })
-    return handedOff
+    return openClawdTasksRoute(taskId)
   }
 
   function openSavedTask(taskId: string): void {
