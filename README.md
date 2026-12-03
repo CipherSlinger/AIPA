@@ -82,33 +82,9 @@ graph TB
 
 AIPA adopts a modern **two-column layout** eliminating redundant intermediate lists. All core features open directly in the full-screen primary workspace:
 
-```text
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│  AIPA — Desktop Agent Cockpit                                                    ─  □  ✕  │
-├──────┬─────────────────────────────────────────────────────────────────────────────────┤
-│ [🏢] │ Org Chart / Company Map → Department Roster                                     │
-│ Dept │ ┌─────────────────────────────────────────────────────────────────────────────┐ │
-│      │ │ 🤖 Assistant                                                                │ │
-│ [👥] │ │ Refactoring module architecture...                                          │ │
-│ HR   │ │ ┌─ 🛠️ Tool: Write (src/main/plugins/nav-plugin-manager.ts) ───────────────┐ │ │
-│ [📁] │ │ │ + export interface NavPluginManifest { ... }                           │ │  │
-│ Arch │ │ └────────────────────────────────────────────────────────────────────────┘ │  │
-│      │ └─────────────────────────────────────────────────────────────────────────────┘ │
-│      │                                                                                 │
-│      │ ┌─ Employee Roster (HR)   ─────────────────────────────────────────────┐ │
-│      │ │  ┌─────────┐   ┌─────────┐   ┌─────────┐   ┌─────────┐   ┌─────────┐        │ │
-│      │ │  │ 👨‍💻 Coach  │   │ 👩‍🔬 Analyst│   │ 🎨 Creative│   │ 📚 Tutor │   │ ⚡ Productiv│   │ │
-│ [📅] │ │  │ Writing │   │ Research│   │ Partner │   │ Academic│   │  Coach  │        │ │
-│ Cal. │ │  └─────────┘   └─────────┘   └─────────┘   └─────────┘   └─────────┘        │ │
-│      │ └─────────────────────────────────────────────────────────────────────────────┘ │
-│ ───  │                                                                                 │
-│ [📝] │ ┌─ Canvas Workflow Editor ────────────────────────────────────────────────────┐ │
-│Notes │ │  [Node: Read Spec] ──(flowing line)──> [Node: Code Review] ──(done)──> [Done] │ │
-│ [🔌] │ └─────────────────────────────────────────────────────────────────────────────┘ │
-│Plugin│ ┌─ Interaction Input Area ────────────────────────────────────────────────────┐ │
-│ [⚙️]  │ Status: ● Ready | Thinking: Medium | Perm: Accept Edits | Cost: $0.04    [🐱 Clawd]│
-└──────┴─────────────────────────────────────────────────────────────────────────────────┘
-```
+![AIPA desktop cockpit](docs/images/cockpit.png)
+
+
 
 - **Two themes, one readable system**: every colour that carries text is a semantic token — `--accent-text`, `--accent-text-strong`, `--text-subtle`, `--success-text`, the `--code-*` family and `--dialog-shadow` — with its own light value. A screenshot harness reads the rendered foreground/background pairs and checks them against WCAG AA (4.5:1 body, 3:1 large) in both themes, which is how the light theme's selected search/palette rows went from **1.55:1 to 5.20:1** and the citation chips from **1.47:1 to 4.94:1**. Code blocks stay deliberately dark in both themes, rather than a light frame wrapped around a `github-dark` body
 
@@ -598,6 +574,21 @@ The roster you land on shows little yellow helpers, not cards — each employee 
 The right-click menu used to be a radial HUD: five skewed plates around a circle. It was polished for fifty rounds and never satisfied anyone, because the reference SAO Utils does not use a radial menu at all. Three independent recreations agree on the shape it does use, and the menu now follows them: a **vertical column of 54px glass circles** on the left edge, a **rectangular list sliding out to the right**, joined by a triangular arrowhead and a thin rule, with **amber as the interaction colour** (cyan belongs to the state HUD). The arrow is a pointer at the icon that opened the list, not a divider; the column keeps one rhythm, one glyph weight and one footer.
 
 Five of the pet's own surfaces then moved **inside that window** rather than opening separate ones: the task brief, the notice log, the week review, the task capture bar and a read-only Tasks desk (which later gained Done and the due day, both through the brief's own action path). Each is a Shadow-DOM module that inherits the menu's tokens — no frame of its own, no duplicate close button — and the icon column stays live while one is open, so switching panels is one click rather than close-then-open. Pressing Escape walks back out: panel → column → closed. The window grows to the panel (664px wide, 480–620 tall) and returns to the column's 272px when it closes. The panel takes the list's lane, so the two surfaces abut rather than being separated by a strip of wallpaper, and the column's gauges step aside while a panel owns that band. Every entry point — the brief chord, the capture chord, the tray rows, the morning brief, a due card, a weekly-review notice — now opens the menu on the right panel instead of a standalone window; the old windows remain one constant away for rollback. A fifth panel followed: a **read-only Tasks desk** with grouping, search, an archived filter and a per-task detail (materials, the reason a task is waiting, its conversations, their spend, its history). It writes only two things — Done and the due day, through the brief's existing action path rather than a second one — and hands every other mutation off to AIPA, because the feasibility work showed that embedding the React renderer in an iframe fails four independent gates (CSP, no URL route, no preload in a child frame, and main-process pushes that target the main window only) for 2.35 MB of JavaScript and 12–18 MB of memory.
+
+### 🖼️ The pet at a glance
+
+The pet is the application now: a ring of icons on the left edge, and every surface
+opens in its own window beside it. These are real captures of the built app.
+
+| The ring | The desk |
+|---|---|
+| ![The pet's right-click ring](docs/images/pet-menu.png) | ![The Tasks surface](docs/images/surface-tasks.png) |
+| Six circles, one list, amber on interaction | The Tasks surface: grouped, searchable, done and due in place |
+
+| Work Calendar | Organisation |
+|---|---|
+| ![The Work Calendar window](docs/images/work-calendar.png) | ![The organisation chart](docs/images/org-chart.png) |
+| Its own window, no main window needed | The org tree, read-only from the pet |
 
 ### 🪟 The app itself moves into the pet
 
