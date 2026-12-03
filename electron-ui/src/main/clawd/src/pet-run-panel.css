@@ -37,6 +37,7 @@
   --failed: #ff9d8a;
   --skipped: #e6c26a;
   color: var(--text);
+  color-scheme: dark;
 }
 :host([data-mode="light"]) {
   /* Amber is a fill and a border, not a text ink on white glass. */
@@ -45,6 +46,7 @@
   --ok: #1d6b3d;
   --failed: #a12f26;
   --skipped: #7a5000;
+  color-scheme: light;
 }
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
@@ -1226,11 +1228,17 @@
 .field-input { height: 25px; }
 .field-input:focus,
 .field-textarea:focus { border-color: var(--accent-ink); }
+.field-input:focus-visible,
+.field-textarea:focus-visible {
+  outline: 1px solid var(--accent-ink);
+  outline-offset: -1px;
+}
 .field-textarea {
   min-height: 64px;
   resize: vertical;
   font-family: var(--ui-font);
   line-height: 15px;
+  scrollbar-width: thin;
 }
 .field-group {
   display: flex;
@@ -1346,6 +1354,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .panel { transition: none; }
   .live-pulse { animation: none; }
 }

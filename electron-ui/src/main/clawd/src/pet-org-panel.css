@@ -37,6 +37,7 @@
   --kind-team: #8fa9c9;
   --danger-ink: #e07a6c;
   color: var(--text);
+  color-scheme: dark;
 }
 :host([data-mode="light"]) {
   /* Amber and the kind inks are fills and marks, not text inks on white
@@ -46,6 +47,7 @@
   --kind-department: #0b7c74;
   --kind-team: #4f647a;
   --danger-ink: #a3341f;
+  color-scheme: light;
 }
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
@@ -612,8 +614,8 @@
 .foot {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px 3px;
+  gap: 9px;
+  padding: 7px 10px 2px;
   border-top: 1px solid var(--hairline);
   background: var(--footer-bg, var(--head-bg));
 }
@@ -623,11 +625,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 8.5px;
-  letter-spacing: 0.08em;
+  font-size: 8px;
+  letter-spacing: 0.04em;
   color: var(--muted);
 }
-.foot-note.is-error { color: var(--accent-ink); }
 .ghost {
   appearance: none;
   flex: none;
@@ -1000,4 +1001,13 @@
   color: var(--ink, #241a05);
   background: var(--danger-ink);
   border-color: var(--danger-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

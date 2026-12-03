@@ -37,6 +37,7 @@
   --diff-del-bg: #3a171a;
   --diff-del-ink: #ffb4b4;
   color: var(--text);
+  color-scheme: dark;
 }
 :host([data-mode="light"]) {
   /* Amber is a fill and a border, not a text ink on white glass. */
@@ -48,6 +49,7 @@
   --diff-add-ink: #14532d;
   --diff-del-bg: #fdeaea;
   --diff-del-ink: #7f1d1d;
+  color-scheme: light;
 }
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
@@ -879,6 +881,7 @@
   font: inherit;
   font-size: 10.5px;
   line-height: 15px;
+  scrollbar-width: thin;
   letter-spacing: 0.02em;
   resize: none;
   outline: none;
@@ -1027,6 +1030,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .panel { transition: none; }
   .msg,
   .answer-card,

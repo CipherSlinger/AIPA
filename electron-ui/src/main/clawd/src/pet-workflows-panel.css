@@ -35,6 +35,7 @@
   --type-condition: #d9a441;
   --type-parallel: #58a6ff;
   color: var(--text);
+  color-scheme: dark;
 }
 :host([data-mode="light"]) {
   /* Amber is a fill and a border, not a text ink on white glass. */
@@ -42,6 +43,7 @@
   --error: #9a5400;
   --type-condition: #8a5b00;
   --type-parallel: #1d5fbf;
+  color-scheme: light;
 }
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
@@ -826,6 +828,7 @@
   min-height: 58px;
   resize: vertical;
   line-height: 15px;
+  scrollbar-width: thin;
 }
 .field-select { cursor: pointer; }
 .field-input:focus,
@@ -836,6 +839,12 @@
 .field-select:focus-visible {
   border-color: var(--accent-ink);
   background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.field-input:focus-visible,
+.field-textarea:focus-visible,
+.field-select:focus-visible {
+  outline: 1px solid var(--accent-ink);
+  outline-offset: -1px;
 }
 .field-input:disabled {
   color: var(--muted);
@@ -912,7 +921,7 @@
   justify-content: center;
   border-radius: 50%;
   background: color-mix(in srgb, var(--accent) 78%, transparent);
-  color: #111;
+  color: var(--ink, #241a05);
   font-size: 8px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1111,5 +1120,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .panel { transition: none; }
 }
