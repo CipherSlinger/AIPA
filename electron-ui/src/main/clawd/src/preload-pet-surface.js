@@ -575,13 +575,221 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
   },
 });
 
-// Workflows. Same `prefs:get('workflows')` read; the editor stays in AIPA.
+// Workflows. The catalogue and the editor are both here now, so this bridge
+// reads the same `workflows` key the renderer's list reads and writes the
+// whole document back through the existing `prefs:set` — two fixed keys, never
+// an arbitrary one. `save` validates the complete document before any invoke:
+// array/string bounds, unique ids, known step kinds and prototype-key refusal.
+// Validation copies known and unknown fields alike, so a read-modify-write
+// round-trip does not drop fields this editor does not understand.
+var WORKFLOW_PANEL_MAX_WORKFLOWS = 50;
+var WORKFLOW_PANEL_MAX_STEPS = 20;
+var WORKFLOW_PANEL_MAX_TRASH = 20;
+var WORKFLOW_PANEL_MAX_NAME = 50;
+var WORKFLOW_PANEL_MAX_DESC = 200;
+var WORKFLOW_PANEL_MAX_PROMPT = 2000;
+var WORKFLOW_PANEL_MAX_TITLE = 50;
+var WORKFLOW_PANEL_MAX_BRANCHES = 20;
+var WORKFLOW_PANEL_MAX_PARALLEL = 20;
+var WORKFLOW_PANEL_NODE_TYPES = {
+  prompt: true,
+  condition: true,
+  parallel: true,
+  note: true,
+};
+var WORKFLOW_PANEL_BUDGET = 8000000;
+
+function workflowPanelInvalid(error) {
+  return { ok: false, error: error || "invalid_document" };
+}
+
+function workflowPanelDangerousKey(key) {
+  return key === "__proto__" || key === "constructor" || key === "prototype";
+}
+
+// Structured copy of JSON-shaped data with hard bounds. `undefined` object
+// members are dropped the way JSON drops them (React clears `personaId` by
+// writing undefined); anything else non-JSON is refused rather than silently
+// lost. Unknown keys survive this copy.
+function workflowPanelCopy(value, depth, budget) {
+  budget.remaining -= 1;
+  if (budget.remaining < 0 || depth > 10) return { ok: false };
+
+  if (value === null) return { ok: true, value: null };
+  var type = typeof value;
+  if (type === "string") {
+    if (value.length > 4000) return { ok: false };
+    budget.remaining -= value.length;
+    return budget.remaining < 0 ? { ok: false } : { ok: true, value: value };
+  }
+  if (type === "number") {
+    return isFinite(value) ? { ok: true, value: value } : { ok: false };
+  }
+  if (type === "boolean") return { ok: true, value: value };
+  if (type !== "object") return { ok: false };
+
+  if (Array.isArray(value)) {
+    if (value.length > 100) return { ok: false };
+    var array = [];
+    for (var i = 0; i < value.length; i++) {
+      if (value[i] === undefined) return { ok: false };
+      var item = workflowPanelCopy(value[i], depth + 1, budget);
+      if (!item.ok) return item;
+      array.push(item.value);
+    }
+    return { ok: true, value: array };
+  }
+
+  var keys = Object.keys(value);
+  if (keys.length > 100) return { ok: false };
+  var copy = {};
+  for (var k = 0; k < keys.length; k++) {
+    var key = keys[k];
+    if (key.length > 200 || workflowPanelDangerousKey(key)) return { ok: false };
+    var member = value[key];
+    if (member === undefined) continue;
+    var copied = workflowPanelCopy(member, depth + 1, budget);
+    if (!copied.ok) return copied;
+    copy[key] = copied.value;
+  }
+  return { ok: true, value: copy };
+}
+
+function workflowPanelText(value, max) {
+  return typeof value === "string" && value.length <= max;
+}
+
+function workflowPanelId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 200;
+}
+
+function workflowPanelStep(step, seenIds) {
+  if (!step || typeof step !== "object" || Array.isArray(step)) return false;
+  if (!workflowPanelId(step.id) || seenIds[step.id]) return false;
+  seenIds[step.id] = true;
+  if (!workflowPanelText(step.title, WORKFLOW_PANEL_MAX_TITLE)) return false;
+  if (!workflowPanelText(step.prompt, WORKFLOW_PANEL_MAX_PROMPT)) return false;
+  if (step.nodeType !== undefined && WORKFLOW_PANEL_NODE_TYPES[step.nodeType] !== true) return false;
+  if (step.condition !== undefined && !workflowPanelText(step.condition, WORKFLOW_PANEL_MAX_PROMPT)) return false;
+  if (step.branches !== undefined) {
+    if (!Array.isArray(step.branches) || step.branches.length > WORKFLOW_PANEL_MAX_BRANCHES) return false;
+    for (var b = 0; b < step.branches.length; b++) {
+      var branch = step.branches[b];
+      if (!branch || typeof branch !== "object" || Array.isArray(branch)) return false;
+      if (!workflowPanelText(branch.label, WORKFLOW_PANEL_MAX_TITLE)) return false;
+      if (!workflowPanelText(branch.prompt, WORKFLOW_PANEL_MAX_PROMPT)) return false;
+    }
+  }
+  if (step.parallelPrompts !== undefined) {
+    if (!Array.isArray(step.parallelPrompts) || step.parallelPrompts.length > WORKFLOW_PANEL_MAX_PARALLEL) return false;
+    for (var p = 0; p < step.parallelPrompts.length; p++) {
+      if (!workflowPanelText(step.parallelPrompts[p], WORKFLOW_PANEL_MAX_PROMPT)) return false;
+    }
+  }
+  if (step.canvasPos !== undefined) {
+    var pos = step.canvasPos;
+    if (!pos || typeof pos !== "object" || Array.isArray(pos)) return false;
+    if (typeof pos.x !== "number" || !isFinite(pos.x)) return false;
+    if (typeof pos.y !== "number" || !isFinite(pos.y)) return false;
+  }
+  if (step.groupId !== undefined && !workflowPanelText(step.groupId, 200)) return false;
+  if (step.groupLabel !== undefined && !workflowPanelText(step.groupLabel, WORKFLOW_PANEL_MAX_TITLE)) return false;
+  if (step.nodeColor !== undefined && !workflowPanelText(step.nodeColor, 100)) return false;
+  return true;
+}
+
+function workflowPanelWorkflow(workflow, seenIds) {
+  if (!workflow || typeof workflow !== "object" || Array.isArray(workflow)) return false;
+  if (!workflowPanelId(workflow.id) || seenIds[workflow.id]) return false;
+  seenIds[workflow.id] = true;
+  if (!workflowPanelText(workflow.name, WORKFLOW_PANEL_MAX_NAME) || !workflow.name.trim()) return false;
+  if (workflow.description !== undefined && !workflowPanelText(workflow.description, WORKFLOW_PANEL_MAX_DESC)) return false;
+  if (workflow.icon !== undefined && !workflowPanelText(workflow.icon, 32)) return false;
+  if (!Array.isArray(workflow.steps) || workflow.steps.length > WORKFLOW_PANEL_MAX_STEPS) return false;
+  var stepIds = {};
+  for (var s = 0; s < workflow.steps.length; s++) {
+    if (!workflowPanelStep(workflow.steps[s], stepIds)) return false;
+  }
+  if (workflow.createdAt !== undefined &&
+      (typeof workflow.createdAt !== "number" || !isFinite(workflow.createdAt) || workflow.createdAt < 0)) return false;
+  if (workflow.updatedAt !== undefined &&
+      (typeof workflow.updatedAt !== "number" || !isFinite(workflow.updatedAt) || workflow.updatedAt < 0)) return false;
+  if (workflow.runCount !== undefined &&
+      (typeof workflow.runCount !== "number" || !isFinite(workflow.runCount) || workflow.runCount < 0)) return false;
+  if (workflow.presetKey !== undefined && !workflowPanelText(workflow.presetKey, 100)) return false;
+  if (workflow.personaId !== undefined && !workflowPanelText(workflow.personaId, 200)) return false;
+  if (workflow.teamwork !== undefined && typeof workflow.teamwork !== "boolean") return false;
+  if (workflow.sourceConversation !== undefined && !workflowPanelText(workflow.sourceConversation, 500)) return false;
+  if (workflow.sourceTitle !== undefined && !workflowPanelText(workflow.sourceTitle, 200)) return false;
+  if (workflow.sourceDraftedAt !== undefined && !workflowPanelText(workflow.sourceDraftedAt, 40)) return false;
+  return true;
+}
+
+function workflowPanelTrashEntry(entry, seenIds) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  if (typeof entry.deletedAt !== "number" || !isFinite(entry.deletedAt) || entry.deletedAt < 0) return false;
+  return workflowPanelWorkflow(entry.workflow, seenIds);
+}
+
+// The whole document, copied once then checked. A refusal happens here, before
+// either `prefs:set` invoke, so a malformed edit never reaches the store.
+function workflowPanelValidateDocument(document) {
+  var copied = workflowPanelCopy(document, 0, { remaining: WORKFLOW_PANEL_BUDGET });
+  if (!copied.ok) return workflowPanelInvalid();
+  var doc = copied.value;
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return workflowPanelInvalid();
+  if (!Array.isArray(doc.workflows) || doc.workflows.length > WORKFLOW_PANEL_MAX_WORKFLOWS) {
+    return workflowPanelInvalid();
+  }
+  var trash = doc.trashedWorkflows === undefined ? [] : doc.trashedWorkflows;
+  if (!Array.isArray(trash) || trash.length > WORKFLOW_PANEL_MAX_TRASH) return workflowPanelInvalid();
+
+  var liveIds = {};
+  for (var w = 0; w < doc.workflows.length; w++) {
+    if (!workflowPanelWorkflow(doc.workflows[w], liveIds)) return workflowPanelInvalid();
+  }
+  var trashIds = {};
+  for (var t = 0; t < trash.length; t++) {
+    if (!workflowPanelTrashEntry(trash[t], trashIds)) return workflowPanelInvalid();
+  }
+  return { ok: true, workflows: doc.workflows, trashedWorkflows: trash };
+}
+
 contextBridge.exposeInMainWorld("workflowsPanelAPI", {
   list: () => ipcRenderer.invoke("prefs:get", "workflows").then(function (rows) {
     return Array.isArray(rows) ? rows : [];
   }).catch(function () {
     return [];
   }),
+  // Both arrays in one read so the editor paints the grid and its holding area
+  // from the same instant.
+  load: () => Promise.all([
+    ipcRenderer.invoke("prefs:get", "workflows"),
+    ipcRenderer.invoke("prefs:get", "trashedWorkflows"),
+  ]).then(function (parts) {
+    return {
+      ok: true,
+      workflows: Array.isArray(parts[0]) ? parts[0] : [],
+      trashedWorkflows: Array.isArray(parts[1]) ? parts[1] : [],
+    };
+  }).catch(function () {
+    return { ok: false, workflows: [], trashedWorkflows: [] };
+  }),
+  // Fixed keys only: the document carries the two arrays, never a key name.
+  save: (document) => {
+    var checked = workflowPanelValidateDocument(document);
+    if (!checked.ok) return Promise.resolve(checked);
+    return ipcRenderer.invoke("prefs:set", "workflows", checked.workflows)
+      .then(function () {
+        return ipcRenderer.invoke("prefs:set", "trashedWorkflows", checked.trashedWorkflows);
+      })
+      .then(function () {
+        return { ok: true };
+      })
+      .catch(function () {
+        return { ok: false, error: "write_failed" };
+      });
+  },
   openInMain: () => {
     ipcRenderer.send("pet-surface-action", "open-aipa");
     return true;
