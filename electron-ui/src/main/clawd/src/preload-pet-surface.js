@@ -38,6 +38,14 @@ contextBridge.exposeInMainWorld("petSurfaceAPI", {
     ipcRenderer.on("pet-surface-show", handler);
     return () => ipcRenderer.removeListener("pet-surface-show", handler);
   },
+  // A re-open of an already-mounted surface. The directive is applied in place
+  // by the panel (`applyDirective`), so the window and its listeners survive.
+  onDirective: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    const handler = (_event, payload) => cb(payload);
+    ipcRenderer.on("pet-surface-reveal", handler);
+    return () => ipcRenderer.removeListener("pet-surface-reveal", handler);
+  },
   ready: () => ipcRenderer.send("pet-surface-ready"),
   reportHeight: (height) => ipcRenderer.send("pet-surface-height", Number(height) || 0),
   close: () => ipcRenderer.send("pet-surface-close"),
@@ -366,16 +374,31 @@ contextBridge.exposeInMainWorld("workflowsPanelAPI", {
   },
 });
 
-// Organisation. Deliberately the narrowest bridge of the set: one read and one
-// hand-off. `org:save` and `org:setActive` are not exposed — the renderer is
-// the document's only writer, and a whole-document save from a second writer
-// would clobber its edits. The active id arrives with the same `org:load`
-// document, so no second read is needed either.
+// Organisation. With the React main window retired, the pet surface is the
+// org chart's editor. The three calls below are exactly the handlers
+// `org-handlers.ts` already registers — no new channel:
+//
+//   load      org:load       the whole document plus `exists`
+//   save      org:save       whole-document write, validated by the store
+//   setActive org:setActive  the narrow active-department write
+//
+// The panel serialises its own writes (one in flight, coalesced follow-ups), so
+// main never has to merge two concurrent surfaces. Payloads are shape-checked
+// here only to keep an obvious non-document out of the IPC; the store is still
+// the authority that validates and normalises whatever reaches it.
 contextBridge.exposeInMainWorld("orgPanelAPI", {
   load: () => ipcRenderer.invoke("org:load"),
-  openInMain: () => {
-    ipcRenderer.send("pet-surface-action", "open-aipa");
-    return true;
+  save: (document) => {
+    if (!document || typeof document !== "object" || Array.isArray(document)) {
+      return Promise.resolve({ ok: false, error: "invalid_document" });
+    }
+    return ipcRenderer.invoke("org:save", document);
+  },
+  setActive: (id) => {
+    if (id !== null && typeof id !== "string") {
+      return Promise.resolve({ ok: false, error: "invalid_id" });
+    }
+    return ipcRenderer.invoke("org:setActive", id);
   },
 });
 
@@ -424,6 +447,11 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   send: (prompt, options) => {
     const payload = { prompt: typeof prompt === "string" ? prompt : "" };
     if (options && options.newConversation === true) payload.newConversation = true;
+    // A task dispatch roots a fresh conversation in the task folder. Main still
+    // runs `safePath` against the allowed roots before the engine sees this.
+    if (options && typeof options.cwd === "string" && options.cwd) {
+      payload.cwd = options.cwd.slice(0, 1024);
+    }
     return ipcRenderer.invoke("pet-chat:send", payload);
   },
   abort: () => ipcRenderer.invoke("pet-chat:abort"),
@@ -683,6 +711,135 @@ function settingsSetApiKey(value) {
   });
 }
 
+// ── Narrow preference writes ────────────────────────────────────────────────
+// The Settings panel may change a handful of preferences directly, but the
+// bridge is a whitelist, not a generic prefs door. A key outside these sets is
+// refused in this process before any IPC exists — in particular `allowedFolders`
+// (the file-system gate) and anything key-shaped never reach main. Types and
+// values are checked here too, so a stale call cannot store a malformed pref.
+var SETTINGS_FONT_SIZE_MIN = 12;
+var SETTINGS_FONT_SIZE_MAX = 20;
+var SETTINGS_PERMISSION_MODES = [
+  "default", "acceptEdits", "dontAsk", "plan", "bypassPermissions",
+];
+// AIPA-side preferences, written through the channel the renderer already uses.
+var SETTINGS_APP_PREF_KEYS = [
+  "fontSize", "permissionMode", "notifySound", "desktopNotifications",
+];
+// The pet's own preferences. `size`/`soundMuted` go through `clawd:setPrefs`
+// (writes clawd-prefs.json and applies the value to the live pet); `openAtLogin`
+// goes through the pet's `settings:update` because only that path runs the OS
+// login-item effect. `size` uses the pet's legacy S/M/L ids; the summary's
+// P:<num> value is mapped by the panel.
+var SETTINGS_PET_PREF_KEYS = ["size", "soundMuted", "openAtLogin"];
+
+function settingsValidAppPref(key, value) {
+  if (key === "fontSize") {
+    return typeof value === "number" && Number.isFinite(value) &&
+      Math.round(value) === value &&
+      value >= SETTINGS_FONT_SIZE_MIN && value <= SETTINGS_FONT_SIZE_MAX
+      ? value : null;
+  }
+  if (key === "permissionMode") {
+    return typeof value === "string" && SETTINGS_PERMISSION_MODES.indexOf(value) !== -1
+      ? value : null;
+  }
+  return typeof value === "boolean" ? value : null;
+}
+
+function settingsValidPetPref(key, value) {
+  if (key === "size") {
+    return value === "S" || value === "M" || value === "L" ? value : null;
+  }
+  return typeof value === "boolean" ? value : null;
+}
+
+function settingsSetPref(key, value) {
+  var name = typeof key === "string" ? key : "";
+  if (SETTINGS_APP_PREF_KEYS.indexOf(name) === -1) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  var next = settingsValidAppPref(name, value);
+  if (next === null) return Promise.resolve({ ok: false, code: "invalid" });
+  return ipcRenderer.invoke("prefs:set", name, next).then(function () {
+    return settingsReadPref(name);
+  }).then(function (stored) {
+    // Reconcile with what the store actually holds; a failed read falls back to
+    // the value this call wrote rather than claiming failure after a good write.
+    var settled = stored === undefined ? next : stored;
+    return { ok: true, key: name, value: settled };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsReadPetPref(name) {
+  // The pet's own prefs file is the source the summary reads, so re-read it
+  // rather than assuming a write landed. `undefined` means the read failed; the
+  // caller falls back to the value it wrote.
+  return ipcRenderer.invoke("clawd:getPrefs").then(function (answer) {
+    var prefs = answer && typeof answer === "object" &&
+      answer.prefs && typeof answer.prefs === "object" ? answer.prefs : {};
+    var stored = prefs[name];
+    return stored === undefined || stored === null ? undefined : stored;
+  }).catch(function () {
+    return undefined;
+  });
+}
+
+function settingsSetPetPref(key, value) {
+  var name = typeof key === "string" ? key : "";
+  if (SETTINGS_PET_PREF_KEYS.indexOf(name) === -1) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  var next = settingsValidPetPref(name, value);
+  if (next === null) return Promise.resolve({ ok: false, code: "invalid" });
+
+  // openAtLogin is system-backed: `clawd:setPrefs` writes the file but its
+  // `applyClawdPetPref` switch has no case for this key, so the OS login item
+  // would not change. The pet's own `settings:update` channel runs the
+  // controller's openAtLogin effect (and persists the same file). Reuse it
+  // rather than leave a control that only appears to work.
+  if (name === "openAtLogin") {
+    return ipcRenderer.invoke("settings:update", { key: name, value: next })
+      .then(function (result) {
+        var ok = !!result && result.status === "ok";
+        return settingsReadPetPref(name).then(function (stored) {
+          var settled = stored === undefined ? next : stored;
+          if (!ok) {
+            return {
+              ok: false,
+              code: "failed",
+              value: settled,
+              error: settingsError(result && result.message),
+            };
+          }
+          return { ok: true, key: name, value: settled };
+        });
+      }).catch(function (err) {
+        return { ok: false, code: "failed", error: settingsError(err) };
+      });
+  }
+
+  return ipcRenderer.invoke("clawd:setPrefs", name, next).then(function (result) {
+    var wrote = result && result.success === true;
+    return settingsReadPetPref(name).then(function (stored) {
+      var settled = stored === undefined ? next : stored;
+      if (!wrote) {
+        return {
+          ok: false,
+          code: "failed",
+          value: settled,
+          error: settingsError(result && result.error),
+        };
+      }
+      return { ok: true, key: name, value: settled };
+    });
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
 function settingsChooseFolder(defaultPath) {
   var seed = settingsText(defaultPath, 400);
   return ipcRenderer.invoke("fs:showOpenDialog", seed ? { defaultPath: seed } : undefined)
@@ -714,4 +871,7 @@ contextBridge.exposeInMainWorld("settingsPanelAPI", {
   chooseFolder: (defaultPath) => settingsChooseFolder(defaultPath),
   setTheme: (value) => settingsSetTheme(value),
   setLanguage: (value) => settingsSetLanguage(value),
+  // Whitelisted single-value writes; see settingsSetPref / settingsSetPetPref.
+  setPref: (key, value) => settingsSetPref(key, value),
+  setPetPref: (key, value) => settingsSetPetPref(key, value),
 });

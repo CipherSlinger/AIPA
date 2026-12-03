@@ -1,26 +1,39 @@
 /**
- * pet-org-panel.js — the read-only organisation view, a pet surface.
+ * pet-org-panel.js — the organisation surface, fully editable.
  *
- * The org tree (company → department → team) now lives in the main process
- * (`org-store.ts`, `org-chart.json`). This module is the pet's read-only window
- * onto that document. It exposes a tree with counts, a search that keeps
- * matched nodes' ancestors visible, and a detail view for one node (kind,
- * name, directory, positions, teams).
+ * The org tree (company → department → team) lives in the main process
+ * (`org-store.ts`, `org-chart.json`). This module is the pet's window onto that
+ * document and, with the React main window being retired, its editor.
  *
- * It cannot write. The preload bridge exposes `org:load` (and the page's
- * `open-aipa` hand-off) only: `org:save` and `org:setActive` are deliberately
- * absent, because a whole-document save from a second writer would clobber the
- * renderer's edits. There is no add, rename, delete, hire, reorder or drag in
- * this panel. The footer says where editing lives: "在 AIPA 中编辑组织结构".
+ * What can be edited here:
+ *   - departments: create at the top level or under a node, rename, change the
+ *     legacy directory, move under another node (cycles refused), delete
+ *     (cascading exactly like the renderer's `removeDepartment`: the node and
+ *     every descendant go; session filings stay; the active id is cleared when
+ *     it was inside the deleted branch), and set the active department;
+ *   - positions: add, edit title/brief, delete and reorder. Positions are an
+ *     array, so order is the array order — no new field is invented;
+ *   - teams: a team is a node with `kind: 'team'` under a department, so teams
+ *     are created as a child of a department and renamed/deleted like any node.
+ *     There is no second, parallel team structure.
  *
- * A hand-edited file must not be able to break the view: a dangling parent is
- * re-rooted (the store already does this), a cycle is broken at the renderer
- * too, duplicate names stay two distinct rows keyed by id, an empty tree is a
- * quiet empty state, and a large tree scrolls inside the plate's width.
+ * Saving is whole-document through the same `org:save` / `org:setActive`
+ * channels the renderer uses. The panel serialises writes itself:
+ *   - one save in flight at a time;
+ *   - edits made while a save is in flight coalesce into one follow-up save of
+ *     the latest snapshot;
+ *   - a response is never adopted into local state, so a stale reply cannot
+ *     overwrite newer local edits. The indicator only moves to "saved" when the
+ *     revision that finished is still the newest one.
  *
- * It follows the other guests: a shadow tree, the surface tokens, `data-mode`
- * for light/dark, `hostOptions.reportHeight` for the window, and
- * `hostOptions.close` (Escape / the row's close) to leave.
+ * A hand-edited file must not break the editor: a dangling parent is re-rooted,
+ * a cycle is broken on read, duplicate ids are dropped, an empty tree is a quiet
+ * empty state with a real "create" action, and a large tree scrolls inside the
+ * 550px plate.
+ *
+ * The panel keeps its own STRINGS table (en/zh/ko) and never reads i18n.js.
+ * Dialogs are in-panel, not native: no window.prompt/confirm. Escape cancels a
+ * dialog, Enter commits a form, and focus returns to the control that opened it.
  */
 (function () {
   "use strict";
@@ -31,6 +44,7 @@
       <span class="eyebrow" id="eyebrow">ORG</span>
       <span class="count" id="count" data-zero="true" aria-live="polite">0</span>
       <span class="spacer"></span>
+      <span class="save-state" id="saveState" data-state="idle" aria-live="polite" hidden></span>
       <span class="scope" id="scope"></span>
     </header>
     <div class="tools" id="tools">
@@ -47,9 +61,18 @@
       <div class="detail" id="detail" hidden></div>
     </div>
     <footer class="foot">
-      <span class="foot-note" id="footNote"></span>
-      <button class="ghost" id="editBtn" type="button">Edit org in AIPA</button>
+      <span class="foot-note" id="footNote" aria-live="polite"></span>
+      <button class="ghost" id="addBtn" type="button"></button>
     </footer>
+    <div class="scrim" id="scrim" hidden>
+      <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+        <div class="dialog-head">
+          <span class="dialog-title" id="dialogTitle"></span>
+          <button class="dialog-x" id="dialogX" type="button">×</button>
+        </div>
+        <form class="dialog-form" id="dialogForm" novalidate></form>
+      </div>
+    </div>
   </div>`;
 
   var STRINGS = {
@@ -59,12 +82,11 @@
       searchPlaceholder: "Search the organisation",
       searchLabel: "Search the organisation",
       clearSearch: "Clear search",
-      readOnly: "Read-only \u00b7 edit in AIPA",
-      edit: "Edit org in AIPA",
       back: "Back",
       kindCompany: "COMPANY",
       kindDepartment: "DEPARTMENT",
       kindTeam: "TEAM",
+      kindUnknown: "NODE",
       active: "ACTIVE",
       untitled: "Untitled",
       teamsTitle: "TEAMS",
@@ -75,7 +97,8 @@
       noPositions: "No positions defined.",
       noBrief: "No brief.",
       emptyTitle: "The org is empty",
-      emptySub: "Open AIPA to build the org.",
+      emptySub: "Create the first department to get started.",
+      createFirst: "Create the first department",
       noMatches: "No matching nodes",
       noMatchesSub: "Try a shorter search.",
       matchCount: "{n} of {m}",
@@ -87,8 +110,62 @@
       positionMany: "{n} positions",
       expand: "Expand {name}",
       collapse: "Collapse {name}",
-      editFailed: "Could not open AIPA. Try again.",
-      kindUnknown: "NODE",
+      footHint: "Enter opens a node · / searches",
+      saveSaving: "SAVING",
+      saveSaved: "SAVED",
+      saveFailed: "SAVE FAILED",
+      errorInvalidDocument: "The organisation document was refused.",
+      errorNoStorePath: "No store location is available.",
+      errorWriteFailed: "The organisation could not be written to disk.",
+      errorUnavailable: "Editing is not available in this window.",
+      errorUnknown: "The organisation could not be saved.",
+      errorWithCode: "The organisation could not be saved ({code}).",
+      edit: "Edit",
+      editNodeTitle: "Edit node",
+      nameLabel: "Name",
+      directoryFieldLabel: "Directory (optional)",
+      setActive: "Set active",
+      move: "Move",
+      moveTitle: "Move node",
+      parentLabel: "Under",
+      topLevel: "Top level",
+      invalidParent: "That parent no longer exists.",
+      cycleRefused: "A node cannot move under itself or one of its descendants.",
+      delete: "Delete",
+      deleteTitle: "Delete node",
+      addRoot: "+ New",
+      createTitle: "New node",
+      newDepartmentTitle: "New department",
+      newTeamTitle: "New team",
+      newCompanyTitle: "New company",
+      addChildDepartment: "Add department",
+      addChildTeam: "Add team",
+      addChildAria: "Add under {name}",
+      addPosition: "Add position",
+      addPositionAria: "Add a position to {name}",
+      positionNewTitle: "New position",
+      positionEditTitle: "Edit position",
+      kindLabel: "Kind",
+      titleLabel: "Title",
+      briefLabel: "Brief (one sentence)",
+      create: "Create",
+      save: "Save",
+      cancel: "Cancel",
+      confirmDelete: "Delete",
+      deleteQuestion: "Delete “{name}” and everything under it?",
+      deleteCascadeDepartments: "{d} departments and {t} teams will also be removed.",
+      deleteCascadeDepartmentsOnly: "{d} departments will also be removed.",
+      deleteCascadeTeams: "{t} teams will also be removed.",
+      deleteCascadeNodes: "{n} nodes below will also be removed.",
+      deleteKeeps: "Folders stay on disk.",
+      nameRequired: "A name is required.",
+      titleRequired: "A title is required.",
+      positionUp: "Move {name} up",
+      positionDown: "Move {name} down",
+      editPosition: "Edit {name}",
+      deletePosition: "Delete {name}",
+      editChild: "Edit {name}",
+      deleteChild: "Delete {name}",
     },
     zh: {
       eyebrow: "组织结构",
@@ -96,12 +173,11 @@
       searchPlaceholder: "搜索组织结构",
       searchLabel: "搜索组织结构",
       clearSearch: "清除搜索",
-      readOnly: "只读 \u00b7 在 AIPA 中编辑",
-      edit: "在 AIPA 中编辑组织结构",
       back: "返回",
       kindCompany: "公司",
       kindDepartment: "部门",
       kindTeam: "团队",
+      kindUnknown: "节点",
       active: "当前",
       untitled: "未命名",
       teamsTitle: "团队",
@@ -112,7 +188,8 @@
       noPositions: "还没有定义岗位。",
       noBrief: "没有简介。",
       emptyTitle: "组织结构还是空的",
-      emptySub: "打开 AIPA 来构建组织结构。",
+      emptySub: "创建第一个部门开始。",
+      createFirst: "创建第一个部门",
       noMatches: "没有匹配的节点",
       noMatchesSub: "换个更短的词试试。",
       matchCount: "{n} / {m}",
@@ -124,8 +201,62 @@
       positionMany: "{n} 个岗位",
       expand: "展开 {name}",
       collapse: "收起 {name}",
-      editFailed: "无法打开 AIPA，请重试。",
-      kindUnknown: "节点",
+      footHint: "回车打开节点 · / 搜索",
+      saveSaving: "保存中",
+      saveSaved: "已保存",
+      saveFailed: "保存失败",
+      errorInvalidDocument: "组织结构文档被拒绝。",
+      errorNoStorePath: "找不到存储位置。",
+      errorWriteFailed: "无法写入磁盘。",
+      errorUnavailable: "这个窗口不能编辑。",
+      errorUnknown: "组织结构保存失败。",
+      errorWithCode: "组织结构保存失败（{code}）。",
+      edit: "编辑",
+      editNodeTitle: "编辑节点",
+      nameLabel: "名称",
+      directoryFieldLabel: "目录（可选）",
+      setActive: "设为当前",
+      move: "移动",
+      moveTitle: "移动节点",
+      parentLabel: "上级",
+      topLevel: "顶层",
+      invalidParent: "这个上级已经不存在了。",
+      cycleRefused: "节点不能移动到自身或它的下级之下。",
+      delete: "删除",
+      deleteTitle: "删除节点",
+      addRoot: "+ 新建",
+      createTitle: "新建节点",
+      newDepartmentTitle: "新建部门",
+      newTeamTitle: "新建团队",
+      newCompanyTitle: "新建公司",
+      addChildDepartment: "添加部门",
+      addChildTeam: "添加团队",
+      addChildAria: "在 {name} 下添加",
+      addPosition: "添加岗位",
+      addPositionAria: "给 {name} 添加岗位",
+      positionNewTitle: "新建岗位",
+      positionEditTitle: "编辑岗位",
+      kindLabel: "类型",
+      titleLabel: "标题",
+      briefLabel: "一句话简介",
+      create: "创建",
+      save: "保存",
+      cancel: "取消",
+      confirmDelete: "删除",
+      deleteQuestion: "删除「{name}」及其下所有节点？",
+      deleteCascadeDepartments: "同时移除 {d} 个部门和 {t} 个团队。",
+      deleteCascadeDepartmentsOnly: "同时移除 {d} 个部门。",
+      deleteCascadeTeams: "同时移除 {t} 个团队。",
+      deleteCascadeNodes: "同时移除 {n} 个下级节点。",
+      deleteKeeps: "磁盘上的文件夹会保留。",
+      nameRequired: "名称不能为空。",
+      titleRequired: "标题不能为空。",
+      positionUp: "上移 {name}",
+      positionDown: "下移 {name}",
+      editPosition: "编辑 {name}",
+      deletePosition: "删除 {name}",
+      editChild: "编辑 {name}",
+      deleteChild: "删除 {name}",
     },
     ko: {
       eyebrow: "조직",
@@ -133,12 +264,11 @@
       searchPlaceholder: "조직 검색",
       searchLabel: "조직 검색",
       clearSearch: "검색 지우기",
-      readOnly: "읽기 전용 \u00b7 AIPA에서 편집",
-      edit: "AIPA에서 조직 편집",
       back: "뒤로",
       kindCompany: "회사",
       kindDepartment: "부서",
       kindTeam: "팀",
+      kindUnknown: "노드",
       active: "활성",
       untitled: "이름 없음",
       teamsTitle: "팀",
@@ -149,7 +279,8 @@
       noPositions: "정의된 직책이 없습니다.",
       noBrief: "설명이 없습니다.",
       emptyTitle: "조직이 비어 있습니다",
-      emptySub: "AIPA를 열어 조직을 구성하세요.",
+      emptySub: "첫 부서를 만들어 시작하세요.",
+      createFirst: "첫 부서 만들기",
       noMatches: "일치하는 노드가 없습니다",
       noMatchesSub: "더 짧은 검색어를 시도하세요.",
       matchCount: "{n} / {m}",
@@ -161,8 +292,62 @@
       positionMany: "직책 {n}개",
       expand: "{name} 펼치기",
       collapse: "{name} 접기",
-      editFailed: "AIPA를 열지 못했습니다. 다시 시도하세요.",
-      kindUnknown: "노드",
+      footHint: "Enter로 노드 열기 · / 검색",
+      saveSaving: "저장 중",
+      saveSaved: "저장됨",
+      saveFailed: "저장 실패",
+      errorInvalidDocument: "조직 문서가 거부되었습니다.",
+      errorNoStorePath: "저장 위치를 찾을 수 없습니다.",
+      errorWriteFailed: "디스크에 쓸 수 없습니다.",
+      errorUnavailable: "이 창에서는 편집할 수 없습니다.",
+      errorUnknown: "조직을 저장하지 못했습니다.",
+      errorWithCode: "조직을 저장하지 못했습니다 ({code}).",
+      edit: "편집",
+      editNodeTitle: "노드 편집",
+      nameLabel: "이름",
+      directoryFieldLabel: "디렉터리 (선택)",
+      setActive: "활성으로 설정",
+      move: "이동",
+      moveTitle: "노드 이동",
+      parentLabel: "상위",
+      topLevel: "최상위",
+      invalidParent: "상위 노드가 더 이상 없습니다.",
+      cycleRefused: "노드를 자신이나 하위 노드 아래로 옮길 수 없습니다.",
+      delete: "삭제",
+      deleteTitle: "노드 삭제",
+      addRoot: "+ 새로",
+      createTitle: "새 노드",
+      newDepartmentTitle: "새 부서",
+      newTeamTitle: "새 팀",
+      newCompanyTitle: "새 회사",
+      addChildDepartment: "부서 추가",
+      addChildTeam: "팀 추가",
+      addChildAria: "{name} 아래에 추가",
+      addPosition: "직책 추가",
+      addPositionAria: "{name}에 직책 추가",
+      positionNewTitle: "새 직책",
+      positionEditTitle: "직책 편집",
+      kindLabel: "종류",
+      titleLabel: "제목",
+      briefLabel: "한 줄 설명",
+      create: "만들기",
+      save: "저장",
+      cancel: "취소",
+      confirmDelete: "삭제",
+      deleteQuestion: "“{name}” 및 그 아래 모든 노드를 삭제할까요?",
+      deleteCascadeDepartments: "부서 {d}개와 팀 {t}개도 함께 삭제됩니다.",
+      deleteCascadeDepartmentsOnly: "부서 {d}개도 함께 삭제됩니다.",
+      deleteCascadeTeams: "팀 {t}개도 함께 삭제됩니다.",
+      deleteCascadeNodes: "하위 노드 {n}개도 함께 삭제됩니다.",
+      deleteKeeps: "폴더는 디스크에 남습니다.",
+      nameRequired: "이름이 필요합니다.",
+      titleRequired: "제목이 필요합니다.",
+      positionUp: "{name} 위로 이동",
+      positionDown: "{name} 아래로 이동",
+      editPosition: "{name} 편집",
+      deletePosition: "{name} 삭제",
+      editChild: "{name} 편집",
+      deleteChild: "{name} 삭제",
     },
   };
 
@@ -184,6 +369,7 @@
     var eyebrowEl = sh.getElementById("eyebrow");
     var countEl = sh.getElementById("count");
     var scopeEl = sh.getElementById("scope");
+    var saveStateEl = sh.getElementById("saveState");
     var filterEl = sh.getElementById("filter");
     var searchInput = sh.getElementById("searchInput");
     var searchClear = sh.getElementById("searchClear");
@@ -191,9 +377,15 @@
     var emptyEl = sh.getElementById("empty");
     var detailEl = sh.getElementById("detail");
     var footNoteEl = sh.getElementById("footNote");
-    var editBtn = sh.getElementById("editBtn");
+    var addBtn = sh.getElementById("addBtn");
+    var scrim = sh.getElementById("scrim");
+    var dialogEl = sh.getElementById("dialog");
+    var dialogTitle = sh.getElementById("dialogTitle");
+    var dialogForm = sh.getElementById("dialogForm");
+    var dialogX = sh.getElementById("dialogX");
 
     var state = {
+      rawDocument: { version: 1, departments: [], activeDepartmentId: null, sessionFilings: {} },
       nodes: [],
       byId: Object.create(null),
       roots: [],
@@ -209,8 +401,27 @@
       statusError: false,
       statusTimer: null,
     };
+
+    // ── Save serialisation ──────────────────────────────────────────────────
+    var save = {
+      busy: false,
+      dirty: false,
+      pendingActive: undefined,
+      revision: 0,
+      status: "idle",
+      error: "",
+      timer: null,
+    };
+
+    var dialog = {
+      spec: null,
+      returnEl: null,
+      errorEl: null,
+    };
+
     var observer = null;
 
+    // ── Localisation ────────────────────────────────────────────────────────
     function lang() {
       var code = (document.documentElement.lang || "en").toLowerCase();
       if (code.indexOf("zh") === 0) return "zh";
@@ -231,22 +442,13 @@
     function text(value) {
       return typeof value === "string" && value.trim() ? value.trim() : "";
     }
+    function cloneJson(value) { return JSON.parse(JSON.stringify(value)); }
 
     // ── Normalization ────────────────────────────────────────────────────────
     // The store validates the document before it is read back, but this panel
     // still holds every field to the shape it paints: a second reader must not
     // trust a file the store never saw (a hand edit between reads, or a build
     // that ships without the store's validation).
-    function normalizePosition(raw) {
-      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-      var title = typeof raw.title === "string" ? raw.title.trim() : "";
-      if (!title) return null;
-      return {
-        title: title,
-        brief: typeof raw.brief === "string" ? raw.brief.trim() : "",
-      };
-    }
-
     function prepare(rawNodes) {
       var nodes = [];
       var byId = Object.create(null);
@@ -256,7 +458,16 @@
         var id = text(raw.id);
         if (!id || byId[id]) continue;
         var positions = asArray(raw.positions)
-          .map(normalizePosition)
+          .map(function (position, index) {
+            if (!position || typeof position !== "object" || Array.isArray(position)) return null;
+            var title = typeof position.title === "string" ? position.title.trim() : "";
+            if (!title) return null;
+            return {
+              id: text(position.id) || "pos-legacy-" + id + "-" + index,
+              title: title,
+              brief: typeof position.brief === "string" ? position.brief.trim() : "",
+            };
+          })
           .filter(function (position) { return position !== null; });
         var node = {
           id: id,
@@ -326,20 +537,395 @@
       for (var i = 0; i < node.children.length; i++) markReachable(node.children[i], seen);
     }
 
+    /**
+     * Repair a loaded document into the editable working copy. Unknown fields
+     * are preserved (handbook, colour, presets, createdAt, …) because a
+     * whole-document save must not shed them; only the fields this panel owns
+     * are normalised. Dangling parents are dropped and cycles are broken to
+     * match what the panel paints, so the first edit persists a clean tree.
+     */
+    function repairDocument(input) {
+      var source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+      var rawNodes = asArray(source.departments);
+      var out = [];
+      var ids = Object.create(null);
+      for (var i = 0; i < rawNodes.length; i++) {
+        var raw = rawNodes[i];
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+        var id = text(raw.id);
+        if (!id || ids[id]) continue;
+        ids[id] = true;
+        var node = Object.assign({}, raw);
+        node.id = id;
+        node.kind = normalizeKind(raw.kind);
+        if (typeof node.name !== "string") node.name = "";
+        node.positions = asArray(raw.positions)
+          .map(function (position, index) {
+            if (!position || typeof position !== "object" || Array.isArray(position)) return null;
+            if (typeof position.title !== "string") return null;
+            var pos = Object.assign({}, position);
+            pos.id = text(position.id) || "pos-legacy-" + id + "-" + index;
+            pos.title = position.title;
+            pos.brief = typeof position.brief === "string" ? position.brief : "";
+            return pos;
+          })
+          .filter(function (position) { return position !== null; });
+        if (text(node.directory)) node.directory = text(node.directory);
+        else delete node.directory;
+        out.push(node);
+      }
+
+      var present = Object.create(null);
+      for (var p = 0; p < out.length; p++) present[out[p].id] = out[p];
+      for (var q = 0; q < out.length; q++) {
+        var current = out[q];
+        if (current.parentId === undefined || current.parentId === null) continue;
+        var pid = text(current.parentId);
+        if (!pid || pid === current.id || !present[pid]) delete current.parentId;
+        else current.parentId = pid;
+      }
+      // Same cycle rule as prepare(): a node whose ancestor chain revisits
+      // itself becomes top-level.
+      for (var r = 0; r < out.length; r++) {
+        var seen = Object.create(null);
+        var cursor = out[r];
+        while (cursor) {
+          if (seen[cursor.id]) { delete out[r].parentId; break; }
+          seen[cursor.id] = true;
+          cursor = cursor.parentId ? present[cursor.parentId] : null;
+        }
+      }
+
+      var filings = source.sessionFilings;
+      return {
+        version: 1,
+        departments: out,
+        activeDepartmentId: text(source.activeDepartmentId) || null,
+        sessionFilings: filings && typeof filings === "object" && !Array.isArray(filings)
+          ? Object.assign({}, filings)
+          : {},
+      };
+    }
+
     function adopt(payload) {
       var data = payload && typeof payload === "object" ? payload : {};
       var documentValue = data.document && typeof data.document === "object"
         ? data.document
         : (data.departments ? data : {});
-      var prepared = prepare(asArray(documentValue.departments));
-      state.nodes = prepared.nodes;
-      state.byId = prepared.byId;
-      state.roots = prepared.roots;
-      state.activeId = text(documentValue.activeDepartmentId) || null;
+      state.rawDocument = repairDocument(documentValue);
       // Collapsed by default beyond the top level: only the roots are listed
       // on first paint. The user opens a branch; a hand-edited document never
       // forces the window to scroll through a tree they have not asked for.
       state.expanded = Object.create(null);
+      state.selectedId = null;
+      rebuildView();
+    }
+
+    function rebuildView() {
+      var prepared = prepare(state.rawDocument.departments);
+      state.nodes = prepared.nodes;
+      state.byId = prepared.byId;
+      state.roots = prepared.roots;
+      state.activeId = text(state.rawDocument.activeDepartmentId) || null;
+      if (state.selectedId && !state.byId[state.selectedId]) state.selectedId = null;
+    }
+
+    function rawById(documentValue, id) {
+      var list = documentValue && asArray(documentValue.departments);
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].id === id) return list[i];
+      }
+      return null;
+    }
+
+    /** `id` plus every node reachable from it through parentId. */
+    function descendantMap(list, id) {
+      var doomed = Object.create(null);
+      doomed[id] = true;
+      var grew = true;
+      while (grew) {
+        grew = false;
+        for (var i = 0; i < list.length; i++) {
+          var node = list[i];
+          if (!node || doomed[node.id]) continue;
+          if (node.parentId && doomed[node.parentId]) {
+            doomed[node.id] = true;
+            grew = true;
+          }
+        }
+      }
+      return doomed;
+    }
+
+    /** True when `candidateId` sits at or below `ancestorId`. */
+    function isDescendantOf(list, candidateId, ancestorId) {
+      var byId = Object.create(null);
+      for (var i = 0; i < list.length; i++) byId[list[i].id] = list[i];
+      var seen = Object.create(null);
+      var cursor = byId[candidateId];
+      while (cursor) {
+        if (cursor.id === ancestorId) return true;
+        if (seen[cursor.id]) return false;
+        seen[cursor.id] = true;
+        cursor = cursor.parentId ? byId[cursor.parentId] : null;
+      }
+      return false;
+    }
+
+    function newDeptId() {
+      return "dept-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    }
+    function newPosId() {
+      return "pos-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    }
+
+    // ── Mutations ───────────────────────────────────────────────────────────
+    /** Apply an edited document, repaint and queue a save. */
+    function applyDocument(next) {
+      state.rawDocument = next;
+      rebuildView();
+      render();
+      requestSave();
+    }
+
+    function createNode(name, kind, parentId) {
+      var doc = cloneJson(state.rawDocument);
+      var node = {
+        id: newDeptId(),
+        name: name,
+        createdAt: Date.now(),
+        kind: normalizeKind(kind),
+        positions: [],
+      };
+      if (parentId) node.parentId = parentId;
+      doc.departments.push(node);
+      if (parentId) state.expanded[parentId] = true;
+      state.selectedId = null;
+      applyDocument(doc);
+      return node.id;
+    }
+
+    function renameNode(id, name) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, id);
+      if (!node) return false;
+      node.name = name;
+      // The user's wording wins for good: once they rename a template node,
+      // a later language switch must not overwrite it.
+      delete node.presetName;
+      applyDocument(doc);
+      return true;
+    }
+
+    function updateDirectory(id, directory) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, id);
+      if (!node) return false;
+      if (directory) node.directory = directory;
+      else delete node.directory;
+      applyDocument(doc);
+      return true;
+    }
+
+    function moveNode(id, parentId) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, id);
+      if (!node) return false;
+      if (parentId) node.parentId = parentId;
+      else delete node.parentId;
+      if (parentId) state.expanded[parentId] = true;
+      applyDocument(doc);
+      return true;
+    }
+
+    function deleteNode(id) {
+      var doc = cloneJson(state.rawDocument);
+      var doomed = descendantMap(doc.departments, id);
+      doc.departments = doc.departments.filter(function (node) { return !doomed[node.id]; });
+      // Filings are deliberately kept (they resolve to a node that no longer
+      // exists); the active id is cleared when it was inside the branch.
+      if (doc.activeDepartmentId && doomed[doc.activeDepartmentId]) {
+        doc.activeDepartmentId = null;
+      }
+      applyDocument(doc);
+    }
+
+    function addPosition(deptId, title, brief) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, deptId);
+      if (!node) return null;
+      if (!Array.isArray(node.positions)) node.positions = [];
+      var position = { id: newPosId(), title: title, brief: brief };
+      node.positions.push(position);
+      applyDocument(doc);
+      return position.id;
+    }
+
+    function updatePosition(deptId, positionId, title, brief) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, deptId);
+      if (!node || !Array.isArray(node.positions)) return false;
+      for (var i = 0; i < node.positions.length; i++) {
+        var position = node.positions[i];
+        if (!position || position.id !== positionId) continue;
+        if (position.title !== title) delete position.presetTitle;
+        if (position.brief !== brief) delete position.presetBrief;
+        position.title = title;
+        position.brief = brief;
+        applyDocument(doc);
+        return true;
+      }
+      return false;
+    }
+
+    function removePosition(deptId, positionId) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, deptId);
+      if (!node || !Array.isArray(node.positions)) return false;
+      var next = node.positions.filter(function (position) {
+        return !position || position.id !== positionId;
+      });
+      if (next.length === node.positions.length) return false;
+      node.positions = next;
+      applyDocument(doc);
+      return true;
+    }
+
+    function movePosition(deptId, positionId, delta) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, deptId);
+      if (!node || !Array.isArray(node.positions)) return false;
+      var index = -1;
+      for (var i = 0; i < node.positions.length; i++) {
+        if (node.positions[i] && node.positions[i].id === positionId) { index = i; break; }
+      }
+      var target = index + delta;
+      if (index < 0 || target < 0 || target >= node.positions.length) return false;
+      var held = node.positions[index];
+      node.positions[index] = node.positions[target];
+      node.positions[target] = held;
+      applyDocument(doc);
+      return true;
+    }
+
+    function setActiveNode(id) {
+      if (!id || state.activeId === id) return;
+      state.rawDocument.activeDepartmentId = id;
+      state.activeId = id;
+      render();
+      queueActive(id);
+    }
+
+    // ── Saving ──────────────────────────────────────────────────────────────
+    // One in-flight write at a time. A document save and a narrow set-active
+    // write share the same pump, so the store's read-modify-write for the
+    // active id can never overtake a whole-document save that predates it.
+    function errorText(code) {
+      var copy = t();
+      if (code === "invalid_document") return copy.errorInvalidDocument;
+      if (code === "no_store_path") return copy.errorNoStorePath;
+      if (code === "write_failed") return copy.errorWriteFailed;
+      if (code === "unavailable") return copy.errorUnavailable;
+      if (typeof code === "string" && code) return fmt(copy.errorWithCode, { code: code });
+      return copy.errorUnknown;
+    }
+
+    function paintSaveState() {
+      var copy = t();
+      var label = "";
+      if (save.status === "saving") label = copy.saveSaving;
+      else if (save.status === "saved") label = copy.saveSaved;
+      else if (save.status === "failed") label = copy.saveFailed;
+      saveStateEl.textContent = label;
+      saveStateEl.hidden = !label;
+      saveStateEl.setAttribute("data-state", save.status);
+      saveStateEl.title = save.status === "failed" ? errorText(save.error) : label;
+    }
+
+    function setSaveStatus(status) {
+      if (save.status === status && !save.error) {
+        paintSaveState();
+        return;
+      }
+      save.status = status;
+      if (status !== "failed") save.error = "";
+      paintSaveState();
+      if (status === "saved") {
+        if (save.timer) clearTimeout(save.timer);
+        save.timer = setTimeout(function () {
+          save.timer = null;
+          if (save.status === "saved") setSaveStatus("idle");
+        }, 2600);
+      }
+    }
+
+    function markFailed(error) {
+      save.status = "failed";
+      save.error = typeof error === "string" && error ? error : "unknown";
+      paintSaveState();
+      showStatus(errorText(save.error), true);
+    }
+
+    function requestSave() {
+      save.revision += 1;
+      save.dirty = true;
+      setSaveStatus("saving");
+      pump();
+    }
+
+    function queueActive(id) {
+      save.pendingActive = id;
+      setSaveStatus("saving");
+      pump();
+    }
+
+    function pump() {
+      if (state.closing || save.busy) return;
+
+      if (save.pendingActive !== undefined) {
+        var target = save.pendingActive;
+        save.pendingActive = undefined;
+        if (!api || typeof api.setActive !== "function") { markFailed("unavailable"); return; }
+        save.busy = true;
+        Promise.resolve(api.setActive(target)).then(function (result) {
+          save.busy = false;
+          if (!result || result.ok !== true) markFailed(result && result.error);
+          else if (!save.dirty && save.status === "saving") setSaveStatus("saved");
+          pump();
+        }).catch(function (err) {
+          save.busy = false;
+          markFailed(err && err.message ? err.message : "unknown");
+          pump();
+        });
+        return;
+      }
+
+      if (!save.dirty) return;
+      save.dirty = false;
+      var revision = save.revision;
+      var snapshot = cloneJson(state.rawDocument);
+      if (!api || typeof api.save !== "function") { markFailed("unavailable"); return; }
+      save.busy = true;
+      setSaveStatus("saving");
+      Promise.resolve(api.save(snapshot)).then(function (result) {
+        save.busy = false;
+        if (result && result.ok === true) {
+          // Never adopt result.document: local state is the newest copy. Only
+          // call this revision saved when nothing newer is pending.
+          if (!save.dirty && save.pendingActive === undefined && revision === save.revision) {
+            setSaveStatus("saved");
+          } else {
+            setSaveStatus("saving");
+          }
+        } else {
+          markFailed(result && result.error);
+        }
+        pump();
+      }).catch(function (err) {
+        save.busy = false;
+        markFailed(err && err.message ? err.message : "unknown");
+        pump();
+      });
     }
 
     // ── Copy ────────────────────────────────────────────────────────────────
@@ -374,6 +960,190 @@
       return count === 1
         ? fmt(t().positionOne, { n: count })
         : fmt(t().positionMany, { n: count });
+    }
+    function childKind(node) {
+      return node && node.kind === "company" ? "department" : "team";
+    }
+
+    // ── Status ──────────────────────────────────────────────────────────────
+    function clearStatus() {
+      if (state.statusTimer) {
+        clearTimeout(state.statusTimer);
+        state.statusTimer = null;
+      }
+      state.statusText = "";
+      state.statusError = false;
+    }
+    function showStatus(message, isError) {
+      state.statusText = message;
+      state.statusError = isError === true;
+      if (state.statusTimer) clearTimeout(state.statusTimer);
+      state.statusTimer = setTimeout(function () {
+        state.statusTimer = null;
+        state.statusText = "";
+        state.statusError = false;
+        footNoteEl.textContent = t().footHint;
+        footNoteEl.classList.remove("is-error");
+        reportHeight();
+      }, 6000);
+      footNoteEl.textContent = message;
+      footNoteEl.classList.toggle("is-error", state.statusError);
+      reportHeight();
+    }
+
+    // ── Chrome ──────────────────────────────────────────────────────────────
+    function paintChrome() {
+      var copy = t();
+      eyebrowEl.textContent = copy.eyebrow;
+      panel.setAttribute("aria-label", copy.eyebrow);
+      scopeEl.textContent = copy.scope;
+      var total = state.nodes.length;
+      var visible = matchCount();
+      countEl.textContent = state.query && total
+        ? fmt(copy.matchCount, { n: visible, m: total })
+        : String(total);
+      countEl.setAttribute("data-zero", total === 0 ? "true" : "false");
+      searchInput.placeholder = copy.searchPlaceholder;
+      searchInput.setAttribute("aria-label", copy.searchLabel);
+      searchClear.setAttribute("aria-label", copy.clearSearch);
+      searchClear.title = copy.clearSearch;
+      addBtn.textContent = copy.addRoot;
+      addBtn.setAttribute("aria-label", copy.createTitle);
+      addBtn.title = copy.createTitle;
+      dialogX.setAttribute("aria-label", copy.cancel);
+      dialogX.title = copy.cancel;
+      footNoteEl.textContent = state.statusText || copy.footHint;
+      footNoteEl.classList.toggle("is-error", state.statusError);
+      filterEl.classList.toggle("has-query", state.query.length > 0);
+      if (searchInput.value !== state.query) searchInput.value = state.query;
+      paintSaveState();
+    }
+
+    function makeEmpty(kind) {
+      var copy = t();
+      var wrap = document.createElement("div");
+      wrap.className = "empty-box";
+      var title = document.createElement("span");
+      title.className = "empty-title";
+      var sub = document.createElement("span");
+      sub.className = "empty-sub";
+      if (kind === "search") {
+        title.textContent = copy.noMatches;
+        sub.textContent = copy.noMatchesSub;
+      } else {
+        title.textContent = copy.emptyTitle;
+        sub.textContent = copy.emptySub;
+      }
+      wrap.appendChild(title);
+      wrap.appendChild(sub);
+      if (kind !== "search") {
+        var action = document.createElement("button");
+        action.type = "button";
+        action.className = "empty-action";
+        action.id = "emptyCreate";
+        action.textContent = copy.createFirst;
+        action.addEventListener("click", function (event) {
+          event.preventDefault();
+          openCreateDialog(null);
+        });
+        wrap.appendChild(action);
+      }
+      return wrap;
+    }
+
+    function chevron() {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
+    }
+
+    function makeRow(entry) {
+      var node = entry.node;
+      var row = document.createElement("div");
+      row.className = "row";
+      row.dataset.id = node.id;
+      row.dataset.kind = node.kind;
+      row.dataset.depth = String(entry.depth);
+      row.setAttribute("role", "treeitem");
+      row.setAttribute("aria-level", String(entry.depth + 1));
+      row.setAttribute("aria-label", nodeName(node));
+      row.style.setProperty("--depth", String(Math.min(entry.depth, 10)));
+      row.tabIndex = -1;
+      if (node.id === state.activeId) {
+        row.classList.add("is-active");
+        row.setAttribute("aria-current", "true");
+      }
+      if (node.children.length) row.setAttribute("aria-expanded", entry.expanded ? "true" : "false");
+
+      var twist = document.createElement("button");
+      twist.type = "button";
+      twist.className = "twist";
+      twist.tabIndex = -1;
+      if (node.children.length) {
+        twist.innerHTML = chevron();
+        twist.classList.toggle("is-open", entry.expanded);
+        var action = entry.expanded ? t().collapse : t().expand;
+        twist.setAttribute("aria-label", fmt(action, { name: nodeName(node) }));
+        twist.title = fmt(action, { name: nodeName(node) });
+        twist.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          toggle(node.id);
+        });
+      } else {
+        twist.classList.add("is-leaf");
+        twist.setAttribute("aria-hidden", "true");
+      }
+      row.appendChild(twist);
+
+      var dot = document.createElement("span");
+      dot.className = "kind-dot";
+      dot.dataset.kind = node.kind;
+      dot.setAttribute("aria-hidden", "true");
+      row.appendChild(dot);
+
+      var main = document.createElement("span");
+      main.className = "row-main";
+      var name = document.createElement("span");
+      name.className = "name";
+      name.textContent = nodeName(node);
+      main.appendChild(name);
+
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      var facts = [];
+      if (node.children.length) facts.push(childrenText(node));
+      if (node.positions.length) facts.push(positionsText(node.positions.length));
+      if (!facts.length) facts.push(kindLabel(node.kind).toLowerCase());
+      meta.textContent = facts.join(" · ");
+      main.appendChild(meta);
+      row.appendChild(main);
+
+      var kindTag = document.createElement("span");
+      kindTag.className = "kind-tag";
+      kindTag.dataset.kind = node.kind;
+      kindTag.textContent = kindLabel(node.kind);
+      row.appendChild(kindTag);
+
+      row.addEventListener("click", function (event) {
+        if (event.target && event.target.closest && event.target.closest(".twist")) return;
+        selectNode(node.id);
+      });
+      row.addEventListener("keydown", function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          selectNode(node.id);
+        } else if (event.key === "ArrowRight" && node.children.length) {
+          event.preventDefault();
+          event.stopPropagation();
+          setExpanded(node.id, true);
+        } else if (event.key === "ArrowLeft" && node.children.length) {
+          event.preventDefault();
+          event.stopPropagation();
+          setExpanded(node.id, false);
+        }
+      });
+      return row;
     }
 
     // ── Filtering ───────────────────────────────────────────────────────────
@@ -434,165 +1204,6 @@
       return count;
     }
 
-    // ── Status ───────────────────────────────���──────────────────────────────
-    function clearStatus() {
-      if (state.statusTimer) {
-        clearTimeout(state.statusTimer);
-        state.statusTimer = null;
-      }
-      state.statusText = "";
-      state.statusError = false;
-    }
-    function showStatus(message, isError) {
-      state.statusText = message;
-      state.statusError = isError === true;
-      if (state.statusTimer) clearTimeout(state.statusTimer);
-      state.statusTimer = setTimeout(function () {
-        state.statusTimer = null;
-        state.statusText = "";
-        state.statusError = false;
-        reportHeight();
-      }, 5000);
-      reportHeight();
-    }
-
-    // ── Chrome ──────────────────────────────────────────────────────────────
-    function paintChrome() {
-      var copy = t();
-      eyebrowEl.textContent = copy.eyebrow;
-      panel.setAttribute("aria-label", copy.eyebrow);
-      scopeEl.textContent = copy.scope;
-      var total = state.nodes.length;
-      var visible = matchCount();
-      countEl.textContent = state.query && total
-        ? fmt(copy.matchCount, { n: visible, m: total })
-        : String(total);
-      countEl.setAttribute("data-zero", total === 0 ? "true" : "false");
-      searchInput.placeholder = copy.searchPlaceholder;
-      searchInput.setAttribute("aria-label", copy.searchLabel);
-      searchClear.setAttribute("aria-label", copy.clearSearch);
-      searchClear.title = copy.clearSearch;
-      footNoteEl.textContent = state.statusText || copy.readOnly;
-      footNoteEl.classList.toggle("is-error", state.statusError);
-      editBtn.textContent = copy.edit;
-      filterEl.classList.toggle("has-query", state.query.length > 0);
-      if (searchInput.value !== state.query) searchInput.value = state.query;
-    }
-
-    function makeEmpty(kind) {
-      var copy = t();
-      var wrap = document.createElement("div");
-      wrap.className = "empty-box";
-      var title = document.createElement("span");
-      title.className = "empty-title";
-      var sub = document.createElement("span");
-      sub.className = "empty-sub";
-      if (kind === "search") {
-        title.textContent = copy.noMatches;
-        sub.textContent = copy.noMatchesSub;
-      } else {
-        title.textContent = copy.emptyTitle;
-        sub.textContent = copy.emptySub;
-      }
-      wrap.appendChild(title);
-      wrap.appendChild(sub);
-      return wrap;
-    }
-
-    function chevron() {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
-    }
-
-    function makeRow(entry) {
-      var node = entry.node;
-      var row = document.createElement("div");
-      row.className = "row";
-      row.dataset.id = node.id;
-      row.dataset.kind = node.kind;
-      row.dataset.depth = String(entry.depth);
-      row.setAttribute("role", "treeitem");
-      row.setAttribute("aria-level", String(entry.depth + 1));
-      row.style.setProperty("--depth", String(Math.min(entry.depth, 10)));
-      row.tabIndex = -1;
-      if (node.id === state.activeId) {
-        row.classList.add("is-active");
-        row.setAttribute("aria-current", "true");
-      }
-      if (node.children.length) row.setAttribute("aria-expanded", entry.expanded ? "true" : "false");
-
-      var twist = document.createElement("button");
-      twist.type = "button";
-      twist.className = "twist";
-      twist.tabIndex = -1;
-      if (node.children.length) {
-        twist.innerHTML = chevron();
-        twist.classList.toggle("is-open", entry.expanded);
-        var action = entry.expanded ? t().collapse : t().expand;
-        twist.setAttribute("aria-label", fmt(action, { name: nodeName(node) }));
-        twist.title = fmt(action, { name: nodeName(node) });
-        twist.addEventListener("click", function (event) {
-          event.preventDefault();
-          event.stopPropagation();
-          toggle(node.id);
-        });
-      } else {
-        twist.classList.add("is-leaf");
-        twist.setAttribute("aria-hidden", "true");
-      }
-      row.appendChild(twist);
-
-      var dot = document.createElement("span");
-      dot.className = "kind-dot";
-      dot.dataset.kind = node.kind;
-      dot.setAttribute("aria-hidden", "true");
-      row.appendChild(dot);
-
-      var main = document.createElement("span");
-      main.className = "row-main";
-      var name = document.createElement("span");
-      name.className = "name";
-      name.textContent = nodeName(node);
-      main.appendChild(name);
-
-      var meta = document.createElement("span");
-      meta.className = "meta";
-      var facts = [];
-      if (node.children.length) facts.push(childrenText(node));
-      if (node.positions.length) facts.push(positionsText(node.positions.length));
-      if (!facts.length) facts.push(kindLabel(node.kind).toLowerCase());
-      meta.textContent = facts.join(" \u00b7 ");
-      main.appendChild(meta);
-      row.appendChild(main);
-
-      var kindTag = document.createElement("span");
-      kindTag.className = "kind-tag";
-      kindTag.dataset.kind = node.kind;
-      kindTag.textContent = kindLabel(node.kind);
-      row.appendChild(kindTag);
-
-      row.addEventListener("click", function (event) {
-        if (event.target && event.target.closest && event.target.closest(".twist")) return;
-        selectNode(node.id);
-      });
-      row.addEventListener("keydown", function (event) {
-        if (event.isComposing || event.keyCode === 229) return;
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          event.stopPropagation();
-          selectNode(node.id);
-        } else if (event.key === "ArrowRight" && node.children.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          setExpanded(node.id, true);
-        } else if (event.key === "ArrowLeft" && node.children.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          setExpanded(node.id, false);
-        }
-      });
-      return row;
-    }
-
     function paintList() {
       paintChrome();
       listEl.hidden = false;
@@ -623,19 +1234,45 @@
       reportHeight();
     }
 
-    function appendField(parent, labelKey, value, extraClass) {
-      var field = document.createElement("div");
-      field.className = "field" + (extraClass ? " " + extraClass : "");
-      var label = document.createElement("span");
-      label.className = "field-label";
-      label.textContent = t()[labelKey];
-      var body = document.createElement("span");
-      body.className = "field-value";
-      body.textContent = value;
-      field.appendChild(label);
-      field.appendChild(body);
-      parent.appendChild(field);
-      return field;
+    // ── Detail ──────────────────────────────────────────────────────────────
+    function actionButton(id, label, variant) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.id = id;
+      button.className = "act" + (variant ? " " + variant : "");
+      button.textContent = label;
+      return button;
+    }
+
+    function miniButton(id, glyph, label, disabled) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.id = id;
+      button.className = "mini";
+      button.textContent = glyph;
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.disabled = disabled === true;
+      return button;
+    }
+
+    function sectionHead(title, count, addId, addLabel, addAria) {
+      var head = document.createElement("div");
+      head.className = "section-head";
+      var heading = document.createElement("h3");
+      heading.className = "section-title";
+      heading.textContent = title;
+      var badge = document.createElement("span");
+      badge.className = "section-count";
+      badge.textContent = String(count);
+      heading.appendChild(badge);
+      head.appendChild(heading);
+      if (addId) {
+        var add = miniButton(addId, "+", addAria || addLabel);
+        add.classList.add("section-add");
+        head.appendChild(add);
+      }
+      return head;
     }
 
     function paintDetail(node) {
@@ -654,7 +1291,7 @@
       back.type = "button";
       back.className = "back-btn";
       back.id = "backBtn";
-      back.textContent = "\u2039 " + copy.back;
+      back.textContent = "‹ " + copy.back;
       back.addEventListener("click", function (event) {
         event.preventDefault();
         goBack();
@@ -680,9 +1317,46 @@
 
       var stats = document.createElement("div");
       stats.className = "detail-stats";
-      var facts = [childrenText(node), positionsText(node.positions.length)];
-      stats.textContent = facts.join(" \u00b7 ");
+      stats.textContent = [childrenText(node), positionsText(node.positions.length)].join(" · ");
       detailEl.appendChild(stats);
+
+      // Real actions. The old "Edit in AIPA" hand-off is gone: every field
+      // this panel shows is editable here.
+      var actions = document.createElement("div");
+      actions.className = "action-row";
+
+      var edit = actionButton("node-edit", copy.edit);
+      edit.addEventListener("click", function () { openEditNodeDialog(node.id); });
+      actions.appendChild(edit);
+
+      var activeBtn = actionButton("node-active", copy.setActive, "primary");
+      activeBtn.disabled = node.id === state.activeId;
+      if (activeBtn.disabled) activeBtn.setAttribute("aria-disabled", "true");
+      activeBtn.addEventListener("click", function () {
+        setActiveNode(node.id);
+        focusById("node-edit");
+      });
+      actions.appendChild(activeBtn);
+
+      var move = actionButton("node-move", copy.move);
+      move.addEventListener("click", function () { openMoveDialog(node.id); });
+      actions.appendChild(move);
+
+      var canAddChild = node.kind !== "team";
+      if (canAddChild) {
+        var addChild = actionButton(
+          "node-add-child",
+          node.kind === "company" ? copy.addChildDepartment : copy.addChildTeam,
+        );
+        addChild.addEventListener("click", function () { openCreateDialog(node.id); });
+        actions.appendChild(addChild);
+      }
+
+      var del = actionButton("node-delete", copy.delete, "danger");
+      del.addEventListener("click", function () { openDeleteNodeDialog(node.id); });
+      actions.appendChild(del);
+
+      detailEl.appendChild(actions);
 
       if (node.directory) {
         var dir = document.createElement("div");
@@ -698,15 +1372,19 @@
         detailEl.appendChild(dir);
       }
 
+      // ── Positions ─────────────────────────────────────────────────────────
       var positionsSection = document.createElement("section");
       positionsSection.className = "section";
-      var positionsHead = document.createElement("h3");
-      positionsHead.className = "section-title";
-      positionsHead.textContent = copy.positionsTitle;
-      var positionsCount = document.createElement("span");
-      positionsCount.className = "section-count";
-      positionsCount.textContent = String(node.positions.length);
-      positionsHead.appendChild(positionsCount);
+      var positionsHead = sectionHead(
+        copy.positionsTitle,
+        node.positions.length,
+        "pos-add",
+        copy.addPosition,
+        fmt(copy.addPositionAria, { name: nodeName(node) }),
+      );
+      positionsHead.querySelector("#pos-add").addEventListener("click", function () {
+        openPositionDialog(node.id, null);
+      });
       positionsSection.appendChild(positionsHead);
 
       if (!node.positions.length) {
@@ -721,10 +1399,58 @@
           var position = node.positions[p];
           var item = document.createElement("li");
           item.className = "position";
+          item.dataset.positionId = position.id;
+
+          var positionRow = document.createElement("div");
+          positionRow.className = "position-row";
           var positionTitle = document.createElement("span");
           positionTitle.className = "position-title";
           positionTitle.textContent = position.title;
-          item.appendChild(positionTitle);
+          positionRow.appendChild(positionTitle);
+
+          var positionActions = document.createElement("span");
+          positionActions.className = "pos-actions";
+          var up = miniButton(
+            "pos-up-" + position.id, "↑",
+            fmt(copy.positionUp, { name: position.title }), p === 0,
+          );
+          up.addEventListener("click", function (positionId) {
+            return function () {
+              movePosition(node.id, positionId, -1);
+              focusById("pos-edit-" + positionId);
+            };
+          }(position.id));
+          positionActions.appendChild(up);
+          var down = miniButton(
+            "pos-down-" + position.id, "↓",
+            fmt(copy.positionDown, { name: position.title }), p === node.positions.length - 1,
+          );
+          down.addEventListener("click", function (positionId) {
+            return function () {
+              movePosition(node.id, positionId, 1);
+              focusById("pos-edit-" + positionId);
+            };
+          }(position.id));
+          positionActions.appendChild(down);
+          var editPosition = miniButton(
+            "pos-edit-" + position.id, "✎",
+            fmt(copy.editPosition, { name: position.title }),
+          );
+          editPosition.addEventListener("click", function (positionId) {
+            return function () { openPositionDialog(node.id, positionId); };
+          }(position.id));
+          positionActions.appendChild(editPosition);
+          var delPosition = miniButton(
+            "pos-del-" + position.id, "×",
+            fmt(copy.deletePosition, { name: position.title }),
+          );
+          delPosition.addEventListener("click", function (positionId) {
+            return function () { openDeletePositionDialog(node.id, positionId); };
+          }(position.id));
+          positionActions.appendChild(delPosition);
+          positionRow.appendChild(positionActions);
+          item.appendChild(positionRow);
+
           var positionBrief = document.createElement("span");
           positionBrief.className = "position-brief";
           positionBrief.textContent = position.brief || copy.noBrief;
@@ -735,42 +1461,74 @@
       }
       detailEl.appendChild(positionsSection);
 
-      var teamsSection = document.createElement("section");
-      teamsSection.className = "section";
-      var teamsHead = document.createElement("h3");
-      teamsHead.className = "section-title";
-      teamsHead.textContent = childrenTitle(node);
-      var teamsCount = document.createElement("span");
-      teamsCount.className = "section-count";
-      teamsCount.textContent = String(node.children.length);
-      teamsHead.appendChild(teamsCount);
-      teamsSection.appendChild(teamsHead);
+      // ── Children (teams under a department, departments under a company) ──
+      var childrenSection = document.createElement("section");
+      childrenSection.className = "section";
+      var childHead = sectionHead(
+        childrenTitle(node),
+        node.children.length,
+        canAddChild ? "child-add" : null,
+        canAddChild ? copy.addChild : "",
+        fmt(copy.addChildAria, { name: nodeName(node) }),
+      );
+      if (canAddChild) {
+        childHead.querySelector("#child-add").addEventListener("click", function () {
+          openCreateDialog(node.id);
+        });
+      }
+      childrenSection.appendChild(childHead);
 
       if (!node.children.length) {
         var noTeams = document.createElement("p");
         noTeams.className = "quiet";
         noTeams.textContent = copy.noTeams;
-        teamsSection.appendChild(noTeams);
+        childrenSection.appendChild(noTeams);
       } else {
-        var teamsList = document.createElement("ul");
-        teamsList.className = "teams";
+        var childList = document.createElement("ul");
+        childList.className = "teams";
         for (var c = 0; c < node.children.length; c++) {
           var child = node.children[c];
-          var teamItem = document.createElement("li");
-          teamItem.className = "team";
-          var teamName = document.createElement("span");
-          teamName.className = "team-name";
-          teamName.textContent = nodeName(child);
-          teamItem.appendChild(teamName);
-          var teamKind = document.createElement("span");
-          teamKind.className = "team-kind";
-          teamKind.textContent = kindLabel(child.kind);
-          teamItem.appendChild(teamKind);
-          teamsList.appendChild(teamItem);
+          var childItem = document.createElement("li");
+          childItem.className = "team";
+          var openChild = document.createElement("button");
+          openChild.type = "button";
+          openChild.className = "team-open";
+          openChild.textContent = nodeName(child);
+          openChild.addEventListener("click", function (childId) {
+            return function () { selectNode(childId); };
+          }(child.id));
+          childItem.appendChild(openChild);
+
+          var childKindTag = document.createElement("span");
+          childKindTag.className = "team-kind";
+          childKindTag.textContent = kindLabel(child.kind);
+          childItem.appendChild(childKindTag);
+
+          var childActions = document.createElement("span");
+          childActions.className = "pos-actions";
+          var childEdit = miniButton(
+            "child-edit-" + child.id, "✎",
+            fmt(copy.editChild, { name: nodeName(child) }),
+          );
+          childEdit.addEventListener("click", function (childId) {
+            return function () { openEditNodeDialog(childId); };
+          }(child.id));
+          childActions.appendChild(childEdit);
+          var childDel = miniButton(
+            "child-del-" + child.id, "×",
+            fmt(copy.deleteChild, { name: nodeName(child) }),
+          );
+          childDel.addEventListener("click", function (childId) {
+            return function () { openDeleteChildDialog(childId); };
+          }(child.id));
+          childActions.appendChild(childDel);
+          childItem.appendChild(childActions);
+
+          childList.appendChild(childItem);
         }
-        teamsSection.appendChild(teamsList);
+        childrenSection.appendChild(childList);
       }
-      detailEl.appendChild(teamsSection);
+      detailEl.appendChild(childrenSection);
       reportHeight();
     }
 
@@ -785,13 +1543,459 @@
       }
     }
 
-    // ── Navigation ──────────────────────────────────────────────────────────
+    // ── Dialogs ─────────────────────────────────────────────────────────────
+    // In-panel, never native. A dialog is a form: Enter submits, Escape
+    // cancels, Tab cycles inside, and focus returns to the opener.
+    function focusablesIn(root) {
+      var list = root.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      var out = [];
+      for (var i = 0; i < list.length; i++) out.push(list[i]);
+      return out;
+    }
+
+    function appendParagraph(className, value) {
+      var p = document.createElement("p");
+      p.className = className;
+      p.textContent = value;
+      dialogForm.appendChild(p);
+      return p;
+    }
+
+    function addField(spec) {
+      var wrap = document.createElement("label");
+      wrap.className = "dialog-field";
+      var label = document.createElement("span");
+      label.className = "dialog-label";
+      label.textContent = spec.label;
+      var control;
+      if (spec.options) {
+        control = document.createElement("select");
+        control.className = "dialog-select";
+        for (var i = 0; i < spec.options.length; i++) {
+          var option = document.createElement("option");
+          option.value = spec.options[i].value;
+          option.textContent = spec.options[i].label;
+          control.appendChild(option);
+        }
+        control.disabled = spec.disabled === true;
+      } else {
+        control = document.createElement("input");
+        control.type = "text";
+        control.className = "dialog-input";
+        control.autocomplete = "off";
+        control.spellcheck = false;
+        control.maxLength = spec.maxLength || 400;
+        if (spec.placeholder) control.placeholder = spec.placeholder;
+      }
+      control.name = spec.name;
+      control.id = "dlg-" + spec.name;
+      control.value = spec.value == null ? "" : String(spec.value);
+      wrap.appendChild(label);
+      wrap.appendChild(control);
+      dialogForm.appendChild(wrap);
+      return control;
+    }
+
+    function setDialogError(message) {
+      if (!dialog.errorEl) return;
+      dialog.errorEl.textContent = message || "";
+    }
+
+    function openDialog(spec) {
+      if (dialog.spec) closeDialog(null);
+      dialog.spec = spec;
+      dialog.returnEl = sh.activeElement || null;
+      scrim.hidden = false;
+      dialogTitle.textContent = spec.title;
+      dialogForm.textContent = "";
+      if (spec.message) appendParagraph("dialog-message", spec.message);
+      if (spec.note) appendParagraph("dialog-note", spec.note);
+
+      var firstControl = null;
+      for (var i = 0; i < spec.fields.length; i++) {
+        var control = addField(spec.fields[i]);
+        if (!firstControl && !control.disabled) firstControl = control;
+      }
+
+      var error = document.createElement("div");
+      error.className = "dialog-error";
+      error.setAttribute("role", "alert");
+      dialogForm.appendChild(error);
+      dialog.errorEl = error;
+      if (spec.fields.length === 0) error.style.marginTop = "0";
+
+      var actions = document.createElement("div");
+      actions.className = "dialog-actions";
+      var cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "btn ghost";
+      cancel.id = "dialogCancel";
+      cancel.textContent = t().cancel;
+      cancel.addEventListener("click", function (event) {
+        event.preventDefault();
+        closeDialog(null);
+      });
+      actions.appendChild(cancel);
+
+      var submit = document.createElement("button");
+      submit.type = "submit";
+      submit.className = "btn " + (spec.danger ? "danger" : "primary");
+      submit.id = "dialogSubmit";
+      submit.textContent = spec.submitLabel || t().save;
+      actions.appendChild(submit);
+      dialogForm.appendChild(actions);
+
+      var focusTarget = spec.initialFocus === "submit"
+        ? submit
+        : (firstControl || submit);
+      setTimeout(function () {
+        if (scrim.hidden) return;
+        try { focusTarget.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+        if (focusTarget.select && spec.selectText === true) {
+          try { focusTarget.select(); } catch (err2) { /* not a text field */ }
+        }
+      }, 0);
+      reportHeight();
+    }
+
+    function collectValues() {
+      var values = {};
+      var fields = dialogForm.querySelectorAll("[name]");
+      for (var i = 0; i < fields.length; i++) {
+        var field = fields[i];
+        if (field.disabled) continue;
+        values[field.name] = field.value;
+      }
+      return values;
+    }
+
+    function submitDialog() {
+      if (!dialog.spec) return;
+      var result;
+      try {
+        result = dialog.spec.onSubmit(collectValues());
+      } catch (err) {
+        setDialogError(err && err.message ? err.message : t().errorUnknown);
+        return;
+      }
+      if (typeof result === "string") {
+        setDialogError(result);
+        return;
+      }
+      if (result && result.error) {
+        setDialogError(result.error);
+        return;
+      }
+      closeDialog(result && typeof result === "object" ? result : null);
+    }
+
+    function closeDialog(hint) {
+      if (!dialog.spec) return;
+      var returnEl = dialog.returnEl;
+      dialog.spec = null;
+      dialog.returnEl = null;
+      dialog.errorEl = null;
+      scrim.hidden = true;
+      dialogForm.textContent = "";
+      dialogTitle.textContent = "";
+      reportHeight();
+
+      if (hint && hint.actionId && focusById(hint.actionId)) return;
+      if (hint && hint.rowId && focusRowById(hint.rowId)) return;
+      if (hint && hint.panel) { focusPanel(); return; }
+      if (returnEl && returnEl.isConnected !== false) {
+        try { returnEl.focus({ preventScroll: true }); return; } catch (err) { /* gone */ }
+      }
+      fallbackFocus();
+    }
+
+    // ── Opener: create ───────────────────────────────────────────────────────
+    function parentChoices(excluded) {
+      var prepared = prepare(state.rawDocument.departments);
+      var out = [];
+      function walk(node, depth) {
+        if (excluded && excluded[node.id]) return;
+        var pad = "";
+        for (var d = 0; d < depth; d++) pad += "· ";
+        out.push({
+          value: node.id,
+          label: pad + nodeName(node) + " · " + kindLabel(node.kind).toLowerCase(),
+        });
+        for (var c = 0; c < node.children.length; c++) walk(node.children[c], depth + 1);
+      }
+      for (var r = 0; r < prepared.roots.length; r++) walk(prepared.roots[r], 0);
+      return out;
+    }
+
+    function derivedKind(parentId) {
+      if (!parentId) return "department";
+      return childKind(rawById(state.rawDocument, parentId));
+    }
+
+    function openCreateDialog(parentId) {
+      var copy = t();
+      var parent = parentId ? rawById(state.rawDocument, parentId) : null;
+      var kind = parent ? childKind(parent) : "department";
+      var title = parent
+        ? (kind === "team" ? copy.newTeamTitle : copy.newDepartmentTitle)
+        : copy.createTitle;
+      var parentOptions = [{ value: "", label: copy.topLevel }].concat(parentChoices(null));
+      var fields = [
+        { name: "name", label: copy.nameLabel, value: "", maxLength: 200 },
+        { name: "parent", label: copy.parentLabel, options: parentOptions, value: parentId || "" },
+        {
+          name: "kind",
+          label: copy.kindLabel,
+          options: [
+            { value: "company", label: copy.kindCompany.toLowerCase() },
+            { value: "department", label: copy.kindDepartment.toLowerCase() },
+            { value: "team", label: copy.kindTeam.toLowerCase() },
+          ],
+          value: kind,
+          disabled: !!parent,
+        },
+      ];
+      var parentSelect = null;
+      var kindSelect = null;
+      openDialog({
+        title: title,
+        fields: fields,
+        submitLabel: copy.create,
+        onSubmit: function (values) {
+          var name = text(values.name);
+          if (!name) return copy.nameRequired;
+          var target = values.parent || "";
+          if (target && !rawById(state.rawDocument, target)) return copy.invalidParent;
+          var chosenKind = target
+            ? derivedKind(target === parentId ? parentId : target)
+            : (values.kind || "department");
+          var id = createNode(name, chosenKind, target || null);
+          return { rowId: id };
+        },
+      });
+      // Wire the parent → kind coupling after the controls exist. The panel is
+      // one dialog at a time, so querying the live form is safe here.
+      parentSelect = dialogForm.querySelector('[name="parent"]');
+      kindSelect = dialogForm.querySelector('[name="kind"]');
+      if (parentSelect && kindSelect) {
+        parentSelect.addEventListener("change", function () {
+          if (parentSelect.value) {
+            kindSelect.value = derivedKind(parentSelect.value);
+            kindSelect.disabled = true;
+          } else {
+            kindSelect.disabled = false;
+          }
+        });
+      }
+    }
+
+    // ── Opener: edit name + directory ────────────────────────────────────────
+    function editNodeFields(id, name, directory) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, id);
+      if (!node) return false;
+      node.name = name;
+      delete node.presetName;
+      if (directory) node.directory = directory;
+      else delete node.directory;
+      applyDocument(doc);
+      return true;
+    }
+
+    function openEditNodeDialog(id) {
+      var node = state.byId[id];
+      if (!node) return;
+      var copy = t();
+      openDialog({
+        title: copy.editNodeTitle,
+        fields: [
+          { name: "name", label: copy.nameLabel, value: node.name, maxLength: 200 },
+          {
+            name: "directory",
+            label: copy.directoryFieldLabel,
+            value: node.directory,
+            maxLength: 400,
+            placeholder: "src/…",
+          },
+        ],
+        submitLabel: copy.save,
+        selectText: true,
+        onSubmit: function (values) {
+          var name = text(values.name);
+          if (!name) return copy.nameRequired;
+          if (!editNodeFields(id, name, text(values.directory))) return copy.invalidParent;
+          return { actionId: "node-edit" };
+        },
+      });
+    }
+
+    // ── Opener: move (parent picker, cycles refused) ─────────────────────────
+    function openMoveDialog(id) {
+      var node = state.byId[id];
+      if (!node) return;
+      var copy = t();
+      var excluded = descendantMap(state.rawDocument.departments, id);
+      var options = [{ value: "", label: copy.topLevel }].concat(parentChoices(excluded));
+      openDialog({
+        title: copy.moveTitle,
+        fields: [
+          { name: "parent", label: copy.parentLabel, options: options, value: node.parentId || "" },
+        ],
+        submitLabel: copy.save,
+        onSubmit: function (values) {
+          var target = values.parent || "";
+          if (target) {
+            var doc = state.rawDocument;
+            if (target === id || isDescendantOf(doc.departments, target, id)) return copy.cycleRefused;
+            if (!rawById(doc, target)) return copy.invalidParent;
+          }
+          moveNode(id, target || null);
+          return { actionId: "node-move" };
+        },
+      });
+    }
+
+    // ── Opener: delete node / child / position ───────────────────────────────
+    function deleteCascadeText(id) {
+      var copy = t();
+      var doomed = descendantMap(state.rawDocument.departments, id);
+      var below = state.rawDocument.departments.filter(function (node) {
+        return node.id !== id && doomed[node.id];
+      });
+      if (!below.length) return "";
+      var departments = 0;
+      var teams = 0;
+      for (var i = 0; i < below.length; i++) {
+        var kind = normalizeKind(below[i].kind);
+        if (kind === "team") teams += 1;
+        else if (kind === "department") departments += 1;
+      }
+      if (departments && teams) {
+        return fmt(copy.deleteCascadeDepartments, { d: departments, t: teams });
+      }
+      if (departments) return fmt(copy.deleteCascadeDepartmentsOnly, { d: departments });
+      if (teams) return fmt(copy.deleteCascadeTeams, { t: teams });
+      return fmt(copy.deleteCascadeNodes, { n: below.length });
+    }
+
+    function openDeleteNodeDialog(id) {
+      var node = state.byId[id];
+      if (!node) return;
+      var copy = t();
+      var parentId = node.parentId;
+      openDialog({
+        title: copy.deleteTitle,
+        message: fmt(copy.deleteQuestion, { name: nodeName(node) }),
+        note: [deleteCascadeText(id), copy.deleteKeeps].filter(Boolean).join(" "),
+        fields: [],
+        submitLabel: copy.confirmDelete,
+        danger: true,
+        initialFocus: "submit",
+        onSubmit: function () {
+          if (parentId) state.expanded[parentId] = true;
+          deleteNode(id);
+          if (parentId) return { rowId: parentId };
+          return { panel: true };
+        },
+      });
+    }
+
+    function openDeleteChildDialog(id) {
+      var node = state.byId[id];
+      if (!node) return;
+      var copy = t();
+      var parentId = node.parentId;
+      openDialog({
+        title: copy.deleteTitle,
+        message: fmt(copy.deleteQuestion, { name: nodeName(node) }),
+        note: [deleteCascadeText(id), copy.deleteKeeps].filter(Boolean).join(" "),
+        fields: [],
+        submitLabel: copy.confirmDelete,
+        danger: true,
+        initialFocus: "submit",
+        onSubmit: function () {
+          deleteNode(id);
+          if (state.selectedId && state.selectedId !== id) {
+            return { actionId: state.byId[state.selectedId] && state.byId[state.selectedId].kind !== "team"
+              ? "node-add-child"
+              : "node-edit" };
+          }
+          if (parentId) return { rowId: parentId };
+          return { panel: true };
+        },
+      });
+    }
+
+    function openPositionDialog(deptId, positionId) {
+      var node = state.byId[deptId];
+      if (!node) return;
+      var copy = t();
+      var position = null;
+      if (positionId) {
+        for (var i = 0; i < node.positions.length; i++) {
+          if (node.positions[i].id === positionId) { position = node.positions[i]; break; }
+        }
+        if (!position) return;
+      }
+      openDialog({
+        title: position ? copy.positionEditTitle : copy.positionNewTitle,
+        fields: [
+          { name: "title", label: copy.titleLabel, value: position ? position.title : "", maxLength: 200 },
+          {
+            name: "brief",
+            label: copy.briefLabel,
+            value: position ? position.brief : "",
+            maxLength: 400,
+          },
+        ],
+        submitLabel: position ? copy.save : copy.create,
+        selectText: !position,
+        onSubmit: function (values) {
+          var title = text(values.title);
+          if (!title) return copy.titleRequired;
+          var brief = text(values.brief);
+          if (position) {
+            updatePosition(deptId, position.id, title, brief);
+            return { actionId: "pos-edit-" + position.id };
+          }
+          var newId = addPosition(deptId, title, brief);
+          return { actionId: newId ? "pos-edit-" + newId : "pos-add" };
+        },
+      });
+    }
+
+    function openDeletePositionDialog(deptId, positionId) {
+      var node = state.byId[deptId];
+      if (!node) return;
+      var copy = t();
+      var position = null;
+      for (var i = 0; i < node.positions.length; i++) {
+        if (node.positions[i].id === positionId) { position = node.positions[i]; break; }
+      }
+      if (!position) return;
+      openDialog({
+        title: copy.deleteTitle,
+        message: fmt(copy.deleteQuestion, { name: position.title }),
+        note: copy.deleteKeeps,
+        fields: [],
+        submitLabel: copy.confirmDelete,
+        danger: true,
+        initialFocus: "submit",
+        onSubmit: function () {
+          removePosition(deptId, positionId);
+          return { actionId: "pos-add" };
+        },
+      });
+    }
+
+    // ── Navigation & focus ──────────────────────────────────────────────────
     function setExpanded(id, open) {
       if (!state.byId[id] || !state.byId[id].children.length) return;
       state.expanded[id] = open === true;
       render();
-      var row = listEl.querySelector('.row[data-id="' + cssEscape(id) + '"]');
-      if (row) focusRow(row);
+      focusRowById(id);
     }
     function toggle(id) {
       setExpanded(id, !state.expanded[id]);
@@ -803,13 +2007,65 @@
     }
 
     function focusRow(row) {
-      try { row.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      if (!row) return false;
+      try { row.focus({ preventScroll: true }); } catch (err) { return false; }
       try {
         var listRect = listEl.getBoundingClientRect();
         var rowRect = row.getBoundingClientRect();
         if (rowRect.top < listRect.top) listEl.scrollTop -= listRect.top - rowRect.top;
         else if (rowRect.bottom > listRect.bottom) listEl.scrollTop += rowRect.bottom - listRect.bottom;
       } catch (err2) { /* gone */ }
+      return true;
+    }
+
+    function focusRowById(id) {
+      if (!id) return false;
+      var row = listEl.querySelector('.row[data-id="' + cssEscape(id) + '"]');
+      return focusRow(row);
+    }
+
+    function focusById(id) {
+      if (!id) return false;
+      var el = sh.getElementById(id) || dialogForm.querySelector("#" + cssEscape(id));
+      if (!el) return false;
+      try { el.focus({ preventScroll: true }); return true; } catch (err) { return false; }
+    }
+
+    function focusPanel() {
+      try { panel.focus({ preventScroll: true }); } catch (err) {
+        try { panel.focus(); } catch (err2) { /* gone */ }
+      }
+    }
+
+    function fallbackFocus() {
+      if (!detailEl.hidden) {
+        if (focusById("backBtn")) return;
+      }
+      focusPanel();
+    }
+
+    function focusSearch(selectAll) {
+      try {
+        searchInput.focus({ preventScroll: true });
+        if (selectAll) searchInput.select();
+      } catch (err) { /* gone */ }
+    }
+
+    function isEditable(target) {
+      var el = target;
+      while (el) {
+        if (el === sh) break;
+        if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" ||
+            el.isContentEditable === true) return true;
+        el = el.parentNode;
+      }
+      return false;
+    }
+
+    function setQuery(query) {
+      state.query = query;
+      state.selectedId = null;
+      render();
     }
 
     function selectNode(id) {
@@ -828,15 +2084,14 @@
       var keep = state.selectedId;
       state.selectedId = null;
       render();
-      var row = keep ? listEl.querySelector('.row[data-id="' + cssEscape(keep) + '"]') : null;
-      if (row) focusRow(row);
+      if (keep) focusRowById(keep);
       else focusPanel();
     }
 
     // ── Loading ──────────────────────────────────────────────────────────────
     // One read, the same `org:load` the app's own renderer hydrates from. A
     // missing file (fresh install) and an empty document both paint the empty
-    // state: editing is in AIPA, and there is nothing here to invent.
+    // state, which now offers a real create action.
     function reload() {
       if (state.closing || !api || typeof api.load !== "function") {
         adopt(null);
@@ -868,35 +2123,15 @@
         var hiddenByScroll = scroller
           ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
           : 0;
-        hostOptions.reportHeight(Math.ceil(rect.height + hiddenByScroll));
+        var wanted = rect.height + hiddenByScroll;
+        // A dialog is an overlay, so its height is not in the panel's flow.
+        // Ask the host for enough room for it; the surface clamps to the work
+        // area and the dialog scrolls if even that is not enough.
+        if (!scrim.hidden) {
+          wanted = Math.max(wanted, dialogEl.scrollHeight + 40);
+        }
+        hostOptions.reportHeight(Math.ceil(wanted));
       });
-    }
-
-    function focusPanel() {
-      try { panel.focus({ preventScroll: true }); } catch (err) {
-        try { panel.focus(); } catch (err2) { /* gone */ }
-      }
-    }
-    function focusSearch(selectAll) {
-      try {
-        searchInput.focus({ preventScroll: true });
-        if (selectAll) searchInput.select();
-      } catch (err) { /* gone */ }
-    }
-    function isEditable(target) {
-      var el = target;
-      while (el) {
-        if (el === sh) break;
-        if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" ||
-            el.isContentEditable === true) return true;
-        el = el.parentNode;
-      }
-      return false;
-    }
-    function setQuery(query) {
-      state.query = query;
-      state.selectedId = null;
-      render();
     }
 
     // ── Events ──────────────────────────────────────────────────────────────
@@ -917,27 +2152,50 @@
       setQuery("");
       focusSearch(false);
     });
-    editBtn.addEventListener("click", function (event) {
+    addBtn.addEventListener("click", function (event) {
       event.preventDefault();
-      if (api && typeof api.openInMain === "function") {
-        api.openInMain();
-        return;
-      }
-      if (window.petSurfaceAPI && typeof window.petSurfaceAPI.action === "function") {
-        window.petSurfaceAPI.action("open-aipa");
-        return;
-      }
-      if (window.petMenuAPI && typeof window.petMenuAPI.choose === "function") {
-        window.petMenuAPI.choose("open-aipa");
-        return;
-      }
-      showStatus(t().editFailed, true);
+      openCreateDialog(null);
     });
     listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
 
+    dialogForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      submitDialog();
+    });
+    dialogX.addEventListener("click", function (event) {
+      event.preventDefault();
+      closeDialog(null);
+    });
+    scrim.addEventListener("click", function (event) {
+      if (event.target === scrim) closeDialog(null);
+    });
+    scrim.addEventListener("keydown", function (event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeDialog(null);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      var items = focusablesIn(dialogEl);
+      if (!items.length) {
+        event.preventDefault();
+        return;
+      }
+      var active = sh.activeElement;
+      var index = items.indexOf(active);
+      var next;
+      if (event.shiftKey) next = index <= 0 ? items[items.length - 1] : items[index - 1];
+      else next = index < 0 || index === items.length - 1 ? items[0] : items[index + 1];
+      event.preventDefault();
+      try { next.focus(); } catch (err) { /* gone */ }
+    });
+
     sh.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
+      if (!scrim.hidden) return;
 
       if (isEditable(event.target) && (event.key === "Backspace" || event.key === "0")) {
         event.stopPropagation();
@@ -950,6 +2208,10 @@
         if (state.query) {
           searchInput.value = "";
           setQuery("");
+          return;
+        }
+        if (state.selectedId) {
+          goBack();
           return;
         }
         if (typeof hostOptions.close === "function") hostOptions.close();
@@ -971,7 +2233,7 @@
         if (!listEl.hidden) {
           var rows = Array.prototype.slice.call(listEl.querySelectorAll(".row"));
           if (!rows.length) return;
-          var index = rows.indexOf(document.activeElement);
+          var index = rows.indexOf(sh.activeElement);
           index = index < 0
             ? 0
             : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
@@ -985,7 +2247,7 @@
       // Enter/Space on a row selects it; the row's own handler covers rows
       // focused directly. This is the fallback when focus is on the panel.
       if ((event.key === "Enter" || event.key === " ") && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        var active = document.activeElement;
+        var active = sh.activeElement;
         if (active && active.classList && active.classList.contains("row")) {
           event.preventDefault();
           event.stopPropagation();
@@ -1010,6 +2272,10 @@
       if (state.statusTimer) {
         clearTimeout(state.statusTimer);
         state.statusTimer = null;
+      }
+      if (save.timer) {
+        clearTimeout(save.timer);
+        save.timer = null;
       }
       if (observer) {
         try { observer.disconnect(); } catch (err) { /* gone */ }
