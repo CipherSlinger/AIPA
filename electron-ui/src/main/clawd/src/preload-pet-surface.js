@@ -2272,6 +2272,732 @@ function settingsGrantAllowedFolder() {
   });
 }
 
+// ── Plugins ─────────────────────────────────────────────────────────────────
+// The list is `~/.claude/plugins.json`. Writes are a name + a boolean, and
+// every answer ends with a re-read of the list, so the panel never reports a
+// change the registry did not record. A local install is a path the OS folder
+// dialog returned in this same call; no renderer-supplied path is accepted,
+// which is what makes "grant only through the dialog" true here rather than a
+// convention the panel is trusted to follow.
+var SETTINGS_PLUGIN_NAME_MAX = 200;
+// The same conservative spec main validates, repeated here so an invalid name
+// never leaves this process. Main still decides.
+var SETTINGS_NPM_SPEC_SOURCE = "^(?:@[A-Za-z0-9][A-Za-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*(?:@[A-Za-z0-9][A-Za-z0-9._-]*)?$";
+var SETTINGS_NPM_SPEC_RE = new RegExp(SETTINGS_NPM_SPEC_SOURCE);
+var SETTINGS_NPM_ALLOWED_RE = /^[@A-Za-z0-9._\/-]+$/;
+var SETTINGS_NPM_SPEC_MAX = 214;
+
+function settingsNpmSpec(value) {
+  if (typeof value !== "string") return { ok: false, reason: "empty" };
+  var raw = value.trim();
+  if (!raw) return { ok: false, reason: "empty" };
+  if (raw.length > SETTINGS_NPM_SPEC_MAX) return { ok: false, reason: "too_long" };
+  if (/^[A-Za-z]:[\\/]/.test(raw) || /^(?:\\\\|\/\/)/.test(raw) ||
+    raw.charAt(0) === "/" || raw.charAt(0) === "~") {
+    return { ok: false, reason: "absolute_path" };
+  }
+  if (raw.charAt(0) === "-") return { ok: false, reason: "leading_dash" };
+  if (raw.indexOf("..") !== -1) return { ok: false, reason: "path_traversal" };
+  if (/\s/.test(raw)) return { ok: false, reason: "whitespace" };
+  if (!SETTINGS_NPM_ALLOWED_RE.test(raw)) return { ok: false, reason: "invalid_chars" };
+  if (!SETTINGS_NPM_SPEC_RE.test(raw)) return { ok: false, reason: "invalid_shape" };
+  var at = raw.lastIndexOf("@");
+  var packageName = at > 0 ? raw.slice(0, at) : raw;
+  var version = at > 0 ? raw.slice(at + 1) : "";
+  if (!packageName || (at > 0 && !version)) return { ok: false, reason: "invalid_shape" };
+  return { ok: true, spec: raw, packageName: packageName, version: at > 0 ? version : null };
+}
+
+function settingsPluginName(value) {
+  var name = settingsText(value, SETTINGS_PLUGIN_NAME_MAX);
+  if (!name || /[\u0000-\u001F\u007F]/.test(name)) return "";
+  return name;
+}
+
+function settingsPluginRow(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  var name = settingsPluginName(row.name);
+  if (!name) return null;
+  return {
+    name: name,
+    version: settingsText(row.version, 80),
+    source: settingsText(row.source, 1000),
+    enabled: row.enabled === true,
+    description: settingsText(row.description, 500),
+    installDate: settingsText(row.installDate, 80),
+    mcpCount: row.mcpServers && typeof row.mcpServers === "object"
+      ? Object.keys(row.mcpServers).length : 0,
+    hooksCount: row.hooks && typeof row.hooks === "object"
+      ? Object.keys(row.hooks).length : 0,
+  };
+}
+
+function settingsPluginRows(raw) {
+  if (!Array.isArray(raw)) return null;
+  var out = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < raw.length; i++) {
+    var row = settingsPluginRow(raw[i]);
+    if (!row || seen[row.name]) continue;
+    seen[row.name] = true;
+    out.push(row);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+function settingsPluginListAnswer() {
+  return ipcRenderer.invoke("plugin:list").then(function (rows) {
+    var plugins = settingsPluginRows(rows);
+    if (!plugins) return { ok: false, code: "malformed" };
+    return { ok: true, plugins: plugins };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsPluginSetEnabled(name, enabled) {
+  var plugin = settingsPluginName(name);
+  if (!plugin || typeof enabled !== "boolean") {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  return ipcRenderer.invoke("plugin:setEnabled", { name: plugin, enabled: enabled })
+    .then(function () {
+      return settingsPluginListAnswer();
+    }).then(function (answer) {
+      if (!answer.ok) return answer;
+      var found = null;
+      for (var i = 0; i < answer.plugins.length; i++) {
+        if (answer.plugins[i].name === plugin) { found = answer.plugins[i]; break; }
+      }
+      return {
+        ok: true,
+        confirmed: !!found && found.enabled === enabled,
+        plugins: answer.plugins,
+      };
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+}
+
+function settingsPluginUninstall(name) {
+  var plugin = settingsPluginName(name);
+  if (!plugin) return Promise.resolve({ ok: false, code: "invalid" });
+  return ipcRenderer.invoke("plugin:uninstall", { name: plugin })
+    .then(function () {
+      return settingsPluginListAnswer();
+    }).then(function (answer) {
+      if (!answer.ok) return answer;
+      var stillThere = false;
+      for (var i = 0; i < answer.plugins.length; i++) {
+        if (answer.plugins[i].name === plugin) { stillThere = true; break; }
+      }
+      return { ok: true, confirmed: !stillThere, plugins: answer.plugins };
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+}
+
+function settingsNpmResult(raw) {
+  var source = raw && typeof raw === "object" ? raw : {};
+  var plugin = source.plugin && typeof source.plugin === "object" ? source.plugin : null;
+  var name = plugin ? settingsPluginName(plugin.name) : "";
+  return {
+    ok: source.ok === true,
+    pluginName: name,
+    version: plugin ? settingsText(plugin.version, 80) : "",
+    source: plugin ? settingsText(plugin.source, 1000) : "",
+    reason: settingsText(source.reason, 80),
+    detail: settingsText(source.detail, 500),
+  };
+}
+
+function settingsPluginInstallNpm(spec) {
+  var checked = settingsNpmSpec(spec);
+  if (!checked.ok) {
+    return Promise.resolve({ ok: false, code: "invalid", reason: checked.reason });
+  }
+  return ipcRenderer.invoke("plugin:install:npm", { packageName: checked.spec })
+    .then(function (raw) {
+      var result = settingsNpmResult(raw);
+      return settingsPluginListAnswer().then(function (answer) {
+        if (!answer.ok) return answer;
+        var confirmed = false;
+        if (result.ok && result.pluginName) {
+          for (var i = 0; i < answer.plugins.length; i++) {
+            // An npm install is recorded as `npm:<spec>`; a same-named local
+            // plugin is not evidence this install landed.
+            if (answer.plugins[i].name === result.pluginName &&
+              answer.plugins[i].source.indexOf("npm:") === 0) {
+              confirmed = true;
+              break;
+            }
+          }
+        }
+        return { ok: true, result: result, confirmed: confirmed, plugins: answer.plugins };
+      });
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+}
+
+function settingsPluginInstallLocal() {
+  // The dialog is the grant. A picked path is handed straight to the registry
+  // channel; nothing the page says can substitute for it.
+  return ipcRenderer.invoke("fs:showOpenDialog").then(function (picked) {
+    var folder = settingsText(picked, 1000);
+    if (!folder || folder.indexOf("\0") !== -1) {
+      return { ok: true, cancelled: true, picked: "", plugins: [] };
+    }
+    return ipcRenderer.invoke("plugin:registerLocal", { pluginPath: folder })
+      .then(function (raw) {
+        var refused = raw && typeof raw === "object" && raw.success === false;
+        var plugin = !refused && raw && typeof raw === "object" ? settingsPluginRow(raw) : null;
+        return settingsPluginListAnswer().then(function (answer) {
+          if (!answer.ok) return answer;
+          var confirmed = !!plugin && (function () {
+            for (var i = 0; i < answer.plugins.length; i++) {
+              if (answer.plugins[i].name === plugin.name &&
+                answer.plugins[i].source.indexOf("local:") === 0) return true;
+            }
+            return false;
+          })();
+          return {
+            ok: true,
+            cancelled: false,
+            picked: folder,
+            refused: refused,
+            confirmed: confirmed,
+            pluginName: plugin ? plugin.name : "",
+            error: refused ? settingsText(raw.error, 300) : "",
+            plugins: answer.plugins,
+          };
+        });
+      }).catch(function (err) {
+        return { ok: false, cancelled: false, picked: folder, plugins: [], error: settingsError(err) };
+      });
+  }).catch(function (err) {
+    return { ok: false, cancelled: false, picked: "", plugins: [], error: settingsError(err) };
+  });
+}
+
+function settingsNavRows(raw) {
+  if (!Array.isArray(raw)) return null;
+  var out = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < raw.length; i++) {
+    var row = raw[i];
+    if (!row || typeof row !== "object") continue;
+    var manifest = row.manifest && typeof row.manifest === "object" ? row.manifest : {};
+    var id = settingsText(manifest.id, 200);
+    if (!id || seen[id]) continue;
+    seen[id] = true;
+    out.push({ id: id, dirPath: settingsText(row.dirPath, 1000) });
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+function settingsPluginNavList() {
+  return ipcRenderer.invoke("plugin:nav:list").then(function (rows) {
+    var plugins = settingsNavRows(rows);
+    if (!plugins) return { ok: false, code: "malformed" };
+    return { ok: true, plugins: plugins };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsPluginNavReload() {
+  return ipcRenderer.invoke("plugin:nav:reload").then(function (rows) {
+    var plugins = settingsNavRows(rows);
+    if (!plugins) return { ok: false, code: "malformed" };
+    return { ok: true, plugins: plugins };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+// ── MCP ─────────────────────────────────────────────────────────────────────
+// The config carries credentials in `env` and `headers`; main redacts every
+// value to `***` and this block reads only the key names. No value is copied
+// into an answer, so there is nothing for the panel (or its logs) to leak.
+var SETTINGS_MCP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+var SETTINGS_MCP_TYPES = ["stdio", "http", "sse"];
+var SETTINGS_SECRET_KEY_RE = /^[A-Za-z_][A-Za-z0-9_.-]{0,99}$/;
+
+function settingsSecretKeyNames(map) {
+  if (!map || typeof map !== "object" || Array.isArray(map)) return [];
+  var names = Object.keys(map);
+  var out = [];
+  for (var i = 0; i < names.length; i++) {
+    var name = names[i];
+    if (!SETTINGS_SECRET_KEY_RE.test(name)) continue;
+    out.push(name);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+function settingsMcpStringList(value) {
+  if (!Array.isArray(value)) return undefined;
+  var out = [];
+  for (var i = 0; i < value.length; i++) {
+    if (typeof value[i] !== "string") return undefined;
+    out.push(settingsText(value[i], 500));
+    if (out.length >= 32) break;
+  }
+  return out;
+}
+
+function settingsMcpServer(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  var name = settingsText(row.name, 200);
+  if (!name || /[\u0000-\u001F\u007F]/.test(name)) return null;
+  var type = row.type === "http" || row.type === "sse" ? row.type : "stdio";
+  var args = settingsMcpStringList(row.args);
+  return {
+    name: name,
+    type: type,
+    command: settingsText(row.command, 500),
+    args: args || [],
+    url: settingsText(row.url, 2000),
+    disabled: row.disabled === true,
+    envKeys: settingsSecretKeyNames(row.env || row.envKeys),
+    headerKeys: settingsSecretKeyNames(row.headers || row.headerKeys),
+  };
+}
+
+function settingsMcpServers(raw) {
+  if (!Array.isArray(raw)) return null;
+  var out = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < raw.length; i++) {
+    var row = settingsMcpServer(raw[i]);
+    if (!row || seen[row.name]) continue;
+    seen[row.name] = true;
+    out.push(row);
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+function settingsMcpList() {
+  return ipcRenderer.invoke("mcp:readConfig").then(function (cfg) {
+    if (!cfg || typeof cfg !== "object") throw new Error("no config");
+    var servers = settingsMcpServers(cfg.servers);
+    if (!servers) throw new Error("no servers");
+    return {
+      ok: true,
+      engine: settingsText(cfg.engine, 40),
+      path: settingsText(cfg.path, 1000),
+      format: settingsText(cfg.format, 20),
+      scope: settingsText(cfg.scope, 20),
+      servers: servers,
+    };
+  }).catch(function () {
+    // `mcp:list` already omits env/headers. The engine and path still come from
+    // the info channel; a failed info read leaves them blank, never guessed.
+    return ipcRenderer.invoke("mcp:list").then(function (rows) {
+      var servers = settingsMcpServers(rows);
+      if (!servers) return { ok: false, code: "malformed" };
+      return settingsMcpConfigInfo().then(function (info) {
+        return {
+          ok: true,
+          engine: info && info.ok === true ? info.engine : "",
+          path: info && info.ok === true ? info.path : "",
+          format: info && info.ok === true ? info.format : "",
+          scope: info && info.ok === true ? info.scope : "",
+          servers: servers,
+        };
+      });
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+  });
+}
+
+function settingsMcpConfigInfo() {
+  return ipcRenderer.invoke("mcp:configInfo").then(function (info) {
+    if (!info || typeof info !== "object") return { ok: false, code: "malformed" };
+    return {
+      ok: true,
+      engine: settingsText(info.engine, 40),
+      path: settingsText(info.path, 1000),
+      format: settingsText(info.format, 20),
+      scope: settingsText(info.scope, 20),
+    };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsMcpRuntimeStatus() {
+  return ipcRenderer.invoke("mcp:runtimeStatus").then(function (raw) {
+    var startup = raw && typeof raw === "object" && Array.isArray(raw.startup) ? raw.startup : [];
+    var out = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < startup.length; i++) {
+      var row = startup[i];
+      if (!row || typeof row !== "object") continue;
+      var name = settingsText(row.serverName, 200);
+      var status = row.status;
+      if (!name || seen[name]) continue;
+      if (status !== "starting" && status !== "ready" &&
+        status !== "failed" && status !== "cancelled") continue;
+      seen[name] = true;
+      out.push({
+        serverName: name,
+        status: status,
+        failureReason: settingsText(row.failureReason, 120),
+      });
+      if (out.length >= 200) break;
+    }
+    // Engine error text is deliberately omitted: it can quote a URL or a
+    // header the server was given, and this panel never echoes credentials.
+    return { ok: true, startup: out };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsPlainObject(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function settingsNoPrototypeKeys(object) {
+  var keys = Object.keys(object);
+  for (var i = 0; i < keys.length; i++) {
+    if (keys[i] === "__proto__" || keys[i] === "constructor" || keys[i] === "prototype") {
+      return false;
+    }
+  }
+  return true;
+}
+
+function settingsJsonSafe(value, depth, seen) {
+  if (depth > 4) return false;
+  if (value === null) return true;
+  var kind = typeof value;
+  if (kind === "string") return value.length <= 4000;
+  if (kind === "boolean") return true;
+  if (kind === "number") return isFinite(value);
+  if (kind !== "object") return false;
+  if (seen.indexOf(value) !== -1) return false;
+  seen.push(value);
+  var ok = true;
+  if (Array.isArray(value)) {
+    if (value.length > 64) ok = false;
+    for (var i = 0; ok && i < value.length; i++) {
+      if (!settingsJsonSafe(value[i], depth + 1, seen)) ok = false;
+    }
+  } else {
+    if (!settingsNoPrototypeKeys(value)) ok = false;
+    var keys = Object.keys(value);
+    if (keys.length > 64) ok = false;
+    for (var j = 0; ok && j < keys.length; j++) {
+      if (keys[j].length > 100) { ok = false; break; }
+      if (!settingsJsonSafe(value[keys[j]], depth + 1, seen)) ok = false;
+    }
+  }
+  seen.pop();
+  return ok;
+}
+
+function settingsMcpEnvMap(value) {
+  if (!settingsPlainObject(value)) return null;
+  if (!settingsNoPrototypeKeys(value)) return null;
+  var keys = Object.keys(value);
+  if (keys.length > 50) return null;
+  var out = {};
+  for (var i = 0; i < keys.length; i++) {
+    var key = keys[i];
+    if (!SETTINGS_SECRET_KEY_RE.test(key)) return null;
+    if (typeof value[key] !== "string" || value[key].length > 2000) return null;
+    out[key] = value[key];
+  }
+  return out;
+}
+
+function settingsMcpConfig(value) {
+  if (!settingsPlainObject(value)) return null;
+  if (!settingsNoPrototypeKeys(value)) return null;
+  if (!settingsJsonSafe(value, 0, [])) return null;
+  var allowed = {
+    type: true, command: true, args: true, url: true,
+    disabled: true, env: true, headers: true,
+  };
+  var keys = Object.keys(value);
+  var out = {};
+  for (var i = 0; i < keys.length; i++) {
+    if (!allowed[keys[i]]) return null;
+  }
+  if (value.type !== undefined) {
+    if (SETTINGS_MCP_TYPES.indexOf(value.type) === -1) return null;
+    out.type = value.type;
+  }
+  if (value.command !== undefined) {
+    if (typeof value.command !== "string" || value.command.length > 500) return null;
+    out.command = value.command.trim();
+  }
+  if (value.args !== undefined) {
+    var args = settingsMcpStringList(value.args);
+    if (!args) return null;
+    out.args = args;
+  }
+  if (value.url !== undefined) {
+    if (typeof value.url !== "string" || value.url.length > 2000) return null;
+    out.url = value.url.trim();
+  }
+  if (value.disabled !== undefined) {
+    if (typeof value.disabled !== "boolean") return null;
+    out.disabled = value.disabled;
+  }
+  if (value.env !== undefined) {
+    var env = settingsMcpEnvMap(value.env);
+    if (!env) return null;
+    out.env = env;
+  }
+  if (value.headers !== undefined) {
+    var headers = settingsMcpEnvMap(value.headers);
+    if (!headers) return null;
+    out.headers = headers;
+  }
+  return out;
+}
+
+function settingsMcpAdd(name, type, config) {
+  var serverName = typeof name === "string" ? name.trim() : "";
+  if (!SETTINGS_MCP_NAME_RE.test(serverName)) return Promise.resolve({ ok: false, code: "invalid" });
+  if (SETTINGS_MCP_TYPES.indexOf(type) === -1) return Promise.resolve({ ok: false, code: "invalid" });
+  var clean = settingsMcpConfig(config);
+  if (!clean) return Promise.resolve({ ok: false, code: "invalid" });
+  clean.type = type;
+  if (type === "stdio") {
+    if (!clean.command) return Promise.resolve({ ok: false, code: "invalid" });
+    delete clean.url;
+  } else {
+    if (!clean.url || !/^https?:\/\/[^\s]+$/i.test(clean.url)) {
+      return Promise.resolve({ ok: false, code: "invalid" });
+    }
+    delete clean.command;
+    delete clean.args;
+  }
+  return ipcRenderer.invoke("mcp:add", { name: serverName, type: type, config: clean })
+    .then(function (raw) {
+      var answered = raw && typeof raw === "object" ? raw : {};
+      var success = answered.success === true;
+      return settingsMcpList().then(function (read) {
+        if (!read.ok) {
+          return { ok: false, code: "failed", error: read.error || "" };
+        }
+        var found = null;
+        for (var i = 0; i < read.servers.length; i++) {
+          if (read.servers[i].name === serverName) { found = read.servers[i]; break; }
+        }
+        return {
+          ok: true,
+          success: success,
+          confirmed: !!found && found.type === type && found.disabled === false,
+          error: success ? "" : settingsText(answered.error, 300),
+          servers: read.servers,
+          engine: read.engine,
+          path: read.path,
+          format: read.format,
+          scope: read.scope,
+        };
+      });
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+}
+
+function settingsMcpSetEnabled(name, enabled) {
+  var serverName = typeof name === "string" ? name.trim() : "";
+  if (!serverName || serverName.length > 200 || typeof enabled !== "boolean") {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  return ipcRenderer.invoke("mcp:setEnabled", { serverName: serverName, enabled: enabled })
+    .then(function (raw) {
+      var answered = raw && typeof raw === "object" ? raw : {};
+      var success = answered.success === true;
+      return settingsMcpList().then(function (read) {
+        if (!read.ok) return { ok: false, code: "failed", error: read.error || "" };
+        var found = null;
+        for (var i = 0; i < read.servers.length; i++) {
+          if (read.servers[i].name === serverName) { found = read.servers[i]; break; }
+        }
+        return {
+          ok: true,
+          success: success,
+          confirmed: !!found && found.disabled === !enabled,
+          error: success ? "" : settingsText(answered.error, 300),
+          servers: read.servers,
+          engine: read.engine,
+          path: read.path,
+          format: read.format,
+          scope: read.scope,
+        };
+      });
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+}
+
+function settingsMcpRemove(name) {
+  var serverName = typeof name === "string" ? name.trim() : "";
+  if (!serverName || serverName.length > 200) return Promise.resolve({ ok: false, code: "invalid" });
+  return ipcRenderer.invoke("mcp:remove", { name: serverName })
+    .then(function (raw) {
+      var answered = raw && typeof raw === "object" ? raw : {};
+      var success = answered.success === true;
+      return settingsMcpList().then(function (read) {
+        if (!read.ok) return { ok: false, code: "failed", error: read.error || "" };
+        var stillThere = false;
+        for (var i = 0; i < read.servers.length; i++) {
+          if (read.servers[i].name === serverName) { stillThere = true; break; }
+        }
+        return {
+          ok: true,
+          success: success,
+          confirmed: !stillThere,
+          error: success ? "" : settingsText(answered.error, 300),
+          servers: read.servers,
+          engine: read.engine,
+          path: read.path,
+          format: read.format,
+          scope: read.scope,
+        };
+      });
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+}
+
+function settingsMcpReload() {
+  return ipcRenderer.invoke("mcp:reload").then(function (raw) {
+    var answered = raw && typeof raw === "object" ? raw : {};
+    if (answered.success === true) return { ok: true };
+    if (answered.code === "no_engine") return { ok: false, code: "no_engine" };
+    return { ok: false, code: "failed", error: settingsText(answered.error, 300) };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+// ── Text snippets ───────────────────────────────────────────────────────────
+// One whole-document validator. The composer expands `::(\w*)$`, so a keyword
+// must be 1–32 word characters; the list is capped at 50 and content at 4000.
+// Unknown fields on a snippet are preserved (a future field must survive an
+// edit made here), but every value is JSON-safe, bounded and free of
+// prototype keys before it is written.
+var SETTINGS_SNIPPET_LIMIT = 50;
+var SETTINGS_SNIPPET_KEYWORD_MAX = 32;
+var SETTINGS_SNIPPET_CONTENT_MAX = 4000;
+// Ids are local keys, not paths; a legacy restore may carry any printable
+// spelling. Bound the length and refuse control characters, nothing more.
+var SETTINGS_SNIPPET_ID_RE = /^[^\u0000-\u001F\u007F]{1,100}$/;
+var SETTINGS_SNIPPET_KEYWORD_RE = /^[A-Za-z0-9_]{1,32}$/;
+
+function settingsSnippetKeyword(value) {
+  return typeof value === "string" ? value.replace(/\s+/g, "").trim() : "";
+}
+
+function settingsCanonical(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    var parts = [];
+    for (var i = 0; i < value.length; i++) parts.push(settingsCanonical(value[i]));
+    return "[" + parts.join(",") + "]";
+  }
+  var keys = Object.keys(value).sort();
+  var pairs = [];
+  for (var j = 0; j < keys.length; j++) {
+    pairs.push(JSON.stringify(keys[j]) + ":" + settingsCanonical(value[keys[j]]));
+  }
+  return "{" + pairs.join(",") + "}";
+}
+
+function settingsSnippetDocument(raw) {
+  if (!Array.isArray(raw)) return { ok: false, code: "malformed" };
+  if (raw.length > SETTINGS_SNIPPET_LIMIT) return { ok: false, code: "limit" };
+  var out = [];
+  var ids = Object.create(null);
+  var keywords = Object.create(null);
+  for (var i = 0; i < raw.length; i++) {
+    var row = raw[i];
+    if (!settingsPlainObject(row)) return { ok: false, code: "malformed", index: i };
+    if (!settingsNoPrototypeKeys(row)) return { ok: false, code: "malformed", index: i };
+    if (!settingsJsonSafe(row, 0, [])) return { ok: false, code: "malformed", index: i };
+    var id = typeof row.id === "string" ? row.id.trim() : "";
+    if (!SETTINGS_SNIPPET_ID_RE.test(id) || ids[id]) {
+      return { ok: false, code: "malformed", index: i };
+    }
+    ids[id] = true;
+    var keyword = settingsSnippetKeyword(row.keyword);
+    if (!keyword) return { ok: false, code: "keyword_empty", index: i };
+    if (keyword.length > SETTINGS_SNIPPET_KEYWORD_MAX) {
+      return { ok: false, code: "keyword_too_long", index: i };
+    }
+    if (!SETTINGS_SNIPPET_KEYWORD_RE.test(keyword)) {
+      return { ok: false, code: "keyword_invalid", index: i };
+    }
+    var lower = keyword.toLowerCase();
+    if (keywords[lower]) return { ok: false, code: "keyword_duplicate", index: i };
+    keywords[lower] = true;
+    var content = typeof row.content === "string" ? row.content.trim() : "";
+    if (!content) return { ok: false, code: "content_empty", index: i };
+    if (content.length > SETTINGS_SNIPPET_CONTENT_MAX) {
+      return { ok: false, code: "content_too_long", index: i };
+    }
+    var next = {};
+    var keys = Object.keys(row);
+    for (var j = 0; j < keys.length; j++) {
+      var key = keys[j];
+      if (key === "id" || key === "keyword" || key === "content") continue;
+      if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+      next[key] = row[key];
+    }
+    next.id = id;
+    next.keyword = keyword;
+    next.content = content;
+    out.push(next);
+  }
+  return { ok: true, snippets: out };
+}
+
+function settingsLoadSnippets() {
+  return ipcRenderer.invoke("prefs:get", "textSnippets").then(function (raw) {
+    if (raw === undefined || raw === null) return { ok: true, snippets: [] };
+    var doc = settingsSnippetDocument(raw);
+    if (!doc.ok) return { ok: false, code: "malformed" };
+    return { ok: true, snippets: doc.snippets };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsSaveSnippets(list) {
+  var doc = settingsSnippetDocument(list);
+  if (!doc.ok) return Promise.resolve({ ok: false, code: doc.code });
+  return ipcRenderer.invoke("prefs:set", "textSnippets", doc.snippets)
+    .then(function () {
+      return ipcRenderer.invoke("prefs:get", "textSnippets").catch(function () {
+        return undefined;
+      });
+    }).then(function (stored) {
+      // Success is what the store reads back, not what this call sent.
+      var back = settingsSnippetDocument(stored);
+      if (!back.ok) return { ok: false, code: "unconfirmed" };
+      if (settingsCanonical(back.snippets) !== settingsCanonical(doc.snippets)) {
+        return { ok: false, code: "unconfirmed" };
+      }
+      return { ok: true, snippets: back.snippets };
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+}
+
 contextBridge.exposeInMainWorld("settingsPanelAPI", {
   load: () => ipcRenderer.invoke("pet-settings:summary").then(function (summary) {
     return summary && typeof summary === "object" ? summary : {};
@@ -2302,4 +3028,24 @@ contextBridge.exposeInMainWorld("settingsPanelAPI", {
   getAllowedFolders: () => settingsGetAllowedFolders(),
   forgetAllowedFolder: (dir) => settingsForgetAllowedFolder(dir),
   grantAllowedFolder: () => settingsGrantAllowedFolder(),
+  // Plugins. Every mutating answer carries the list as re-read afterwards, so
+  // the panel reports a change only when the registry recorded it.
+  pluginList: () => settingsPluginListAnswer(),
+  pluginSetEnabled: (name, enabled) => settingsPluginSetEnabled(name, enabled),
+  pluginUninstall: (name) => settingsPluginUninstall(name),
+  pluginInstallNpm: (spec) => settingsPluginInstallNpm(spec),
+  pluginInstallLocal: () => settingsPluginInstallLocal(),
+  pluginNavList: () => settingsPluginNavList(),
+  pluginNavReload: () => settingsPluginNavReload(),
+  // MCP. Keys only, never values; config info is read-only.
+  mcpList: () => settingsMcpList(),
+  mcpConfigInfo: () => settingsMcpConfigInfo(),
+  mcpRuntimeStatus: () => settingsMcpRuntimeStatus(),
+  mcpSetEnabled: (name, enabled) => settingsMcpSetEnabled(name, enabled),
+  mcpAdd: (name, type, config) => settingsMcpAdd(name, type, config),
+  mcpRemove: (name) => settingsMcpRemove(name),
+  mcpReload: () => settingsMcpReload(),
+  // Text snippets, validated as one document in both directions.
+  loadSnippets: () => settingsLoadSnippets(),
+  saveSnippets: (list) => settingsSaveSnippets(list),
 });

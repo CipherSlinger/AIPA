@@ -648,6 +648,200 @@ select.control option {
 .rule-row.is-folder .rule-text { color: var(--text); }
 .rule-row .chip-action { margin-top: 0; }
 
+/* ── Section index ─────────────────────────────────────────────────────────
+   Twelve sections no longer fit one lane. The index is sticky inside the
+   body, so the header/footer stay put and the rows scroll beneath it. */
+.jump {
+  position: sticky;
+  top: -2px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 5px 0 6px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--row-bg);
+}
+.jump-chip {
+  appearance: none;
+  flex: none;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.jump-chip:hover,
+.jump-chip:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.jump-chip:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+
+/* ── List rows (plugins, MCP servers, snippets) ──────────────────────────── */
+.item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.item-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 5px;
+  border: 1px solid var(--hairline);
+  background: var(--control-bg);
+  transition: opacity 140ms ease;
+}
+.item-row.is-off { opacity: 0.6; }
+.item-row .switch {
+  flex: none;
+  gap: 0;
+  min-height: 16px;
+  padding: 2px;
+}
+/* The switch is labelled by its aria-label; the neighbouring tag says the
+   state in words, so the inline word would only crowd a narrow row. */
+.item-row .switch-text { display: none; }
+.item-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.item-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.item-name {
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.item-version {
+  font-size: 8px;
+  line-height: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.item-meta {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.item-meta.is-code { font-variant-ligatures: none; }
+.item-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 122px;
+}
+.item-actions .chip-action { margin-top: 0; }
+.tag {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.tag[data-tone="ok"] {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 42%, transparent);
+}
+.tag[data-tone="accent"] {
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent-ink) 52%, transparent);
+}
+.tag[data-tone="warn"],
+.tag[data-tone="error"] {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 46%, transparent);
+}
+
+.control.textarea {
+  min-height: 54px;
+  padding: 4px 7px;
+  resize: vertical;
+  font-family: var(--ui-font);
+  line-height: 15px;
+}
+.form-counter {
+  align-self: flex-end;
+  font-size: 7.5px;
+  line-height: 10px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.trigger-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.trigger-preview code {
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink);
+  font-family: var(--ui-font);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 12px;
+}
+.snippet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.snippet-head .note { flex: 1 1 auto; }
+.snippet-count {
+  flex: none;
+  font-size: 8px;
+  line-height: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.snippet-keyword {
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 13px;
+  color: var(--accent-ink);
+  font-family: var(--ui-font);
+  font-variant-ligatures: none;
+}
+
 /* ── In-panel dialog ──────────────────────────────────────────────────────── */
 .scrim {
   position: absolute;

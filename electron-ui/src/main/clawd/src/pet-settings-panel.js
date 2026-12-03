@@ -217,6 +217,123 @@
       permissionsHint: "These rules and the default mode are written to the Claude CLI settings file; other settings there are left untouched.",
       confirmDelete: "Delete",
       confirmRemove: "Remove",
+      sectionIndex: "Jump to",
+      navEngine: "Engine",
+      navPool: "Keys",
+      navFolder: "Folder",
+      navBehavior: "Behavior",
+      navPermissions: "Rules",
+      navPet: "Pet",
+      navAppearance: "Look",
+      navPlugins: "Plugins",
+      navMcp: "MCP",
+      navSnippets: "Snippets",
+      navShortcuts: "Shortcuts",
+      navVersion: "Version",
+      plugins: "Plugins",
+      pluginsHint: "Installed plugins and the extra tools they add. Changes apply without restarting the pet.",
+      pluginInstalled: "Installed",
+      pluginNone: "No plugins installed.",
+      pluginLoadFailed: "Could not read the plugin list.",
+      pluginSourceLocal: "Local",
+      pluginSourceNpm: "npm",
+      pluginSourceExternal: "External",
+      pluginUninstall: "Uninstall",
+      pluginUninstallTitle: "Uninstall this plugin?",
+      pluginUninstallBody: "Remove “{name}” from the plugin registry? Files it copied into the app are not deleted.",
+      pluginUninstalled: "Plugin removed.",
+      pluginUninstallFailed: "The plugin is still listed; nothing was removed.",
+      pluginToggleFailed: "The plugin list did not confirm that change.",
+      pluginInstall: "Install",
+      pluginInstallLocal: "Local folder",
+      pluginInstallNpm: "npm package",
+      pluginLocalHint: "Only the system folder picker can grant a path.",
+      pluginChooseFolder: "Choose folder…",
+      pluginLocalCancelled: "No folder chosen.",
+      pluginLocalOk: "Plugin registered.",
+      pluginLocalFailed: "The folder was not registered as a plugin.",
+      pluginNpmHint: "Downloads the package from the npm registry and installs it with npm. The package's install scripts can run code on this machine.",
+      pluginNpmPlaceholder: "package or @scope/package",
+      pluginNpmInvalid: "Not a valid npm package name.",
+      pluginNpmOk: "Installed {name}.",
+      pluginNpmRefused: "Install refused: {reason}.",
+      pluginNpmFailed: "Install failed.",
+      pluginNpmReasonNpm: "npm was not found",
+      pluginNpmReasonManifest: "the package has no plugin manifest",
+      pluginNpmReasonFailed: "npm reported a failure",
+      pluginNav: "Sidebar plugins",
+      pluginNavHint: "Reloads the plugin scan for the sidebar.",
+      pluginNavReload: "Reload",
+      pluginNavNone: "No sidebar plugins found.",
+      pluginNavUnchanged: "Sidebar unchanged ({count}).",
+      pluginNavChanged: "Sidebar reloaded; {changed} changed of {count}.",
+      pluginNavFailed: "Could not reload sidebar plugins.",
+      mcp: "MCP servers",
+      mcpHint: "Servers the agent can call. Edits are written to the config file; Reload asks a running engine to re-read it.",
+      mcpNone: "No MCP servers configured.",
+      mcpLoadFailed: "Could not read the MCP configuration.",
+      mcpConfigPath: "Config file",
+      mcpServerName: "Server",
+      mcpStatus: "Status",
+      mcpStatusStarting: "starting",
+      mcpStatusReady: "ready",
+      mcpStatusFailed: "failed",
+      mcpStatusCancelled: "cancelled",
+      mcpEnvKeys: "Env keys: {keys}",
+      mcpHeaderKeys: "Header keys: {keys}",
+      mcpAdd: "Add server",
+      mcpAddTitle: "Add an MCP server",
+      mcpCancel: "Cancel",
+      mcpNamePlaceholder: "server-name",
+      mcpNameInvalid: "Use 1-64 letters, digits, dots, dashes or underscores.",
+      mcpNameExists: "That name is already configured.",
+      mcpCommandRequired: "A command is required for stdio.",
+      mcpArgsHint: "Comma-separated",
+      mcpUrlRequired: "The URL must start with http:// or https://.",
+      mcpAddOk: "Server added.",
+      mcpAddFailed: "The server was not added.",
+      mcpRemoveTitle: "Remove this server?",
+      mcpRemoveBody: "Remove “{name}” from the MCP configuration? No files are deleted.",
+      mcpRemoved: "Server removed.",
+      mcpRemoveFailed: "The server is still configured; nothing was removed.",
+      mcpToggleFailed: "The MCP list did not confirm that change.",
+      mcpReload: "Reload",
+      mcpReloading: "Reloading…",
+      mcpReloadOk: "The engine accepted the reload; statuses return as it reports them.",
+      mcpReloadNoEngine: "No running engine to reload.",
+      mcpReloadFailed: "The engine did not accept the reload.",
+      mcpSecretsNote: "Credential values are never shown; only their key names are listed.",
+      snippets: "Text snippets",
+      snippetsHint: "Type ::keyword in a message to insert its text.",
+      snippetsCount: "{count} / {max}",
+      snippetsNone: "No snippets yet.",
+      snippetsSearch: "Search snippets",
+      snippetsAdd: "Add snippet",
+      snippetsEdit: "Edit snippet",
+      snippetsKeyword: "Keyword",
+      snippetsKeywordPlaceholder: "signature",
+      snippetsContent: "Text",
+      snippetsContentPlaceholder: "Text inserted for the keyword",
+      snippetsTrigger: "Trigger",
+      snippetsSave: "Save",
+      snippetsCancel: "Cancel",
+      snippetsLoadFailed: "Could not read the snippets.",
+      snippetsMalformed: "The saved snippets could not be read safely; no change was made.",
+      snippetsEmptyKeyword: "Enter a keyword.",
+      snippetsKeywordTooLong: "Keyword is too long (max {max}).",
+      snippetsKeywordInvalid: "Use letters, digits and underscores only.",
+      snippetsKeywordDuplicate: "That keyword is already used.",
+      snippetsContentEmpty: "Enter the text.",
+      snippetsContentTooLong: "Text is too long (max {max}).",
+      snippetsLimit: "The list is full (max {max}).",
+      snippetsAdded: "Snippet added.",
+      snippetsUpdated: "Snippet saved.",
+      snippetsDeleted: "Snippet deleted.",
+      snippetsSaveFailed: "The snippet list did not confirm the change.",
+      snippetsDeleteTitle: "Delete this snippet?",
+      snippetsDeleteBody: "Remove ::{keyword}? Its text is deleted with it.",
+      snippetsNoMatches: "No snippets match.",
+      snippetsContentCounter: "{count} / {max}",
     },
     zh: {
       eyebrow: "设置",
@@ -353,6 +470,123 @@
       permissionsHint: "这些规则和默认模式会写入 Claude CLI 设置文件，其中其他设置保持不变。",
       confirmDelete: "删除",
       confirmRemove: "移除",
+      sectionIndex: "跳转",
+      navEngine: "引擎",
+      navPool: "密钥",
+      navFolder: "文件夹",
+      navBehavior: "行为",
+      navPermissions: "规则",
+      navPet: "桌宠",
+      navAppearance: "外观",
+      navPlugins: "插件",
+      navMcp: "MCP",
+      navSnippets: "片段",
+      navShortcuts: "快捷键",
+      navVersion: "版本",
+      plugins: "插件",
+      pluginsHint: "已安装的插件及其附加工具。更改无需重启桌宠即可生效。",
+      pluginInstalled: "已安装",
+      pluginNone: "尚未安装插件。",
+      pluginLoadFailed: "无法读取插件列表。",
+      pluginSourceLocal: "本地",
+      pluginSourceNpm: "npm",
+      pluginSourceExternal: "外部",
+      pluginUninstall: "卸载",
+      pluginUninstallTitle: "卸载此插件？",
+      pluginUninstallBody: "从插件注册表中移除“{name}”？已复制到应用中的文件不会被删除。",
+      pluginUninstalled: "插件已移除。",
+      pluginUninstallFailed: "插件仍在列表中，未移除。",
+      pluginToggleFailed: "插件列表未确认该更改。",
+      pluginInstall: "安装",
+      pluginInstallLocal: "本地文件夹",
+      pluginInstallNpm: "npm 包",
+      pluginLocalHint: "只有系统文件夹选择器可以授予路径。",
+      pluginChooseFolder: "选择文件夹…",
+      pluginLocalCancelled: "未选择文件夹。",
+      pluginLocalOk: "插件已注册。",
+      pluginLocalFailed: "该文件夹未被注册为插件。",
+      pluginNpmHint: "从 npm 源下载包并用 npm 安装。包的安装脚本可能在本机执行代码。",
+      pluginNpmPlaceholder: "package 或 @scope/package",
+      pluginNpmInvalid: "不是有效的 npm 包名。",
+      pluginNpmOk: "已安装 {name}。",
+      pluginNpmRefused: "安装被拒绝：{reason}。",
+      pluginNpmFailed: "安装失败。",
+      pluginNpmReasonNpm: "未找到 npm",
+      pluginNpmReasonManifest: "包中没有插件清单",
+      pluginNpmReasonFailed: "npm 报告失败",
+      pluginNav: "侧边栏插件",
+      pluginNavHint: "重新扫描侧边栏插件。",
+      pluginNavReload: "重新加载",
+      pluginNavNone: "未发现侧边栏插件。",
+      pluginNavUnchanged: "侧边栏无变化（{count}）。",
+      pluginNavChanged: "侧边栏已重新加载；{count} 个中 {changed} 个有变化。",
+      pluginNavFailed: "无法重新加载侧边栏插件。",
+      mcp: "MCP 服务器",
+      mcpHint: "代理可调用的服务器。更改写入配置文件；重新加载会请求运行中的引擎重新读取。",
+      mcpNone: "尚未配置 MCP 服务器。",
+      mcpLoadFailed: "无法读取 MCP 配置。",
+      mcpConfigPath: "配置文件",
+      mcpServerName: "服务器",
+      mcpStatus: "状态",
+      mcpStatusStarting: "启动中",
+      mcpStatusReady: "就绪",
+      mcpStatusFailed: "失败",
+      mcpStatusCancelled: "已取消",
+      mcpEnvKeys: "环境变量键：{keys}",
+      mcpHeaderKeys: "请求头键：{keys}",
+      mcpAdd: "添加服务器",
+      mcpAddTitle: "添加 MCP 服务器",
+      mcpCancel: "取消",
+      mcpNamePlaceholder: "server-name",
+      mcpNameInvalid: "请使用 1–64 个字母、数字、点、短横线或下划线。",
+      mcpNameExists: "该名称已配置。",
+      mcpCommandRequired: "stdio 需要命令。",
+      mcpArgsHint: "以逗号分隔",
+      mcpUrlRequired: "URL 必须以 http:// 或 https:// 开头。",
+      mcpAddOk: "服务器已添加。",
+      mcpAddFailed: "服务器未添加。",
+      mcpRemoveTitle: "移除此服务器？",
+      mcpRemoveBody: "从 MCP 配置中移除“{name}”？不会删除任何文件。",
+      mcpRemoved: "服务器已移除。",
+      mcpRemoveFailed: "服务器仍在配置中，未移除。",
+      mcpToggleFailed: "MCP 列表未确认该更改。",
+      mcpReload: "重新加载",
+      mcpReloading: "正在重新加载…",
+      mcpReloadOk: "引擎已接受重新加载；状态将随其报告显示。",
+      mcpReloadNoEngine: "没有可重新加载的运行中引擎。",
+      mcpReloadFailed: "引擎未接受重新加载。",
+      mcpSecretsNote: "绝不显示凭据值，只列出键名。",
+      snippets: "文本片段",
+      snippetsHint: "在消息中输入 ::关键词 即可插入对应文本。",
+      snippetsCount: "{count} / {max}",
+      snippetsNone: "尚无片段。",
+      snippetsSearch: "搜索片段",
+      snippetsAdd: "添加片段",
+      snippetsEdit: "编辑片段",
+      snippetsKeyword: "关键词",
+      snippetsKeywordPlaceholder: "signature",
+      snippetsContent: "文本",
+      snippetsContentPlaceholder: "关键词对应的插入文本",
+      snippetsTrigger: "触发",
+      snippetsSave: "保存",
+      snippetsCancel: "取消",
+      snippetsLoadFailed: "无法读取片段。",
+      snippetsMalformed: "无法安全读取已保存的片段；未做任何更改。",
+      snippetsEmptyKeyword: "请输入关键词。",
+      snippetsKeywordTooLong: "关键词过长（最多 {max}）。",
+      snippetsKeywordInvalid: "只能使用字母、数字和下划线。",
+      snippetsKeywordDuplicate: "该关键词已被使用。",
+      snippetsContentEmpty: "请输入文本。",
+      snippetsContentTooLong: "文本过长（最多 {max}）。",
+      snippetsLimit: "片段列表已满（最多 {max}）。",
+      snippetsAdded: "片段已添加。",
+      snippetsUpdated: "片段已保存。",
+      snippetsDeleted: "片段已删除。",
+      snippetsSaveFailed: "片段列表未确认该更改。",
+      snippetsDeleteTitle: "删除此片段？",
+      snippetsDeleteBody: "移除 ::{keyword}？文本也会一并删除。",
+      snippetsNoMatches: "没有匹配的片段。",
+      snippetsContentCounter: "{count} / {max}",
     },
     ko: {
       eyebrow: "설정",
@@ -489,6 +723,123 @@
       permissionsHint: "이 규칙과 기본 모드는 Claude CLI 설정 파일에 기록되며, 그 밖의 설정은 그대로 유지됩니다.",
       confirmDelete: "삭제",
       confirmRemove: "제거",
+      sectionIndex: "이동",
+      navEngine: "엔진",
+      navPool: "키",
+      navFolder: "폴더",
+      navBehavior: "동작",
+      navPermissions: "규칙",
+      navPet: "펫",
+      navAppearance: "모양",
+      navPlugins: "플러그인",
+      navMcp: "MCP",
+      navSnippets: "스니펫",
+      navShortcuts: "단축키",
+      navVersion: "버전",
+      plugins: "플러그인",
+      pluginsHint: "설치된 플러그인과 추가 도구입니다. 변경은 펫을 재시작하지 않고 적용됩니다.",
+      pluginInstalled: "설치됨",
+      pluginNone: "설치된 플러그인이 없습니다.",
+      pluginLoadFailed: "플러그인 목록을 읽지 못했습니다.",
+      pluginSourceLocal: "로컬",
+      pluginSourceNpm: "npm",
+      pluginSourceExternal: "외부",
+      pluginUninstall: "제거",
+      pluginUninstallTitle: "이 플러그인을 제거할까요?",
+      pluginUninstallBody: "플러그인 레지스트리에서 \"{name}\"을(를) 제거할까요? 앱에 복사된 파일은 삭제되지 않습니다.",
+      pluginUninstalled: "플러그인을 제거했습니다.",
+      pluginUninstallFailed: "플러그인이 아직 목록에 있어 제거되지 않았습니다.",
+      pluginToggleFailed: "플러그인 목록이 변경을 확인하지 못했습니다.",
+      pluginInstall: "설치",
+      pluginInstallLocal: "로컬 폴더",
+      pluginInstallNpm: "npm 패키지",
+      pluginLocalHint: "시스템 폴더 선택기만 경로를 허용할 수 있습니다.",
+      pluginChooseFolder: "폴더 선택…",
+      pluginLocalCancelled: "선택한 폴더가 없습니다.",
+      pluginLocalOk: "플러그인을 등록했습니다.",
+      pluginLocalFailed: "폴더가 플러그인으로 등록되지 않았습니다.",
+      pluginNpmHint: "npm 레지스트리에서 패키지를 내려받아 npm으로 설치합니다. 패키지의 설치 스크립트가 이 컴퓨터에서 코드를 실행할 수 있습니다.",
+      pluginNpmPlaceholder: "package 또는 @scope/package",
+      pluginNpmInvalid: "올바른 npm 패키지 이름이 아닙니다.",
+      pluginNpmOk: "{name}을(를) 설치했습니다.",
+      pluginNpmRefused: "설치 거부: {reason}.",
+      pluginNpmFailed: "설치하지 못했습니다.",
+      pluginNpmReasonNpm: "npm을 찾을 수 없음",
+      pluginNpmReasonManifest: "패키지에 플러그인 매니페스트가 없음",
+      pluginNpmReasonFailed: "npm이 실패를 보고함",
+      pluginNav: "사이드바 플러그인",
+      pluginNavHint: "사이드바용 플러그인 스캔을 다시 불러옵니다.",
+      pluginNavReload: "다시 불러오기",
+      pluginNavNone: "사이드바 플러그인이 없습니다.",
+      pluginNavUnchanged: "사이드바 변경 없음 ({count}).",
+      pluginNavChanged: "사이드바를 다시 불러왔습니다. {count}개 중 {changed}개 변경.",
+      pluginNavFailed: "사이드바 플러그인을 다시 불러오지 못했습니다.",
+      mcp: "MCP 서버",
+      mcpHint: "에이전트가 호출할 수 있는 서버입니다. 변경은 설정 파일에 기록되며, 다시 불러오기는 실행 중인 엔진에 재읽기를 요청합니다.",
+      mcpNone: "구성된 MCP 서버가 없습니다.",
+      mcpLoadFailed: "MCP 구성을 읽지 못했습니다.",
+      mcpConfigPath: "설정 파일",
+      mcpServerName: "서버",
+      mcpStatus: "상태",
+      mcpStatusStarting: "시작 중",
+      mcpStatusReady: "준비됨",
+      mcpStatusFailed: "실패",
+      mcpStatusCancelled: "취소됨",
+      mcpEnvKeys: "환경 키: {keys}",
+      mcpHeaderKeys: "헤더 키: {keys}",
+      mcpAdd: "서버 추가",
+      mcpAddTitle: "MCP 서버 추가",
+      mcpCancel: "취소",
+      mcpNamePlaceholder: "server-name",
+      mcpNameInvalid: "1-64자의 영문, 숫자, 점, 대시 또는 밑줄을 사용하세요.",
+      mcpNameExists: "이미 구성된 이름입니다.",
+      mcpCommandRequired: "stdio에는 명령이 필요합니다.",
+      mcpArgsHint: "쉼표로 구분",
+      mcpUrlRequired: "URL은 http:// 또는 https://로 시작해야 합니다.",
+      mcpAddOk: "서버를 추가했습니다.",
+      mcpAddFailed: "서버가 추가되지 않았습니다.",
+      mcpRemoveTitle: "이 서버를 제거할까요?",
+      mcpRemoveBody: "MCP 구성에서 \"{name}\"을(를) 제거할까요? 파일은 삭제되지 않습니다.",
+      mcpRemoved: "서버를 제거했습니다.",
+      mcpRemoveFailed: "서버가 아직 구성되어 있어 제거되지 않았습니다.",
+      mcpToggleFailed: "MCP 목록이 변경을 확인하지 못했습니다.",
+      mcpReload: "다시 불러오기",
+      mcpReloading: "다시 불러오는 중…",
+      mcpReloadOk: "엔진이 다시 불러오기를 수락했습니다. 상태는 엔진이 보고하는 대로 표시됩니다.",
+      mcpReloadNoEngine: "다시 불러올 실행 중인 엔진이 없습니다.",
+      mcpReloadFailed: "엔진이 다시 불러오기를 수락하지 않았습니다.",
+      mcpSecretsNote: "자격 증명 값은 표시하지 않으며 키 이름만 나열합니다.",
+      snippets: "텍스트 스니펫",
+      snippetsHint: "메시지에서 ::키워드를 입력하면 해당 텍스트가 삽입됩니다.",
+      snippetsCount: "{count} / {max}",
+      snippetsNone: "스니펫이 없습니다.",
+      snippetsSearch: "스니펫 검색",
+      snippetsAdd: "스니펫 추가",
+      snippetsEdit: "스니펫 편집",
+      snippetsKeyword: "키워드",
+      snippetsKeywordPlaceholder: "signature",
+      snippetsContent: "텍스트",
+      snippetsContentPlaceholder: "키워드에 삽입할 텍스트",
+      snippetsTrigger: "트리거",
+      snippetsSave: "저장",
+      snippetsCancel: "취소",
+      snippetsLoadFailed: "스니펫을 읽지 못했습니다.",
+      snippetsMalformed: "저장된 스니펫을 안전하게 읽을 수 없어 변경하지 않았습니다.",
+      snippetsEmptyKeyword: "키워드를 입력하세요.",
+      snippetsKeywordTooLong: "키워드가 너무 깁니다 (최대 {max}).",
+      snippetsKeywordInvalid: "영문, 숫자, 밑줄만 사용할 수 있습니다.",
+      snippetsKeywordDuplicate: "이미 사용 중인 키워드입니다.",
+      snippetsContentEmpty: "텍스트를 입력하세요.",
+      snippetsContentTooLong: "텍스트가 너무 깁니다 (최대 {max}).",
+      snippetsLimit: "목록이 가득 찼습니다 (최대 {max}).",
+      snippetsAdded: "스니펫을 추가했습니다.",
+      snippetsUpdated: "스니펫을 저장했습니다.",
+      snippetsDeleted: "스니펫을 삭제했습니다.",
+      snippetsSaveFailed: "스니펫 목록이 변경을 확인하지 못했습니다.",
+      snippetsDeleteTitle: "이 스니펫을 삭제할까요?",
+      snippetsDeleteBody: "::{keyword}을(를) 삭제할까요? 텍스트도 함께 삭제됩니다.",
+      snippetsNoMatches: "일치하는 스니펫이 없습니다.",
+      snippetsContentCounter: "{count} / {max}",
     },
   };
 
@@ -510,6 +861,16 @@
   // Add button can say why.
   var PANEL_KEY_RE = /^(sk-ant-|sk-)[A-Za-z0-9_-]+$/;
   var PANEL_BASE_URL_RE = /^https?:\/\/[^\s]+$/i;
+  // The same conservative spec the preload and main enforce; checked here only
+  // so an invalid name never leaves the panel. The preload is the authority.
+  var PANEL_NPM_SPEC_RE = /^(?:@[A-Za-z0-9][A-Za-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._-]*(?:@[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
+  var PANEL_NPM_ALLOWED_RE = /^[@A-Za-z0-9._\/-]+$/;
+  var PANEL_MCP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+  var PANEL_MCP_TYPES = ["stdio", "http", "sse"];
+  var PANEL_SNIPPET_LIMIT = 50;
+  var PANEL_SNIPPET_KEYWORD_MAX = 32;
+  var PANEL_SNIPPET_CONTENT_MAX = 4000;
+  var PANEL_SNIPPET_KEYWORD_RE = /^[A-Za-z0-9_]{1,32}$/;
 
   function fill(template, params) {
     var out = String(template || "");
@@ -580,6 +941,51 @@
       folders: null,
       foldersLoaded: false,
       foldersError: "",
+      // Plugins: the registry list, the sidebar scan, and the install form.
+      plugins: [],
+      pluginsLoaded: false,
+      pluginsError: "",
+      pluginPending: Object.create(null),
+      pluginInstallMode: "local",
+      pluginNpmSpec: "",
+      pluginInstallError: "",
+      navPlugins: [],
+      navNote: "",
+      navNoteTone: "",
+      navBusy: false,
+      // MCP: config servers (env key names only), runtime reports, add form.
+      mcpServers: [],
+      mcpLoaded: false,
+      mcpError: "",
+      mcpEngine: "",
+      mcpPath: "",
+      mcpRuntime: Object.create(null),
+      mcpPending: Object.create(null),
+      mcpAddOpen: false,
+      mcpNewName: "",
+      mcpNewType: "stdio",
+      mcpNewCommand: "",
+      mcpNewArgs: "",
+      mcpNewUrl: "",
+      mcpAddError: "",
+      mcpReloading: false,
+      mcpNote: "",
+      mcpNoteTone: "",
+      // Text snippets: the stored list and the inline editor.
+      snippets: [],
+      snippetsLoaded: false,
+      snippetsError: "",
+      snippetFormOpen: false,
+      snippetEditId: "",
+      snippetKeyword: "",
+      snippetContent: "",
+      snippetQuery: "",
+      snippetPending: false,
+      // The latest intended whole document and a one-slot coalescer: a burst
+      // of edits becomes at most one extra write after the one in flight.
+      snippetWriteDoc: null,
+      snippetWriting: false,
+      snippetQueued: null,
       // One in-panel dialog at a time (no native prompt/confirm).
       dialog: null,
       dialogReturn: "",
@@ -727,6 +1133,146 @@
       return out;
     }
 
+    function normalizePlugins(raw) {
+      var out = [];
+      var seen = Object.create(null);
+      if (!Array.isArray(raw)) return out;
+      for (var i = 0; i < raw.length; i++) {
+        var row = raw[i];
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        var name = textValue(row.name);
+        if (!name || seen[name] || /[\u0000-\u001F\u007F]/.test(name)) continue;
+        seen[name] = true;
+        out.push({
+          name: name,
+          version: textValue(row.version),
+          source: textValue(row.source),
+          enabled: row.enabled === true,
+          description: textValue(row.description),
+          mcpCount: typeof row.mcpCount === "number" && row.mcpCount > 0 ? row.mcpCount : 0,
+          hooksCount: typeof row.hooksCount === "number" && row.hooksCount > 0 ? row.hooksCount : 0,
+        });
+        if (out.length >= 200) break;
+      }
+      return out;
+    }
+
+    function normalizeNavPlugins(raw) {
+      var out = [];
+      var seen = Object.create(null);
+      if (!Array.isArray(raw)) return out;
+      for (var i = 0; i < raw.length; i++) {
+        var row = raw[i];
+        if (!row || typeof row !== "object") continue;
+        var id = textValue(row.id);
+        if (!id || seen[id]) continue;
+        seen[id] = true;
+        out.push({ id: id, dirPath: textValue(row.dirPath) });
+        if (out.length >= 200) break;
+      }
+      return out;
+    }
+
+    function normalizeMcpServers(raw) {
+      var out = [];
+      var seen = Object.create(null);
+      if (!Array.isArray(raw)) return out;
+      for (var i = 0; i < raw.length; i++) {
+        var row = raw[i];
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        var name = textValue(row.name);
+        if (!name || seen[name] || /[\u0000-\u001F\u007F]/.test(name)) continue;
+        seen[name] = true;
+        var args = [];
+        if (Array.isArray(row.args)) {
+          for (var j = 0; j < row.args.length && args.length < 32; j++) {
+            var arg = textValue(row.args[j]);
+            if (arg) args.push(arg);
+          }
+        }
+        out.push({
+          name: name,
+          type: row.type === "http" || row.type === "sse" ? row.type : "stdio",
+          command: textValue(row.command),
+          args: args,
+          url: textValue(row.url),
+          disabled: row.disabled === true,
+          envKeys: normalizeKeyNames(row.envKeys),
+          headerKeys: normalizeKeyNames(row.headerKeys),
+        });
+        if (out.length >= 200) break;
+      }
+      return out;
+    }
+
+    // Environment and header *names* only. The bridge never sends values, and
+    // this boundary would drop them if another build did.
+    function normalizeKeyNames(raw) {
+      var out = [];
+      if (!Array.isArray(raw)) return out;
+      for (var i = 0; i < raw.length; i++) {
+        var key = textValue(raw[i]);
+        if (!key || !/^[A-Za-z_][A-Za-z0-9_.-]{0,99}$/.test(key)) continue;
+        out.push(key);
+        if (out.length >= 50) break;
+      }
+      return out;
+    }
+
+    function normalizeMcpRuntime(raw) {
+      var out = Object.create(null);
+      var rows = raw && typeof raw === "object" && Array.isArray(raw.startup) ? raw.startup : [];
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (!row || typeof row !== "object") continue;
+        var name = textValue(row.serverName);
+        var status = row.status;
+        if (!name || out[name]) continue;
+        if (status !== "starting" && status !== "ready" &&
+          status !== "failed" && status !== "cancelled") continue;
+        out[name] = {
+          status: status,
+          failureReason: textValue(row.failureReason),
+        };
+      }
+      return out;
+    }
+
+    function normalizeSnippets(raw) {
+      var out = [];
+      var seenIds = Object.create(null);
+      var seenKeywords = Object.create(null);
+      if (!Array.isArray(raw)) return out;
+      for (var i = 0; i < raw.length; i++) {
+        var row = raw[i];
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        var id = textValue(row.id);
+        var keyword = snippetKeyword(row.keyword);
+        var content = typeof row.content === "string" ? row.content.trim() : "";
+        if (!id || seenIds[id] || !keyword || !content) continue;
+        if (!PANEL_SNIPPET_KEYWORD_RE.test(keyword)) continue;
+        var lower = keyword.toLowerCase();
+        if (seenKeywords[lower]) continue;
+        if (content.length > PANEL_SNIPPET_CONTENT_MAX) continue;
+        seenIds[id] = true;
+        seenKeywords[lower] = true;
+        // Unknown fields survive an edit: they are copied back verbatim.
+        var next = {};
+        var keys = Object.keys(row);
+        for (var j = 0; j < keys.length; j++) {
+          if (keys[j] === "id" || keys[j] === "keyword" || keys[j] === "content") continue;
+          if (keys[j] === "__proto__" || keys[j] === "constructor" || keys[j] === "prototype") continue;
+          next[keys[j]] = row[keys[j]];
+        }
+        next.id = id;
+        next.keyword = keyword;
+        next.content = content;
+        out.push(next);
+        if (out.length >= PANEL_SNIPPET_LIMIT) break;
+      }
+      return out;
+    }
+
     function normalizeModels(rows) {
       var out = [];
       var seen = Object.create(null);
@@ -844,6 +1390,44 @@
       return !!(apiObject && typeof apiObject.getAllowedFolders === "function" &&
         typeof apiObject.forgetAllowedFolder === "function" &&
         typeof apiObject.grantAllowedFolder === "function");
+    }
+    function canPluginRead() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.pluginList === "function");
+    }
+    function canPluginWrite() {
+      var apiObject = bridge();
+      return !!(canPluginRead() && typeof apiObject.pluginSetEnabled === "function" &&
+        typeof apiObject.pluginUninstall === "function" &&
+        typeof apiObject.pluginInstallNpm === "function" &&
+        typeof apiObject.pluginInstallLocal === "function");
+    }
+    function canNavWrite() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.pluginNavList === "function" &&
+        typeof apiObject.pluginNavReload === "function");
+    }
+    function canMcpRead() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.mcpList === "function");
+    }
+    function canMcpWrite() {
+      var apiObject = bridge();
+      return !!(canMcpRead() && typeof apiObject.mcpSetEnabled === "function" &&
+        typeof apiObject.mcpAdd === "function" &&
+        typeof apiObject.mcpRemove === "function");
+    }
+    function canMcpReload() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.mcpReload === "function");
+    }
+    function canSnippetRead() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.loadSnippets === "function");
+    }
+    function canSnippetWrite() {
+      var apiObject = bridge();
+      return !!(canSnippetRead() && typeof apiObject.saveSnippets === "function");
     }
 
     function errorText(err) {
@@ -1963,6 +2547,830 @@
       return made.row;
     }
 
+    // ── Plugins ──────────────────────────────────────────────────────────────
+    function tagNode(text, tone) {
+      var tag = document.createElement("span");
+      tag.className = "tag";
+      tag.setAttribute("data-tone", tone || "muted");
+      tag.textContent = text;
+      return tag;
+    }
+
+    function pluginTone(source) {
+      if (source.indexOf("local:") === 0) return "ok";
+      if (source.indexOf("npm:") === 0) return "accent";
+      return "muted";
+    }
+
+    function pluginSourceLabel(source) {
+      var copy = t();
+      if (source.indexOf("local:") === 0) return copy.pluginSourceLocal + " · " + source.slice(6);
+      if (source.indexOf("npm:") === 0) return copy.pluginSourceNpm + " · " + source.slice(4);
+      return source || copy.pluginSourceExternal;
+    }
+
+    function pluginSourceTag(source) {
+      var copy = t();
+      if (source.indexOf("local:") === 0) return copy.pluginSourceLocal;
+      if (source.indexOf("npm:") === 0) return copy.pluginSourceNpm;
+      return copy.pluginSourceExternal;
+    }
+
+    function pluginRow(plugin) {
+      var copy = t();
+      var domId = safeDomId(plugin.name);
+      var pendingToggle = !!state.pluginPending["toggle:" + plugin.name];
+      var pendingDelete = !!state.pluginPending["delete:" + plugin.name];
+      var row = document.createElement("div");
+      row.className = "item-row";
+      if (!plugin.enabled) row.classList.add("is-off");
+
+      row.appendChild(switchControl(plugin.name,
+        "plugin-toggle-" + domId, plugin.enabled,
+        function (next) { togglePlugin(plugin.name, next); },
+        !canPluginWrite() || pendingToggle || pendingDelete,
+        copy.on, copy.off));
+
+      var main = document.createElement("div");
+      main.className = "item-main";
+      var line = document.createElement("div");
+      line.className = "item-line";
+      var name = document.createElement("span");
+      name.className = "item-name";
+      name.textContent = plugin.name;
+      line.appendChild(name);
+      if (plugin.version) {
+        var version = document.createElement("span");
+        version.className = "item-version";
+        version.textContent = plugin.version;
+        line.appendChild(version);
+      }
+      line.appendChild(tagNode(pluginSourceTag(plugin.source), pluginTone(plugin.source)));
+      main.appendChild(line);
+
+      var meta = document.createElement("div");
+      meta.className = "item-meta";
+      meta.textContent = plugin.description || pluginSourceLabel(plugin.source);
+      meta.title = pluginSourceLabel(plugin.source);
+      main.appendChild(meta);
+      if (plugin.mcpCount || plugin.hooksCount) {
+        var counts = document.createElement("div");
+        counts.className = "item-meta";
+        var bits = [];
+        if (plugin.mcpCount) bits.push("MCP " + plugin.mcpCount);
+        if (plugin.hooksCount) bits.push("hooks " + plugin.hooksCount);
+        counts.textContent = bits.join(" · ");
+        main.appendChild(counts);
+      }
+      row.appendChild(main);
+
+      var actions = document.createElement("div");
+      actions.className = "item-actions";
+      var remove = smallButton("plugin-remove-" + domId, copy.pluginUninstall, "is-danger", function () {
+        openDialog({ kind: "delete-plugin", name: plugin.name, error: "" },
+          "dialogConfirm");
+      });
+      remove.disabled = !canPluginWrite() || pendingDelete || pendingToggle;
+      actions.appendChild(remove);
+      row.appendChild(actions);
+      return row;
+    }
+
+    function pluginListRow() {
+      var copy = t();
+      var made = makeRow(copy.pluginInstalled);
+      if (!state.pluginsLoaded) {
+        made.control.appendChild(readOnlyValue(
+          state.pluginsError || copy.missing, { missing: true, title: state.pluginsError }));
+        return made.row;
+      }
+      if (state.pluginsError && !state.plugins.length) {
+        made.control.appendChild(noteNode(state.pluginsError, "error"));
+      } else if (!state.plugins.length) {
+        made.control.appendChild(noteNode(copy.pluginNone, ""));
+      } else {
+        var list = document.createElement("div");
+        list.className = "item-list";
+        for (var i = 0; i < state.plugins.length; i++) {
+          list.appendChild(pluginRow(state.plugins[i]));
+        }
+        made.control.appendChild(list);
+      }
+      made.control.appendChild(noteNode(copy.pluginsHint, ""));
+      return made.row;
+    }
+
+    function pluginInstallRow() {
+      var copy = t();
+      var made = makeRow(copy.pluginInstall);
+      var writable = canPluginWrite();
+      var pending = !!state.pluginPending.install;
+
+      made.control.appendChild(segmented(
+        copy.pluginInstall, "pluginMode",
+        [
+          { id: "local", label: copy.pluginInstallLocal },
+          { id: "npm", label: copy.pluginInstallNpm },
+        ],
+        state.pluginInstallMode,
+        function (mode) {
+          state.pluginInstallMode = mode === "npm" ? "npm" : "local";
+          state.pluginInstallError = "";
+          state.focusKey = "plugin-mode-" + state.pluginInstallMode;
+          render();
+        },
+        { canWrite: writable && !pending }));
+
+      if (state.pluginInstallMode === "local") {
+        var line = document.createElement("div");
+        line.className = "inline-line";
+        var choose = document.createElement("button");
+        choose.className = "action";
+        choose.id = "plugin-install-local";
+        choose.type = "button";
+        choose.textContent = copy.pluginChooseFolder;
+        choose.disabled = !writable || pending;
+        choose.addEventListener("click", function (event) {
+          event.preventDefault();
+          installPluginLocal();
+        });
+        line.appendChild(choose);
+        line.appendChild(noteNode(copy.pluginLocalHint, ""));
+        made.control.appendChild(line);
+      } else {
+        var grid = document.createElement("div");
+        grid.className = "form-grid";
+        var field = document.createElement("label");
+        field.className = "form-field";
+        var caption = document.createElement("span");
+        caption.className = "form-caption";
+        caption.textContent = copy.pluginInstallNpm;
+        var input = document.createElement("input");
+        input.className = "control";
+        input.id = "plugin-npm-spec";
+        input.type = "text";
+        input.spellcheck = false;
+        input.autocomplete = "off";
+        input.placeholder = copy.pluginNpmPlaceholder;
+        input.value = state.pluginNpmSpec;
+        input.disabled = !writable || pending;
+        input.addEventListener("input", function () {
+          state.pluginNpmSpec = input.value;
+          state.pluginInstallError = "";
+        });
+        input.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            installPluginNpm();
+          }
+        });
+        field.appendChild(caption);
+        field.appendChild(input);
+        grid.appendChild(field);
+        made.control.appendChild(grid);
+
+        var npmLine = document.createElement("div");
+        npmLine.className = "inline-line";
+        var install = document.createElement("button");
+        install.className = "action";
+        install.id = "plugin-install-npm";
+        install.type = "button";
+        install.textContent = copy.pluginInstall;
+        install.disabled = !writable || pending;
+        install.addEventListener("click", function (event) {
+          event.preventDefault();
+          installPluginNpm();
+        });
+        npmLine.appendChild(install);
+        npmLine.appendChild(noteNode(copy.pluginNpmHint, ""));
+        made.control.appendChild(npmLine);
+      }
+      if (state.pluginInstallError) {
+        made.control.appendChild(noteNode(state.pluginInstallError, "error"));
+      }
+      return made.row;
+    }
+
+    function pluginNavRow() {
+      var copy = t();
+      var made = makeRow(copy.pluginNav);
+      var line = document.createElement("div");
+      line.className = "inline-line";
+      var reload = document.createElement("button");
+      reload.className = "action";
+      reload.id = "plugin-nav-reload";
+      reload.type = "button";
+      reload.textContent = copy.pluginNavReload;
+      reload.disabled = !canNavWrite() || state.navBusy;
+      reload.addEventListener("click", function (event) {
+        event.preventDefault();
+        queueNavReload();
+      });
+      line.appendChild(reload);
+      line.appendChild(noteNode(state.navNote || copy.pluginNavHint,
+        state.navNote ? state.navNoteTone : ""));
+      made.control.appendChild(line);
+      return made.row;
+    }
+
+    // ── MCP ──────────────────────────────────────────────────────────────────
+    function mcpSummary(server) {
+      if (server.url) return server.url;
+      var parts = [server.command].concat(server.args || []);
+      var text = parts.join(" ").trim();
+      return text.length > 80 ? text.slice(0, 77) + "…" : text;
+    }
+
+    function mcpStatusLabel(status) {
+      var copy = t();
+      if (status === "ready") return copy.mcpStatusReady;
+      if (status === "failed") return copy.mcpStatusFailed;
+      if (status === "cancelled") return copy.mcpStatusCancelled;
+      return copy.mcpStatusStarting;
+    }
+
+    function mcpStatusTone(status) {
+      if (status === "ready") return "ok";
+      if (status === "failed") return "error";
+      if (status === "starting") return "warn";
+      return "muted";
+    }
+
+    function mcpServerRow(server) {
+      var copy = t();
+      var domId = safeDomId(server.name);
+      var pendingToggle = !!state.mcpPending["toggle:" + server.name];
+      var pendingRemove = !!state.mcpPending["remove:" + server.name];
+      var runtime = state.mcpRuntime[server.name];
+      var row = document.createElement("div");
+      row.className = "item-row";
+      if (server.disabled) row.classList.add("is-off");
+
+      row.appendChild(switchControl(server.name,
+        "mcp-toggle-" + domId, !server.disabled,
+        function (next) { toggleMcp(server.name, next); },
+        !canMcpWrite() || pendingToggle || pendingRemove,
+        copy.on, copy.off));
+
+      var main = document.createElement("div");
+      main.className = "item-main";
+      var line = document.createElement("div");
+      line.className = "item-line";
+      var name = document.createElement("span");
+      name.className = "item-name";
+      name.textContent = server.name;
+      line.appendChild(name);
+      line.appendChild(tagNode(server.type,
+        server.type === "http" ? "warn" : server.type === "sse" ? "ok" : "accent"));
+      // A disabled server is not started, so an older report would contradict
+      // the switch. Silence is not success: no pill until the engine speaks.
+      if (!server.disabled && runtime) {
+        line.appendChild(tagNode(mcpStatusLabel(runtime.status), mcpStatusTone(runtime.status)));
+      }
+      main.appendChild(line);
+
+      var meta = document.createElement("div");
+      meta.className = "item-meta is-code";
+      meta.textContent = mcpSummary(server) || copy.missing;
+      meta.title = mcpSummary(server);
+      main.appendChild(meta);
+
+      if (server.envKeys.length) {
+        var env = document.createElement("div");
+        env.className = "item-meta";
+        env.textContent = fill(copy.mcpEnvKeys, { keys: server.envKeys.join(", ") });
+        main.appendChild(env);
+      }
+      if (server.headerKeys.length) {
+        var headers = document.createElement("div");
+        headers.className = "item-meta";
+        headers.textContent = fill(copy.mcpHeaderKeys, { keys: server.headerKeys.join(", ") });
+        main.appendChild(headers);
+      }
+      row.appendChild(main);
+
+      var actions = document.createElement("div");
+      actions.className = "item-actions";
+      var remove = smallButton("mcp-remove-" + domId, copy.delete, "is-danger", function () {
+        openDialog({ kind: "remove-mcp", name: server.name, error: "" }, "dialogConfirm");
+      });
+      remove.disabled = !canMcpWrite() || pendingRemove || pendingToggle;
+      actions.appendChild(remove);
+      row.appendChild(actions);
+      return row;
+    }
+
+    function mcpListRow() {
+      var copy = t();
+      var made = makeRow(copy.mcpServerName);
+      if (!state.mcpLoaded) {
+        made.control.appendChild(readOnlyValue(
+          state.mcpError || copy.missing, { missing: true, title: state.mcpError }));
+        return made.row;
+      }
+      if (state.mcpError && !state.mcpServers.length) {
+        made.control.appendChild(noteNode(state.mcpError, "error"));
+      } else if (!state.mcpServers.length) {
+        made.control.appendChild(noteNode(copy.mcpNone, ""));
+      } else {
+        var list = document.createElement("div");
+        list.className = "item-list";
+        for (var i = 0; i < state.mcpServers.length; i++) {
+          list.appendChild(mcpServerRow(state.mcpServers[i]));
+        }
+        made.control.appendChild(list);
+      }
+      var add = smallButton("mcp-add-open", copy.mcpAdd, "", function () {
+        state.mcpAddOpen = !state.mcpAddOpen;
+        state.mcpAddError = "";
+        state.focusKey = state.mcpAddOpen ? "mcp-new-name" : "mcp-add-open";
+        render();
+      });
+      add.disabled = !canMcpWrite() || !state.mcpLoaded;
+      made.control.appendChild(add);
+      made.control.appendChild(noteNode(copy.mcpHint, ""));
+      made.control.appendChild(noteNode(copy.mcpSecretsNote, ""));
+      return made.row;
+    }
+
+    function mcpConfigRow() {
+      var copy = t();
+      var made = makeRow(copy.mcpConfigPath);
+      made.control.appendChild(readOnlyValue(state.mcpPath || copy.missing, {
+        missing: !state.mcpPath, path: true, title: state.mcpPath,
+      }));
+      if (state.mcpEngine) {
+        made.control.appendChild(noteNode(state.mcpEngine, ""));
+      }
+      return made.row;
+    }
+
+    function mcpAddRow() {
+      var copy = t();
+      var made = makeRow(copy.mcpAddTitle);
+      var writable = canMcpWrite() && !state.mcpPending.add;
+      var grid = document.createElement("div");
+      grid.className = "form-grid";
+
+      function captionField(labelText, input) {
+        var wrap = document.createElement("label");
+        wrap.className = "form-field";
+        var caption = document.createElement("span");
+        caption.className = "form-caption";
+        caption.textContent = labelText;
+        wrap.appendChild(caption);
+        wrap.appendChild(input);
+        return wrap;
+      }
+
+      var nameInput = document.createElement("input");
+      nameInput.className = "control";
+      nameInput.id = "mcp-new-name";
+      nameInput.type = "text";
+      nameInput.spellcheck = false;
+      nameInput.placeholder = copy.mcpNamePlaceholder;
+      nameInput.value = state.mcpNewName;
+      nameInput.disabled = !writable;
+      nameInput.addEventListener("input", function () {
+        state.mcpNewName = nameInput.value;
+        state.mcpAddError = "";
+      });
+      nameInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.isComposing) {
+          event.preventDefault();
+          submitMcpAdd();
+        }
+      });
+      grid.appendChild(captionField(copy.mcpNamePlaceholder, nameInput));
+
+      grid.appendChild(segmented(
+        copy.mcpAddTitle, "mcpType",
+        [
+          { id: "stdio", label: "stdio" },
+          { id: "http", label: "http" },
+          { id: "sse", label: "sse" },
+        ],
+        state.mcpNewType,
+        function (type) {
+          state.mcpNewType = PANEL_MCP_TYPES.indexOf(type) !== -1 ? type : "stdio";
+          state.mcpAddError = "";
+          state.focusKey = "mcpType-" + state.mcpNewType;
+          render();
+        },
+        { canWrite: writable }));
+
+      if (state.mcpNewType === "stdio") {
+        var commandInput = document.createElement("input");
+        commandInput.className = "control";
+        commandInput.id = "mcp-new-command";
+        commandInput.type = "text";
+        commandInput.spellcheck = false;
+        commandInput.placeholder = copy.mcpCommand;
+        commandInput.value = state.mcpNewCommand;
+        commandInput.disabled = !writable;
+        commandInput.addEventListener("input", function () {
+          state.mcpNewCommand = commandInput.value;
+          state.mcpAddError = "";
+        });
+        commandInput.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            submitMcpAdd();
+          }
+        });
+        grid.appendChild(captionField(copy.mcpCommand, commandInput));
+
+        var argsInput = document.createElement("input");
+        argsInput.className = "control";
+        argsInput.id = "mcp-new-args";
+        argsInput.type = "text";
+        argsInput.spellcheck = false;
+        argsInput.placeholder = copy.mcpArgsHint;
+        argsInput.value = state.mcpNewArgs;
+        argsInput.disabled = !writable;
+        argsInput.addEventListener("input", function () {
+          state.mcpNewArgs = argsInput.value;
+          state.mcpAddError = "";
+        });
+        argsInput.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            submitMcpAdd();
+          }
+        });
+        grid.appendChild(captionField(copy.mcpArgsHint, argsInput));
+      } else {
+        var urlInput = document.createElement("input");
+        urlInput.className = "control";
+        urlInput.id = "mcp-new-url";
+        urlInput.type = "text";
+        urlInput.spellcheck = false;
+        urlInput.placeholder = "https://example.com/mcp";
+        urlInput.value = state.mcpNewUrl;
+        urlInput.disabled = !writable;
+        urlInput.addEventListener("input", function () {
+          state.mcpNewUrl = urlInput.value;
+          state.mcpAddError = "";
+        });
+        urlInput.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            submitMcpAdd();
+          }
+        });
+        grid.appendChild(captionField(copy.mcpUrlRequired, urlInput));
+      }
+      made.control.appendChild(grid);
+
+      var line = document.createElement("div");
+      line.className = "inline-line";
+      var add = document.createElement("button");
+      add.className = "action";
+      add.id = "mcp-add-submit";
+      add.type = "button";
+      add.textContent = state.mcpPending.add ? copy.mcpAdd : copy.mcpAdd;
+      add.disabled = !writable;
+      add.addEventListener("click", function (event) {
+        event.preventDefault();
+        submitMcpAdd();
+      });
+      var cancel = smallButton("mcp-add-cancel", copy.mcpCancel, "", function () {
+        state.mcpAddOpen = false;
+        state.mcpAddError = "";
+        state.focusKey = "mcp-add-open";
+        render();
+      });
+      cancel.disabled = !!state.mcpPending.add;
+      line.appendChild(add);
+      line.appendChild(cancel);
+      made.control.appendChild(line);
+
+      if (state.mcpAddError) {
+        made.control.appendChild(noteNode(state.mcpAddError, "error"));
+      }
+      return made.row;
+    }
+
+    function mcpReloadRow() {
+      var copy = t();
+      var made = makeRow(copy.mcpReload);
+      var line = document.createElement("div");
+      line.className = "inline-line";
+      var reload = document.createElement("button");
+      reload.className = "action";
+      reload.id = "mcp-reload";
+      reload.type = "button";
+      reload.textContent = state.mcpReloading ? copy.mcpReloading : copy.mcpReload;
+      reload.disabled = !canMcpReload() || state.mcpReloading;
+      reload.addEventListener("click", function (event) {
+        event.preventDefault();
+        reloadMcp();
+      });
+      line.appendChild(reload);
+      line.appendChild(noteNode(state.mcpNote || copy.mcpReloadOk,
+        state.mcpNote ? state.mcpNoteTone : ""));
+      made.control.appendChild(line);
+      return made.row;
+    }
+
+    // ── Snippets ─────────────────────────────────────────────────────────────
+    function snippetKeyword(value) {
+      return typeof value === "string" ? value.replace(/\s+/g, "").trim() : "";
+    }
+
+    function snippetPreview(content) {
+      return String(content || "").replace(/\s+/g, " ").trim();
+    }
+
+    function snippetRefusalText(code, detail) {
+      var copy = t();
+      if (code === "keyword_empty") return copy.snippetsEmptyKeyword;
+      if (code === "keyword_too_long") {
+        return fill(copy.snippetsKeywordTooLong, { max: PANEL_SNIPPET_KEYWORD_MAX });
+      }
+      if (code === "keyword_invalid") return copy.snippetsKeywordInvalid;
+      if (code === "keyword_duplicate") return copy.snippetsKeywordDuplicate;
+      if (code === "content_empty") return copy.snippetsContentEmpty;
+      if (code === "content_too_long") {
+        return fill(copy.snippetsContentTooLong, { max: PANEL_SNIPPET_CONTENT_MAX });
+      }
+      if (code === "limit") return fill(copy.snippetsLimit, { max: PANEL_SNIPPET_LIMIT });
+      if (code === "malformed") return copy.snippetsMalformed;
+      if (code === "unconfirmed") return copy.snippetsSaveFailed;
+      if (detail) return String(detail).slice(0, 200);
+      return copy.saveFailed;
+    }
+
+    function snippetDraft() {
+      var keyword = snippetKeyword(state.snippetKeyword);
+      var content = state.snippetContent.trim();
+      if (!keyword) return { ok: false, code: "keyword_empty" };
+      if (keyword.length > PANEL_SNIPPET_KEYWORD_MAX) {
+        return { ok: false, code: "keyword_too_long" };
+      }
+      if (!PANEL_SNIPPET_KEYWORD_RE.test(keyword)) {
+        return { ok: false, code: "keyword_invalid" };
+      }
+      var existing = snippetBaseList();
+      var lower = keyword.toLowerCase();
+      for (var i = 0; i < existing.length; i++) {
+        var row = existing[i];
+        if (row.id === state.snippetEditId) continue;
+        if (String(row.keyword).toLowerCase() === lower) {
+          return { ok: false, code: "keyword_duplicate" };
+        }
+      }
+      if (!state.snippetEditId && existing.length >= PANEL_SNIPPET_LIMIT) {
+        return { ok: false, code: "limit" };
+      }
+      if (!content) return { ok: false, code: "content_empty" };
+      if (content.length > PANEL_SNIPPET_CONTENT_MAX) {
+        return { ok: false, code: "content_too_long" };
+      }
+      return { ok: true, keyword: keyword, content: content };
+    }
+
+    function newSnippetId() {
+      return "snip-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    }
+
+    function snippetRow(snippet) {
+      var copy = t();
+      var domId = safeDomId(snippet.id);
+      var row = document.createElement("div");
+      row.className = "item-row";
+      var main = document.createElement("div");
+      main.className = "item-main";
+      var keyword = document.createElement("div");
+      keyword.className = "snippet-keyword";
+      keyword.textContent = "::" + snippet.keyword;
+      main.appendChild(keyword);
+      var preview = document.createElement("div");
+      preview.className = "item-meta";
+      preview.textContent = snippetPreview(snippet.content);
+      preview.title = snippetPreview(snippet.content);
+      main.appendChild(preview);
+      row.appendChild(main);
+
+      var actions = document.createElement("div");
+      actions.className = "item-actions";
+      var edit = smallButton("snippet-edit-" + domId, copy.edit, "", function () {
+        state.snippetEditId = snippet.id;
+        state.snippetKeyword = snippet.keyword;
+        state.snippetContent = snippet.content;
+        state.snippetFormOpen = false;
+        state.focusKey = "snippet-keyword";
+        render();
+      });
+      edit.disabled = !canSnippetWrite();
+      actions.appendChild(edit);
+      var remove = smallButton("snippet-delete-" + domId, copy.delete, "is-danger", function () {
+        openDialog({ kind: "delete-snippet", id: snippet.id, keyword: snippet.keyword, error: "" },
+          "dialogConfirm");
+      });
+      remove.disabled = !canSnippetWrite();
+      actions.appendChild(remove);
+      row.appendChild(actions);
+      return row;
+    }
+
+    function snippetFormRow() {
+      var copy = t();
+      var editing = !!state.snippetEditId;
+      var made = makeRow(editing ? copy.snippetsEdit : copy.snippetsAdd);
+      // Editable while a save is in flight: the next submit replaces the queued
+      // document instead of appending a second write.
+      var writable = canSnippetWrite();
+      var draft = snippetDraft();
+      var typed = state.snippetKeyword.trim().length > 0 || state.snippetContent.trim().length > 0;
+      var refusal = !draft.ok && typed ? draft : null;
+
+      var grid = document.createElement("div");
+      grid.className = "form-grid";
+
+      var keywordField = document.createElement("label");
+      keywordField.className = "form-field";
+      var keywordCaption = document.createElement("span");
+      keywordCaption.className = "form-caption";
+      keywordCaption.textContent = copy.snippetsKeyword;
+      var keywordInput = document.createElement("input");
+      keywordInput.className = "control";
+      keywordInput.id = "snippet-keyword";
+      keywordInput.type = "text";
+      keywordInput.spellcheck = false;
+      keywordInput.autocomplete = "off";
+      keywordInput.placeholder = copy.snippetsKeywordPlaceholder;
+      keywordInput.value = state.snippetKeyword;
+      keywordInput.disabled = !writable;
+      keywordInput.addEventListener("input", function () {
+        state.snippetKeyword = keywordInput.value;
+        state.snippetFormOpen = true;
+        // The trigger preview, counter and Save gate are derived from this
+        // value, so the row repaints while it is typed.
+        state.focusKey = "snippet-keyword";
+        render();
+      });
+      keywordInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.isComposing) {
+          event.preventDefault();
+          submitSnippet();
+        }
+      });
+      keywordField.appendChild(keywordCaption);
+      keywordField.appendChild(keywordInput);
+      grid.appendChild(keywordField);
+
+      var trigger = document.createElement("div");
+      trigger.className = "trigger-preview";
+      trigger.appendChild(noteNode(copy.snippetsTrigger, ""));
+      var chip = document.createElement("code");
+      var normalized = snippetKeyword(state.snippetKeyword);
+      chip.textContent = normalized ? "::" + normalized : "::";
+      trigger.appendChild(chip);
+      grid.appendChild(trigger);
+
+      var contentField = document.createElement("label");
+      contentField.className = "form-field";
+      var contentCaption = document.createElement("span");
+      contentCaption.className = "form-caption";
+      contentCaption.textContent = copy.snippetsContent;
+      var contentInput = document.createElement("textarea");
+      contentInput.className = "control textarea";
+      contentInput.id = "snippet-content";
+      contentInput.rows = 3;
+      contentInput.spellcheck = false;
+      contentInput.placeholder = copy.snippetsContentPlaceholder;
+      contentInput.value = state.snippetContent;
+      contentInput.disabled = !writable;
+      contentInput.addEventListener("input", function () {
+        state.snippetContent = contentInput.value;
+        state.snippetFormOpen = true;
+        state.focusKey = "snippet-content";
+        render();
+      });
+      contentField.appendChild(contentCaption);
+      contentField.appendChild(contentInput);
+      grid.appendChild(contentField);
+
+      var counter = document.createElement("div");
+      counter.className = "form-counter";
+      counter.textContent = fill(copy.snippetsContentCounter, {
+        count: String(state.snippetContent.trim().length),
+        max: String(PANEL_SNIPPET_CONTENT_MAX),
+      });
+      grid.appendChild(counter);
+      made.control.appendChild(grid);
+
+      if (refusal) {
+        made.control.appendChild(noteNode(snippetRefusalText(refusal.code), "error"));
+      }
+
+      var line = document.createElement("div");
+      line.className = "inline-line";
+      var save = document.createElement("button");
+      save.className = "action";
+      save.id = "snippet-save";
+      save.type = "button";
+      save.textContent = copy.snippetsSave;
+      save.disabled = !writable || !draft.ok;
+      save.title = draft.ok ? "" : snippetRefusalText(draft.code);
+      save.addEventListener("click", function (event) {
+        event.preventDefault();
+        submitSnippet();
+      });
+      var cancel = smallButton("snippet-cancel", copy.snippetsCancel, "", closeSnippetForm);
+      cancel.disabled = !!state.snippetWriting;
+      line.appendChild(save);
+      line.appendChild(cancel);
+      made.control.appendChild(line);
+      return made.row;
+    }
+
+    function snippetListRow() {
+      var copy = t();
+      var made = makeRow(copy.snippets);
+      if (!state.snippetsLoaded) {
+        made.control.appendChild(readOnlyValue(
+          state.snippetsError || copy.missing, { missing: true, title: state.snippetsError }));
+        return made.row;
+      }
+      if (state.snippetsError && !state.snippets.length) {
+        made.control.appendChild(noteNode(state.snippetsError, "error"));
+      }
+      var head = document.createElement("div");
+      head.className = "snippet-head";
+      head.appendChild(noteNode(copy.snippetsHint, ""));
+      var count = document.createElement("span");
+      count.className = "snippet-count";
+      count.textContent = fill(copy.snippetsCount, {
+        count: String(state.snippets.length),
+        max: String(PANEL_SNIPPET_LIMIT),
+      });
+      head.appendChild(count);
+      made.control.appendChild(head);
+
+      if (state.snippets.length > 6) {
+        var search = document.createElement("input");
+        search.className = "control";
+        search.id = "snippet-search";
+        search.type = "text";
+        search.spellcheck = false;
+        search.placeholder = copy.snippetsSearch;
+        search.setAttribute("aria-label", copy.snippetsSearch);
+        search.value = state.snippetQuery;
+        search.addEventListener("input", function () {
+          state.snippetQuery = search.value;
+          state.focusKey = "snippet-search";
+          render();
+        });
+        search.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            state.focusKey = "snippet-search";
+            render();
+          }
+        });
+        made.control.appendChild(search);
+      }
+
+      var query = state.snippetQuery.trim().toLowerCase();
+      var visible = [];
+      for (var i = 0; i < state.snippets.length; i++) {
+        var row = state.snippets[i];
+        if (row.id === state.snippetEditId) continue;
+        if (query &&
+          String(row.keyword).toLowerCase().indexOf(query) === -1 &&
+          String(row.content).toLowerCase().indexOf(query) === -1) continue;
+        visible.push(row);
+      }
+
+      if (state.snippets.length && !visible.length) {
+        made.control.appendChild(noteNode(copy.snippetsNoMatches, ""));
+      } else if (!state.snippets.length) {
+        made.control.appendChild(noteNode(copy.snippetsNone, ""));
+      } else {
+        var list = document.createElement("div");
+        list.className = "item-list";
+        for (var j = 0; j < visible.length; j++) list.appendChild(snippetRow(visible[j]));
+        made.control.appendChild(list);
+      }
+
+      if (!state.snippetFormOpen && !state.snippetEditId) {
+        var add = smallButton("snippet-add", copy.snippetsAdd, "", function () {
+          state.snippetFormOpen = true;
+          state.snippetEditId = "";
+          state.snippetKeyword = "";
+          state.snippetContent = "";
+          state.focusKey = "snippet-keyword";
+          render();
+        });
+        add.disabled = !canSnippetWrite() ||
+          state.snippets.length >= PANEL_SNIPPET_LIMIT;
+        made.control.appendChild(add);
+      }
+      return made.row;
+    }
+
     function appendSection(title, rows, index) {
       var section = makeSection(title, index);
       for (var i = 0; i < rows.length; i++) section.fields.appendChild(rows[i]);
@@ -1986,12 +3394,18 @@
         return copy.ruleTitleAllow;
       }
       if (dlg.kind === "add-dir") return copy.addDirectory;
+      if (dlg.kind === "delete-plugin") return copy.pluginUninstallTitle;
+      if (dlg.kind === "remove-mcp") return copy.mcpRemoveTitle;
+      if (dlg.kind === "delete-snippet") return copy.snippetsDeleteTitle;
       return copy.eyebrow;
     }
     function dialogBodyFor(dlg) {
       var copy = t();
       if (dlg.kind === "delete-key") return fill(copy.deleteKeyBody, { label: dlg.label });
       if (dlg.kind === "remove-folder") return fill(copy.removeFolderBody, { path: dlg.dir });
+      if (dlg.kind === "delete-plugin") return fill(copy.pluginUninstallBody, { name: dlg.name });
+      if (dlg.kind === "remove-mcp") return fill(copy.mcpRemoveBody, { name: dlg.name });
+      if (dlg.kind === "delete-snippet") return fill(copy.snippetsDeleteBody, { keyword: dlg.keyword });
       return "";
     }
     function dialogField(captionText, input, hint) {
@@ -2061,14 +3475,22 @@
       dialogErrorEl.textContent = dlg.error || "";
       dialogErrorEl.hidden = !dlg.error;
       dialogCancelEl.textContent = copy.cancel;
-      dialogConfirmEl.textContent = dlg.kind === "delete-key" ? copy.confirmDelete
+      dialogConfirmEl.textContent = dlg.kind === "delete-key"
+        || dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp"
+        || dlg.kind === "delete-snippet" ? copy.confirmDelete
         : dlg.kind === "remove-folder" ? copy.confirmRemove
           : dlg.kind === "edit-key" ? copy.save : copy.add;
       dialogConfirmEl.classList.toggle("is-danger",
-        dlg.kind === "delete-key" || dlg.kind === "remove-folder");
+        dlg.kind === "delete-key" || dlg.kind === "remove-folder" ||
+        dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp" ||
+        dlg.kind === "delete-snippet");
       var writable = dlg.kind === "delete-key" || dlg.kind === "edit-key"
         ? canPoolWrite()
-        : dlg.kind === "remove-folder" ? canFolderWrite() : canPermissionsWrite();
+        : dlg.kind === "remove-folder" ? canFolderWrite()
+          : dlg.kind === "delete-plugin" ? canPluginWrite()
+            : dlg.kind === "remove-mcp" ? canMcpWrite()
+              : dlg.kind === "delete-snippet" ? canSnippetWrite()
+                : canPermissionsWrite();
       dialogConfirmEl.disabled = !writable;
     }
 
@@ -2121,6 +3543,9 @@
       else if (dlg.kind === "add-rule") confirmAddRule(dlg);
       else if (dlg.kind === "add-dir") confirmAddDir(dlg);
       else if (dlg.kind === "remove-folder") confirmRemoveFolder(dlg);
+      else if (dlg.kind === "delete-plugin") confirmDeletePlugin(dlg);
+      else if (dlg.kind === "remove-mcp") confirmRemoveMcp(dlg);
+      else if (dlg.kind === "delete-snippet") confirmDeleteSnippet(dlg);
     }
 
     // ── Key pool actions ─────────────────────────────────────────────────────
@@ -2415,55 +3840,740 @@
       });
     }
 
+    // ── Plugin actions ───────────────────────────────────────────────────────
+    function pluginErrorText(result) {
+      if (result && typeof result.error === "string" && result.error) {
+        return result.error.slice(0, 200);
+      }
+      return t().saveFailed;
+    }
+
+    function applyPlugins(raw) {
+      state.plugins = normalizePlugins(raw);
+      state.pluginsLoaded = true;
+      state.pluginsError = "";
+    }
+
+    function loadPlugins() {
+      if (!canPluginRead()) return;
+      call("pluginList", []).then(function (result) {
+        if (state.closing) return;
+        if (result && result.ok === true) {
+          applyPlugins(result.plugins);
+        } else {
+          state.plugins = [];
+          state.pluginsLoaded = true;
+          state.pluginsError = result && typeof result.error === "string" && result.error
+            ? result.error.slice(0, 200) : t().pluginLoadFailed;
+        }
+        render();
+      }).catch(function (err) {
+        if (state.closing) return;
+        state.plugins = [];
+        state.pluginsLoaded = true;
+        state.pluginsError = errorText(err) || t().pluginLoadFailed;
+        render();
+      });
+    }
+
+    function panelNpmSpecOk(spec) {
+      if (!spec || spec.length > 214) return false;
+      if (/^[A-Za-z]:[\\/]/.test(spec) || /^(?:\\\\|\/\/)/.test(spec) ||
+        spec.charAt(0) === "/" || spec.charAt(0) === "~") return false;
+      if (spec.charAt(0) === "-" || spec.indexOf("..") !== -1 || /\s/.test(spec)) return false;
+      if (!PANEL_NPM_ALLOWED_RE.test(spec)) return false;
+      return PANEL_NPM_SPEC_RE.test(spec);
+    }
+
+    function npmReasonText(result) {
+      var copy = t();
+      if (result && result.reason === "invalid_package_name") return copy.pluginNpmInvalid;
+      if (result && result.reason === "npm_not_found") return copy.pluginNpmReasonNpm;
+      if (result && result.reason === "manifest_missing") return copy.pluginNpmReasonManifest;
+      if (result && result.reason === "install_failed") return copy.pluginNpmReasonFailed;
+      return result && result.detail ? String(result.detail).slice(0, 200) : copy.pluginNpmFailed;
+    }
+
+    function togglePlugin(name, enabled) {
+      var copy = t();
+      if (!canPluginWrite() || state.pluginPending["toggle:" + name]) return;
+      state.pluginPending["toggle:" + name] = true;
+      state.focusKey = "plugin-toggle-" + safeDomId(name);
+      enqueueOp("plugins", "plugins:toggle:" + name, function () {
+        return call("pluginSetEnabled", [name, enabled]);
+      }, function (result) {
+        delete state.pluginPending["toggle:" + name];
+        if (result && result.ok === true) {
+          applyPlugins(result.plugins);
+          // Success is the list's answer, not the request.
+          setNote(result.confirmed ? t().saved : copy.pluginToggleFailed,
+            result.confirmed ? "ok" : "error");
+        } else {
+          setNote(pluginErrorText(result), "error");
+          if (result && Array.isArray(result.plugins)) applyPlugins(result.plugins);
+          else loadPlugins();
+        }
+        render();
+      });
+      render();
+    }
+
+    function installPluginNpm() {
+      var copy = t();
+      if (!canPluginWrite() || state.pluginPending.install) return;
+      var spec = state.pluginNpmSpec.trim();
+      if (!panelNpmSpecOk(spec)) {
+        state.pluginInstallError = copy.pluginNpmInvalid;
+        state.focusKey = "plugin-npm-spec";
+        render();
+        return;
+      }
+      state.pluginPending.install = true;
+      state.pluginInstallError = "";
+      enqueueOp("plugins", "plugins:install:npm", function () {
+        return call("pluginInstallNpm", [spec]);
+      }, function (result) {
+        delete state.pluginPending.install;
+        if (result && result.ok === true && result.result && result.result.ok) {
+          applyPlugins(result.plugins);
+          if (result.confirmed) {
+            state.pluginNpmSpec = "";
+            state.pluginInstallError = "";
+            setNote(fill(copy.pluginNpmOk, { name: result.result.pluginName }), "ok");
+            queueNavReload();
+          } else {
+            state.pluginInstallError = copy.pluginNpmFailed;
+            setNote(copy.pluginNpmFailed, "error");
+          }
+        } else if (result && result.ok === true) {
+          applyPlugins(result.plugins);
+          state.pluginInstallError = fill(copy.pluginNpmRefused, {
+            reason: npmReasonText(result.result),
+          });
+          setNote(state.pluginInstallError, "error");
+        } else {
+          state.pluginInstallError = pluginErrorText(result);
+          setNote(state.pluginInstallError, "error");
+          if (result && Array.isArray(result.plugins)) applyPlugins(result.plugins);
+          else loadPlugins();
+        }
+        state.focusKey = "plugin-install-npm";
+        render();
+      });
+      render();
+    }
+
+    function installPluginLocal() {
+      var copy = t();
+      if (!canPluginWrite() || state.pluginPending.install) return;
+      state.pluginPending.install = true;
+      state.pluginInstallError = "";
+      enqueueOp("plugins", "plugins:install:local", function () {
+        return call("pluginInstallLocal", []);
+      }, function (result) {
+        delete state.pluginPending.install;
+        if (result && result.ok === true && result.cancelled === true) {
+          state.pluginInstallError = copy.pluginLocalCancelled;
+          setNote("", "");
+        } else if (result && result.ok === true && result.confirmed === true) {
+          applyPlugins(result.plugins);
+          state.pluginInstallError = "";
+          setNote(copy.pluginLocalOk, "ok");
+          queueNavReload();
+        } else {
+          state.pluginInstallError = result && typeof result.error === "string" && result.error
+            ? result.error.slice(0, 200) : copy.pluginLocalFailed;
+          setNote(state.pluginInstallError, "error");
+          if (result && Array.isArray(result.plugins)) applyPlugins(result.plugins);
+          else loadPlugins();
+        }
+        state.focusKey = "plugin-install-local";
+        render();
+      });
+      render();
+    }
+
+    function confirmDeletePlugin(dlg) {
+      var copy = t();
+      if (!canPluginWrite()) return;
+      state.pluginPending["delete:" + dlg.name] = true;
+      enqueueOp("plugins", "plugins:delete:" + dlg.name, function () {
+        return call("pluginUninstall", [dlg.name]);
+      }, function (result) {
+        delete state.pluginPending["delete:" + dlg.name];
+        if (result && result.ok === true && result.confirmed === true) {
+          applyPlugins(result.plugins);
+          if (state.dialog === dlg) {
+            state.dialog = null;
+            state.dialogReturn = "";
+          }
+          setNote(copy.pluginUninstalled, "ok");
+          queueNavReload();
+        } else if (result && result.ok === true) {
+          applyPlugins(result.plugins);
+          dlg.error = copy.pluginUninstallFailed;
+          setNote(dlg.error, "error");
+        } else {
+          dlg.error = pluginErrorText(result);
+          setNote(dlg.error, "error");
+          if (result && Array.isArray(result.plugins)) applyPlugins(result.plugins);
+          else loadPlugins();
+        }
+        render();
+      });
+      render();
+    }
+
+    function navChangedCount(before, after) {
+      var beforeMap = Object.create(null);
+      var afterMap = Object.create(null);
+      var i;
+      for (i = 0; i < before.length; i++) beforeMap[before[i].id] = before[i].dirPath;
+      for (i = 0; i < after.length; i++) afterMap[after[i].id] = after[i].dirPath;
+      var changed = 0;
+      for (i = 0; i < after.length; i++) {
+        var id = after[i].id;
+        if (!(id in beforeMap)) changed++;
+        else if (after[i].dirPath && beforeMap[id] && after[i].dirPath !== beforeMap[id]) changed++;
+      }
+      for (var key in beforeMap) {
+        if (!(key in afterMap)) changed++;
+      }
+      return changed;
+    }
+
+    function queueNavReload() {
+      var copy = t();
+      if (!canNavWrite() || state.navBusy) return;
+      state.navBusy = true;
+      enqueueOp("plugins", "plugins:nav", function () {
+        return call("pluginNavList", []).then(function (beforeAnswer) {
+          var before = beforeAnswer && beforeAnswer.ok === true
+            ? normalizeNavPlugins(beforeAnswer.plugins) : [];
+          return call("pluginNavReload", []).then(function (afterAnswer) {
+            return { before: before, afterAnswer: afterAnswer };
+          });
+        });
+      }, function (result) {
+        state.navBusy = false;
+        if (result && result.afterAnswer && result.afterAnswer.ok === true) {
+          var after = normalizeNavPlugins(result.afterAnswer.plugins);
+          state.navPlugins = after;
+          if (!after.length) {
+            state.navNote = copy.pluginNavNone;
+            state.navNoteTone = "";
+          } else {
+            var changed = navChangedCount(result.before, after);
+            state.navNote = changed
+              ? fill(copy.pluginNavChanged, { changed: changed, count: after.length })
+              : fill(copy.pluginNavUnchanged, { count: after.length });
+            state.navNoteTone = changed ? "ok" : "";
+          }
+        } else {
+          state.navNote = copy.pluginNavFailed;
+          state.navNoteTone = "error";
+        }
+        state.focusKey = "plugin-nav-reload";
+        render();
+      });
+      render();
+    }
+
+    // ── MCP actions ──────────────────────────────────────────────────────────
+    function applyMcp(result) {
+      state.mcpServers = normalizeMcpServers(result.servers);
+      state.mcpLoaded = true;
+      state.mcpError = "";
+      if (typeof result.engine === "string") state.mcpEngine = result.engine;
+      if (typeof result.path === "string") state.mcpPath = result.path;
+    }
+
+    function loadMcp() {
+      if (!canMcpRead()) return;
+      call("mcpList", []).then(function (result) {
+        if (state.closing) return;
+        if (result && result.ok === true) {
+          applyMcp(result);
+        } else {
+          state.mcpServers = [];
+          state.mcpLoaded = true;
+          state.mcpError = result && typeof result.error === "string" && result.error
+            ? result.error.slice(0, 200) : t().mcpLoadFailed;
+        }
+        render();
+      }).catch(function (err) {
+        if (state.closing) return;
+        state.mcpServers = [];
+        state.mcpLoaded = true;
+        state.mcpError = errorText(err) || t().mcpLoadFailed;
+        render();
+      });
+    }
+
+    function loadMcpRuntime() {
+      var apiObject = bridge();
+      if (!apiObject || typeof apiObject.mcpRuntimeStatus !== "function") return;
+      call("mcpRuntimeStatus", []).then(function (result) {
+        if (state.closing) return;
+        state.mcpRuntime = result && result.ok === true
+          ? normalizeMcpRuntime(result) : Object.create(null);
+        render();
+      }).catch(function () {
+        // Status is supplementary: the server list still stands.
+      });
+    }
+
+    function toggleMcp(name, enabled) {
+      var copy = t();
+      if (!canMcpWrite() || state.mcpPending["toggle:" + name]) return;
+      state.mcpPending["toggle:" + name] = true;
+      state.focusKey = "mcp-toggle-" + safeDomId(name);
+      enqueueOp("mcp", "mcp:toggle:" + name, function () {
+        return call("mcpSetEnabled", [name, enabled]);
+      }, function (result) {
+        delete state.mcpPending["toggle:" + name];
+        if (result && result.ok === true) {
+          if (Array.isArray(result.servers)) applyMcp(result);
+          else loadMcp();
+          if (result.confirmed) {
+            setNote(t().saved, "ok");
+          } else {
+            setNote(result.error ? String(result.error).slice(0, 200) : copy.mcpToggleFailed,
+              "error");
+          }
+        } else {
+          setNote(result && result.error ? String(result.error).slice(0, 200) : copy.saveFailed, "error");
+          if (result && Array.isArray(result.servers)) applyMcp(result);
+          else loadMcp();
+        }
+        render();
+      });
+      render();
+    }
+
+    function submitMcpAdd() {
+      var copy = t();
+      if (!canMcpWrite() || state.mcpPending.add) return;
+      var name = state.mcpNewName.trim();
+      if (!PANEL_MCP_NAME_RE.test(name)) {
+        state.mcpAddError = copy.mcpNameInvalid;
+        state.focusKey = "mcp-new-name";
+        render();
+        return;
+      }
+      for (var i = 0; i < state.mcpServers.length; i++) {
+        if (state.mcpServers[i].name === name) {
+          state.mcpAddError = copy.mcpNameExists;
+          state.focusKey = "mcp-new-name";
+          render();
+          return;
+        }
+      }
+      var type = state.mcpNewType;
+      if (PANEL_MCP_TYPES.indexOf(type) === -1) type = "stdio";
+      var config;
+      if (type === "stdio") {
+        var command = state.mcpNewCommand.trim();
+        if (!command) {
+          state.mcpAddError = copy.mcpCommandRequired;
+          state.focusKey = "mcp-new-command";
+          render();
+          return;
+        }
+        config = { type: "stdio", command: command };
+        var args = [];
+        var rawArgs = state.mcpNewArgs.split(",");
+        for (var j = 0; j < rawArgs.length; j++) {
+          var arg = rawArgs[j].trim();
+          if (arg) args.push(arg);
+        }
+        if (args.length) config.args = args;
+      } else {
+        var url = state.mcpNewUrl.trim();
+        if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+          state.mcpAddError = copy.mcpUrlRequired;
+          state.focusKey = "mcp-new-url";
+          render();
+          return;
+        }
+        config = { type: type, url: url };
+      }
+      state.mcpPending.add = true;
+      state.mcpAddError = "";
+      enqueueOp("mcp", "mcp:add", function () {
+        return call("mcpAdd", [name, type, config]);
+      }, function (result) {
+        delete state.mcpPending.add;
+        if (result && result.ok === true && result.success === true && result.confirmed === true) {
+          applyMcp(result);
+          state.mcpAddOpen = false;
+          state.mcpNewName = "";
+          state.mcpNewCommand = "";
+          state.mcpNewArgs = "";
+          state.mcpNewUrl = "";
+          state.mcpAddError = "";
+          setNote(copy.mcpAddOk, "ok");
+          state.focusKey = "mcp-add-open";
+        } else {
+          if (result && result.ok === true && Array.isArray(result.servers)) applyMcp(result);
+          else if (!result || result.ok !== true) loadMcp();
+          state.mcpAddError = result && result.error
+            ? String(result.error).slice(0, 200)
+            : copy.mcpAddFailed;
+          setNote(state.mcpAddError, "error");
+          state.focusKey = "mcp-add-submit";
+        }
+        render();
+      });
+      render();
+    }
+
+    function confirmRemoveMcp(dlg) {
+      var copy = t();
+      if (!canMcpWrite()) return;
+      state.mcpPending["remove:" + dlg.name] = true;
+      enqueueOp("mcp", "mcp:remove:" + dlg.name, function () {
+        return call("mcpRemove", [dlg.name]);
+      }, function (result) {
+        delete state.mcpPending["remove:" + dlg.name];
+        if (result && result.ok === true && result.confirmed === true) {
+          applyMcp(result);
+          if (state.dialog === dlg) {
+            state.dialog = null;
+            state.dialogReturn = "";
+          }
+          setNote(copy.mcpRemoved, "ok");
+        } else if (result && result.ok === true) {
+          applyMcp(result);
+          dlg.error = copy.mcpRemoveFailed;
+          setNote(dlg.error, "error");
+        } else {
+          dlg.error = result && result.error ? String(result.error).slice(0, 200) : copy.saveFailed;
+          setNote(dlg.error, "error");
+          if (result && Array.isArray(result.servers)) applyMcp(result);
+          else loadMcp();
+        }
+        render();
+      });
+      render();
+    }
+
+    function reloadMcp() {
+      var copy = t();
+      if (!canMcpReload() || state.mcpReloading) return;
+      state.mcpReloading = true;
+      state.mcpNote = "";
+      state.focusKey = "mcp-reload";
+      enqueueOp("mcp", "mcp:reload", function () {
+        return call("mcpReload", []);
+      }, function (result) {
+        state.mcpReloading = false;
+        if (result && result.ok === true) {
+          state.mcpNote = copy.mcpReloadOk;
+          state.mcpNoteTone = "ok";
+          setNote(copy.mcpReloadOk, "ok");
+          loadMcp();
+          loadMcpRuntime();
+        } else if (result && result.code === "no_engine") {
+          state.mcpNote = copy.mcpReloadNoEngine;
+          state.mcpNoteTone = "error";
+          setNote(copy.mcpReloadNoEngine, "error");
+        } else {
+          state.mcpNote = result && result.error
+            ? String(result.error).slice(0, 200) : copy.mcpReloadFailed;
+          state.mcpNoteTone = "error";
+          setNote(state.mcpNote, "error");
+        }
+        render();
+      });
+      render();
+    }
+
+    // ── Snippet actions ──────────────────────────────────────────────────────
+    function applySnippets(raw) {
+      state.snippets = normalizeSnippets(raw);
+      state.snippetsLoaded = true;
+      state.snippetsError = "";
+    }
+
+    function loadSnippetsList() {
+      if (!canSnippetRead()) return;
+      call("loadSnippets", []).then(function (result) {
+        if (state.closing) return;
+        if (result && result.ok === true) {
+          applySnippets(result.snippets);
+        } else {
+          state.snippets = [];
+          state.snippetsLoaded = true;
+          state.snippetsError = result && result.code === "malformed"
+            ? t().snippetsMalformed
+            : (result && result.error ? String(result.error).slice(0, 200) : t().snippetsLoadFailed);
+        }
+        render();
+      }).catch(function (err) {
+        if (state.closing) return;
+        state.snippets = [];
+        state.snippetsLoaded = true;
+        state.snippetsError = errorText(err) || t().snippetsLoadFailed;
+        render();
+      });
+    }
+
+    function resetSnippetForm() {
+      state.snippetFormOpen = false;
+      state.snippetEditId = "";
+      state.snippetKeyword = "";
+      state.snippetContent = "";
+    }
+
+    function closeSnippetForm() {
+      resetSnippetForm();
+      state.focusKey = "snippet-add";
+      render();
+    }
+
+    // The latest intended document: while a write is in flight, later edits
+    // build on the queued intent rather than on the not-yet-confirmed store.
+    function snippetBaseList() {
+      return Array.isArray(state.snippetWriteDoc) ? state.snippetWriteDoc : state.snippets;
+    }
+
+    function finishSnippetAction(action, dlg) {
+      var copy = t();
+      if (dlg) {
+        if (state.dialog === dlg) {
+          state.dialog = null;
+          state.dialogReturn = "";
+        }
+        state.focusKey = "snippet-add";
+      } else {
+        resetSnippetForm();
+        state.focusKey = "snippet-add";
+      }
+      setNote(action === "added" ? copy.snippetsAdded
+        : action === "updated" ? copy.snippetsUpdated : copy.snippetsDeleted, "ok");
+    }
+
+    function startSnippetWrite(next, action, dlg) {
+      state.snippetWriting = true;
+      state.snippetQueued = null;
+      enqueueOp("snippets", "snippets:save", function () {
+        return call("saveSnippets", [next]);
+      }, function (result) {
+        state.snippetWriting = false;
+        var ok = result && result.ok === true && Array.isArray(result.snippets);
+        if (ok) {
+          applySnippets(result.snippets);
+        } else {
+          var message = snippetRefusalText(result && result.code ? result.code : "",
+            result && result.error);
+          setNote(message, "error");
+          if (dlg) dlg.error = message;
+          if (result && Array.isArray(result.snippets)) applySnippets(result.snippets);
+          else loadSnippetsList();
+        }
+        // A burst becomes at most one extra write: the last queued document
+        // replaces every intermediate one.
+        var queued = state.snippetQueued;
+        state.snippetQueued = null;
+        if (queued) {
+          startSnippetWrite(queued.list, queued.action, queued.dlg);
+          return;
+        }
+        state.snippetPending = false;
+        state.snippetWriteDoc = null;
+        if (ok) finishSnippetAction(action, dlg);
+        render();
+      });
+      render();
+    }
+
+    function saveSnippetList(next, action, dlg) {
+      if (!canSnippetWrite()) return;
+      state.snippetWriteDoc = next;
+      state.snippetPending = true;
+      if (state.snippetWriting) {
+        state.snippetQueued = { list: next, action: action, dlg: dlg };
+        render();
+        return;
+      }
+      startSnippetWrite(next, action, dlg);
+    }
+
+    function submitSnippet() {
+      if (!canSnippetWrite()) return;
+      var draft = snippetDraft();
+      if (!draft.ok) {
+        setNote(snippetRefusalText(draft.code), "error");
+        state.focusKey = "snippet-keyword";
+        render();
+        return;
+      }
+      var base = snippetBaseList();
+      var editingId = state.snippetEditId;
+      if (editingId) {
+        var found = false;
+        var next = [];
+        for (var i = 0; i < base.length; i++) {
+          var row = base[i];
+          if (row.id === editingId) {
+            found = true;
+            next.push(Object.assign({}, row, {
+              keyword: draft.keyword,
+              content: draft.content,
+            }));
+          } else {
+            next.push(row);
+          }
+        }
+        // The row can vanish only through an outside write; closing is more
+        // honest than reporting a save into nothing.
+        if (!found) {
+          resetSnippetForm();
+          state.snippetWriteDoc = null;
+          render();
+          return;
+        }
+        saveSnippetList(next, "updated", null);
+      } else {
+        saveSnippetList(base.concat([{
+          id: newSnippetId(),
+          keyword: draft.keyword,
+          content: draft.content,
+        }]), "added", null);
+      }
+    }
+
+    function confirmDeleteSnippet(dlg) {
+      var copy = t();
+      if (!canSnippetWrite()) return;
+      var base = snippetBaseList();
+      var next = [];
+      for (var i = 0; i < base.length; i++) {
+        if (base[i].id !== dlg.id) next.push(base[i]);
+      }
+      if (next.length === base.length) {
+        dlg.error = copy.snippetsSaveFailed;
+        render();
+        return;
+      }
+      saveSnippetList(next, "deleted", dlg);
+    }
+
+    // A compact index for a panel that has outgrown one screen. It is part of
+    // the body, sticky at the top of the scroll lane, so the header and footer
+    // stay fixed and the rows still scroll beneath it.
+    function jumpBar(defs) {
+      var copy = t();
+      var bar = document.createElement("div");
+      bar.className = "jump";
+      bar.setAttribute("role", "navigation");
+      bar.setAttribute("aria-label", copy.sectionIndex);
+      for (var i = 0; i < defs.length; i++) {
+        (function (index) {
+          var chip = document.createElement("button");
+          chip.className = "jump-chip";
+          chip.id = "jump-" + index;
+          chip.type = "button";
+          chip.textContent = copy[defs[index].navKey] || String(index + 1);
+          chip.addEventListener("click", function (event) {
+            event.preventDefault();
+            jumpTo(index);
+          });
+          bar.appendChild(chip);
+        })(i);
+      }
+      return bar;
+    }
+
+    function jumpTo(index) {
+      var el = sh.getElementById("settings-section-" + index);
+      if (!el || !bodyEl) return;
+      var bar = sh.querySelector(".jump");
+      var pad = bar ? bar.getBoundingClientRect().height + 6 : 0;
+      var top = el.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top +
+        bodyEl.scrollTop - pad;
+      bodyEl.scrollTop = Math.max(0, top);
+      state.focusKey = "jump-" + index;
+      restoreFocus();
+    }
+
     function render() {
       var copy = t();
       // A background repaint (models arriving) must not drop the control the
       // user is in. Capture its id before the subtree is replaced.
       var active = sh.activeElement;
       var activeId = active && active.id &&
-        (active.tagName === "INPUT" || active.tagName === "SELECT" || active.tagName === "BUTTON")
+        (active.tagName === "INPUT" || active.tagName === "SELECT" ||
+          active.tagName === "BUTTON" || active.tagName === "TEXTAREA")
         ? active.id : "";
       sectionsEl.textContent = "";
       state.pathEl = null;
 
-      appendSection(copy.engineModel, [engineRow(), modelRow(), keyRow()], 0);
-      appendSection(copy.keyPool, [
-        poolListRow(),
-        poolAddRow(),
-      ], 1);
-      appendSection(copy.workingDir, [dirRow()], 2);
-      appendSection(copy.behavior, [
-        textSizeRow(),
-        permissionRow(),
-        boolSwitchRow(copy.completionSound, "notifySound", state.summary.notifySound,
-          writeAppBool("notifySound", "notifySound", "notifySound"), canPrefWrite()),
-        boolSwitchRow(copy.desktopNotifications, "desktopNotifications",
-          state.summary.desktopNotifications,
-          writeAppBool("desktopNotifications", "desktopNotifications", "desktopNotifications"),
-          canPrefWrite()),
-      ], 3);
-      appendSection(copy.permissionsFolders, [
-        cliModeRow(),
-        ruleListRow(copy.allowRules, "allow", copy.addRule),
-        ruleListRow(copy.denyRules, "deny", copy.addRule),
-        ruleListRow(copy.askRules, "ask", copy.addRule),
-        dirListRow(),
-        allowedFoldersRow(),
-      ], 4);
-      appendSection(copy.pet, [
-        petSizeRow(),
-        petSoundRow(),
-        dndRow(),
-        boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
-          writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
-        petSettingsRow(),
-      ], 5);
-      appendSection(copy.appearanceLanguage, [themeRow(), languageRow()], 6);
-      appendSection(copy.shortcuts, [shortcutRow()], 7);
-      appendSection(copy.version, [versionRow()], 8);
+      var defs = [
+        { navKey: "navEngine", title: copy.engineModel, rows: [engineRow(), modelRow(), keyRow()] },
+        { navKey: "navPool", title: copy.keyPool, rows: [poolListRow(), poolAddRow()] },
+        { navKey: "navFolder", title: copy.workingDir, rows: [dirRow()] },
+        {
+          navKey: "navBehavior", title: copy.behavior, rows: [
+            textSizeRow(),
+            permissionRow(),
+            boolSwitchRow(copy.completionSound, "notifySound", state.summary.notifySound,
+              writeAppBool("notifySound", "notifySound", "notifySound"), canPrefWrite()),
+            boolSwitchRow(copy.desktopNotifications, "desktopNotifications",
+              state.summary.desktopNotifications,
+              writeAppBool("desktopNotifications", "desktopNotifications", "desktopNotifications"),
+              canPrefWrite()),
+          ],
+        },
+        {
+          navKey: "navPermissions", title: copy.permissionsFolders, rows: [
+            cliModeRow(),
+            ruleListRow(copy.allowRules, "allow", copy.addRule),
+            ruleListRow(copy.denyRules, "deny", copy.addRule),
+            ruleListRow(copy.askRules, "ask", copy.addRule),
+            dirListRow(),
+            allowedFoldersRow(),
+          ],
+        },
+        {
+          navKey: "navPet", title: copy.pet, rows: [
+            petSizeRow(),
+            petSoundRow(),
+            dndRow(),
+            boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
+              writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
+            petSettingsRow(),
+          ],
+        },
+        { navKey: "navAppearance", title: copy.appearanceLanguage, rows: [themeRow(), languageRow()] },
+        {
+          navKey: "navPlugins", title: copy.plugins,
+          rows: [pluginListRow(), pluginInstallRow(), pluginNavRow()],
+        },
+        {
+          navKey: "navMcp", title: copy.mcp,
+          rows: state.mcpAddOpen
+            ? [mcpConfigRow(), mcpListRow(), mcpAddRow(), mcpReloadRow()]
+            : [mcpConfigRow(), mcpListRow(), mcpReloadRow()],
+        },
+        {
+          navKey: "navSnippets", title: copy.snippets,
+          rows: state.snippetFormOpen || state.snippetEditId
+            ? [snippetFormRow(), snippetListRow()]
+            : [snippetListRow()],
+        },
+        { navKey: "navShortcuts", title: copy.shortcuts, rows: [shortcutRow()] },
+        { navKey: "navVersion", title: copy.version, rows: [versionRow()] },
+      ];
+
+      sectionsEl.appendChild(jumpBar(defs));
+      for (var i = 0; i < defs.length; i++) {
+        appendSection(defs[i].title, defs[i].rows, i);
+      }
 
       renderDialog();
-      paintChrome(9);
+      paintChrome(defs.length);
       if (!state.focusKey && activeId) state.focusKey = activeId;
       restoreFocus();
       scheduleFit();
@@ -2791,6 +4901,46 @@
       state.folders = null;
       state.foldersLoaded = false;
       state.foldersError = "";
+      state.plugins = [];
+      state.pluginsLoaded = false;
+      state.pluginsError = "";
+      state.pluginPending = Object.create(null);
+      state.pluginInstallMode = "local";
+      state.pluginNpmSpec = "";
+      state.pluginInstallError = "";
+      state.navPlugins = [];
+      state.navNote = "";
+      state.navNoteTone = "";
+      state.navBusy = false;
+      state.mcpServers = [];
+      state.mcpLoaded = false;
+      state.mcpError = "";
+      state.mcpEngine = "";
+      state.mcpPath = "";
+      state.mcpRuntime = Object.create(null);
+      state.mcpPending = Object.create(null);
+      state.mcpAddOpen = false;
+      state.mcpNewName = "";
+      state.mcpNewType = "stdio";
+      state.mcpNewCommand = "";
+      state.mcpNewArgs = "";
+      state.mcpNewUrl = "";
+      state.mcpAddError = "";
+      state.mcpReloading = false;
+      state.mcpNote = "";
+      state.mcpNoteTone = "";
+      state.snippets = [];
+      state.snippetsLoaded = false;
+      state.snippetsError = "";
+      state.snippetFormOpen = false;
+      state.snippetEditId = "";
+      state.snippetKeyword = "";
+      state.snippetContent = "";
+      state.snippetQuery = "";
+      state.snippetPending = false;
+      state.snippetWriteDoc = null;
+      state.snippetWriting = false;
+      state.snippetQueued = null;
       state.dialog = null;
       state.dialogReturn = "";
       setNote("", "");
@@ -2824,6 +4974,10 @@
         loadPool();
         loadPermissions();
         loadFolders();
+        loadPlugins();
+        loadMcp();
+        loadMcpRuntime();
+        loadSnippetsList();
       }).catch(function () {
         if (state.closing) return;
         state.summary = emptySummary();
