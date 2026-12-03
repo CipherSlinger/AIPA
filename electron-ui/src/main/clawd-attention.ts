@@ -38,8 +38,9 @@
  * A repeated failure in the same session refreshes one bubble instead of
  * stacking; approvals/questions collapse into a count and are resolved one
  * request id at a time; plugin completions coalesce into one summary
- * ("3 plugin jobs finished") whose click opens a chooser, never an arbitrary
- * job. Rendering is debounced so a burst becomes one bubble. Native notices
+ * ("3 plugin jobs finished") whose click opens the read-only runs surface,
+ * never an arbitrary job. Rendering is debounced so a burst becomes one bubble.
+ * Native notices
  * are deduped by request id (approvals/questions) and by queue item (the other
  * kinds), so a repeated raise never produces a second OS notification.
  *
@@ -49,7 +50,7 @@
  * needed an answer.
  */
 
-import { BrowserWindow, Menu, Notification, app } from 'electron'
+import { BrowserWindow, Notification, app } from 'electron'
 import { getPref, getRawPref } from './config/config-manager'
 import { recordClawdNotice } from './clawd-notifications'
 import { createLogger } from './utils/logger'
@@ -67,6 +68,9 @@ import {
   isClawdPetHidden,
   isClawdQuietActive,
   openClawdPetMenuPanel,
+  openClawdPluginRoute,
+  openClawdSessionRoute,
+  openClawdTasksRoute,
   replayClawdDeferredNotice,
   setClawdAttentionActivateHandler,
   showClawdAttentionBubble,
@@ -1456,12 +1460,14 @@ function handleAction(item: AttentionItem, action: string): void {
 }
 
 /**
- * Open the one task a card's row names. This is the same hand-off the week
- * review's rows make: `menu:openTask` carries only the id, and the renderer's
- * `openTaskById` opens the latest conversation when one exists and otherwise
- * selects the record on the Tasks view. It is loaded from the task store to
- * tell a stale row (the task is gone since the card painted) from a live one;
- * a stale row dismisses like any other, because there is nothing to open.
+ * Open the one task a card's row names. The destination is the pet's Tasks
+ * surface, the same route the notice centre and the week review use; it never
+ * summons the React window. `openClawdTasksRoute` has no reveal directive yet,
+ * so the id is logged and the list opens — the honest destination.
+ *
+ * The task store is loaded to tell a stale row (the task is gone since the
+ * card painted) from a live one; a stale row dismisses like any other, because
+ * there is nothing to open.
  *
  * `readTaskStore` is required lazily: `tasks/task-store` is loaded from the
  * modules that raise these cards, and this module must not close that cycle at
@@ -1489,16 +1495,9 @@ function openTaskRow(taskId: string): void {
     return
   }
 
-  const win = openMainWindow()
-  if (!win) return
-  // The window may still be loading its first paint; the hand-off waits for
-  // that load the same way the Tasks view fallback does.
-  bringForward(win)
-  const deliver = (): void => {
-    if (!win.isDestroyed()) win.webContents.send('menu:openTask', taskId)
+  if (!openClawdTasksRoute(taskId)) {
+    log.warn(`task row ${taskId}: the pet Tasks surface could not open`)
   }
-  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
-  else deliver()
 }
 
 function retract(): void {
@@ -1568,23 +1567,6 @@ function activateCurrent(): void {
 
 // ── Opening the thing that needs attention ──────────
 
-/**
- * Focus the main window, recreating it when it was closed. `index.ts` owns
- * window construction and listens for `activate`; emitting it keeps a single
- * source of truth, exactly as the automation scheduler's former fallback did.
- */
-function openMainWindow(): BrowserWindow | null {
-  const live = getWindow()
-  if (live && !live.isDestroyed()) {
-    bringForward(live)
-    return live
-  }
-  app.emit('activate')
-  const created = BrowserWindow.getAllWindows().find(w => !w.isDestroyed()) ?? null
-  if (created) bringForward(created)
-  return created
-}
-
 function openItem(item: AttentionItem): void {
   // The review card's destination is the week-review window: the same week the
   // bubble just summarised, opened in full. It owns its own window and can be
@@ -1613,90 +1595,94 @@ function openItem(item: AttentionItem): void {
     return
   }
 
-  // The due card's destination is the task brief, not a conversation. It owns
-  // its own window and can be opened without summoning AIPA at all; if it
-  // cannot be created, fall back to the Tasks view through the same hand-off
-  // the notice centre uses. The evening wrap opens the same desk: its rows
-  // are today's finished tasks and whatever waits for tomorrow.
+  // The due card's destination is the pet's Tasks surface. It opens without
+  // summoning AIPA at all; `openDueTasks` keeps the standalone brief only as
+  // the flag-off rollback. The evening wrap opens the same desk: its rows are
+  // today's finished tasks and whatever waits for tomorrow.
   if (item.kind === 'task-due' || item.kind === 'day-wrap') {
     openDueTasks()
     return
   }
 
-  // The window may have been closed to the dock. Recreate it through the app's
-  // normal activation path, the same route the automation scheduler used.
-  const win = openMainWindow()
-  if (!win) return
+  // Several plugin jobs finished inside one bubble. The chooser is a native
+  // menu parented by a BrowserWindow, and the only window it could parent is
+  // the React main window this path must never create — so the runs surface
+  // (the background job list) is the destination instead, with a warning that
+  // it cannot pick a single job.
+  if (item.kind === 'plugin-done' && item.plugins.length > 1) {
+    log.warn('attention: several plugin jobs finished; the plugin chooser needs the main window, opening the runs surface instead')
+    if (!openClawdPetMenuPanel('runs')) {
+      log.warn('attention: the pet runs surface could not open')
+    }
+    return
+  }
 
-  if (item.kind === 'plugin-done' && item.plugins.length > 0) {
-    if (item.plugins.length === 1) openPlugin(win, item.plugins[0].pluginId)
-    else openPluginChooser(win, item.plugins)
+  // A plugin job (or a failed plugin job) has no chat session: open the plugin
+  // surface that owns the work.
+  if (item.kind === 'plugin-done' && item.plugins.length === 1) {
+    openPlugin(item.plugins[0].pluginId)
     return
   }
   if (item.pluginId) {
-    openPlugin(win, item.pluginId)
+    openPlugin(item.pluginId)
     return
   }
+
+  // Chat approvals, plan approvals, elicitations, failures and finished
+  // conversations all land on the session's chat surface, which renders and
+  // answers the permission/plan/elicitation cards.
   if (item.sessionId) {
-    openSession(win, item.sessionId)
+    openSession(item.sessionId)
     return
   }
 
   // A scheduled run's held permission request has no conversation to open —
-  // the run's transcript may not exist yet. The background-work panel is the
-  // only place it can be answered, so the click opens that panel on the exact
-  // request. The renderer says so itself when the request settled in between.
+  // and no pet surface answers approvals today. Opening the runs panel shows
+  // which job is held; it is not an answering UI, so the log says so rather
+  // than pretending the click resolved anything.
   const heldJobId = automationApprovalJobId(item)
   const heldRequestId = item.requestIds.values().next().value
   if (heldJobId && typeof heldRequestId === 'string' && heldRequestId) {
-    openHeldApproval(win, heldJobId, heldRequestId)
+    log.warn(`attention: held approval ${heldRequestId} for automation ${heldJobId} has no pet answering surface; opening the read-only runs panel`)
+    if (!openClawdPetMenuPanel('runs')) {
+      log.warn('attention: the pet runs surface could not open')
+    }
     return
   }
 
-  // Nothing openable (e.g. a failure before the thread id existed): at least
-  // bring the app forward so the in-app state is visible.
-  if (win.isMinimized()) win.restore()
-  if (!win.isVisible()) win.show()
-  win.focus()
+  // Nothing openable (e.g. a failure before the thread id existed, or a
+  // department spending hold): there is no pet surface for it, so log rather
+  // than create the React window this path exists to avoid.
+  log.warn(`attention: ${item.kind} item has no pet destination; nothing was opened`)
 }
 
 /**
  * Open the rows behind a due card (or the week a review card just summarised).
- * The brief is the existing pet-side surface
- * that lists the task desk, already ordered with dated work first and Today /
- * overdue markers — exactly where a due row can be started or finished. It is
- * loaded lazily because it lives beside the pet factory and imports this
- * module's sibling surfaces, not because it is optional.
+ * The destination is the pet's Tasks surface, already ordered with dated work
+ * first and Today / overdue markers — exactly where a due row can be started
+ * or finished.
  *
- * If the brief cannot be created (assets missing, no pet install), the app's
- * own Tasks view is the honest fallback. Both are existing destinations; this
- * function never creates a second kind of window.
+ * The standalone brief is kept only as the rollback path: it is tried when the
+ * Tasks surface returns false, and only while the panels are not hosted. If
+ * neither opens, the click is a logged no-op; this function never creates the
+ * React window the pet surfaces exist to replace.
  */
 function openDueTasks(): void {
+  if (openClawdTasksRoute()) return
   if (PANELS_IN_MENU) {
-    // Hosted by default: the same menu window shows the brief panel.
-    if (openClawdPetMenuPanel('brief')) return
-    log.warn('Could not host the task brief; falling back to the Tasks view')
-  } else {
-    // Rollback path: the standalone brief window.
-    try {
-      const { openClawdTaskBrief } = require('./clawd-task-brief') as {
-        openClawdTaskBrief: () => boolean
-      }
-      if (openClawdTaskBrief() === true) return
-    } catch (err) {
-      log.warn('Could not open the task brief for a due reminder:', String(err))
+    // Hosted mode has no standalone window of its own to fall back to.
+    log.warn('Could not open the pet Tasks surface for a due reminder')
+    return
+  }
+  // Rollback path: the standalone brief window.
+  try {
+    const { openClawdTaskBrief } = require('./clawd-task-brief') as {
+      openClawdTaskBrief: () => boolean
     }
+    if (openClawdTaskBrief() === true) return
+  } catch (err) {
+    log.warn('Could not open the task brief for a due reminder:', String(err))
   }
-
-  const win = openMainWindow()
-  if (!win) return
-  bringForward(win)
-  const deliver = (): void => {
-    if (!win.isDestroyed()) win.webContents.send('menu:openTasks')
-  }
-  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
-  else deliver()
 }
 
 /**
@@ -1716,69 +1702,23 @@ function automationApprovalJobId(item: AttentionItem): string | null {
 }
 
 /**
- * Open the background-work panel on one held request.
- *
- * There is no IPC channel of its own: `menu:*` is already the app's one-way
- * hand-off to the renderer, and `onMenuEvent` in the preload is generic. The
- * payload names the job *and* the request, because the panel answers exactly
- * one request id and never a job-wide "always allow".
+ * Open a conversation on the pet's chat surface. The chat surface renders and
+ * answers permission / plan / elicitation cards, so a chat approval, a
+ * clarification, a failure and a finished automation all end here. A surface
+ * that cannot open is a logged no-op, never a request to create the React
+ * window.
  */
-function openHeldApproval(win: BrowserWindow, jobId: string, requestId: string): void {
-  bringForward(win)
-  const deliver = (): void => {
-    if (!win.isDestroyed()) win.webContents.send('menu:focusApproval', { jobId, requestId })
+function openSession(sessionId: string): void {
+  if (!openClawdSessionRoute(sessionId)) {
+    log.warn('attention: the pet chat surface could not open the session')
   }
-  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
-  else deliver()
 }
 
-/**
- * The renderer already has exactly one listener for `menu:openSession`
- * (`useAppEventBridge` → `openSessionCore`), which is the same hand-off the
- * tray and the automation scheduler use.
- */
-function openSession(win: BrowserWindow, sessionId: string): void {
-  if (win.isMinimized()) win.restore()
-  if (!win.isVisible()) win.show()
-  win.focus()
-  const deliver = (): void => {
-    if (!win.isDestroyed()) win.webContents.send('menu:openSession', sessionId)
+/** Plugin jobs have no chat session; open the plugin surface that owns them. */
+function openPlugin(pluginId: string): void {
+  if (!openClawdPluginRoute(pluginId)) {
+    log.warn(`attention: the pet plugin surface could not open ${pluginId}`)
   }
-  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
-  else deliver()
-}
-
-/**
- * Several plugin jobs finished inside one debounce window. The bubble can
- * only say "N jobs finished"; opening the first or last would silently throw
- * the others away, so the click asks which one the user meant.
- */
-function openPluginChooser(win: BrowserWindow, jobs: PluginJob[]): void {
-  bringForward(win)
-  const menu = Menu.buildFromTemplate(jobs.map(job => ({
-    label: job.detail || job.pluginId,
-    click: () => openPlugin(win, job.pluginId),
-  })))
-  menu.popup({ window: win })
-}
-
-function bringForward(win: BrowserWindow): void {
-  if (win.isDestroyed()) return
-  if (win.isMinimized()) win.restore()
-  if (!win.isVisible()) win.show()
-  win.focus()
-}
-
-/** Plugin jobs have no chat session; open the plugin that finished instead. */
-function openPlugin(win: BrowserWindow, pluginId: string): void {
-  if (win.isMinimized()) win.restore()
-  if (!win.isVisible()) win.show()
-  win.focus()
-  const deliver = (): void => {
-    if (!win.isDestroyed()) win.webContents.send('plugin:open', pluginId)
-  }
-  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', deliver)
-  else deliver()
 }
 
 log.debug('attention module loaded')
