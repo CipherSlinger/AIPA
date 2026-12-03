@@ -667,17 +667,19 @@ rather than accumulating per-event deltas. The old form lost a pixel to rounding
 dropped frame on a fast fling and left the pet permanently offset, so a few quick
 flicks walked it across the desktop.
 
-The app itself now **starts as the pet**. No window is created at launch: the tray,
+The app itself now **is the pet**. No window is created at launch: the tray,
 the global chords and the pet come up first. The tray, the application menu, the
 global chords and every notification route into pet surfaces — New Chat, recent
-sessions, settings, run activity, terminal — and never create a window. Session,
+sessions, settings, automations, terminal — and never create a window. Session,
 task, plugin and notification clicks land on the matching pet surface; the three
 old "scan every visible window and send it a `menu:*` command" fallbacks are gone,
-because a pet window has no such listener and the click would vanish. The React
-window remains only behind the pet menu's explicit 「打开 AIPA」 row, and closing it
-leaves the pet, the tray and the process running; quitting is explicit. A single
-constant in the main entry restores the old launch behaviour for anyone who wants
-a window at startup.
+because a pet window has no such listener and the click would vanish. The ring no
+longer offers 「打开 AIPA」: its callback, the last-resort window creator and every
+`menu:*` hand-off are removed, so **no product path can create the React window**.
+The one remaining switch in the main entry (`CREATE_MAIN_WINDOW_AT_LAUNCH`) shows
+a window at startup for debugging; it is display-only, because no route focuses or
+drives that window any more. Closing it leaves the pet, the tray and the process
+running; quitting is explicit.
 
 ### 🏗️ The company grows from the work
 
