@@ -69,6 +69,7 @@ const SURFACE_IDS = new Set([
   "skills",
   "workflows",
   "org",
+  "personas",
   "settings",
   "brief",
   "notices",

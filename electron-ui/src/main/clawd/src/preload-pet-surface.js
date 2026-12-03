@@ -1071,6 +1071,228 @@ contextBridge.exposeInMainWorld("workflowsPanelAPI", {
   },
 });
 
+// Personas. The catalogue was the last page with no pet surface. The list
+// lives in `prefs.personas`; this bridge reads it (plus the model catalogue the
+// editor's picker shows) through `prefs:get`, and writes the whole document
+// back through `prefs:set('personas')` — one fixed key, never an arbitrary one.
+//
+// The complete document is copied and checked before the invoke: bounded
+// counts, string lengths and field types, unique ids, known output styles,
+// JSON-shaped values only, and prototype keys refused at any depth. Unknown
+// fields are copied through unchanged, so a persona written by a newer build
+// survives this editor's read-modify-write.
+//
+// Two persona-specific protections sit on top of the shape checks:
+//   - `presetKey` is a flag, not a setting. A stored preset keeps its key for
+//     the life of the entry — the key cannot be removed or changed — and no
+//     entry may gain one. This is the same flag the React editor spreads
+//     through every save; dropping it would silently make a preset resolve its
+//     custom name/prompt instead of its translated one.
+//   - The snapshot read at load is the reference for that check, so a surface
+//     must load before it saves. A document with a preset flag and no snapshot
+//     is refused rather than guessed.
+var PERSONA_PANEL_MAX_PERSONAS = 10;
+var PERSONA_PANEL_MAX_ID = 200;
+var PERSONA_PANEL_MAX_NAME = 30;
+var PERSONA_PANEL_MAX_DESC = 200;
+var PERSONA_PANEL_MAX_PROMPT = 2000;
+var PERSONA_PANEL_MAX_EMOJI = 32;
+var PERSONA_PANEL_MAX_COLOR = 100;
+var PERSONA_PANEL_MAX_MODEL = 200;
+var PERSONA_PANEL_MAX_PRESET_KEY = 100;
+var PERSONA_PANEL_MAX_DEPTH = 8;
+var PERSONA_PANEL_BUDGET = 400000;
+var PERSONA_PANEL_OUTPUT_STYLES = {
+  default: true,
+  explanatory: true,
+  learning: true,
+};
+// id -> presetKey ("" for a custom persona). Null until the first successful
+// load, which is what makes the preset check refuse rather than pass blind.
+var personaPanelKnown = null;
+
+function personaPanelInvalid(error) {
+  return { ok: false, error: error || "invalid_document" };
+}
+
+function personaPanelDangerousKey(key) {
+  return key === "__proto__" || key === "constructor" || key === "prototype";
+}
+
+// Structured copy of JSON-shaped data with hard bounds. `undefined` object
+// members are dropped the way JSON drops them; anything else non-JSON is
+// refused rather than silently lost. Unknown keys survive this copy.
+function personaPanelCopy(value, depth, budget) {
+  budget.remaining -= 1;
+  if (budget.remaining < 0 || depth > PERSONA_PANEL_MAX_DEPTH) return { ok: false };
+
+  if (value === null) return { ok: true, value: null };
+  var type = typeof value;
+  if (type === "string") {
+    if (value.length > 20000) return { ok: false };
+    budget.remaining -= value.length;
+    return budget.remaining < 0 ? { ok: false } : { ok: true, value: value };
+  }
+  if (type === "number") {
+    return isFinite(value) ? { ok: true, value: value } : { ok: false };
+  }
+  if (type === "boolean") return { ok: true, value: value };
+  if (type !== "object") return { ok: false };
+
+  if (Array.isArray(value)) {
+    if (value.length > 100) return { ok: false };
+    var array = [];
+    for (var i = 0; i < value.length; i++) {
+      if (value[i] === undefined) return { ok: false };
+      var item = personaPanelCopy(value[i], depth + 1, budget);
+      if (!item.ok) return item;
+      array.push(item.value);
+    }
+    return { ok: true, value: array };
+  }
+
+  var keys = Object.keys(value);
+  if (keys.length > 100) return { ok: false };
+  var out = {};
+  for (var k = 0; k < keys.length; k++) {
+    var key = keys[k];
+    if (key.length > PERSONA_PANEL_MAX_ID || personaPanelDangerousKey(key)) return { ok: false };
+    var member = value[key];
+    if (member === undefined) continue;
+    var copied = personaPanelCopy(member, depth + 1, budget);
+    if (!copied.ok) return copied;
+    out[key] = copied.value;
+  }
+  return { ok: true, value: out };
+}
+
+function personaPanelText(value, max) {
+  return typeof value === "string" && value.length <= max;
+}
+
+function personaPanelId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= PERSONA_PANEL_MAX_ID;
+}
+
+function personaPanelTime(value) {
+  return typeof value === "number" && isFinite(value) && value >= 0;
+}
+
+// The whole document, copied once then checked. A refusal happens here, before
+// `prefs:set`, so a malformed edit never reaches the store.
+function personaPanelValidateDocument(document) {
+  var copied = personaPanelCopy(document, 0, { remaining: PERSONA_PANEL_BUDGET });
+  if (!copied.ok) return personaPanelInvalid();
+  var rows = copied.value;
+  if (!Array.isArray(rows)) return personaPanelInvalid();
+  if (rows.length > PERSONA_PANEL_MAX_PERSONAS) return personaPanelInvalid();
+
+  var ids = {};
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || typeof row !== "object" || Array.isArray(row)) return personaPanelInvalid();
+    if (!personaPanelId(row.id) || ids[row.id]) return personaPanelInvalid();
+    ids[row.id] = true;
+    if (!personaPanelText(row.name, PERSONA_PANEL_MAX_NAME) || !row.name.trim()) {
+      return personaPanelInvalid();
+    }
+    if (row.description !== undefined && !personaPanelText(row.description, PERSONA_PANEL_MAX_DESC)) {
+      return personaPanelInvalid();
+    }
+    if (!personaPanelText(row.emoji, PERSONA_PANEL_MAX_EMOJI)) return personaPanelInvalid();
+    if (!personaPanelText(row.model, PERSONA_PANEL_MAX_MODEL)) return personaPanelInvalid();
+    if (!personaPanelText(row.systemPrompt, PERSONA_PANEL_MAX_PROMPT) || !row.systemPrompt.trim()) {
+      return personaPanelInvalid();
+    }
+    if (!personaPanelText(row.color, PERSONA_PANEL_MAX_COLOR)) return personaPanelInvalid();
+    if (row.outputStyle !== undefined && PERSONA_PANEL_OUTPUT_STYLES[row.outputStyle] !== true) {
+      return personaPanelInvalid();
+    }
+    if (row.presetKey !== undefined &&
+        (!personaPanelText(row.presetKey, PERSONA_PANEL_MAX_PRESET_KEY) || !row.presetKey)) {
+      return personaPanelInvalid();
+    }
+    if (!personaPanelTime(row.createdAt) || !personaPanelTime(row.updatedAt)) {
+      return personaPanelInvalid();
+    }
+  }
+
+  // Preset flags are immutable. A preset that lost its key, changed it, or a
+  // custom/new entry that gained one is refused as a whole document: the panel
+  // and the React editor both treat that flag as identity, not a value.
+  for (var p = 0; p < rows.length; p++) {
+    var entry = rows[p];
+    var known = personaPanelKnown && personaPanelKnown.has(entry.id)
+      ? personaPanelKnown.get(entry.id)
+      : null;
+    var hadPreset = typeof known === "string" && known.length > 0;
+    var hasPreset = entry.presetKey !== undefined;
+    if (hadPreset) {
+      if (!hasPreset || entry.presetKey !== known) return personaPanelInvalid();
+    } else if (hasPreset) {
+      // Either a known custom persona gained a flag, a brand-new id arrived
+      // with one, or nothing has been loaded to compare against yet.
+      return personaPanelInvalid();
+    }
+  }
+
+  return { ok: true, personas: rows };
+}
+
+function personaPanelRemember(rows) {
+  var known = new Map();
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || typeof row !== "object" || typeof row.id !== "string" || !row.id) continue;
+    known.set(row.id, typeof row.presetKey === "string" && row.presetKey ? row.presetKey : "");
+  }
+  personaPanelKnown = known;
+}
+
+var personaPanelWriteChain = Promise.resolve();
+
+function personaPanelSave(document) {
+  var checked = personaPanelValidateDocument(document);
+  if (!checked.ok) return Promise.resolve(checked);
+  personaPanelWriteChain = personaPanelWriteChain.catch(function () {}).then(function () {
+    return ipcRenderer.invoke("prefs:set", "personas", checked.personas)
+      .then(function () {
+        personaPanelRemember(checked.personas);
+        return { ok: true };
+      })
+      .catch(function () {
+        return { ok: false, error: "write_failed" };
+      });
+  });
+  return personaPanelWriteChain;
+}
+
+contextBridge.exposeInMainWorld("personaPanelAPI", {
+  // Raw rows on purpose: the panel edits the stored objects and keeps every
+  // field this build does not know about. The model catalogue is a read-only
+  // preference the picker uses; it never travels back through save.
+  load: () => Promise.all([
+    ipcRenderer.invoke("prefs:get", "personas"),
+    ipcRenderer.invoke("prefs:get", "availableModels"),
+  ]).then(function (parts) {
+    var personas = Array.isArray(parts[0]) ? parts[0] : [];
+    var models = Array.isArray(parts[1]) ? parts[1].filter(function (model) {
+      return model && typeof model === "object" &&
+        typeof model.id === "string" && model.id.length <= PERSONA_PANEL_MAX_MODEL;
+    }).map(function (model) {
+      return {
+        id: model.id,
+        name: typeof model.name === "string" ? model.name.slice(0, 200) : model.id,
+      };
+    }) : [];
+    personaPanelRemember(personas);
+    return { ok: true, personas: personas, availableModels: models };
+  }).catch(function () {
+    return { ok: false, personas: [], availableModels: [] };
+  }),
+  save: (document) => personaPanelSave(document),
+});
+
 // Organisation. With the React main window retired, the pet surface is the
 // org chart's editor. The three calls below are exactly the handlers
 // `org-handlers.ts` already registers — no new channel:
