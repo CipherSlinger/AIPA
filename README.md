@@ -4,7 +4,7 @@
 
 ![AIPA's pet menu: the icon column with More open](docs/images/pet-menu.png)
 
-*The pet's menu: New Task, Task List, Capture, More and AIPA Pages. More is open.*
+*The pet's menu: New Task, Task List, Capture, Plugins, More and AIPA Pages. More is open.*
 
 ## Why it exists
 
@@ -43,16 +43,22 @@ AIPA starts from the other direction. Launch it and no application window appear
 
 ### Settings
 
+- **Plugin Center** lists the installed add-ons and the built-in Notes page. Drag a plugin out of the window — or press **Pin to desktop** — to keep it on the desktop as a widget; each widget can lock its position, take 40/60/80/100% opacity and choose whether hovering focuses it, and pinned widgets reopen on the next launch.
 - **Settings** covers engine and model, the API-key pool, permission mode, allowed folders, behaviour, pet, appearance, plugins, MCP and snippets.
 - Text snippets expand from `::keyword` in the composer instead of retyping boilerplate.
 - Pet size, theme and language are edited in the same surface.
 
 ## A closer look
 
-| The Tasks surface | The Work Calendar plugin |
+| The Tasks surface | The Plugin Center |
 |---|---|
-| ![Tasks grouped by state](docs/images/surface-tasks.png) | ![Work Calendar month view](docs/images/work-calendar.png) |
-| Grouped, searchable, with Done and due day in place. | Month plan, reports and quarterly OKRs. |
+| ![Tasks grouped by state](docs/images/surface-tasks.png) | ![Plugin Center with plugins and built-in pages](docs/images/plugin-center.png) |
+| Grouped, searchable, with Done and due day in place. | Open an add-on, or drag it onto the desktop as a widget. |
+
+| The Work Calendar plugin | A pinned desktop widget |
+|---|---|
+| ![Work Calendar month view](docs/images/work-calendar.png) | ![Work Calendar pinned at 60% opacity](docs/images/desktop-widget.png) |
+| Month plan, reports and quarterly OKRs. | Any plugin can stay on the desktop: lock it, fade it, focus on hover. |
 
 ## From launch to a task
 
@@ -93,7 +99,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 ```
 
 - **Pet-only boot.** `app.whenReady` starts the tray, registers global chords and brings up the pet. `CREATE_MAIN_WINDOW_AT_LAUNCH` is `false`; no product route creates the React window, which survives only as a debug rollback.
-- **Menu and windows.** The ring's column is New Task, Task List, Capture, More and AIPA Pages. More holds Silence, Notices, Settings, Hide Pet, All Commands, Recent, Ask, Brief and Review.
+- **Menu and windows.** The ring's column is New Task, Task List, Capture, Plugins, More and AIPA Pages. More holds Silence, Notices, Settings, Hide Pet, All Commands, Recent, Ask, Brief and Review.
 - **Surfaces.** Panel surfaces open in a 550px window centred on the work area; later panels peek 26px so a stack stays distinguishable. Terminal and plugin surfaces take the extra width they need. One window per surface: reopening focuses it.
 - **Engine.** Codex is the primary engine. The bridge spawns `codex app-server --stdio`, sends `initialize`, `thread/start` (or `thread/resume`) and `turn/start`, and reads newline-delimited JSON-RPC. The legacy Claude CLI remains a fallback.
 - **IPC.** Channels are grouped as `pty:*`, `cli:*`, `session:*`, `config:*`, `prefs:*`, `fs:*` and `menu:*`, alongside task, automation, memory, organisation and plugin channels.
@@ -111,13 +117,14 @@ Electron preload  --- IPC ---  Main process (Node.js)
 | History | AIPA Pages | Conversation list with preview and row actions |
 | Memory | AIPA Pages | Create, edit and delete memory files |
 | Archive | AIPA Pages | Archived conversations, read-only |
-| Notes | AIPA Pages | Create, edit, reorder and delete notes |
+| Notes | Plugins | Create, edit, reorder and delete notes |
 | Automations | AIPA Pages | Jobs, run now, approvals, budgets, pause all |
 | Skills | AIPA Pages | Read-only skill catalogue |
 | Workflows | AIPA Pages | Step, condition and branch editor |
 | Organisation | AIPA Pages | Department, team and position tree |
 | Personas | AIPA Pages | Persona catalogue editor |
-| Work Calendar | AIPA Pages | Plugin: month plan, reports and OKRs |
+| Plugins | Ring | Installed add-ons and built-in pages; pin a plugin to the desktop |
+| Work Calendar | Plugins | Plugin: month plan, reports and OKRs |
 | Terminal | AIPA Pages | A real PTY in a pet window |
 | Notices | More | Notification log and unread count |
 | Review | More | Weekly review and the desk left over |

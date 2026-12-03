@@ -46,6 +46,7 @@
 <script src="pet-memory-panel.js"></script>
 <script src="pet-archive-panel.js"></script>
 <script src="pet-notes-panel.js"></script>
+<script src="pet-plugins-panel.js"></script>
 <script src="pet-run-panel.js"></script>
 <script src="pet-skills-panel.js"></script>
 <script src="pet-workflows-panel.js"></script>
@@ -76,6 +77,7 @@
     memory: "PetMemoryPanel",
     archive: "PetArchivePanel",
     notes: "PetNotesPanel",
+    plugins: "PetPluginsPanel",
     runs: "PetRunPanel",
     skills: "PetSkillsPanel",
     workflows: "PetWorkflowsPanel",
@@ -94,6 +96,7 @@
     memory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="4.8" width="15.2" height="14.4" rx="1.4"/><path d="M8 9h8M8 12.4h8M8 15.8h4.8"/></svg>',
     archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="7.6" width="15.2" height="12.2" rx="1.2"/><path d="M3.4 4.2h17.2v3.4H3.4z"/><path d="M9.4 11.6h5.2"/></svg>',
     notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 4.4h9.4l4.2 4.2v11H5.2z"/><path d="M14.6 4.4v4.2h4.2"/><path d="M8.4 12h7.2M8.4 15.2h4.8"/></svg>',
+    plugins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.4h4v2.2a2.1 2.1 0 0 0 4.2 0V4.4h1.4v5h-2.2a2.1 2.1 0 0 0 0 4.2h2.2v5h-5v-2.2a2.1 2.1 0 0 0-4.2 0v2.2h-5v-5h2.2a2.1 2.1 0 0 0 0-4.2H4.4v-5h5z"/></svg>',
     runs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 12h4.2l2.2-5.4 4.2 10.8 2.2-5.4h4.4"/></svg>',
     skills: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 3.6l1.7 4.5 4.5 1.7-4.5 1.7-1.7 4.5-1.7-4.5L4.2 9.8l4.5-1.7z"/><path d="M17.8 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>',
     workflows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="3.6" width="6" height="5" rx="1"/><rect x="14.6" y="9.5" width="6" height="5" rx="1"/><rect x="3.4" y="15.4" width="6" height="5" rx="1"/><path d="M9.4 6.1h2.6a2 2 0 0 1 2 2v3.4M9.4 17.9h2.6a2 2 0 0 0 2-2v-3.4"/></svg>',
@@ -114,9 +117,9 @@
   // stacking on top of each other.
   var NAME_IN_ROW = { review: true };
   var SURFACE_NAMES = {
-    en: { chat: "Chat", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", runs: "Run activity", skills: "Skills", workflows: "Workflows", org: "Organisation", personas: "Experts", settings: "Settings", brief: "Brief", notices: "Notices", review: "Review", capture: "Capture", tasks: "Tasks" },
-    zh: { chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", runs: "运行活动", skills: "技能", workflows: "工作流", org: "组织结构", personas: "专家", settings: "设置", brief: "简报", notices: "通知中心", review: "回顾", capture: "记一笔", tasks: "任务" },
-    ko: { chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", runs: "실행 기록", skills: "스킬", workflows: "워크플로", org: "조직", personas: "전문가", settings: "설정", brief: "브리핑", notices: "알림 센터", review: "리뷰", capture: "기록", tasks: "작업" },
+    en: { chat: "Chat", history: "History", memory: "Memory", archive: "Archive", notes: "Notes", plugins: "Plugins", runs: "Run activity", skills: "Skills", workflows: "Workflows", org: "Organisation", personas: "Experts", settings: "Settings", brief: "Brief", notices: "Notices", review: "Review", capture: "Capture", tasks: "Tasks" },
+    zh: { chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", notes: "笔记", plugins: "插件中心", runs: "运行活动", skills: "技能", workflows: "工作流", org: "组织结构", personas: "专家", settings: "设置", brief: "简报", notices: "通知中心", review: "回顾", capture: "记一笔", tasks: "任务" },
+    ko: { chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", notes: "노트", plugins: "플러그인", runs: "실행 기록", skills: "스킬", workflows: "워크플로", org: "조직", personas: "전문가", settings: "설정", brief: "브리핑", notices: "알림 센터", review: "리뷰", capture: "기록", tasks: "작업" },
   };
   var CLOSE_LABELS = { en: "Close", zh: "关闭", ko: "닫기" };
 

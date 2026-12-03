@@ -5,12 +5,14 @@
 <!-- Local-only page: no image, font, fetch or media sources. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
-/* Same SAO HUD grammar as the pet menu and the notice centre: a near-black
-   translucent slab, cut corners, faint grid, one teal accent, uppercase
-   monospace chrome. The window is transparent — only the panel draws. */
+/* The quick bar is the pet's instrument too: the same plate as the ring's
+   level list and a hosted surface — near-opaque glass, clipped corners, one
+   1px hairline plus a lit inner rim, amber interaction, uppercase mono chrome.
+   The window is transparent; only this plate draws. Light mode is the ring's
+   own daylight skin, driven by <html data-mode>. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 /* Author `display` rules outrank the UA [hidden] rule; make the attribute
-   authoritative for the progress line and the inline error. */
+   authoritative for the progress line, the inline error and the chip parts. */
 [hidden] { display: none !important; }
 html, body {
   width: 100%;
@@ -22,81 +24,76 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Tokens are the menu's own (pet-menu.html :root / [data-mode="light"]), so
+   the bar and the right-click ring read as one instrument. Amber is the
+   interaction colour; --accent-ink is the amber that clears its floor as
+   small type in each skin (the ring deepens it on white glass too). The error
+   pair is the only semantic ink the ring does not carry; it is defined once
+   here and reused by every state line. */
 :root {
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --text: #dff7f3;
-  --muted: #7fa8a2;
-  --accent: #3fe0c8;
-  --line: rgba(63, 224, 200, 0.28);
-  --line-soft: rgba(63, 224, 200, 0.05);
-  --field-bg: rgba(63, 224, 200, 0.035);
-  --field-border: rgba(63, 224, 200, 0.16);
-  --field-focus: rgba(63, 224, 200, 0.5);
-  --row-line: rgba(63, 224, 200, 0.1);
-  --row-active: rgba(63, 224, 200, 0.09);
+  --amber: #f3af12;
+  --amber-fill: rgb(222, 166, 32);
+  --ink: #241a05;
+  --text: #eaf6f4;
+  --muted: #a9c2be;
+  --faint: #708684;
+  --accent-ink: #f3af12;
+  --row-bg: rgba(12, 24, 28, 0.94);
+  --head-bg: rgba(12, 24, 28, 0.97);
+  --row-text: #eaf6f4;
+  --row-muted: #a9c2be;
+  --col-border: rgba(158, 172, 176, 0.38);
+  --col-rim: rgba(214, 232, 230, 0.08);
+  --field-bg: rgba(12, 24, 28, 0.55);
+  --field-border: rgba(158, 172, 176, 0.38);
+  --row-line: rgba(214, 232, 230, 0.14);
+  --panel-line: rgba(214, 232, 230, 0.14);
+  --footer-bg: rgba(8, 18, 21, 0.82);
+  --hint: #b8cbc8;
   --error: #ff8b8b;
-  --warn: #f0b429;
-  --panel-bg:
-    linear-gradient(var(--line-soft) 1px, transparent 1px),
-    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(8, 14, 20, 0.94), rgba(4, 10, 14, 0.97));
-  --panel-size: 100% 22px, 22px 100%, 100% 100%;
-  --panel-border: var(--line);
-  --panel-shadow: inset 0 0 28px rgba(63, 224, 200, 0.05);
-  --panel-radius: 0;
-  --panel-clip: polygon(
-    0 12px, 12px 0,
-    calc(100% - 18px) 0, 100% 18px,
-    100% calc(100% - 10px), calc(100% - 10px) 100%,
-    18px 100%, 0 calc(100% - 18px)
-  );
-  --text-shadow: 0 0 12px rgba(63, 224, 200, 0.10);
+  --warn-ink: #f0b429;
+  --surface-drop:
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.30))
+    drop-shadow(0 8px 18px rgba(0, 0, 0, 0.26))
+    drop-shadow(0 24px 48px rgba(0, 0, 0, 0.22));
 }
 
-/* The pet's other bubble skin. Same information, the app's neutral card:
-   rounded, no clipped corners, system light/dark. */
-body[data-theme="clawd"] {
-  --text: #18181b;
-  --muted: #71717a;
-  --accent: #d97757;
-  --line: rgba(0, 0, 0, 0.10);
-  --line-soft: transparent;
-  --field-bg: rgba(0, 0, 0, 0.03);
-  --field-border: rgba(0, 0, 0, 0.12);
-  --field-focus: rgba(217, 119, 87, 0.55);
-  --row-line: rgba(0, 0, 0, 0.08);
-  --row-active: rgba(0, 0, 0, 0.05);
+/* Daylight: pale glass, white rows, the same amber fill with the fixed ink.
+   Type deepens the way the ring's light skin does, so 8-9px uppercase still
+   clears 4.5:1 on white. */
+:root[data-mode="light"] {
+  --text: #202a2f;
+  --muted: #48565c;
+  --faint: #66757b;
+  --accent-ink: #8a5b00;
+  --row-bg: rgba(255, 255, 255, 0.94);
+  --head-bg: rgba(255, 255, 255, 0.97);
+  --row-text: #202a2f;
+  --row-muted: #4b565c;
+  --col-border: rgba(108, 118, 122, 0.60);
+  --col-rim: rgba(255, 255, 255, 0.60);
+  --field-bg: rgba(255, 255, 255, 0.72);
+  --field-border: rgba(108, 118, 122, 0.50);
+  --row-line: rgba(82, 94, 96, 0.26);
+  --panel-line: rgba(82, 94, 96, 0.26);
+  --footer-bg: rgba(255, 255, 255, 0.92);
+  --hint: #4a555c;
   --error: #b42318;
-  --warn: #a15c07;
-  --panel-bg: linear-gradient(180deg, #fbfbfa, #f4f4f2);
-  --panel-size: 100% 100%;
-  --panel-border: var(--line);
-  --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --panel-radius: 16px;
-  --panel-clip: none;
-  --text-shadow: none;
-}
-@media (prefers-color-scheme: dark) {
-  body[data-theme="clawd"] {
-    --text: #f4f4f5;
-    --muted: #a1a1aa;
-    --accent: #d97757;
-    --line: rgba(255, 255, 255, 0.10);
-    --field-bg: #09090b;
-    --field-border: rgba(255, 255, 255, 0.08);
-    --field-focus: rgba(217, 119, 87, 0.65);
-    --row-line: rgba(255, 255, 255, 0.07);
-    --row-active: rgba(255, 255, 255, 0.07);
-    --error: #fca5a5;
-    --warn: #fbbf24;
-    --panel-bg: linear-gradient(180deg, #1b1b1e, #18181b);
-    --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  }
+  --warn-ink: #8a5b00;
+  --surface-drop:
+    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.12))
+    drop-shadow(0 8px 18px rgba(16, 42, 46, 0.14))
+    drop-shadow(0 24px 48px rgba(16, 42, 46, 0.10));
 }
 
 body { padding: 8px; }
 
-/* ── Panel ────────────────────────────────────────────────────────────────── */
+/* ── Plate ──────────────────────────────────────────────────────────────────
+   The surface plate: the same gradient slab, silhouette and rim the ring's
+   list lane and every hosted surface draw. The shadow lives on the plate's
+   filter so the clipped silhouette still casts it into the transparent
+   gutter; no rounded app-window corners. */
 .panel {
   position: relative;
   display: flex;
@@ -106,42 +103,23 @@ body { padding: 8px; }
   overflow: hidden;
   padding: 12px 14px 12px;
   color: var(--text);
-  background: var(--panel-bg);
-  background-size: var(--panel-size);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--panel-radius);
-  clip-path: var(--panel-clip);
-  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.45));
-  box-shadow: var(--panel-shadow);
-  text-shadow: var(--text-shadow);
+  background: linear-gradient(180deg, var(--head-bg), var(--row-bg));
+  box-shadow:
+    inset 0 0 0 1px var(--col-border),
+    inset 0 1px 0 var(--col-rim),
+    inset 0 -1px 0 var(--col-rim);
+  clip-path: polygon(
+    0 10px, 10px 0,
+    calc(100% - 12px) 0, 100% 12px,
+    100% calc(100% - 8px), calc(100% - 8px) 100%,
+    8px 100%, 0 calc(100% - 8px)
+  );
+  filter: var(--surface-drop);
   opacity: 0;
   transform: translateY(6px) scale(0.985);
   transition: opacity 0.16s linear, transform 0.20s var(--ease);
 }
 .panel.visible { opacity: 1; transform: none; }
-
-/* A slow sweep of light, purely decorative, under the content. Only the HUD
-   skin has it; the neutral card keeps its plain surface. */
-.scan {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 30%;
-  pointer-events: none;
-  display: none;
-  background: linear-gradient(180deg, rgba(63, 224, 200, 0.10), transparent);
-  animation: hudScan 5.5s linear infinite;
-}
-body[data-theme="sao"] .scan { display: block; }
-@keyframes hudScan {
-  0%   { transform: translateY(-120%); opacity: 0; }
-  12%  { opacity: 1; }
-  88%  { opacity: 1; }
-  100% { transform: translateY(420%); opacity: 0; }
-}
-
-.head, .field, .error, .foot { position: relative; z-index: 1; }
 
 /* ── Head ─────────────────────────────────────────────────────────────────── */
 .head {
@@ -149,10 +127,9 @@ body[data-theme="sao"] .scan { display: block; }
   align-items: center;
   gap: 8px;
   flex: none;
-  padding: 0 2px 9px;
-  border-bottom: 1px solid rgba(63, 224, 200, 0.14);
+  padding: 0 2px 8px;
+  border-bottom: 1px solid var(--panel-line);
 }
-body[data-theme="clawd"] .head { border-bottom-color: var(--line); }
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -162,18 +139,16 @@ body[data-theme="clawd"] .head { border-bottom-color: var(--line); }
   font-weight: 700;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .eyebrow::before {
   content: "";
   width: 5px;
   height: 5px;
   transform: rotate(45deg);
-  background: currentColor;
-  box-shadow: 0 0 8px currentColor;
+  background: var(--amber);
   flex: none;
 }
-body[data-theme="clawd"] .eyebrow::before { box-shadow: none; border-radius: 1px; }
 .spacer { flex: 1; }
 .status {
   flex: none;
@@ -183,6 +158,9 @@ body[data-theme="clawd"] .eyebrow::before { box-shadow: none; border-radius: 1px
   text-transform: uppercase;
   color: var(--muted);
 }
+/* A start in flight is the one state the head has to carry; it takes the
+   ring's hot ink rather than the quiet muted one. */
+.status:not(:empty) { color: var(--warn-ink); }
 
 /* ── Target chip ─────────────────────────────────────────────────────────────
    One control, one word: does Enter continue the conversation the user is in,
@@ -206,29 +184,25 @@ body[data-theme="clawd"] .eyebrow::before { box-shadow: none; border-radius: 1px
   letter-spacing: 0.12em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: border-color 120ms ease, color 120ms ease;
-}
-body[data-theme="clawd"] .target {
-  border-radius: 7px;
-  font-size: 9px;
-  letter-spacing: 0.02em;
-  text-transform: none;
+  transition: border-color 120ms linear, color 120ms linear;
 }
 .target:hover:not(:disabled),
 .target:focus-visible {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--amber);
+  color: var(--accent-ink);
   outline: none;
 }
 .target:focus-visible {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--amber);
   outline-offset: 2px;
 }
-.target[data-mode="continue"] { border-color: var(--line); color: var(--text); }
-.target[data-mode="continue"] .target-mode { color: var(--accent); }
+.target[data-mode="continue"] { border-color: var(--col-border); color: var(--text); }
+.target[data-mode="continue"]:hover:not(:disabled),
+.target[data-mode="continue"]:focus-visible { border-color: var(--amber); }
+.target[data-mode="continue"] .target-mode { color: var(--accent-ink); }
 .target:disabled { cursor: default; }
 .target:disabled:hover { border-color: var(--field-border); color: var(--muted); }
-.target[data-mode="continue"]:disabled:hover { color: var(--text); }
+.target[data-mode="continue"]:disabled:hover { border-color: var(--col-border); color: var(--text); }
 .target-mode { flex: none; }
 .target-name {
   min-width: 0;
@@ -240,7 +214,7 @@ body[data-theme="clawd"] .target {
   text-transform: none;
   opacity: 0.88;
 }
-.target-dot { flex: none; opacity: 0.55; }
+.target-dot { flex: none; color: var(--faint); }
 .target-swap { flex: none; font-size: 9px; opacity: 0.55; }
 
 /* ── Input ────────────────────────────────────────────────────────────────── */
@@ -255,21 +229,18 @@ body[data-theme="clawd"] .target {
   border: 1px solid var(--field-border);
   background: var(--field-bg);
   clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
-  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms linear, box-shadow 140ms linear;
 }
-body[data-theme="clawd"] .field { clip-path: none; border-radius: 9px; }
+/* Focus is the ring's amber edge with its lit inner rim, no blurred halo. */
 .field:focus-within {
-  border-color: var(--field-focus);
-  background: var(--field-bg);
-  box-shadow: inset 0 0 14px rgba(63, 224, 200, 0.07);
+  border-color: var(--amber);
+  box-shadow: inset 0 0 0 1px var(--amber);
 }
-body[data-theme="clawd"] .field:focus-within { box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.28); }
 .prompt {
   flex: none;
   font-size: 13px;
   font-weight: 700;
-  color: var(--accent);
-  opacity: 0.9;
+  color: var(--accent-ink);
 }
 #input {
   flex: 1;
@@ -283,11 +254,11 @@ body[data-theme="clawd"] .field:focus-within { box-shadow: 0 0 0 3px rgba(217, 1
   font: inherit;
   font-size: 13px;
   letter-spacing: 0.01em;
-  caret-color: var(--accent);
+  caret-color: var(--amber);
   user-select: text;
 }
-#input::placeholder { color: var(--muted); opacity: 0.88; }
-#input:disabled { opacity: 0.62; cursor: default; }
+#input::placeholder { color: var(--muted); opacity: 0.9; }
+#input:disabled { opacity: 0.55; cursor: default; }
 
 /* ── Error / busy line ────────────────────────────────────────────────────── */
 .error {
@@ -305,16 +276,15 @@ body[data-theme="clawd"] .field:focus-within { box-shadow: 0 0 0 3px rgba(217, 1
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.error[data-kind="empty"] { color: var(--warn); border-left-color: var(--warn); }
-.error[data-kind="busy"] { color: var(--warn); border-left-color: var(--warn); }
+.error[data-kind="empty"],
+.error[data-kind="busy"] { color: var(--warn-ink); border-left-color: var(--amber); }
 
 /* ── Recent asks ──────────────────────────────────────────────────────────────
-   Shown only while the field is empty. The micro-label and hairline rows use
-   the same HUD grammar as the meta rows; the window grows by this block's
-   measured height so the panel never clips it. */
+   Shown only while the field is empty. Same row anatomy as the ring's list:
+   a hairline-separated row that fills amber with fixed ink on hover and while
+   the keyboard is on it. The window grows by this block's measured height so
+   the plate never clips it. */
 .suggest {
-  position: relative;
-  z-index: 1;
   flex: none;
   margin-top: 7px;
 }
@@ -334,20 +304,13 @@ body[data-theme="clawd"] .field:focus-within { box-shadow: 0 0 0 3px rgba(217, 1
   flex: none;
   width: 12px;
   height: 1px;
-  background: var(--accent);
-  opacity: 0.65;
-}
-body[data-theme="clawd"] .suggest-label {
-  font-size: 9px;
-  letter-spacing: 0.02em;
-  text-transform: none;
+  background: var(--amber);
 }
 .suggest-list {
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--row-line);
 }
-body[data-theme="clawd"] .suggest-list { gap: 2px; border-top: 0; }
 .suggest-row {
   position: relative;
   display: flex;
@@ -355,11 +318,11 @@ body[data-theme="clawd"] .suggest-list { gap: 2px; border-top: 0; }
   gap: 8px;
   width: 100%;
   height: 28px;
-  padding: 0 6px 0 8px;
+  padding: 0 8px;
   border: 0;
   border-bottom: 1px solid var(--row-line);
   background: transparent;
-  color: var(--text);
+  color: var(--row-text);
   font: inherit;
   font-size: 11px;
   letter-spacing: 0.01em;
@@ -368,43 +331,18 @@ body[data-theme="clawd"] .suggest-list { gap: 2px; border-top: 0; }
   outline: none;
   animation: suggestIn 150ms var(--ease) both;
   animation-delay: calc(var(--i, 0) * 22ms);
-  transition: background 120ms ease;
+  transition: background 120ms linear, color 120ms linear;
 }
 .suggest-row:last-child { border-bottom: 0; }
-/* The same accent rail the brief rows and the notice action strip use; it
-   lights up on hover and while the keyboard is on the row. */
-.suggest-row::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 5px;
-  bottom: 5px;
-  width: 2px;
-  background: var(--accent);
-  opacity: 0.35;
-  transition: opacity 120ms ease;
-}
-.suggest-row:hover::before,
-.suggest-row:focus-visible::before { opacity: 0.65; }
 .suggest-row:hover,
-.suggest-row:focus-visible { background: var(--row-active); }
+.suggest-row:focus-visible,
+.suggest-row[aria-selected="true"] { background: var(--amber-fill); color: var(--ink); }
+.suggest-row:hover .suggest-age,
+.suggest-row:focus-visible .suggest-age,
+.suggest-row[aria-selected="true"] .suggest-age { color: var(--ink); }
 .suggest-row:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: 1px solid var(--amber);
   outline-offset: -1px;
-}
-.suggest-row[aria-selected="true"] {
-  background: var(--row-active);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-.suggest-row[aria-selected="true"]::before { opacity: 0.8; }
-body[data-theme="clawd"] .suggest-row::before { display: none; }
-body[data-theme="clawd"] .suggest-row {
-  font-size: 12px;
-  border-bottom: 0;
-  border-radius: 6px;
-}
-body[data-theme="clawd"] .suggest-row[aria-selected="true"] {
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .suggest-text {
   flex: 1;
@@ -419,36 +357,32 @@ body[data-theme="clawd"] .suggest-row[aria-selected="true"] {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--muted);
-  opacity: 0.85;
+  color: var(--row-muted);
   font-variant-numeric: tabular-nums;
-}
-body[data-theme="clawd"] .suggest-age {
-  font-size: 9px;
-  letter-spacing: 0.01em;
-  text-transform: none;
 }
 @keyframes suggestIn {
   from { opacity: 0; transform: translateX(-5px); }
   to   { opacity: 1; transform: none; }
 }
 
-/* ── Footer ───────────────────────────────────────────────────────────────── */
+/* ── Footer ─────────────────────────────────────────────────────────────────
+   The ring's sub-info hint row: one plate of footer glass, uppercase mono,
+   keycaps as hairlines. It is the instrument's foot, not loose type. */
 .foot {
   display: flex;
   align-items: center;
   gap: 12px;
   flex: none;
   margin-top: auto;
-  padding: 7px 2px 0;
-  border-top: 1px solid rgba(63, 224, 200, 0.14);
+  padding: 5px 8px 4px;
+  border-top: 1px solid var(--panel-line);
+  background: var(--footer-bg);
   font-size: 8px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--hint);
 }
-body[data-theme="clawd"] .foot { border-top-color: var(--line); }
 .hint { display: inline-flex; align-items: center; gap: 5px; }
 kbd {
   font: inherit;
@@ -456,11 +390,10 @@ kbd {
   padding: 1px 4px;
   border: 1px solid var(--field-border);
   border-radius: 2px;
-  color: var(--text);
-  opacity: 0.85;
+  color: var(--row-text);
 }
 .spacer2 { flex: 1; }
-.aipa { opacity: 0.68; }
+.aipa { color: var(--faint); }
 
 /* ── Progress ────────────────────────────────────────────────────────────── */
 .progress {
@@ -470,15 +403,14 @@ kbd {
   bottom: 0;
   height: 2px;
   overflow: hidden;
-  background: rgba(63, 224, 200, 0.08);
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
   z-index: 2;
 }
 .progress span {
   display: block;
   width: 38%;
   height: 100%;
-  background: var(--accent);
-  opacity: 0.85;
+  background: var(--amber);
   animation: cmdSweep 1.1s ease-in-out infinite;
 }
 @keyframes cmdSweep {
@@ -490,14 +422,12 @@ kbd {
   .panel { transition: none; }
   .target { transition: none; }
   .suggest-row { animation: none; transition: none; }
-  .scan { animation: none; opacity: 0.35; }
-  .progress span { animation: none; width: 100%; opacity: 0.35; }
+  .progress span { animation: none; width: 100%; opacity: 0.5; }
 }
 </style>
 </head>
-<body data-theme="sao">
+<body>
 <div class="panel" id="panel" role="dialog" aria-modal="false">
-  <div class="scan" aria-hidden="true"></div>
   <div class="head">
     <span class="eyebrow" id="eyebrow">ASK</span>
     <button class="target" id="target" type="button" data-mode="new">
@@ -878,7 +808,10 @@ kbd {
       }
     }
     document.documentElement.lang = data.lang || "en";
-    document.body.dataset.theme = data.theme === "clawd" ? "clawd" : "sao";
+    // The ring's two-value mode, resolved by main from AIPA's theme id (or the
+    // OS when it is system/unknown). The bar is recreated per open, so this
+    // arrives with the payload; anything but an explicit light keeps dark.
+    document.documentElement.dataset.mode = data.mode === "light" ? "light" : "dark";
     applyLabels();
 
     // History arrives newest first. Only records that can be displayed are
@@ -1031,7 +964,7 @@ kbd {
     });
   } else {
     // Loaded outside Electron (screenshot harness): show the finished surface.
-    show({ lang: "en", theme: "sao", labels: labels, busy: false });
+    show({ lang: "en", mode: "dark", labels: labels, busy: false });
   }
 })();
 </script>

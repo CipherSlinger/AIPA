@@ -147,6 +147,67 @@
     line-height: 1.45;
     color: var(--muted);
   }
+
+  /* ── Desktop widget mode ──────────────────────────────────────────────────
+     The same page without the surface row. The widget is frameless and fills
+     its window; the grip is a thin always-visible drag strip. Right-click (or
+     Enter with the grip focused) opens the host's native settings menu, which
+     is why the grip exists: the plugin itself is a cross-origin frame and its
+     mouse events never reach this document. Locking the widget removes the
+     drag region, so the position really is fixed. */
+  .widget-grip {
+    display: none;
+  }
+  :root[data-widget="true"] .surface-frame {
+    inset: 0;
+    filter: none;
+  }
+  :root[data-widget="true"] .surface {
+    padding: 0;
+    clip-path: none;
+    border-radius: 4px;
+    box-shadow:
+      inset 0 0 0 1px var(--col-border),
+      var(--surface-drop);
+  }
+  :root[data-widget="true"] .surface-row { display: none; }
+  :root[data-widget="true"] .widget-grip {
+    display: flex;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 12px;
+    z-index: 6;
+    align-items: center;
+    justify-content: center;
+    background: var(--head-bg);
+    border-bottom: 1px solid var(--surface-row-line);
+    -webkit-app-region: drag;
+    cursor: move;
+    outline: none;
+  }
+  :root[data-widget="true"] .widget-grip::before {
+    content: "";
+    width: 28px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--faint);
+    opacity: 0.6;
+  }
+  :root[data-widget="true"] .widget-grip:hover::before,
+  :root[data-widget="true"] .widget-grip:focus-visible::before {
+    background: var(--amber);
+    opacity: 1;
+  }
+  :root[data-widget="true"] .widget-grip:focus-visible {
+    box-shadow: inset 0 0 0 1px var(--amber);
+  }
+  :root[data-widget="true"][data-locked="true"] .widget-grip {
+    -webkit-app-region: no-drag;
+    cursor: default;
+  }
+  :root[data-widget="true"] .plugin-host { padding-top: 12px; }
 </style>
 </head>
 <body>
@@ -156,6 +217,8 @@
      panel surfaces that have their own eyebrow. -->
 <div class="surface-frame">
   <div class="surface" id="surface">
+    <div class="widget-grip" id="widgetGrip" role="button" tabindex="0"
+         aria-label="Widget handle" title="Drag to move · right-click for settings"></div>
     <div class="surface-row" id="surfaceRow">
       <span class="surface-mark" id="surfaceMark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
@@ -190,6 +253,7 @@
   var closeBtn = document.getElementById("surfaceClose");
   var modelBtn = document.getElementById("surfaceModel");
   var toastRoot = document.getElementById("toastRoot");
+  var widgetGrip = document.getElementById("widgetGrip");
 
   var CLOSE_LABELS = { en: "Close", zh: "关闭", ko: "닫기" };
   var OPEN_AIPA = {
@@ -208,6 +272,8 @@
   var mode = "dark";
   var lang = "en";
   var readySent = false;
+  var isWidget = false;
+  var lastHoverAt = 0;
 
   function idFromQuery() {
     try {
@@ -534,13 +600,46 @@
     }
   }
 
+  function widgetFromQuery() {
+    try {
+      return new URLSearchParams(window.location.search).get("widget") === "1";
+    } catch (err) {
+      return false;
+    }
+  }
+
+  /**
+   * The lock lives in main and is pushed for every change. It only removes the
+   * grip's drag region here; `setMovable(false)` is the authority, this keeps
+   * the cursor and the affordance honest.
+   */
+  function applyWidgetConfig(config) {
+    if (!isWidget) return;
+    var next = config && typeof config === "object" ? config : {};
+    if (typeof next.locked === "boolean") {
+      document.documentElement.dataset.locked = next.locked ? "true" : "false";
+    }
+  }
+
+  function notifyHover() {
+    if (!isWidget || !api || typeof api.widgetHover !== "function") return;
+    var now = Date.now();
+    // A pointer crossing the grip repeatedly must not queue a focus storm.
+    if (now - lastHoverAt < 300) return;
+    lastHoverAt = now;
+    api.widgetHover();
+  }
+
   function build(payload) {
     var data = payload && typeof payload === "object" ? payload : {};
     pluginId = typeof data.pluginId === "string" && data.pluginId ? data.pluginId : idFromQuery();
     lang = typeof data.lang === "string" && data.lang ? data.lang : "en";
     mode = data.mode === "light" ? "light" : "dark";
+    isWidget = data.widget === true || widgetFromQuery();
     document.documentElement.lang = lang;
     document.documentElement.dataset.mode = mode;
+    document.documentElement.dataset.widget = isWidget ? "true" : "false";
+    applyWidgetConfig({ locked: data.locked === true });
     paintRow(String(data.name || ""));
 
     // One fresh frame per open. The window is destroyed on close, so there is
@@ -588,6 +687,33 @@
       event.stopPropagation();
       openModelMenu();
     });
+  }
+
+  // ── Widget gestures ──────────────────────────────────────────────────────
+  // The grip is the always-visible handle for a frameless window: it drags,
+  // right-click opens the native settings menu, and Enter/Space/Menu opens the
+  // same menu for keyboard users. It is the reliable spot because the plugin
+  // itself is a cross-origin frame whose mouse events never reach this page.
+  if (widgetGrip) {
+    widgetGrip.addEventListener("keydown", function (event) {
+      if (!isWidget) return;
+      var viaKeyboard = event.key === "Enter" || event.key === " " ||
+        event.key === "ContextMenu" || (event.shiftKey && event.key === "F10");
+      if (!viaKeyboard) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (api && typeof api.widgetMenu === "function") api.widgetMenu();
+    });
+    widgetGrip.addEventListener("pointerenter", notifyHover);
+  }
+  document.addEventListener("mouseenter", notifyHover);
+  document.addEventListener("contextmenu", function (event) {
+    if (!isWidget) return;
+    event.preventDefault();
+    if (api && typeof api.widgetMenu === "function") api.widgetMenu();
+  });
+  if (api && typeof api.onWidgetConfig === "function") {
+    api.onWidgetConfig(applyWidgetConfig);
   }
 
   window.addEventListener("message", handleBridgeMessage);

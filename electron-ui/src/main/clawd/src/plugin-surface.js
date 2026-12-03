@@ -38,6 +38,19 @@ const EDGE_MARGIN = 10;
 const PET_GAP = 12;
 const REVEAL_TIMEOUT_MS = 6000;
 
+// Desktop widgets are the same plugin page in a small floating frame. They
+// use the *same* preload, page and capability relay as a plugin surface, so
+// the `aipa-plugin:` isolation and the manifest permission gate are unchanged.
+// The always-on-top level is deliberately calmer than the surfaces'
+// "pop-up-menu": a widget floats over normal windows, not over menus.
+const WIDGET_TOPMOST_LEVEL = "floating";
+const WIDGET_MIN_WIDTH = 220;
+const WIDGET_MIN_HEIGHT = 180;
+const WIDGET_MAX_WIDTH = 1600;
+const WIDGET_MAX_HEIGHT = 1400;
+const WIDGET_DEFAULT_WIDTH = 420;
+const WIDGET_DEFAULT_HEIGHT = 520;
+
 const PLUGIN_ID_RE = /^[A-Za-z0-9._-]{1,120}$/;
 
 // A standalone pet build may not ship AIPA's plugin modules. Everything is
@@ -61,7 +74,7 @@ function clampAxis(value, areaStart, areaSize, size) {
   return Math.round(Math.max(min, Math.min(max, value)));
 }
 
-module.exports = function initPluginSurface(ctx) {
+function initPluginSurface(ctx) {
   const listPlugins = loadOptional("../../plugins/nav-plugin-manager", "listNavPlugins");
   const pluginUrl = loadOptional("../../plugins/plugin-url", "pluginUrl");
   const startPluginAi = loadOptional("../../plugins/plugin-services", "startPluginAi");
@@ -73,6 +86,12 @@ module.exports = function initPluginSurface(ctx) {
 
   /** pluginId -> { win, ready, revealTimer } */
   const windows = new Map();
+  /**
+   * pluginId -> widget entry. A plugin can have both a full surface and a
+   * desktop widget; both are found by `senderEntry` through the webContents
+   * identity, so the bridge answers whichever window made the call.
+   */
+  const widgets = new Map();
   // AI jobs the user stopped. Their terminal error is an acknowledgement, not
   // a failure, exactly like the renderer's plugin jobs.
   const stoppedJobs = new Set();
@@ -122,6 +141,11 @@ module.exports = function initPluginSurface(ctx) {
 
   function senderEntry(event) {
     for (const [pluginId, entry] of windows) {
+      if (entry.win && !entry.win.isDestroyed() && event.sender === entry.win.webContents) {
+        return { pluginId, entry };
+      }
+    }
+    for (const [pluginId, entry] of widgets) {
       if (entry.win && !entry.win.isDestroyed() && event.sender === entry.win.webContents) {
         return { pluginId, entry };
       }
@@ -203,6 +227,251 @@ module.exports = function initPluginSurface(ctx) {
     if (typeof ctx.reapplyMacVisibility === "function") ctx.reapplyMacVisibility();
   }
 
+  // ── Desktop widgets ──────────────────────────────────────────────────────
+  // A widget is a plugin surface in a small floating frame. It shares the
+  // preload, the page and every IPC path below; only geometry, focus policy,
+  // opacity and the chrome differ.
+  function widgetAlive(pluginId) {
+    const entry = widgets.get(pluginId);
+    return !!(entry && entry.win && !entry.win.isDestroyed());
+  }
+
+  function clampNumber(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  /**
+   * Reveal a widget without taking focus. A widget is already always-on-top;
+   * showing it inactive keeps the user's current window focused, which is the
+   * whole point of a background desktop widget.
+   */
+  function revealWidget(entry) {
+    const win = entry.win;
+    if (!win || win.isDestroyed() || win.isVisible()) return;
+    try {
+      win.showInactive();
+    } catch (err) {
+      console.warn("Clawd: desktop widget could not reveal:", err && err.message);
+      return;
+    }
+    try { win.setAlwaysOnTop(true, WIDGET_TOPMOST_LEVEL); } catch { /* not fatal */ }
+  }
+
+  function sendWidgetConfig(entry) {
+    const win = entry && entry.win;
+    if (!win || win.isDestroyed()) return;
+    let opacity = 1;
+    try { opacity = win.getOpacity(); } catch { /* unsupported platform */ }
+    try {
+      win.webContents.send("plugin-surface-widget-config", {
+        locked: entry.locked === true,
+        focusOnHover: entry.focusOnHover !== false,
+        opacity: opacity,
+      });
+    } catch {
+      // The window went away between the guard and the send.
+    }
+  }
+
+  function closeWidgetEntry(entry) {
+    if (!entry) return;
+    if (widgets.get(entry.pluginId) === entry) widgets.delete(entry.pluginId);
+    if (entry.revealTimer) {
+      clearTimeout(entry.revealTimer);
+      entry.revealTimer = null;
+    }
+    if (entry.win && !entry.win.isDestroyed()) {
+      try { entry.win.destroy(); } catch (err) {
+        console.warn("Clawd: desktop widget destroy failed:", err && err.message);
+      }
+    }
+  }
+
+  /**
+   * Create (or return) the widget window for one plugin.
+   *
+   * `options` is the validated persisted state from `desktop-widgets.ts`:
+   * geometry, opacity, focus policy, lock, plus callbacks for move/resize/
+   * close/menu. Main never trusts the page for any of it; the id is checked
+   * against the nav-plugin scan before a window exists.
+   */
+  function openWidget(pluginId, options) {
+    if (typeof pluginId !== "string" || !PLUGIN_ID_RE.test(pluginId)) return null;
+    const plugin = pluginFor(pluginId);
+    if (!plugin || !plugin.entryPath || typeof pluginUrl !== "function") return null;
+
+    const existing = widgets.get(pluginId);
+    if (existing && existing.win && !existing.win.isDestroyed()) return existing.win;
+
+    const opts = options && typeof options === "object" ? options : {};
+    const width = clampNumber(
+      Number.isFinite(opts.width) ? Math.round(opts.width) : WIDGET_DEFAULT_WIDTH,
+      WIDGET_MIN_WIDTH, WIDGET_MAX_WIDTH);
+    const height = clampNumber(
+      Number.isFinite(opts.height) ? Math.round(opts.height) : WIDGET_DEFAULT_HEIGHT,
+      WIDGET_MIN_HEIGHT, WIDGET_MAX_HEIGHT);
+    const hasX = Number.isFinite(opts.x);
+    const hasY = Number.isFinite(opts.y);
+
+    let win;
+    try {
+      win = new BrowserWindow({
+        ...(hasX ? { x: Math.round(opts.x) } : {}),
+        ...(hasY ? { y: Math.round(opts.y) } : {}),
+        width: width,
+        height: height,
+        show: false,
+        frame: false,
+        transparent: true,
+        backgroundColor: "#00000000",
+        alwaysOnTop: true,
+        resizable: true,
+        minWidth: Math.min(WIDGET_MIN_WIDTH, width),
+        minHeight: Math.min(WIDGET_MIN_HEIGHT, height),
+        movable: opts.locked !== true,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        hasShadow: false,
+        focusable: true,
+        ...(isLinux ? { type: LINUX_WINDOW_TYPE } : {}),
+        ...(isMac ? { type: "panel", roundedCorners: false } : {}),
+        webPreferences: {
+          preload: path.join(__dirname, "preload-plugin-surface.js"),
+          nodeIntegration: false,
+          contextIsolation: true,
+          backgroundThrottling: false,
+        },
+      });
+    } catch (err) {
+      console.warn("Clawd: desktop widget window creation failed:", err && err.message);
+      return null;
+    }
+
+    const entry = {
+      kind: "widget",
+      pluginId: pluginId,
+      win: win,
+      ready: false,
+      revealTimer: null,
+      overlay: false,
+      locked: opts.locked === true,
+      focusOnHover: opts.focusOnHover !== false,
+      onMoved: typeof opts.onMoved === "function" ? opts.onMoved : null,
+      onResized: typeof opts.onResized === "function" ? opts.onResized : null,
+      onClosed: typeof opts.onClosed === "function" ? opts.onClosed : null,
+      onMenu: typeof opts.onMenu === "function" ? opts.onMenu : null,
+    };
+    widgets.set(pluginId, entry);
+
+    try {
+      win.setOpacity(clampNumber(
+        Number.isFinite(opts.opacity) ? opts.opacity : 1, 0.3, 1));
+    } catch { /* opacity is unsupported on some Linux composers */ }
+    try { win.setAlwaysOnTop(true, WIDGET_TOPMOST_LEVEL); } catch { /* not fatal */ }
+    if (isLinux) {
+      try { win.setSkipTaskbar(true); } catch { /* not fatal */ }
+    }
+
+    win.webContents.on("did-finish-load", () => sendShow(entry, pluginId, plugin));
+    win.webContents.on("did-fail-load", (_event, _code, _desc, _url, isMainFrame) => {
+      if (isMainFrame === false) return;
+      console.warn("Clawd: desktop widget failed to load:", pluginId);
+      closeWidgetEntry(entry);
+    });
+    win.webContents.on("render-process-gone", () => closeWidgetEntry(entry));
+    // A right-click on the page around the plugin (the grip is the reliable
+    // spot; the plugin's own document is cross-origin and cannot reach this)
+    // asks the host for the native settings menu.
+    win.webContents.on("context-menu", () => {
+      if (entry.onMenu) { try { entry.onMenu(); } catch { /* the host is gone */ } }
+    });
+
+    // Escape removes the widget, except while the plugin has a modal or the
+    // host's model menu is open — the same rule the full surface uses.
+    win.webContents.on("before-input-event", (event, input) => {
+      if (!input || input.type !== "keyDown" || input.key !== "Escape" || input.isAutoRepeat) return;
+      if (entry.overlay) {
+        event.preventDefault();
+        try { win.webContents.send("plugin-surface-dismiss-overlay"); } catch { /* gone */ }
+        return;
+      }
+      windowHasOverlay(win).then((overlay) => {
+        if (!overlay && !win.isDestroyed()) closeWidgetEntry(entry);
+      }).catch(() => { /* the window may be gone */ });
+    });
+
+    win.on("moved", () => {
+      if (!entry.onMoved || win.isDestroyed()) return;
+      try { entry.onMoved(win.getBounds()); } catch { /* the host is gone */ }
+    });
+    win.on("resized", () => {
+      if (!entry.onResized || win.isDestroyed()) return;
+      try { entry.onResized(win.getBounds()); } catch { /* the host is gone */ }
+    });
+    win.on("closed", () => {
+      if (widgets.get(pluginId) === entry) widgets.delete(pluginId);
+      if (entry.onClosed) {
+        try { entry.onClosed(); } catch { /* the host is gone */ }
+      }
+    });
+
+    win.loadFile(path.join(__dirname, "plugin-surface.html"), {
+      query: { plugin: pluginId, widget: "1" },
+    });
+
+    const timer = setTimeout(() => {
+      if (!entry.ready) {
+        console.warn("Clawd: desktop widget never reported ready:", pluginId);
+        closeWidgetEntry(entry);
+      }
+    }, REVEAL_TIMEOUT_MS);
+    timer.unref?.();
+    entry.revealTimer = timer;
+
+    return win;
+  }
+
+  function closeWidget(pluginId) {
+    const entry = widgets.get(pluginId);
+    if (!entry) return;
+    closeWidgetEntry(entry);
+  }
+
+  function focusWidget(pluginId) {
+    const entry = widgets.get(pluginId);
+    if (!entry || !entry.win || entry.win.isDestroyed()) return false;
+    try {
+      entry.win.show();
+      entry.win.focus();
+      entry.win.moveTop();
+      entry.win.setAlwaysOnTop(true, WIDGET_TOPMOST_LEVEL);
+    } catch (err) {
+      console.warn("Clawd: desktop widget could not focus:", err && err.message);
+      return false;
+    }
+    return true;
+  }
+
+  function applyWidgetConfig(pluginId, config) {
+    const entry = widgets.get(pluginId);
+    if (!entry || !entry.win || entry.win.isDestroyed()) return false;
+    const next = config && typeof config === "object" ? config : {};
+    if (Number.isFinite(next.opacity)) {
+      try { entry.win.setOpacity(clampNumber(next.opacity, 0.3, 1)); } catch { /* unsupported */ }
+    }
+    if (typeof next.locked === "boolean") {
+      entry.locked = next.locked;
+      try { entry.win.setMovable(!entry.locked); } catch { /* not fatal */ }
+    }
+    if (typeof next.focusOnHover === "boolean") {
+      entry.focusOnHover = next.focusOnHover;
+    }
+    sendWidgetConfig(entry);
+    return true;
+  }
+
   /**
    * True when an overlay should consume Escape: the plugin's own modal or
    * popover (both live in `#overlay-root`), or the host's work-model menu in
@@ -251,6 +520,11 @@ module.exports = function initPluginSurface(ctx) {
         url: url,
         lang: lang,
         mode: base.mode === "light" ? "light" : "dark",
+        // The same page serves both windows. In widget mode it hides the
+        // surface row, draws the always-visible grip and follows the lock.
+        widget: entry.kind === "widget",
+        locked: entry.locked === true,
+        focusOnHover: entry.focusOnHover !== false,
       });
     } catch {
       // The window went away between the guard and the send.
@@ -396,13 +670,49 @@ module.exports = function initPluginSurface(ctx) {
       clearTimeout(found.entry.revealTimer);
       found.entry.revealTimer = null;
     }
+    if (found.entry.kind === "widget") {
+      revealWidget(found.entry);
+      sendWidgetConfig(found.entry);
+      return;
+    }
     reveal(found.entry);
   };
 
   const handleClose = (event) => {
     const found = senderEntry(event);
     if (!found) return;
+    if (found.entry.kind === "widget") {
+      closeWidgetEntry(found.entry);
+      return;
+    }
     close(found.pluginId);
+  };
+
+  /**
+   * Pointer entry on a widget. With `focusOnHover` on, this raises and focuses
+   * it; with it off the message is ignored, so a widget that is only being read
+   * never steals the keyboard. The page sends this from its grip and its
+   * document; the policy lives here, not in the page.
+   */
+  const handleWidgetHover = (event) => {
+    const found = senderEntry(event);
+    if (!found || found.entry.kind !== "widget") return;
+    if (found.entry.focusOnHover === false) return;
+    const win = found.entry.win;
+    if (!win || win.isDestroyed()) return;
+    try {
+      win.moveTop();
+      win.focus();
+    } catch { /* the window may be gone mid-hover */ }
+  };
+
+  /** The widget page's grip asks the host to pop up its native settings menu. */
+  const handleWidgetMenu = (event) => {
+    const found = senderEntry(event);
+    if (!found || found.entry.kind !== "widget") return;
+    if (found.entry.onMenu) {
+      try { found.entry.onMenu(); } catch { /* the host is gone */ }
+    }
   };
 
   const handleOverlay = (event, open) => {
@@ -514,22 +824,41 @@ module.exports = function initPluginSurface(ctx) {
   ipcMain.on("plugin-surface-close", handleClose);
   ipcMain.on("plugin-surface-overlay", handleOverlay);
   ipcMain.on("plugin-surface-open-plugin", handleOpenPlugin);
+  ipcMain.on("plugin-surface-widget-hover", handleWidgetHover);
+  ipcMain.on("plugin-surface-widget-menu", handleWidgetMenu);
   ipcMain.handle("plugin-surface:describe", handleDescribe);
   ipcMain.handle("plugin-surface:ai:generate", handleAiGenerate);
   ipcMain.handle("plugin-surface:ai:abort", handleAiAbort);
 
   function cleanup() {
     for (const pluginId of Array.from(windows.keys())) close(pluginId);
+    // A widget destroyed by a pet restart (not an app quit) must keep its
+    // persisted state. Nulling the callback is what tells desktop-widgets this
+    // close was not the user's removal.
+    for (const pluginId of Array.from(widgets.keys())) {
+      const entry = widgets.get(pluginId);
+      if (entry) {
+        entry.onClosed = null;
+        entry.onMoved = null;
+        entry.onResized = null;
+        entry.onMenu = null;
+      }
+      closeWidget(pluginId);
+    }
     ipcMain.removeListener("plugin-surface-ready", handleReady);
     ipcMain.removeListener("plugin-surface-close", handleClose);
     ipcMain.removeListener("plugin-surface-overlay", handleOverlay);
     ipcMain.removeListener("plugin-surface-open-plugin", handleOpenPlugin);
+    ipcMain.removeListener("plugin-surface-widget-hover", handleWidgetHover);
+    ipcMain.removeListener("plugin-surface-widget-menu", handleWidgetMenu);
     ipcMain.removeHandler("plugin-surface:describe");
     ipcMain.removeHandler("plugin-surface:ai:generate");
     ipcMain.removeHandler("plugin-surface:ai:abort");
+    activeInstance = null;
+    try { delete globalThis.__aipaPluginSurface; } catch { /* frozen */ }
   }
 
-  return {
+  const api = {
     open,
     close,
     isOpen,
@@ -539,5 +868,38 @@ module.exports = function initPluginSurface(ctx) {
       return entry && entry.win && !entry.win.isDestroyed() ? entry.win : null;
     },
     listOpen: () => Array.from(windows.keys()),
+
+    // Desktop widgets. The widget windows live in this same manager so they
+    // inherit the bridge, the permission relay and the per-plugin identity.
+    openWidget,
+    closeWidget,
+    focusWidget,
+    applyWidgetConfig,
+    isWidgetOpen: (pluginId) => widgetAlive(pluginId),
+    getWidgetWindow: (pluginId) => {
+      const entry = widgets.get(pluginId);
+      return entry && entry.win && !entry.win.isDestroyed() ? entry.win : null;
+    },
+    reloadWidget: (pluginId) => {
+      const entry = widgets.get(pluginId);
+      if (!entry || !entry.win || entry.win.isDestroyed()) return false;
+      try {
+        entry.win.webContents.reload();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    listWidgets: () => Array.from(widgets.keys()),
   };
-};
+
+  activeInstance = api;
+  try { globalThis.__aipaPluginSurface = api; } catch { /* frozen */ }
+  return api;
+}
+
+// The factory keeps the instance; desktop-widgets restores persisted widgets
+// through it without importing the factory's closures.
+let activeInstance = null;
+module.exports = initPluginSurface;
+module.exports.getActive = () => activeInstance;

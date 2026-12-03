@@ -253,6 +253,11 @@ contextBridge.exposeInMainWorld("pluginSurfaceAPI", {
   // the key before the page removes the overlay in the same keystroke.
   overlay: (open) => ipcRenderer.send("plugin-surface-overlay", open === true),
   onDismissOverlay: (cb) => subscribe("plugin-surface-dismiss-overlay", cb),
+  // Desktop-widget chrome. Only the host's own page sends these; the channels
+  // carry no arguments, so nothing from the plugin frame can reach them.
+  onWidgetConfig: (cb) => subscribe("plugin-surface-widget-config", cb),
+  widgetMenu: () => ipcRenderer.send("plugin-surface-widget-menu"),
+  widgetHover: () => ipcRenderer.send("plugin-surface-widget-hover"),
 
   // The plugin's host capabilities.
   invoke: invoke,

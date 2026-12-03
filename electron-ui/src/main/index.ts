@@ -24,6 +24,7 @@ import { abortAllPluginAi } from './plugins/plugin-services'
 import { listNavPlugins } from './plugins/nav-plugin-manager'
 import { decodePluginPath, pluginHost } from './plugins/plugin-url'
 import { endAllPluginEdits } from './plugins/plugin-edit-session'
+import { initDesktopWidgets, restoreDesktopWidgets } from './desktop-widgets'
 import { registerAllHandlers } from './ipc/index'
 import { runMainStartupTasks, syncDeptBudgetsFromOrgStore, watchOrgStore } from './startup/main-startup'
 import { buildAutomationsSubmenu } from './automation-menu'
@@ -1285,6 +1286,15 @@ app.whenReady().then(() => {
     log.warn('registerAllHandlers failed (non-fatal):', String(err))
   }
 
+  // Desktop widgets: their IPC must exist even when the Plugin Center has not
+  // opened yet, and restoring the persisted desktop waits for the pet's plugin
+  // surface to be active (the module retries for a few seconds).
+  try {
+    initDesktopWidgets()
+  } catch (err) {
+    log.warn('initDesktopWidgets failed (non-fatal):', String(err))
+  }
+
   // The scheduler owns the live cap list and loads it when it starts, so the
   // membership refresh has to come after `registerAllHandlers`. Idempotent: a
   // tree whose memberships already match writes nothing.
@@ -1315,6 +1325,16 @@ app.whenReady().then(() => {
   // The pet comes up after the tray and hotkeys, so a slow pet init can never
   // delay the only surfaces available while there is no window.
   setImmediate(bootPetSurfaces)
+  // Re-open the desktop widgets the user pinned in an earlier session. The
+  // plugin surface becomes active a moment after the pet boots; the restore
+  // pass retries until it does instead of dropping the desktop.
+  setImmediate(() => {
+    try {
+      restoreDesktopWidgets()
+    } catch (err) {
+      log.warn('restoreDesktopWidgets failed (non-fatal):', String(err))
+    }
+  })
 
   log.info(
     CREATE_MAIN_WINDOW_AT_LAUNCH

@@ -58,6 +58,7 @@ export type ClawdPetMenuPanel =
   | 'runs'
   | 'memory'
   | 'notes'
+  | 'plugins'
   | 'archive'
   | 'skills'
   | 'workflows'
@@ -252,6 +253,8 @@ interface ClawdInstance {
   setMorningBriefDate: (day: string) => void
   /** Open the ring, optionally with one hosted panel already selected. */
   openPetMenu: (panel?: ClawdPetMenuPanel, directive?: ClawdPetMenuDirective) => boolean
+  /** Build the plugin window manager without opening a page (widget host). */
+  ensurePluginSurface?: () => boolean
   closePetMenu: () => void
   isPetMenuOpen: () => boolean
   /** Open the one-line task capture bar; false when the pet is not up. */
@@ -587,6 +590,20 @@ export function openClawdSettingsRoute(): boolean {
  * warning and nothing more: the caller still gets false and must not substitute
  * the main window.
  */
+/**
+ * The desktop-widget host is the plugin window manager. Pinning a plugin
+ * before any plugin page has been opened must still work, so this builds the
+ * manager on demand instead of waiting for a user to open a plugin first.
+ */
+export function ensureClawdPluginSurfaceHost(): boolean {
+  try {
+    return clawdInstance?.ensurePluginSurface?.() === true
+  } catch (err) {
+    log.warn('ensureClawdPluginSurfaceHost failed:', String(err))
+    return false
+  }
+}
+
 export function openClawdPluginRoute(
   pluginId: unknown,
   fallback?: ClawdPetMenuPanel,

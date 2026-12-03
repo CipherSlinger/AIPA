@@ -54,6 +54,153 @@ contextBridge.exposeInMainWorld("petSurfaceAPI", {
     if (typeof actionId !== "string" || !actionId) return;
     ipcRenderer.send("pet-surface-action", actionId);
   },
+  // Ask main for another surface without closing this one. The Plugin Center
+  // uses it for its Open rows. Main validates the id against its own surface
+  // registry and the nav-plugin scan, so this is a request, not a route.
+  openSurface: (id) => {
+    if (typeof id !== "string" || !id || id.length > 140) return false;
+    ipcRenderer.send("pet-surface-open-surface", id);
+    return true;
+  },
+});
+
+// ── Plugin Center ───────────────────────────────────────────────────────────
+// The centre lists nav plugins and opens one. It never receives a path: the
+// rows are copied field by field out of `plugin:nav:list`, and the two open
+// methods only ever send a validated id to the main-process surface router.
+var PLUGIN_CENTER_ID = /^[A-Za-z0-9._-]{1,120}$/;
+
+function pluginCenterText(value, max) {
+  if (typeof value !== "string") return "";
+  var text = value.trim();
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+function pluginCenterRow(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  var manifest = raw.manifest && typeof raw.manifest === "object" ? raw.manifest : {};
+  var id = pluginCenterText(manifest.id, 120);
+  if (!id || !PLUGIN_CENTER_ID.test(id)) return null;
+  return {
+    id: id,
+    name: pluginCenterText(manifest.name, 200) || id,
+    nameEn: pluginCenterText(manifest.nameEn, 200),
+    description: pluginCenterText(manifest.description, 600),
+    descriptionEn: pluginCenterText(manifest.descriptionEn, 600),
+    version: pluginCenterText(manifest.version, 40),
+    source: raw.source === "workspace" ? "workspace" : "global",
+    valid: raw.valid !== false,
+    error: pluginCenterText(raw.error, 300),
+  };
+}
+
+function pluginCenterAnswer(raw) {
+  if (!Array.isArray(raw)) return { ok: false, rows: [] };
+  var rows = [];
+  for (var i = 0; i < raw.length && rows.length < 200; i++) {
+    var row = pluginCenterRow(raw[i]);
+    if (row) rows.push(row);
+  }
+  return { ok: true, rows: rows };
+}
+
+contextBridge.exposeInMainWorld("pluginsCenterAPI", {
+  list: () => ipcRenderer.invoke("plugin:nav:list")
+    .then(pluginCenterAnswer)
+    .catch(function () { return { ok: false, rows: [] }; }),
+  reload: () => ipcRenderer.invoke("plugin:nav:reload")
+    .then(pluginCenterAnswer)
+    .catch(function () { return { ok: false, rows: [] }; }),
+  // The rescan push. Main broadcasts this to every pet surface; the panel
+  // re-reads the same list instead of trusting a second payload shape.
+  onUpdate: (cb) => subscribe("pet-plugin-nav-updated", cb),
+  openPlugin: (pluginId) => {
+    var id = typeof pluginId === "string" ? pluginId : "";
+    if (!PLUGIN_CENTER_ID.test(id)) return false;
+    ipcRenderer.send("pet-surface-open-surface", "plugin:" + id);
+    return true;
+  },
+  // Only the built-in pages the centre deliberately groups are openable here.
+  openBuiltin: (surfaceId) => {
+    if (surfaceId !== "notes") return false;
+    ipcRenderer.send("pet-surface-open-surface", surfaceId);
+    return true;
+  },
+});
+
+// ── Desktop widgets ─────────────────────────────────────────────────────────
+// The Plugin Center's pin/drag path. Main is the source of truth: this bridge
+// only names a plugin and, for a drag, an integer screen point. The answer is
+// validated again before it reaches the panel, so a malformed main answer
+// cannot paint an unbounded state.
+function widgetPluginId(value) {
+  return typeof value === "string" && PLUGIN_CENTER_ID.test(value) ? value : "";
+}
+
+function widgetState(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  var pluginId = widgetPluginId(raw.pluginId);
+  if (!pluginId) return null;
+  function num(value, min, max, fallback) {
+    if (typeof value !== "number" || !isFinite(value)) return fallback;
+    return Math.max(min, Math.min(max, Math.round(value)));
+  }
+  var opacity = typeof raw.opacity === "number" && isFinite(raw.opacity)
+    ? Math.max(0.3, Math.min(1, raw.opacity))
+    : 1;
+  return {
+    pluginId: pluginId,
+    x: num(raw.x, -100000, 100000, 0),
+    y: num(raw.y, -100000, 100000, 0),
+    width: num(raw.width, 220, 1600, 420),
+    height: num(raw.height, 180, 1400, 520),
+    opacity: opacity,
+    focusOnHover: raw.focusOnHover !== false,
+    locked: raw.locked === true,
+  };
+}
+
+contextBridge.exposeInMainWorld("widgetsAPI", {
+  list: () => ipcRenderer.invoke("widgets:list").then(function (rows) {
+    if (!Array.isArray(rows)) return [];
+    var out = [];
+    for (var i = 0; i < rows.length && out.length < 100; i++) {
+      var state = widgetState(rows[i]);
+      if (state) out.push(state);
+    }
+    return out;
+  }).catch(function () { return []; }),
+  create: (pluginId, point) => {
+    var id = widgetPluginId(pluginId);
+    if (!id) return Promise.resolve({ ok: false, code: "invalid_plugin" });
+    var payload = { pluginId: id };
+    if (point && typeof point === "object" &&
+      typeof point.x === "number" && isFinite(point.x) &&
+      typeof point.y === "number" && isFinite(point.y)) {
+      payload.x = Math.round(point.x);
+      payload.y = Math.round(point.y);
+    }
+    return ipcRenderer.invoke("widgets:create", payload);
+  },
+  update: (pluginId, patch) => {
+    var id = widgetPluginId(pluginId);
+    if (!id) return Promise.resolve({ ok: false, code: "invalid_plugin" });
+    var source = patch && typeof patch === "object" ? patch : {};
+    var clean = {};
+    if (typeof source.opacity === "number" && isFinite(source.opacity)) {
+      clean.opacity = Math.max(0.3, Math.min(1, source.opacity));
+    }
+    if (typeof source.focusOnHover === "boolean") clean.focusOnHover = source.focusOnHover;
+    if (typeof source.locked === "boolean") clean.locked = source.locked;
+    if (!Object.keys(clean).length) return Promise.resolve({ ok: false, code: "invalid_patch" });
+    return ipcRenderer.invoke("widgets:update", { pluginId: id, patch: clean });
+  },
+  remove: (pluginId) => {
+    var id = widgetPluginId(pluginId);
+    if (!id) return Promise.resolve({ ok: false, code: "invalid_plugin" });
+    return ipcRenderer.invoke("widgets:remove", { pluginId: id });
+  },
+  restore: () => ipcRenderer.invoke("widgets:restore"),
 });
 
 // The brief module's own bridge. Its load/action/update channels are the same

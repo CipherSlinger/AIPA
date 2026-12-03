@@ -59,6 +59,7 @@ const SURFACE_IDS = new Set([
   "memory",
   "archive",
   "notes",
+  "plugins",
   "runs",
   "skills",
   "workflows",
@@ -485,10 +486,25 @@ module.exports = function initPetSurface(ctx) {
     }, 0);
   };
 
+  /**
+   * A surface asking for another surface. The Plugin Center is the first
+   * caller: its "Open" rows ask for `plugin:<id>` or the built-in `notes`
+   * page. The id is not closed over by the page — the factory's
+   * `openPetSurface` re-validates it against both registries — and the asking
+   * window stays open, because opening a plugin is not a hand-off.
+   */
+  const handleOpenSurface = (event, id) => {
+    const found = surfaceForSender(event);
+    if (!found) return;
+    if (typeof id !== "string" || !id) return;
+    if (typeof ctx.openSurface === "function") ctx.openSurface(id);
+  };
+
   ipcMain.on("pet-surface-ready", handleReady);
   ipcMain.on("pet-surface-height", handleHeight);
   ipcMain.on("pet-surface-close", handleClose);
   ipcMain.on("pet-surface-action", handleAction);
+  ipcMain.on("pet-surface-open-surface", handleOpenSurface);
 
   function cleanup() {
     for (const id of Array.from(windows.keys())) close(id);
@@ -496,6 +512,7 @@ module.exports = function initPetSurface(ctx) {
     ipcMain.removeListener("pet-surface-height", handleHeight);
     ipcMain.removeListener("pet-surface-close", handleClose);
     ipcMain.removeListener("pet-surface-action", handleAction);
+    ipcMain.removeListener("pet-surface-open-surface", handleOpenSurface);
   }
 
   return {

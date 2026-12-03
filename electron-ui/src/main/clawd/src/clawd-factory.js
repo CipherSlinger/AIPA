@@ -1724,6 +1724,7 @@ const PET_SURFACE_IDS = new Set([
   "memory",
   "archive",
   "notes",
+  "plugins",
   "runs",
   "skills",
   "workflows",
@@ -1762,6 +1763,10 @@ const _petSurfaceCtx = {
   getHitRectScreen,
   getPayload: (directive) => getPetSurfacePayload(directive),
   onAction: (actionId) => handlePetMenuAction(actionId),
+  // A surface can ask main for another surface (the Plugin Center opens a
+  // plugin window or the built-in Notes page). The id is validated by the same
+  // `openPetSurface` every other route uses; the caller is not closed first.
+  openSurface: (id) => openPetSurface(id),
   guardAlwaysOnTop,
   reapplyMacVisibility,
   hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
@@ -1884,13 +1889,12 @@ const _quickCommandCtx = {
   getNearestWorkArea,
   getHitRectScreen,
   getLang: () => lang,
-  getTheme: () => {
-    try {
-      return require("./bubble-theme").getBubbleTheme();
-    } catch {
-      return "sao";
-    }
-  },
+  // The bar wears the ring's skin, not the permission bubble's: resolve AIPA's
+  // theme id against the OS exactly as the menu and surfaces do on each open.
+  getMode: () => resolvePetMenuMode(
+    appTheme,
+    nativeTheme && nativeTheme.shouldUseDarkColors === true
+  ),
   isBusy: () => callPetMenuCallback("isBusy") === true,
   getLabels: () => ({
     ask: t("quickCommandAsk"),
@@ -3349,6 +3353,20 @@ module.exports = function createClawdIntegration(aipaContext) {
      * itself is never opened on the way.
      */
     openPetSurface: (panel, directive) => openPetSurface(panel, directive),
+    /**
+     * Build the plugin-surface manager without opening a window. Desktop
+     * widgets need its host (the plugin bridge, the `aipa-plugin:` isolation,
+     * the native settings menu) before the user has opened any plugin page.
+     */
+    ensurePluginSurface: () => {
+      try {
+        getPluginSurface();
+        return true;
+      } catch (err) {
+        console.warn("Clawd: plugin surface could not be initialised:", err && err.message);
+        return false;
+      }
+    },
     /** Close one surface window by id, or every one when no id is given. */
     closePetSurface: (panel) => {
       if (panel === TERMINAL_SURFACE_ID) {

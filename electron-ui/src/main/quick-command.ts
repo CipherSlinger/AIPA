@@ -115,7 +115,8 @@ export interface QuickCommandContext {
   getHitRectScreen: (bounds: Rectangle) => { left: number; top: number; right: number; bottom: number } | null
   getLang: () => string
   getLabels: () => QuickCommandLabels
-  getTheme: () => string
+  /** The ring's resolved skin: `light` or `dark`, never an app theme id. */
+  getMode: () => string
   isBusy: () => boolean
   guardAlwaysOnTop?: (w: BrowserWindow) => void
   reapplyMacVisibility?: () => void
@@ -501,7 +502,10 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       if (!barWin || barWin.isDestroyed()) return
       sendToBar('quick-command-show', {
         lang: ctx.getLang(),
-        theme: ctx.getTheme() === 'clawd' ? 'clawd' : 'sao',
+        // The same two-value mode the pet ring and its surfaces resolve, so
+        // the bar's light skin is the ring's light skin rather than a separate
+        // card. Anything but an explicit light is dark.
+        mode: ctx.getMode() === 'light' ? 'light' : 'dark',
         labels,
         busy: busyNow(),
         // Newest first, all of them: the page shows five and recalls the rest.
