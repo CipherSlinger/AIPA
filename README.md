@@ -623,13 +623,19 @@ other. The surfaces are:
   existing broadcast is retargeted to the menu, so "is anything running" answers
   itself without polling. Skills shows a catalogue and drops the edit token the
   main process returns. Organisation opens the department tree with search, a
-  detail card and counts; it reads the one `org:load` document, so the active
-  department comes with the tree, and awkward data is shown the way the store
-  already rules on it — a dangling parent is re-rooted, a cycle is broken without
-  losing a node, duplicate names stay distinct by id, and an empty org gets a
-  quiet empty state instead of an error. Settings is a summary (engine, model,
-  folder, whether a key exists — never the key, theme, language, version) and
-  hands editing back to AIPA.
+  detail card and counts and is **editable in place**: create, rename, move,
+  cascade-delete and set the active department; add, edit, reorder and delete
+  positions; create and remove teams. Saves go through the one whole-document
+  `org:save`, one in flight at a time, with edits made during a save coalesced
+  into a single follow-up; the header shows saving/saved/failed, and a
+  completed save is never adopted over newer local state. Cycles are refused
+  in the picker and the store's own refusal is shown as a readable message.
+  Settings is no longer a summary: text size, permission mode, notification
+  sound, desktop alerts, pet size, pet sound, launch at login are editable
+  through the existing `prefs:set` / `clawd:setPrefs` / `settings:update`
+  channels, with the preload validating a fixed whitelist before any IPC and
+  the panel painting optimistically, coalescing rapid changes and rolling back
+  to the last confirmed value on failure.
 
 Every one of these was built on the same seam: one registry entry, one Shadow-DOM
 module, one narrow preload surface. None of them writes. Opening, editing and
