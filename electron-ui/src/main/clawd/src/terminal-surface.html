@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- Local-only page. `'self'` serves the sibling shell stylesheet and the page
+     script; `file:` is for the installed xterm UMD build and its stylesheet
+     (their paths come from the preload, so they stay inside node_modules in
+     both development and app.asar). Nothing leaves disk. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' file:; script-src 'self' 'unsafe-inline' file:; font-src 'self' file: data:">
+<link rel="stylesheet" href="pet-surface.css">
+<style>
+  /* The plate and the surface row are pet-surface.css's. Only the body below
+     the row is the terminal's: an opaque reading surface, edge to edge, and a
+     quiet status word in the row. */
+  .terminal-host {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--term-bg, #0b1518);
+  }
+  .terminal-mount {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    padding: 8px 4px 4px 10px;
+    overflow: hidden;
+    background: var(--term-bg, #0b1518);
+  }
+  .terminal-mount .xterm {
+    width: 100%;
+    height: 100%;
+  }
+  .terminal-mount .xterm-viewport {
+    overflow-y: auto;
+  }
+  /* The row's status is a reading, not a control; the close stays the one
+     control. It opts out of the drag region only so its text is selectable by
+     assistive tech, never to act as a button. */
+  .surface-status {
+    flex: none;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 11px;
+    letter-spacing: 0.06em;
+    color: var(--surface-row-line-ink, var(--muted));
+    -webkit-app-region: no-drag;
+    pointer-events: none;
+  }
+  .surface-status[data-state="exited"] { color: #e08a5a; }
+  .surface-welcome {
+    margin: auto;
+    padding: 24px;
+    max-width: 440px;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .surface-welcome[hidden] { display: none; }
+
+  :root { --term-bg: #0b1518; }
+  :root[data-mode="light"] { --term-bg: #ffffff; }
+</style>
+</head>
+<body>
+<!-- Same frame / plate / surface-row anatomy as pet-surface.html. The row is
+     the drag handle and the close; the shell owns everything below it. The
+     name is printed here because this window has no panel header of its own. -->
+<div class="surface-frame">
+  <div class="surface" id="surface">
+    <div class="surface-row" id="surfaceRow">
+      <span class="surface-mark" id="surfaceMark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+             stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.4" y="4.6" width="17.2" height="15.8" rx="1.6"/>
+          <path d="M7.2 9.2l3.4 2.8-3.4 2.8"/>
+          <path d="M12.6 15h4.2"/>
+        </svg>
+      </span>
+      <span class="surface-name" id="surfaceName">Terminal</span>
+      <span class="surface-spacer"></span>
+      <span class="surface-status" id="surfaceStatus" aria-live="polite"></span>
+      <button class="surface-close" id="surfaceClose" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" aria-hidden="true">
+          <path d="M5.4 5.4l13.2 13.2M18.6 5.4 5.4 18.6"/>
+        </svg>
+      </button>
+    </div>
+    <div class="terminal-host" id="host">
+      <div class="terminal-mount" id="terminal"></div>
+      <div class="surface-welcome" id="welcome" hidden></div>
+    </div>
+  </div>
+</div>
+<script src="terminal-surface-page.js"></script>
+</body>
+</html>

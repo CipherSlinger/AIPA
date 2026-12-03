@@ -336,6 +336,9 @@ let _petSurface = null;
 // One standalone window per nav plugin (the Work Calendar today). Lazy like
 // the other surfaces; reopening a plugin focuses its existing window.
 let _pluginSurface = null;
+// The terminal as its own window: one window, one shell, created from the
+// pet's AIPA Pages ring and destroyed with its PTY. Lazy like the others.
+let _terminalSurface = null;
 // Lazy like the radial menu: created on first use, destroyed on close, and
 // removed with the pet on quit. The module lives one level up in the compiled
 // tree (dist/main/quick-command.js).
@@ -1682,6 +1685,8 @@ const _petMenuCtx = {
  */
 // A route id with this prefix names a nav plugin instead of a panel surface.
 const PLUGIN_SURFACE_PREFIX = "plugin:";
+// The one surface that owns a PTY rather than a panel module.
+const TERMINAL_SURFACE_ID = "terminal";
 
 const PET_SURFACE_IDS = new Set([
   "chat",
@@ -1758,6 +1763,27 @@ function getPluginSurface() {
 }
 
 /**
+ * The terminal window manager. It opens the pet's own terminal page (not a
+ * panel and not a plugin), starts one shell, and forwards that shell's events
+ * to the window. The same anchoring/payload context as the other surfaces; the
+ * module resolves its own PTY layer so a build without it simply has no shell.
+ */
+const _terminalSurfaceCtx = {
+  get win() { return win; },
+  getNearestWorkArea,
+  getHitRectScreen,
+  getPayload: (directive) => getPetSurfacePayload(directive),
+  guardAlwaysOnTop,
+  reapplyMacVisibility,
+  hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
+};
+
+function getTerminalSurface() {
+  if (!_terminalSurface) _terminalSurface = require("./terminal-surface")(_terminalSurfaceCtx);
+  return _terminalSurface;
+}
+
+/**
  * Open (or focus) one surface window. A surface never creates the AIPA main
  * window; the panel's own hand-off is what decides to go there. Returns false
  * when the pet or the surface manager is gone, so every route stays a visible
@@ -1767,9 +1793,19 @@ function openPetSurface(panelId, directive) {
   if (isQuitting || !win || win.isDestroyed()) return false;
   if (typeof panelId !== "string" || !panelId) return false;
   let opened = false;
-  // `plugin:<id>` is a hosted nav plugin; every other id is one of the pet's
-  // own panel surfaces. Both routes open a window and never the main app.
-  if (panelId.startsWith(PLUGIN_SURFACE_PREFIX)) {
+  // The terminal is its own window manager (one window, one shell), not a
+  // panel surface and not a nav plugin. It is matched before both so the id
+  // never has to live in the panel registry.
+  if (panelId === TERMINAL_SURFACE_ID) {
+    try {
+      opened = getTerminalSurface().open() === true;
+    } catch (err) {
+      console.warn("Clawd: terminal surface could not open:", err && err.message);
+      opened = false;
+    }
+  } else if (panelId.startsWith(PLUGIN_SURFACE_PREFIX)) {
+    // `plugin:<id>` is a hosted nav plugin; every other id is one of the pet's
+    // own panel surfaces. Both routes open a window and never the main app.
     const pluginId = panelId.slice(PLUGIN_SURFACE_PREFIX.length);
     if (!pluginId) return false;
     try {
@@ -3068,6 +3104,10 @@ module.exports = function createClawdIntegration(aipaContext) {
       _pluginSurface.cleanup();
       _pluginSurface = null;
     }
+    if (_terminalSurface) {
+      _terminalSurface.cleanup();
+      _terminalSurface = null;
+    }
     if (_quickCommand) {
       _quickCommand.cleanup();
       _quickCommand = null;
@@ -3279,6 +3319,10 @@ module.exports = function createClawdIntegration(aipaContext) {
     openPetSurface: (panel, directive) => openPetSurface(panel, directive),
     /** Close one surface window by id, or every one when no id is given. */
     closePetSurface: (panel) => {
+      if (panel === TERMINAL_SURFACE_ID) {
+        if (_terminalSurface) _terminalSurface.close();
+        return;
+      }
       if (typeof panel === "string" && panel.startsWith(PLUGIN_SURFACE_PREFIX)) {
         if (_pluginSurface) _pluginSurface.close(panel.slice(PLUGIN_SURFACE_PREFIX.length));
         return;
@@ -3294,6 +3338,7 @@ module.exports = function createClawdIntegration(aipaContext) {
       if (_pluginSurface) {
         for (const id of _pluginSurface.listOpen()) _pluginSurface.close(id);
       }
+      if (_terminalSurface) _terminalSurface.close();
     },
     /** Close the radial menu if it is up. */
     closePetMenu: () => closePetMenu(),
