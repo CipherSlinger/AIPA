@@ -1551,7 +1551,6 @@ function getPetMenuPayload() {
     ),
     labels: {
       newChat: t("petMenuNewChat"),
-      openAipa: t("petMenuOpenAipa"),
       stop: t("petMenuStop"),
       taskList: t("petMenuTaskList"),
       silence: t("petMenuSilence"),
@@ -1612,7 +1611,6 @@ function getPetMenuPayload() {
       // The React window is retired. The row stays in the fixed PETALS map (so
       // its digit stays reserved and the rest do not renumber) but is never
       // rendered: `openMain` is deliberately not in the callback object.
-      openAipa: false,
       stop: hasPetMenuCallback("stopTurn") && hasPetMenuCallback("isBusy"),
       taskList: hasPetMenuCallback("openTaskList"),
       silence: hasPetMenuCallback("toggleSilence"),

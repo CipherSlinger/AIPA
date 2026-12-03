@@ -32,15 +32,9 @@ const WIDTH = PLATE_WIDTH + SHADOW_PAD * 2;
 const MIN_HEIGHT = 260;
 const MAX_HEIGHT = 720;
 const EDGE_MARGIN = 8;
-const PET_GAP = 10;
-// Several surfaces read as one set: same plate width, one consistent visual
-// gap, and a shared top edge. The window gap includes the two transparent
-// shadow gutters, so neighbouring plates sit 12px apart. They tile left one
-// window-plus-gap at a time; if the work area runs out, the remaining windows
-// cascade down so their surface rows stay distinguishable instead of landing
-// exactly on top of each other.
-const PLATE_GAP = 12;
-const TILE_GAP = SHADOW_PAD * 2 + PLATE_GAP;
+// Surfaces open centred on the work area. A second window peeks one step down
+// and to the right so a stack stays distinguishable, then the clamp keeps it
+// on screen.
 const CASCADE_STEP = 26;
 const WIN_TOPMOST_LEVEL = "pop-up-menu";
 const LINUX_WINDOW_TYPE = "toolbar";
@@ -81,9 +75,13 @@ const SURFACE_IDS = new Set([
 module.exports = function initPetSurface(ctx) {
   /** id -> { win, detachHosts, ready } */
   const windows = new Map();
-  // The newest surface in a group. Its first height report is the moment the
-  // group's tallest body is known; that is when the shared top edge is set.
-  let pendingAlignWin = null;
+  // A surface is centred on its first size report, when the body it was asked
+  // to carry is known; later resizes keep the top edge stable instead of
+  // re-centring content that grew.
+  const firstHeightSeen = new WeakSet();
+  // The cascade peek each window was created with, so its first size report
+  // can re-centre without losing the diagonal offset.
+  const peekFor = new WeakMap();
 
   function isOpen(id) {
     const entry = windows.get(id);
@@ -113,160 +111,32 @@ module.exports = function initPetSurface(ctx) {
   }
 
   /**
-   * Anchor a surface beside the pet, then clamp to the work area of the
-   * display the pet is on. This is the menu's rule with a wider body: prefer
-   * the pet's right, fall back to its left, then to the inside edge. Every
-   * surface takes the pet's top edge, not its own centre, so windows of
-   * different heights still share a top; `cascade` tiles later windows one
-   * window-plus-gap to the left so several surfaces read side by side.
+   * Centre a surface on the work area of the display the pet is on. The first
+   * window lands exactly in the middle; later windows peek a step down and to
+   * the right so a stack stays distinguishable without leaving the centre.
+   * Without a pet (a harness or a dying pet) the primary display is used.
    */
   function computeBounds(height, cascade) {
     const h = Math.round(height);
     const petBounds = ctx.win && !ctx.win.isDestroyed() ? ctx.win.getBounds() : null;
-    if (!petBounds) {
-      // No pet to anchor on (a harness or a dying pet): centre-right of the
-      // primary display rather than failing to open.
-      let fallbackArea = { x: 0, y: 0, width: 1280, height: 800 };
-      try {
-        const area = ctx.getNearestWorkArea(0, 0);
-        if (area && area.width > 0) fallbackArea = area;
-      } catch { /* keep the default */ }
-      return {
-        x: clampAxis(fallbackArea.x + fallbackArea.width - WIDTH - 24,
-          fallbackArea.x, fallbackArea.width, WIDTH),
-        y: clampAxis(fallbackArea.y + Math.round((fallbackArea.height - h) / 2),
-          fallbackArea.y, fallbackArea.height, h),
-        width: WIDTH,
-        height: h,
-      };
-    }
+    let area = { x: 0, y: 0, width: 1280, height: 800 };
+    try {
+      const anchorX = petBounds ? Math.round(petBounds.x + petBounds.width / 2) : 0;
+      const anchorY = petBounds ? Math.round(petBounds.y + petBounds.height / 2) : 0;
+      const found = ctx.getNearestWorkArea(anchorX, anchorY);
+      if (found && found.width > 0) area = found;
+    } catch { /* keep the default */ }
 
-    const hit = typeof ctx.getHitRectScreen === "function"
-      ? ctx.getHitRectScreen(petBounds)
-      : null;
-    const petRight = hit ? Math.round(hit.right) : Math.round(petBounds.x + petBounds.width);
-    const petLeft = hit ? Math.round(hit.left) : Math.round(petBounds.x);
-    const centreY = hit
-      ? Math.round((hit.top + hit.bottom) / 2)
-      : Math.round(petBounds.y + petBounds.height / 2);
-    const petTop = hit ? Math.round(hit.top) : Math.round(petBounds.y);
-    const area = ctx.getNearestWorkArea(petRight, centreY);
     const targetHeight = Math.max(MIN_HEIGHT, Math.min(maxHeightFor(area), h));
-
-    let x;
-    const rightRoom = area.x + area.width - EDGE_MARGIN;
-    const leftRoom = area.x + EDGE_MARGIN;
-    if (petRight + PET_GAP + WIDTH <= rightRoom) {
-      x = petRight + PET_GAP;
-    } else if (petLeft - PET_GAP - WIDTH >= leftRoom) {
-      x = petLeft - PET_GAP - WIDTH;
-    } else {
-      x = area.x + area.width - WIDTH - EDGE_MARGIN;
-    }
-    // Shared top edge: the instrument starts level with the pet, and a panel
-    // that grows keeps that edge (applyReportedHeight only pulls it up when
-    // the bottom would leave the work area).
-    let y = clampAxis(petTop, area.y, area.height, targetHeight);
-
-    // Surfaces already open tile to the left of the new one, one gap apart, on
-    // the same top edge, so they read as a row of instruments instead of
-    // hiding each other. When the work area runs out, the later windows
-    // cascade down instead. The clamps below keep every result reachable.
-    const openCount = Math.max(0, cascade);
-    if (openCount > 0) {
-      const step = WIDTH + TILE_GAP;
-      const rawX = x - step * openCount;
-      const tiledX = clampAxis(rawX, area.x, area.width, WIDTH);
-      // A clamp only means the gap widened (there was no room for the full
-      // window-plus-gap), not that the plates collide: the transparent
-      // gutters are allowed to meet the work-area edge. Cascade down only when
-      // the new plate would actually overlap the previous plate; otherwise the
-      // row keeps its shared top edge.
-      const previousX = clampAxis(
-        x - step * (openCount - 1), area.x, area.width, WIDTH);
-      const previousPlateLeft = Math.round(previousX + SHADOW_PAD);
-      const newPlateRight = tiledX + SHADOW_PAD + PLATE_WIDTH;
-      if (tiledX !== Math.round(rawX) && newPlateRight > previousPlateLeft) {
-        // No horizontal room left: a diagonal cascade keeps the surface rows
-        // of the stacked windows distinguishable.
-        const overflow = Math.max(1, Math.ceil((Math.round(rawX) - tiledX) / step));
-        y = clampAxis(y + CASCADE_STEP * overflow, area.y, area.height, targetHeight);
-      }
-      x = tiledX;
-    }
-
+    const peek = Math.min(Math.max(0, cascade), 4) * CASCADE_STEP;
     return {
-      x: clampAxis(x, area.x, area.width, WIDTH),
-      y: clampAxis(y, area.y, area.height, targetHeight),
+      x: clampAxis(area.x + Math.round((area.width - WIDTH) / 2) + peek,
+        area.x, area.width, WIDTH),
+      y: clampAxis(area.y + Math.round((area.height - targetHeight) / 2) + peek,
+        area.y, area.height, targetHeight),
       width: WIDTH,
       height: targetHeight,
     };
-  }
-
-  /** The pet's top edge and centre on the display it occupies, or null. */
-  function petAnchor() {
-    const petBounds = ctx.win && !ctx.win.isDestroyed() ? ctx.win.getBounds() : null;
-    if (!petBounds) return null;
-    const hit = typeof ctx.getHitRectScreen === "function"
-      ? ctx.getHitRectScreen(petBounds)
-      : null;
-    return {
-      petTop: hit ? Math.round(hit.top) : Math.round(petBounds.y),
-      petRight: hit ? Math.round(hit.right) : Math.round(petBounds.x + petBounds.width),
-      centreY: hit
-        ? Math.round((hit.top + hit.bottom) / 2)
-        : Math.round(petBounds.y + petBounds.height / 2),
-    };
-  }
-
-  /**
-   * Line up a group of open surfaces on one top edge. The edge is the pet's
-   * top, pulled up only as far as the tallest body in the group needs so every
-   * window stays inside the work area. Heights differ, the top does not.
-   */
-  function alignGroupTop(win, height) {
-    const anchor = petAnchor();
-    if (!anchor) return false;
-    const area = ctx.getNearestWorkArea(anchor.petRight, anchor.centreY);
-    const members = [];
-    for (const entry of windows.values()) {
-      const other = entry.win;
-      if (!other || other.isDestroyed()) continue;
-      if (!other.isVisible() && other !== win) continue;
-      members.push(other);
-    }
-    // Aligned tops need a row that actually fits. When the work area cannot
-    // hold another plate beside the open ones, leave the vertical cascade in
-    // place: stacking three full surfaces would hide the lower rows entirely.
-    for (let i = 0; i < members.length; i += 1) {
-      for (let j = i + 1; j < members.length; j += 1) {
-        const a = members[i].getBounds().x + SHADOW_PAD;
-        const b = members[j].getBounds().x + SHADOW_PAD;
-        if (Math.min(a + PLATE_WIDTH, b + PLATE_WIDTH) > Math.max(a, b)) return false;
-      }
-    }
-    let maxHeight = height;
-    for (const other of members) {
-      if (other === win) continue;
-      maxHeight = Math.max(maxHeight, other.getBounds().height);
-    }
-    const top = clampAxis(anchor.petTop, area.y, area.height, maxHeight);
-    for (const entry of windows.values()) {
-      const other = entry.win;
-      if (!other || other.isDestroyed()) continue;
-      if (!other.isVisible() && other !== win) continue;
-      const b = other.getBounds();
-      const h = other === win ? height : b.height;
-      const x = clampAxis(b.x, area.x, area.width, WIDTH);
-      const y = clampAxis(top, area.y, area.height, h);
-      if (b.x === x && b.y === y && b.width === WIDTH && b.height === h) continue;
-      try {
-        other.setBounds({ x, y, width: WIDTH, height: h });
-      } catch (err) {
-        console.warn("Clawd: pet surface group align failed:", err && err.message);
-      }
-    }
-    return true;
   }
 
   /** Resize to a panel's reported height, keeping the top edge stable. */
@@ -280,21 +150,17 @@ module.exports = function initPetSurface(ctx) {
     const height = Math.max(MIN_HEIGHT, Math.min(maxHeightFor(area), Math.round(rawHeight)));
     // The newest surface in a group has just revealed the body the row must
     // accommodate; line the whole group up before the window is shown.
-    if (pendingAlignWin === win) {
-      pendingAlignWin = null;
-      let others = false;
-      for (const entry of windows.values()) {
-        if (entry.win !== win && entry.win && !entry.win.isDestroyed() && entry.win.isVisible()) {
-          others = true;
-          break;
-        }
-      }
-      if (others && alignGroupTop(win, height)) return;
-    }
     const x = clampAxis(current.x, area.x, area.width, WIDTH);
-    // Keep the top edge stable while the panel grows; only pull it up when the
-    // bottom would leave the work area.
-    const y = clampAxis(current.y, area.y, area.height, height);
+    // The window was created at the minimum height, so the first real size
+    // report is what makes "centred" true: move it up by half the growth.
+    // Later reports keep the top edge stable instead of re-centring content
+    // that merely grew.
+    const firstSizing = !firstHeightSeen.has(win);
+    if (firstSizing) firstHeightSeen.add(win);
+    const y = firstSizing
+      ? clampAxis(area.y + Math.round((area.height - height) / 2) + (peekFor.get(win) || 0),
+        area.y, area.height, height)
+      : clampAxis(current.y, area.y, area.height, height);
     if (current.x === x && current.y === y && current.width === WIDTH && current.height === height) {
       return;
     }
@@ -457,7 +323,8 @@ module.exports = function initPetSurface(ctx) {
 
     if (!ctx.win || ctx.win.isDestroyed()) return false;
 
-    const bounds = computeBounds(MIN_HEIGHT, visibleCount());
+    const cascade = visibleCount();
+    const bounds = computeBounds(MIN_HEIGHT, cascade);
     let win;
     try {
       win = new BrowserWindow({
@@ -492,9 +359,7 @@ module.exports = function initPetSurface(ctx) {
     }
 
     const entry = { win, detachHosts: () => {}, ready: false, pendingDirective: null };
-    // Opening beside an already-visible surface makes this the newest member
-    // of a group; its first height report will set the shared top for all.
-    if (visibleCount() > 0) pendingAlignWin = win;
+    peekFor.set(win, Math.min(cascade, 4) * CASCADE_STEP);
     windows.set(id, entry);
 
     const detachHosts = attachHosts(id, win);
@@ -553,7 +418,6 @@ module.exports = function initPetSurface(ctx) {
     const entry = id ? windows.get(id) : null;
     if (id) windows.delete(id);
     if (!entry) return;
-    if (entry.win === pendingAlignWin) pendingAlignWin = null;
     if (entry.revealTimer) {
       clearTimeout(entry.revealTimer);
       entry.revealTimer = null;

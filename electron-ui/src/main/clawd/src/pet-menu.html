@@ -36,7 +36,6 @@ body { position: relative; }
   --ink: #241a05;
   --col-x: 20px;
   --col-w: 54px;
-  --orb-top: 16px;
   --icons-top: 82px;
   --icon-step: 64px;
   --list-x: 106px;
@@ -550,66 +549,6 @@ body { position: relative; }
 .petal--empty .when { display: none; }
 .petal[aria-disabled="true"] .when { opacity: 0.5; }
 
-/* ── The AIPA disc at the head of the column ─────────────────────────────── */
-/* It is the instrument's face and, on a level, the way back. The reference's
-   top slot is just another icon, so this gets the same ring and a single short
-   mark; RUNNING is carried by the footer dot, not by a louder orb. */
-.orb {
-  position: absolute;
-  left: var(--col-x);
-  top: var(--orb-top);
-  width: var(--col-w);
-  height: var(--col-w);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  outline: none;
-  animation: iconIn 220ms var(--ease-out) both;
-}
-.orb .edge {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 1px solid var(--col-border);
-  box-shadow: inset 0 0 0 1px var(--col-rim), 0 0 0 1px var(--col-outer);
-  transition: border-color 130ms linear, box-shadow 130ms linear;
-  pointer-events: none;
-}
-.orb .face {
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--col-disc);
-  transition: background 130ms linear;
-  pointer-events: none;
-}
-.orb-label {
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-indent: 0.1em;
-  color: var(--glyph);
-}
-.orb:hover .edge,
-.orb:focus-visible .edge { border-color: var(--amber); }
-.orb:hover .face,
-.orb:focus-visible .face { background: var(--amber); }
-.orb:hover .orb-label,
-.orb:focus-visible .orb-label { color: var(--ink); }
-.orb:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
-.orb.is-back .orb-label {
-  font-size: 18px;
-  line-height: 1;
-  letter-spacing: 0;
-  text-indent: 0;
-}
-
 /* ── The running line ────────────────────────────────────────────────────── */
 /* A quiet row under the column, not a chip over plates: a cyan status dot
    (state, not interaction), the word, and — when a conversation is known —
@@ -881,7 +820,6 @@ body { position: relative; }
 
 @media (prefers-reduced-motion: reduce) {
   .petal,
-  .orb,
   .running,
   .telemetry-row,
   .hint,
@@ -901,13 +839,6 @@ body { position: relative; }
   <div class="layer layer--outer is-active" id="outerLayer">
     <div class="petals" id="petals"></div>
   </div>
-
-  <button class="orb" id="orb" type="button" aria-label="Close">
-    <span class="edge" aria-hidden="true"></span>
-    <span class="face">
-      <span class="orb-label" id="orbLabel">AIPA</span>
-    </span>
-  </button>
 
   <div class="layer layer--nested" id="nestedLayer" aria-hidden="true">
     <div class="rule" aria-hidden="true"></div>
@@ -1017,8 +948,6 @@ body { position: relative; }
   var sessionStatus = document.getElementById("sessionStatus");
   var sessionStatusText = document.getElementById("sessionStatusText");
   var sessionRetry = document.getElementById("sessionRetry");
-  var orb = document.getElementById("orb");
-  var orbLabel = document.getElementById("orbLabel");
   var hint = document.getElementById("hint");
   var running = document.getElementById("running");
   var runningText = document.getElementById("runningText");
@@ -1318,7 +1247,6 @@ body { position: relative; }
   // order; there are no angles any more.
   var PETALS = [
     { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#f3af12", glyph: "chat", fallback: "New Task" },
-    { action: "open-aipa", key: "2", label: "openAipa", available: "openAipa", accent: "#f3af12", glyph: "open", fallback: "Open AIPA" },
     { action: "tasks", key: "3", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
     { action: "silence", key: "4", label: "silence", available: "silence", accent: "#f3af12", glyph: "bellOff", fallback: "Silence", arc: true },
     { action: "more", key: "5", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
@@ -1506,7 +1434,7 @@ body { position: relative; }
 
   /**
    * Open a registered panel in the slot. The column stays visible and live:
-   * only the level layers step aside, so Escape (or the orb) returns to the
+   * only the level layers step aside, so Escape returns to the
    * column, and a later panel is one click away without closing the window.
    *
    * A fresh host element is created for each mount. A shadow root cannot be
@@ -1582,7 +1510,6 @@ body { position: relative; }
         view = "outer";
         setLevel(panelLayer, false);
         setLevel(outerLayer, true);
-        setOrbBack(false);
         hint.textContent = closeHint();
         if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
       }
@@ -1606,7 +1533,6 @@ body { position: relative; }
     setLevel(sessionsLayer, false);
     setLevel(panelLayer, true);
     layoutPanelConnector();
-    setOrbBack(true);
     hint.textContent = backHint();
     // Widen immediately, before the panel's first measurement: the slot starts
     // at 272px and would otherwise be outside the window for a frame.
@@ -1642,12 +1568,10 @@ body { position: relative; }
       // returns to the column, and the one after closes the menu.
       view = "pages";
       setLevel(pagesLayer, true);
-      setOrbBack(true);
       hint.textContent = backHint();
     } else {
       view = "outer";
       setLevel(pagesLayer, false);
-      setOrbBack(false);
       hint.textContent = closeHint();
     }
     if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
@@ -1976,11 +1900,6 @@ body { position: relative; }
     return (labels.back || "Back") + "  ·  ESC";
   }
 
-  function setOrbBack(back) {
-    orb.classList.toggle("is-back", back);
-    orbLabel.textContent = back ? "←" : "AIPA";
-    orb.setAttribute("aria-label", back ? (labels.back || "Back") : (labels.close || "Close"));
-  }
 
   function build(payload) {
     var data = payload || {};
@@ -2127,7 +2046,6 @@ body { position: relative; }
     setLevel(pagesLayer, false);
     setLevel(sessionsLayer, false);
     setLevel(panelLayer, false);
-    setOrbBack(false);
     hint.textContent = closeHint();
 
     // The panel positions depend on rendered heights, so they are measured
@@ -2282,7 +2200,7 @@ body { position: relative; }
 
   /**
    * MORE slides the second list out to the right of the column instead of
-   * leaving the window. The orb becomes the way back.
+   * leaving the window. Escape and 0 step back.
    */
   function enterNested() {
     if (closing) return;
@@ -2308,7 +2226,6 @@ body { position: relative; }
     view = "nested";
     setLevel(nestedLayer, true);
     setLevel(pagesLayer, false);
-    setOrbBack(true);
     hint.textContent = backHint();
     // The icon column is the bar and stays on screen and live while a list is
     // open, exactly as in the reference: the list slides out beside it rather
@@ -2327,7 +2244,6 @@ body { position: relative; }
     view = "sessions";
     setLevel(sessionsLayer, true);
     setLevel(pagesLayer, false);
-    setOrbBack(true);
     hint.textContent = backHint();
     // Same focus ordering as enterNested(): leave the RECENT row before the
     // nested level becomes inert, or Chromium refuses the aria-hidden.
@@ -2360,7 +2276,6 @@ body { position: relative; }
     setLevel(pagesLayer, true);
     setLevel(nestedLayer, false);
     setLevel(sessionsLayer, false);
-    setOrbBack(true);
     hint.textContent = backHint();
     focusRing();
   }
@@ -2368,7 +2283,6 @@ body { position: relative; }
   function stepBack() {
     if (view !== "nested" || closing) return;
     view = "outer";
-    setOrbBack(false);
     hint.textContent = closeHint();
     focusRing();
     setLevel(nestedLayer, false);
@@ -2378,11 +2292,10 @@ body { position: relative; }
     setLevel(sessionsLayer, false);
   }
 
-  /** Escape / 0 / the orb from the pages ring returns to the column. */
+  /** Escape / 0 from the pages ring returns to the column. */
   function stepBackPages() {
     if (view !== "pages" || closing) return;
     view = "outer";
-    setOrbBack(false);
     hint.textContent = closeHint();
     focusRing();
     setLevel(pagesLayer, false);
@@ -2392,7 +2305,6 @@ body { position: relative; }
     if (view !== "sessions" || closing) return;
     view = "nested";
     setLevel(nestedLayer, true);
-    setOrbBack(true);
     hint.textContent = backHint();
     focusRing();
     setLevel(sessionsLayer, false);
@@ -2569,7 +2481,7 @@ body { position: relative; }
     return list;
   }
 
-  /** Escape / 0 / the orb move exactly one level back. */
+  /** Escape / 0 move exactly one level back. */
   function stepBackOne() {
     if (view === "panel") closePanel(true);
     else if (view === "sessions") stepBackSessions();
@@ -2665,15 +2577,13 @@ body { position: relative; }
   });
 
   // Click-away inside the window: the ring occupies the whole transparent
-  // surface, so anything that is not an icon, a row, the orb or the footer
-  // means "close". That holds on the second level too — only Escape / the orb
-  // step back.
+  // surface, so anything that is not an icon, a row or the footer means
+  // "close". That holds on the second level too — only Escape / 0 step back.
   document.addEventListener("pointerdown", function (event) {
     if (event.button !== 0 || !ready) return;
     var target = event.target;
     if (target && target.closest && (
       target.closest(".petal") ||
-      target.closest(".orb") ||
       target.closest(".running") ||
       target.closest(".sessions-head") ||
       target.closest(".session-status") ||
@@ -2683,13 +2593,6 @@ body { position: relative; }
   });
 
   document.addEventListener("contextmenu", function (event) { event.preventDefault(); });
-
-  orb.addEventListener("click", function (event) {
-    event.preventDefault();
-    if (view === "panel") closePanel(true);
-    else if (view === "outer") dismiss(null);
-    else stepBackOne();
-  });
 
   // The RUNNING line is a click-through, not a level: close the menu and let
   // the factory open the conversation it named. `dataset.action` is empty in
@@ -2796,7 +2699,7 @@ body { position: relative; }
     build({
       lang: "en",
       labels: {
-        newChat: "New Task", openAipa: "Open AIPA", taskList: "Task List", silence: "Silence",
+        newChat: "New Task", taskList: "Task List", silence: "Silence",
         resume: "Resume", more: "More", notices: "Notices", settings: "Settings",
         hidePet: "Hide Pet", allCommands: "All Commands", recent: "Recent",
         ask: "Ask", brief: "Brief",
