@@ -30,7 +30,7 @@ import { buildAutomationsSubmenu } from './automation-menu'
 import { listAutomationJobs, runAutomationNow, setAutomationPausedAll } from './automation/scheduler'
 import type { AutomationJobView } from './automation/types'
 import { ptyManager } from './pty/pty-manager'
-import { listSessions } from './sessions/session-reader'
+import { listSessions } from './codex/codex-session-reader'
 import { saveNow as saveSessionIndexNow } from './sessions/session-index-cache'
 import { getPref, setPref } from './config/config-manager'
 import { clearActiveSession, noteActiveSession } from './active-session'
@@ -453,8 +453,11 @@ function setupCSP(): void {
 
 function createAppMenu(): void {
   // Build recent sessions submenu -- deferred to avoid blocking startup.
-  // listSessions() reads ALL .jsonl files synchronously, which can take seconds
-  // with hundreds of sessions. We start with a placeholder and rebuild async.
+  // listSessions() walks every Codex rollout synchronously, which can take
+  // seconds with hundreds of sessions. We start with a placeholder and rebuild
+  // async. The source is the Codex store, the same one the pet menu's session
+  // ring and the chat surface read: a Claude JSONL id is also a UUID, so
+  // listing those here produced rows that opened an empty conversation.
   let recentSessionItems: Electron.MenuItemConstructorOptions[] = [{ label: 'Loading...', enabled: false }]
 
   // Defer session loading to avoid blocking the main process event loop during startup
