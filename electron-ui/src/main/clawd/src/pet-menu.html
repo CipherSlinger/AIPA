@@ -1245,12 +1245,16 @@ body { position: relative; }
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
   // its icon is not rendered. The column stacks them top to bottom in this
   // order; there are no angles any more.
+  // The first level is the work loop, not the settings drawer: what is on my
+  // desk (Brief), file one line (Capture), then the list and a new task. The
+  // pet controls — Silence, Hide — and the occasional pages moved into MORE.
   var PETALS = [
     { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#f3af12", glyph: "chat", fallback: "New Task" },
-    { action: "tasks", key: "3", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
-    { action: "silence", key: "4", label: "silence", available: "silence", accent: "#f3af12", glyph: "bellOff", fallback: "Silence", arc: true },
+    { action: "tasks", key: "2", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
+    { action: "brief", key: "3", label: "brief", available: "brief", accent: "#f3af12", glyph: "brief", fallback: "Brief" },
+    { action: "capture", key: "4", label: "capture", available: null, accent: "#f3af12", glyph: "capture", fallback: "Capture" },
     { action: "more", key: "5", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
-    // Contract AA: the sixth circle opens the ring of AIPA's own pages. It is
+    // Contract AA: the last circle opens the ring of AIPA's own pages. It is
     // always offered (there is no app callback to gate); the rows behind it
     // are the pages migrated so far.
     { action: "pages", key: "6", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
@@ -1304,32 +1308,24 @@ body { position: relative; }
 
   // The list behind MORE. Same contents, same numbers, same order as the old
   // second ring; the layout is now a column of rows sliding out to the right.
+  // MORE is the controls drawer now: the task-desk rows (Tasks, Brief,
+  // Capture) live on the first level, so this list carries the pet controls,
+  // the occasional pages and the app-wide commands.
   var NESTED_PETALS = [
-    // Contract U: the read-only Tasks panel. It is the next row after the four
-    // hosted panels and the only digit left on this level is 0, which the menu
-    // also uses as "step back". The key stays usable while the row itself has
-    // focus (see the keydown handler); from the ring, 0 still steps back, so
-    // the harness-covered Escape/0/Backspace behaviour is unchanged.
-    { action: "tasks-panel", key: "0", label: "tasks", available: null, accent: "#f3af12", glyph: "list", fallback: "Tasks" },
-    { action: "notices", key: "1", label: "notices", available: "notices", accent: "#f3af12", glyph: "bell", fallback: "Notices", badge: true },
-    { action: "settings", key: "2", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
-    { action: "hide", key: "3", label: "hidePet", available: "hide", accent: "#f3af12", glyph: "hide", fallback: "Hide Pet" },
+    { action: "silence", key: "1", label: "silence", available: "silence", accent: "#f3af12", glyph: "bellOff", fallback: "Silence", arc: true },
+    { action: "notices", key: "2", label: "notices", available: "notices", accent: "#f3af12", glyph: "bell", fallback: "Notices", badge: true },
+    { action: "settings", key: "3", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
+    { action: "hide", key: "4", label: "hidePet", available: "hide", accent: "#f3af12", glyph: "hide", fallback: "Hide Pet" },
     // The old MORE: the pet's own context menu, still complete.
-    { action: "native", key: "4", label: "allCommands", available: "native", accent: "#f3af12", glyph: "more", fallback: "All Commands" },
+    { action: "native", key: "5", label: "allCommands", available: "native", accent: "#f3af12", glyph: "more", fallback: "All Commands" },
     // RECENT is navigation like MORE, so it opens the third level.
-    { action: "recent", key: "5", label: "recent", available: "recent", accent: "#f3af12", glyph: "history", fallback: "Recent" },
+    { action: "recent", key: "6", label: "recent", available: "recent", accent: "#f3af12", glyph: "history", fallback: "Recent" },
     // ASK opens the quick command bar: type a prompt, send it as a real Codex
     // turn, and read the answer as a pet notice.
-    { action: "ask", key: "6", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
-    // BRIEF answers "what is on my desk?" without opening AIPA: up to four
-    // tasks, ordered needs-you → in-progress → ready → inbox.
-    { action: "brief", key: "7", label: "brief", available: "brief", accent: "#f3af12", glyph: "brief", fallback: "Brief" },
+    { action: "ask", key: "7", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
     // REVIEW is the week just ended. Hosted in place like the brief and the
     // notice log; the standalone window remains the path for review notices.
     { action: "review", key: "8", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
-    // CAPTURE files one line as a task. Hosted in place; its own chord and the
-    // tray row remain the standalone window's path.
-    { action: "capture", key: "9", label: "capture", available: null, accent: "#f3af12", glyph: "capture", fallback: "Capture" },
   ];
 
   var labels = {};
@@ -2176,8 +2172,10 @@ body { position: relative; }
     // The dot says "a turn is running" only while STOP is live; otherwise it
     // would claim work the user cannot stop.
     paintRunning(canStop);
-    for (var i = 0; i < petals.length; i++) {
-      var btn = petals[i];
+    // SILENCE now lives in MORE, so the rail must be painted there too.
+    var allPetals = petals.concat(nestedPetals);
+    for (var i = 0; i < allPetals.length; i++) {
+      var btn = allPetals[i];
       if (btn.dataset.action === "stop") {
         btn.setAttribute("aria-disabled", canStop ? "false" : "true");
         btn.title = canStop ? "" : (labels.nothingRunning || "");
@@ -2395,8 +2393,9 @@ body { position: relative; }
     }
     // BRIEF is hosted in place. If the slot cannot take it (an older build with
     // no panel module), the legacy path — close the menu and open the
-    // standalone window — is kept.
-    if (hostBrief && btn.dataset.action === "brief" && view === "nested") {
+    // standalone window — is kept. BRIEF now sits on the first level, so the
+    // route is not restricted to the nested view.
+    if (hostBrief && btn.dataset.action === "brief") {
       if (requestSurface("brief")) return;
     }
     // NOTICES is hosted in place too. If the slot cannot take it (an older
@@ -2415,8 +2414,11 @@ body { position: relative; }
     // CAPTURE is hosted in place too. If its module failed to load the menu
     // stays on the column; the chord and the tray row still open the standalone
     // bar, so there is no dead end to fall through to here.
-    if (hostCapture && btn.dataset.action === "capture" && view === "nested") {
-      requestSurface("capture");
+    if (hostCapture && btn.dataset.action === "capture") {
+      if (requestSurface("capture")) return;
+      // No surface bridge (an older page): close honestly rather than leaving
+      // a row that appears to do nothing. The global chord still works.
+      dismiss(null);
       return;
     }
     // Contract U: the read-only Tasks panel. If its module failed to load the
