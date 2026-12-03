@@ -1578,6 +1578,504 @@ function settingsChooseFolder(defaultPath) {
     });
 }
 
+// ── API key pool ────────────────────────────────────────────────────────────
+// The pool lives in prefs (`apiKeyPool`, active id in `activeApiKeyId`). Every
+// entry keeps its `apiKey` in the store; nothing in this block returns one.
+// Answers carry a masked preview and `hasKey` only. A save is a read-modify-
+// write by id, so an edit that does not re-enter a key keeps the stored one and
+// a pool is never written with keys erased.
+//
+// The whole array is validated before any write: bounded length, unique ids,
+// known fields only, and no prototype keys. The panel is not trusted for any
+// of this; an operation that would store something malformed is refused here,
+// before `prefs:set` exists.
+var SETTINGS_POOL_MAX = 50;
+var SETTINGS_POOL_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+var SETTINGS_POOL_ENTRY_FIELDS = [
+  "id", "label", "apiKey", "baseUrl", "enabled", "exhausted", "addedAt", "models",
+];
+var SETTINGS_BASE_URL_RE = /^https?:\/\/[^\s]+$/i;
+var SETTINGS_POOL_ID_SEQ = 0;
+// Serialises read-modify-write operations so two quick clicks cannot both
+// start from the same snapshot and erase each other's change.
+var settingsPoolChain = Promise.resolve();
+
+/** Last four characters only, and only for a key long enough for that to be a
+ *  preview rather than most of the secret. */
+function settingsMaskedKey(key) {
+  if (typeof key !== "string" || !key) return "";
+  var tail = key.length >= 8 ? key.slice(-4) : "";
+  return tail ? "••••" + tail : "••••";
+}
+
+function settingsCleanLabel(value) {
+  return settingsText(value, 80).replace(/[\u0000-\u001F\u007F]/g, "").trim();
+}
+
+/** One stored entry, copied field by field into a fresh object. Unknown keys
+ *  never travel into the copy, so no value can reach a prototype slot. */
+function settingsStoredPool(raw) {
+  // Absent is an empty pool and safe to add to. `null` is not: the main
+  // `prefs:get` handler answers a failed read with null, and treating that as
+  // empty on a write would save a one-entry pool over the user's keys.
+  if (raw === undefined) return { ok: true, entries: [] };
+  if (!Array.isArray(raw) || raw.length > SETTINGS_POOL_MAX) return { ok: false };
+  var entries = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < raw.length; i++) {
+    var row = raw[i];
+    if (!row || typeof row !== "object" || Array.isArray(row)) return { ok: false };
+    var names = Object.keys(row);
+    for (var k = 0; k < names.length; k++) {
+      var name = names[k];
+      if (name === "__proto__" || name === "constructor" || name === "prototype") {
+        return { ok: false };
+      }
+      if (SETTINGS_POOL_ENTRY_FIELDS.indexOf(name) === -1) return { ok: false };
+    }
+    var id = typeof row.id === "string" ? row.id.trim() : "";
+    if (!SETTINGS_POOL_ID_RE.test(id) || seen[id]) return { ok: false };
+    seen[id] = true;
+    var entry = {
+      id: id,
+      label: settingsCleanLabel(row.label) || id,
+      enabled: row.enabled === true,
+      exhausted: row.exhausted === true,
+      addedAt: typeof row.addedAt === "number" && Number.isFinite(row.addedAt)
+        ? row.addedAt : Date.now(),
+    };
+    if (typeof row.apiKey === "string" && row.apiKey) entry.apiKey = row.apiKey;
+    var baseUrl = settingsText(row.baseUrl, 300);
+    if (baseUrl) entry.baseUrl = baseUrl;
+    // `models` is the key's own catalogue, read by the renderer's pickers. It
+    // is not shown here, but a pool edit must not erase it.
+    if (Array.isArray(row.models)) {
+      var models = [];
+      for (var m = 0; m < row.models.length && models.length < 200; m++) {
+        var item = row.models[m];
+        if (!item || typeof item !== "object") continue;
+        var modelId = settingsText(item.id, 120);
+        if (!modelId) continue;
+        models.push({ id: modelId, name: settingsText(item.name, 160) || modelId });
+      }
+      if (models.length) entry.models = models;
+    }
+    entries.push(entry);
+  }
+  return { ok: true, entries: entries };
+}
+
+/** The bridge's view of one entry: no key, only a preview and presence. */
+function settingsPoolEntryForDisplay(entry) {
+  var hasKey = typeof entry.apiKey === "string" && !!entry.apiKey;
+  return {
+    id: entry.id,
+    label: entry.label,
+    baseUrl: entry.baseUrl || "",
+    enabled: entry.enabled === true,
+    exhausted: entry.exhausted === true,
+    hasKey: hasKey,
+    masked: hasKey ? settingsMaskedKey(entry.apiKey) : "",
+  };
+}
+
+function settingsPoolDisplay(entries, activeId) {
+  var ids = Object.create(null);
+  var pool = [];
+  for (var i = 0; i < entries.length; i++) {
+    ids[entries[i].id] = true;
+    pool.push(settingsPoolEntryForDisplay(entries[i]));
+  }
+  return {
+    ok: true,
+    pool: pool,
+    activeId: typeof activeId === "string" && ids[activeId] ? activeId : "",
+  };
+}
+
+function settingsReadPoolAndActive() {
+  return Promise.all([
+    // No catch: a failed pool read must abort the operation. Defaulting it to
+    // an empty array and then writing would erase every stored key.
+    ipcRenderer.invoke("prefs:get", "apiKeyPool"),
+    ipcRenderer.invoke("prefs:get", "activeApiKeyId").catch(function () { return null; }),
+  ]);
+}
+
+function settingsPoolAnswer() {
+  return settingsReadPoolAndActive().then(function (pair) {
+    var parsed = settingsStoredPool(pair[0]);
+    if (!parsed.ok) return { ok: false, code: "invalid", error: "stored key pool is malformed" };
+    return settingsPoolDisplay(parsed.entries, pair[1]);
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+/**
+ * Read-modify-write the pool. `mutator(entries, activeId)` returns either a
+ * refusal `{ ok:false, code }` (nothing is written) or
+ * `{ entries, setActive?, clearActive? }`. The answer is re-read from the
+ * store, so the panel reconciles with what is actually saved.
+ */
+function settingsPoolWrite(mutator) {
+  var task = function () {
+    return settingsReadPoolAndActive().then(function (pair) {
+      var parsed = settingsStoredPool(pair[0]);
+      if (!parsed.ok) return { ok: false, code: "invalid", error: "stored key pool is malformed" };
+      var activeId = typeof pair[1] === "string" ? pair[1] : "";
+      var changed = mutator(parsed.entries, activeId);
+      if (!changed || !Array.isArray(changed.entries)) return changed || { ok: false, code: "failed" };
+      // A rejected write is a failure, not an empty success: re-reading would
+      // otherwise report the old pool as if this call had saved the change.
+      return ipcRenderer.invoke("prefs:set", "apiKeyPool", changed.entries)
+        .then(function () {
+          if (changed.clearActive) return ipcRenderer.invoke("prefs:set", "activeApiKeyId", null);
+          if (typeof changed.setActive === "string") {
+            return ipcRenderer.invoke("prefs:set", "activeApiKeyId", changed.setActive);
+          }
+          return null;
+        })
+        .then(function () {
+          return settingsPoolAnswer();
+        })
+        .catch(function (err) {
+          return { ok: false, code: "failed", error: settingsError(err) };
+        });
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
+  };
+  settingsPoolChain = settingsPoolChain.then(task, task);
+  return settingsPoolChain;
+}
+
+function settingsAddApiKey(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var apiKey = settingsText(record.apiKey, 512);
+  if (!apiKey) return Promise.resolve({ ok: false, code: "empty" });
+  if (!SETTINGS_KEY_RE.test(apiKey)) return Promise.resolve({ ok: false, code: "invalid" });
+  var baseUrl = settingsText(record.baseUrl, 300);
+  if (baseUrl && !SETTINGS_BASE_URL_RE.test(baseUrl)) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  var label = settingsCleanLabel(record.label);
+  var addedId = "";
+  return settingsPoolWrite(function (entries) {
+    if (entries.length >= SETTINGS_POOL_MAX) return { ok: false, code: "limit" };
+    SETTINGS_POOL_ID_SEQ += 1;
+    var id = "key-" + Date.now() + "-" + SETTINGS_POOL_ID_SEQ;
+    var entry = {
+      id: id,
+      label: label || "Key " + (entries.length + 1),
+      apiKey: apiKey,
+      enabled: true,
+      exhausted: false,
+      addedAt: Date.now(),
+    };
+    if (baseUrl) entry.baseUrl = baseUrl;
+    entries.push(entry);
+    addedId = id;
+    return { entries: entries };
+  }).then(function (answer) {
+    if (answer && answer.ok === true) answer.addedId = addedId;
+    return answer;
+  });
+}
+
+function settingsUpdateApiKey(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var id = typeof record.id === "string" ? record.id.trim() : "";
+  if (!SETTINGS_POOL_ID_RE.test(id)) return Promise.resolve({ ok: false, code: "invalid" });
+  var baseUrl = record.baseUrl === undefined ? undefined : settingsText(record.baseUrl, 300);
+  if (baseUrl && !SETTINGS_BASE_URL_RE.test(baseUrl)) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  // An empty key field means "keep the stored key": the edit form never shows
+  // the saved secret, so an empty box is the ordinary case, not a deletion.
+  var apiKey = settingsText(record.apiKey, 512);
+  if (apiKey && !SETTINGS_KEY_RE.test(apiKey)) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  var label = record.label === undefined ? undefined : settingsCleanLabel(record.label);
+  return settingsPoolWrite(function (entries) {
+    var target = null;
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].id === id) { target = entries[i]; break; }
+    }
+    if (!target) return { ok: false, code: "missing" };
+    if (label) target.label = label;
+    if (baseUrl !== undefined) {
+      if (baseUrl) target.baseUrl = baseUrl;
+      else delete target.baseUrl;
+    }
+    if (apiKey) target.apiKey = apiKey;
+    return { entries: entries };
+  });
+}
+
+function settingsSetApiKeyEnabled(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var id = typeof record.id === "string" ? record.id.trim() : "";
+  if (!SETTINGS_POOL_ID_RE.test(id) || typeof record.enabled !== "boolean") {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  return settingsPoolWrite(function (entries) {
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].id !== id) continue;
+      entries[i].enabled = record.enabled;
+      return { entries: entries };
+    }
+    return { ok: false, code: "missing" };
+  });
+}
+
+function settingsDeleteApiKey(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var id = typeof record.id === "string" ? record.id.trim() : "";
+  if (!SETTINGS_POOL_ID_RE.test(id)) return Promise.resolve({ ok: false, code: "invalid" });
+  return settingsPoolWrite(function (entries, activeId) {
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].id !== id) continue;
+      entries.splice(i, 1);
+      return { entries: entries, clearActive: activeId === id };
+    }
+    return { ok: false, code: "missing" };
+  });
+}
+
+function settingsResetApiKeyExhausted(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var id = record.id === undefined ? "" : (typeof record.id === "string" ? record.id.trim() : "");
+  if (record.id !== undefined && !SETTINGS_POOL_ID_RE.test(id)) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  return settingsPoolWrite(function (entries) {
+    var touched = false;
+    for (var i = 0; i < entries.length; i++) {
+      if (id && entries[i].id !== id) continue;
+      if (entries[i].exhausted === true) touched = true;
+      entries[i].exhausted = false;
+    }
+    if (id && !touched && !entries.some(function (e) { return e.id === id; })) {
+      return { ok: false, code: "missing" };
+    }
+    // Resetting the whole pool also drops the "active" pin, exactly as the
+    // renderer's Reset exhausted action does.
+    return { entries: entries, clearActive: !id };
+  });
+}
+
+function settingsSetActiveApiKey(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var id = typeof record.id === "string" ? record.id.trim() : "";
+  if (!SETTINGS_POOL_ID_RE.test(id)) return Promise.resolve({ ok: false, code: "invalid" });
+  return settingsPoolWrite(function (entries) {
+    var found = entries.some(function (entry) { return entry.id === id; });
+    if (!found) return { ok: false, code: "missing" };
+    return { entries: entries, setActive: id };
+  });
+}
+
+// ── Permissions ─────────────────────────────────────────────────────────────
+// `config:writeCLISettings` replaces the whole `permissions` object, so this
+// block reads the document first and merges the edited fields into what is
+// there. Unknown permission keys (a newer CLI's flags) survive; so do every
+// other top-level key (env, hooks, model, …), which main's writer preserves.
+// The full document never crosses the bridge — only this view.
+var SETTINGS_CLI_DEFAULT_MODES = [
+  "default", "acceptEdits", "autoEdit", "plan", "dontAsk", "bypassPermissions",
+];
+var SETTINGS_PERMISSION_RULES_MAX = 200;
+var SETTINGS_PERMISSION_RULE_MAX = 400;
+var SETTINGS_PERMISSION_FIELDS = ["allow", "deny", "ask", "additionalDirectories"];
+
+function settingsValidRuleList(value) {
+  if (!Array.isArray(value) || value.length > SETTINGS_PERMISSION_RULES_MAX) return null;
+  var out = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < value.length; i++) {
+    if (typeof value[i] !== "string") return null;
+    var rule = value[i].trim();
+    if (!rule || rule.length > SETTINGS_PERMISSION_RULE_MAX) return null;
+    if (/[\u0000-\u001F\u007F]/.test(rule)) return null;
+    if (seen[rule]) continue;
+    seen[rule] = true;
+    out.push(rule);
+  }
+  return out;
+}
+
+/** Only present, known fields are accepted; anything else is refused before
+ *  the IPC call. */
+function settingsValidPermissionsPatch(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  var patch = {};
+  for (var i = 0; i < SETTINGS_PERMISSION_FIELDS.length; i++) {
+    var field = SETTINGS_PERMISSION_FIELDS[i];
+    if (raw[field] === undefined) continue;
+    var list = settingsValidRuleList(raw[field]);
+    if (!list) return null;
+    patch[field] = list;
+  }
+  if (raw.defaultMode !== undefined) {
+    if (typeof raw.defaultMode !== "string" ||
+      SETTINGS_CLI_DEFAULT_MODES.indexOf(raw.defaultMode) === -1) return null;
+    patch.defaultMode = raw.defaultMode;
+  }
+  return patch;
+}
+
+function settingsPermissionsView(raw) {
+  var source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  var view = { allow: [], deny: [], ask: [], additionalDirectories: [], defaultMode: "default" };
+  for (var i = 0; i < SETTINGS_PERMISSION_FIELDS.length; i++) {
+    var field = SETTINGS_PERMISSION_FIELDS[i];
+    var list = settingsValidRuleList(source[field]);
+    view[field] = list || [];
+  }
+  if (SETTINGS_CLI_DEFAULT_MODES.indexOf(source.defaultMode) !== -1) {
+    view.defaultMode = source.defaultMode;
+  }
+  return view;
+}
+
+function settingsReadPermissionsDoc() {
+  return ipcRenderer.invoke("config:readCLISettings").then(function (doc) {
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+      return { ok: false, code: "malformed" };
+    }
+    if (typeof doc.error === "string" && doc.error) {
+      return { ok: false, code: "failed", error: settingsError(doc.error) };
+    }
+    return { ok: true, doc: doc };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsGetPermissions() {
+  return settingsReadPermissionsDoc().then(function (read) {
+    if (!read.ok) return read;
+    return { ok: true, permissions: settingsPermissionsView(read.doc.permissions) };
+  });
+}
+
+function settingsSavePermissions(raw) {
+  var patch = settingsValidPermissionsPatch(raw);
+  if (!patch) return Promise.resolve({ ok: false, code: "invalid" });
+  return settingsReadPermissionsDoc().then(function (read) {
+    if (!read.ok) return read;
+    var current = read.doc.permissions;
+    var merged = {};
+    if (current && typeof current === "object" && !Array.isArray(current)) {
+      var names = Object.keys(current);
+      for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        if (name === "__proto__" || name === "constructor" || name === "prototype") continue;
+        merged[name] = current[name];
+      }
+    }
+    for (var f = 0; f < SETTINGS_PERMISSION_FIELDS.length; f++) {
+      var field = SETTINGS_PERMISSION_FIELDS[f];
+      if (patch[field] !== undefined) merged[field] = patch[field];
+    }
+    if (patch.defaultMode !== undefined) merged.defaultMode = patch.defaultMode;
+
+    return ipcRenderer.invoke("config:writeCLISettings", { permissions: merged })
+      .then(function (result) {
+        if (result && typeof result === "object" && typeof result.error === "string" && result.error) {
+          return { ok: false, code: "failed", error: settingsError(result.error) };
+        }
+        if (result && result.success === false) {
+          return { ok: false, code: "failed" };
+        }
+        // The answer is read back from disk, not echoed from the request.
+        return settingsGetPermissions();
+      }).catch(function (err) {
+        return { ok: false, code: "failed", error: settingsError(err) };
+      });
+  });
+}
+
+// ── Folders the file-system gate may read ───────────────────────────────────
+// There is deliberately no renderer channel that adds a root. A grant is the
+// answer to an OS dialog, recorded in main. This bridge can only ask for that
+// dialog and then report the list main returned.
+function settingsSanitizeFolders(list) {
+  if (!Array.isArray(list)) return null;
+  var out = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < list.length; i++) {
+    if (typeof list[i] !== "string") return null;
+    var dir = list[i].trim();
+    if (!dir || dir.length > 1000 || dir.indexOf("\0") !== -1) continue;
+    var key = dir.replace(/[\\/]+$/, "").toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    out.push(dir);
+    if (out.length >= 100) break;
+  }
+  return out;
+}
+
+function settingsFolderListed(folders, picked) {
+  var needle = picked.replace(/[\\/]+$/, "").toLowerCase();
+  for (var i = 0; i < folders.length; i++) {
+    if (folders[i].replace(/[\\/]+$/, "").toLowerCase() === needle) return true;
+  }
+  return false;
+}
+
+function settingsGetAllowedFolders() {
+  return ipcRenderer.invoke("folders:allowed").then(function (list) {
+    var folders = settingsSanitizeFolders(list);
+    if (!folders) return { ok: false, code: "malformed" };
+    return { ok: true, folders: folders };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsForgetAllowedFolder(dir) {
+  var target = settingsText(dir, 1000);
+  if (!target || target.indexOf("\0") !== -1) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  return ipcRenderer.invoke("folders:forget", { dir: target }).then(function (result) {
+    var folders = settingsSanitizeFolders(result && result.folders);
+    if (!folders) return { ok: false, code: "malformed" };
+    return { ok: true, forgotten: !!result && result.forgotten === true, folders: folders };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsGrantAllowedFolder() {
+  return ipcRenderer.invoke("fs:showOpenDialog").then(function (picked) {
+    var chosen = typeof picked === "string" ? settingsText(picked, 1000) : "";
+    return settingsGetAllowedFolders().then(function (read) {
+      if (!read.ok) {
+        return {
+          ok: false, cancelled: !chosen, picked: chosen,
+          added: false, folders: [], error: read.error,
+        };
+      }
+      // "Added" is only what the list main returned says. The dialog's path
+      // alone is not evidence a root was recorded.
+      return {
+        ok: true,
+        cancelled: !chosen,
+        picked: chosen,
+        added: !!chosen && settingsFolderListed(read.folders, chosen),
+        folders: read.folders,
+      };
+    });
+  }).catch(function (err) {
+    return { ok: false, cancelled: false, picked: "", added: false, folders: [], error: settingsError(err) };
+  });
+}
+
 contextBridge.exposeInMainWorld("settingsPanelAPI", {
   load: () => ipcRenderer.invoke("pet-settings:summary").then(function (summary) {
     return summary && typeof summary === "object" ? summary : {};
@@ -1593,4 +2091,19 @@ contextBridge.exposeInMainWorld("settingsPanelAPI", {
   // Whitelisted single-value writes; see settingsSetPref / settingsSetPetPref.
   setPref: (key, value) => settingsSetPref(key, value),
   setPetPref: (key, value) => settingsSetPetPref(key, value),
+  // API key pool. Answers are sanitized — no key material crosses the bridge.
+  getApiKeyPool: () => settingsPoolAnswer(),
+  addApiKey: (args) => settingsAddApiKey(args),
+  updateApiKey: (args) => settingsUpdateApiKey(args),
+  setApiKeyEnabled: (args) => settingsSetApiKeyEnabled(args),
+  deleteApiKey: (args) => settingsDeleteApiKey(args),
+  resetApiKeyExhausted: (args) => settingsResetApiKeyExhausted(args),
+  setActiveApiKey: (args) => settingsSetActiveApiKey(args),
+  // Permissions, merged into the existing CLI settings document.
+  getPermissions: () => settingsGetPermissions(),
+  savePermissions: (permissions) => settingsSavePermissions(permissions),
+  // Allowed folders. Grants only through the OS dialog.
+  getAllowedFolders: () => settingsGetAllowedFolders(),
+  forgetAllowedFolder: (dir) => settingsForgetAllowedFolder(dir),
+  grantAllowedFolder: () => settingsGrantAllowedFolder(),
 });

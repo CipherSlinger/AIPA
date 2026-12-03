@@ -20,6 +20,18 @@
  *   launch login → settings:update('openAtLogin')  (the OS login-item effect;
  *                  clawd:setPrefs only writes the file for this key)
  *
+ * Two security-critical sections were added when the main window was retired:
+ *
+ *   key pool      → prefs:get/set('apiKeyPool' | 'activeApiKeyId'), via the
+ *                   preload's sanitized pool methods. Keys never cross the
+ *                   bridge: the list shows a masked preview. Edits merge by id,
+ *                   so a label change keeps the stored key.
+ *   permissions   → config:readCLISettings / config:writeCLISettings, merged
+ *                   in the preload into the existing document.
+ *   allowed dirs  → folders:allowed / folders:forget; a grant is only ever the
+ *                   answer to fs:showOpenDialog, and the list is re-read after
+ *                   the dialog. No renderer channel adds a root.
+ *
  * DND is deliberately still a status row: the pet keeps it as module-level
  * runtime state (`doNotDisturb` in the pet's main loop), and its prefs schema
  * has no such key. Writing one here would only leave a stray file entry that
@@ -30,7 +42,9 @@
  *
  * The key is write-only here. `load()` adopts booleans, never key material;
  * the password field starts empty and is only ever filled with what the user
- * types. Every write returns a status object, never the stored value.
+ * types. Every write returns a status object, never the stored value. The pool
+ * follows the same rule, and every pool/permission answer is re-read from the
+ * store rather than echoed from the request.
  *
  * The mount seam is unchanged — `{ focus, destroy }` — and the panel keeps
  * following the menu's tokens, `data-mode`, `api.reportHeight` and `api.close`.
@@ -48,6 +62,19 @@
     </header>
     <div class="body" id="body">
       <div class="sections" id="sections"></div>
+    </div>
+    <div class="scrim" id="scrim" hidden>
+      <div class="dialog" id="dialog" role="dialog" aria-modal="true"
+           aria-labelledby="dialogTitle" tabindex="-1">
+        <h4 class="dialog-title" id="dialogTitle"></h4>
+        <p class="dialog-body" id="dialogBody"></p>
+        <div class="dialog-fields" id="dialogFields"></div>
+        <div class="dialog-error" id="dialogError" role="alert" hidden></div>
+        <div class="dialog-actions">
+          <button class="action" id="dialogCancel" type="button">Cancel</button>
+          <button class="action danger" id="dialogConfirm" type="button">Confirm</button>
+        </div>
+      </div>
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote" aria-live="polite"></span>
@@ -121,6 +148,77 @@
       modeDontAsk: "Don't Ask",
       modePlan: "Plan Only",
       modeBypass: "Bypass",
+      modeAutoEdit: "Auto Edit",
+      keyPool: "API key pool",
+      keyPoolHint: "The Replace row above updates the active pool key (or the single saved key). When a key is exhausted, the next enabled key in the pool is used.",
+      keysLabel: "Keys",
+      noPoolKeys: "No keys in the pool.",
+      addKeyLabel: "Add key",
+      keyLabelField: "Label",
+      keyValueField: "Key",
+      keyBaseUrlField: "Base URL",
+      keyBaseUrlHint: "Optional. Leave empty for the official endpoint.",
+      keyBaseUrlInvalid: "Base URL must start with http:// or https://.",
+      add: "Add",
+      activeKey: "Active",
+      setActive: "Use",
+      enabledLabel: "Enabled",
+      disabledLabel: "Disabled",
+      exhaustedLabel: "Exhausted",
+      enable: "Enable",
+      disable: "Disable",
+      reset: "Reset",
+      resetAll: "Reset all",
+      edit: "Edit",
+      delete: "Delete",
+      keyAdded: "Key added.",
+      keyDeleted: "Key removed.",
+      keyUpdated: "Key updated.",
+      deleteKeyTitle: "Delete this key?",
+      deleteKeyBody: "Remove \"{label}\" from the pool? Other keys are untouched.",
+      editKeyTitle: "Edit key",
+      keyKeepHint: "Leave the key empty to keep the saved one.",
+      keyMissing: "No stored key",
+      poolInvalid: "The pool data is not valid.",
+      poolLimit: "The pool is full.",
+      poolMissing: "That key is no longer in the pool.",
+      poolMalformed: "The saved pool could not be read safely; no change was made.",
+      permissionsFolders: "Permissions & folders",
+      cliDefaultMode: "Default mode",
+      allowRules: "Allow rules",
+      denyRules: "Deny rules",
+      askRules: "Ask rules",
+      noRules: "None",
+      addRule: "Add rule",
+      rulePlaceholder: "e.g. Bash(git status)",
+      ruleExists: "That rule is already listed.",
+      ruleInvalid: "Enter a rule.",
+      ruleTitleAllow: "Add allow rule",
+      ruleTitleDeny: "Add deny rule",
+      ruleTitleAsk: "Add ask rule",
+      extraDirectories: "Extra directories",
+      addDirectory: "Add folder",
+      dirPlaceholder: "Absolute path",
+      dirInvalid: "Enter a folder path.",
+      noDirs: "None",
+      allowedFolders: "Allowed folders",
+      allowedFoldersHint: "Folders AIPA may read. Grants only through the system folder picker.",
+      allowedFoldersEmpty: "No folders granted.",
+      chooseFolderGrant: "Choose folder…",
+      folderAdded: "Folder added.",
+      folderNotAdded: "The folder is not in the allowed list; it was not added.",
+      folderNotRemoved: "That folder is not in the allowed list.",
+      folderRemoved: "Folder removed.",
+      removeFolderTitle: "Remove this folder?",
+      removeFolderBody: "AIPA will no longer read \"{path}\". No files are deleted.",
+      removeRuleAria: "Remove rule {rule}",
+      removeFolderAria: "Remove folder {folder}",
+      removeDirAria: "Remove directory {dir}",
+      permissionsLoadFailed: "Could not read permission settings.",
+      foldersLoadFailed: "Could not read the allowed folders.",
+      permissionsHint: "These rules and the default mode are written to the Claude CLI settings file; other settings there are left untouched.",
+      confirmDelete: "Delete",
+      confirmRemove: "Remove",
     },
     zh: {
       eyebrow: "设置",
@@ -187,6 +285,77 @@
       modeDontAsk: "不再询问",
       modePlan: "仅计划",
       modeBypass: "跳过",
+      modeAutoEdit: "自动编辑",
+      keyPool: "API 密钥池",
+      keyPoolHint: "上方的“替换”会更新当前激活的密钥池条目（或单条已保存密钥）。密钥额度耗尽时，会依次使用池中下一个启用的密钥。",
+      keysLabel: "密钥",
+      noPoolKeys: "密钥池为空。",
+      addKeyLabel: "添加密钥",
+      keyLabelField: "标签",
+      keyValueField: "密钥",
+      keyBaseUrlField: "Base URL",
+      keyBaseUrlHint: "可选。留空使用官方地址。",
+      keyBaseUrlInvalid: "Base URL 必须以 http:// 或 https:// 开头。",
+      add: "添加",
+      activeKey: "当前",
+      setActive: "使用",
+      enabledLabel: "已启用",
+      disabledLabel: "已停用",
+      exhaustedLabel: "已耗尽",
+      enable: "启用",
+      disable: "停用",
+      reset: "重置",
+      resetAll: "全部重置",
+      edit: "编辑",
+      delete: "删除",
+      keyAdded: "密钥已添加。",
+      keyDeleted: "密钥已删除。",
+      keyUpdated: "密钥已更新。",
+      deleteKeyTitle: "删除此密钥？",
+      deleteKeyBody: "从密钥池中移除“{label}”？其他密钥不受影响。",
+      editKeyTitle: "编辑密钥",
+      keyKeepHint: "密钥留空则保留已保存的密钥。",
+      keyMissing: "没有已保存的密钥",
+      poolInvalid: "密钥池数据无效。",
+      poolLimit: "密钥池已满。",
+      poolMissing: "该密钥已不在池中。",
+      poolMalformed: "无法安全读取已保存的密钥池；未做任何更改。",
+      permissionsFolders: "权限与文件夹",
+      cliDefaultMode: "默认模式",
+      allowRules: "允许规则",
+      denyRules: "拒绝规则",
+      askRules: "询问规则",
+      noRules: "无",
+      addRule: "添加规则",
+      rulePlaceholder: "例如 Bash(git status)",
+      ruleExists: "该规则已存在。",
+      ruleInvalid: "请输入规则。",
+      ruleTitleAllow: "添加允许规则",
+      ruleTitleDeny: "添加拒绝规则",
+      ruleTitleAsk: "添加询问规则",
+      extraDirectories: "额外目录",
+      addDirectory: "添加文件夹",
+      dirPlaceholder: "绝对路径",
+      dirInvalid: "请输入文件夹路径。",
+      noDirs: "无",
+      allowedFolders: "已授权文件夹",
+      allowedFoldersHint: "AIPA 可读取的文件夹。仅能通过系统文件夹选择器授权。",
+      allowedFoldersEmpty: "尚未授权任何文件夹。",
+      chooseFolderGrant: "选择文件夹…",
+      folderAdded: "文件夹已添加。",
+      folderNotAdded: "该文件夹不在授权列表中，未添加。",
+      folderNotRemoved: "该文件夹不在授权列表中。",
+      folderRemoved: "文件夹已移除。",
+      removeFolderTitle: "移除此文件夹？",
+      removeFolderBody: "AIPA 将不再读取“{path}”。不会删除任何文件。",
+      removeRuleAria: "移除规则 {rule}",
+      removeFolderAria: "移除文件夹 {folder}",
+      removeDirAria: "移除目录 {dir}",
+      permissionsLoadFailed: "无法读取权限设置。",
+      foldersLoadFailed: "无法读取已授权文件夹。",
+      permissionsHint: "这些规则和默认模式会写入 Claude CLI 设置文件，其中其他设置保持不变。",
+      confirmDelete: "删除",
+      confirmRemove: "移除",
     },
     ko: {
       eyebrow: "설정",
@@ -253,6 +422,77 @@
       modeDontAsk: "묻지 않음",
       modePlan: "계획만",
       modeBypass: "권한 우회",
+      modeAutoEdit: "자동 편집",
+      keyPool: "API 키 풀",
+      keyPoolHint: "위의 교체 행은 현재 활성 키(또는 단일 저장 키)를 업데이트합니다. 키가 소진되면 풀의 다음 활성 키를 사용합니다.",
+      keysLabel: "키",
+      noPoolKeys: "키 풀이 비어 있습니다.",
+      addKeyLabel: "키 추가",
+      keyLabelField: "라벨",
+      keyValueField: "키",
+      keyBaseUrlField: "Base URL",
+      keyBaseUrlHint: "선택 사항. 비워 두면 공식 엔드포인트를 사용합니다.",
+      keyBaseUrlInvalid: "Base URL은 http:// 또는 https://로 시작해야 합니다.",
+      add: "추가",
+      activeKey: "활성",
+      setActive: "사용",
+      enabledLabel: "사용 중",
+      disabledLabel: "사용 안 함",
+      exhaustedLabel: "소진됨",
+      enable: "사용",
+      disable: "사용 안 함",
+      reset: "재설정",
+      resetAll: "모두 재설정",
+      edit: "편집",
+      delete: "삭제",
+      keyAdded: "키를 추가했습니다.",
+      keyDeleted: "키를 삭제했습니다.",
+      keyUpdated: "키를 업데이트했습니다.",
+      deleteKeyTitle: "이 키를 삭제할까요?",
+      deleteKeyBody: "풀에서 \"{label}\"을(를) 제거할까요? 다른 키는 그대로입니다.",
+      editKeyTitle: "키 편집",
+      keyKeepHint: "키를 비워 두면 저장된 키를 유지합니다.",
+      keyMissing: "저장된 키 없음",
+      poolInvalid: "키 풀 데이터가 올바르지 않습니다.",
+      poolLimit: "키 풀이 가득 찼습니다.",
+      poolMissing: "해당 키가 더 이상 풀에 없습니다.",
+      poolMalformed: "저장된 키 풀을 안전하게 읽을 수 없어 변경하지 않았습니다.",
+      permissionsFolders: "권한 및 폴더",
+      cliDefaultMode: "기본 모드",
+      allowRules: "허용 규칙",
+      denyRules: "거부 규칙",
+      askRules: "질문 규칙",
+      noRules: "없음",
+      addRule: "규칙 추가",
+      rulePlaceholder: "예: Bash(git status)",
+      ruleExists: "이미 있는 규칙입니다.",
+      ruleInvalid: "규칙을 입력하세요.",
+      ruleTitleAllow: "허용 규칙 추가",
+      ruleTitleDeny: "거부 규칙 추가",
+      ruleTitleAsk: "질문 규칙 추가",
+      extraDirectories: "추가 디렉터리",
+      addDirectory: "폴더 추가",
+      dirPlaceholder: "절대 경로",
+      dirInvalid: "폴더 경로를 입력하세요.",
+      noDirs: "없음",
+      allowedFolders: "허용된 폴더",
+      allowedFoldersHint: "AIPA가 읽을 수 있는 폴더입니다. 시스템 폴더 선택기로만 허용할 수 있습니다.",
+      allowedFoldersEmpty: "허용된 폴더가 없습니다.",
+      chooseFolderGrant: "폴더 선택…",
+      folderAdded: "폴더를 추가했습니다.",
+      folderNotAdded: "해당 폴더가 허용 목록에 없어 추가되지 않았습니다.",
+      folderNotRemoved: "해당 폴더가 허용 목록에 없습니다.",
+      folderRemoved: "폴더를 제거했습니다.",
+      removeFolderTitle: "이 폴더를 제거할까요?",
+      removeFolderBody: "AIPA가 \"{path}\"을(를) 더 이상 읽지 않습니다. 파일은 삭제되지 않습니다.",
+      removeRuleAria: "규칙 {rule} 제거",
+      removeFolderAria: "폴더 {folder} 제거",
+      removeDirAria: "디렉터리 {dir} 제거",
+      permissionsLoadFailed: "권한 설정을 읽지 못했습니다.",
+      foldersLoadFailed: "허용된 폴더를 읽지 못했습니다.",
+      permissionsHint: "이 규칙과 기본 모드는 Claude CLI 설정 파일에 기록되며, 그 밖의 설정은 그대로 유지됩니다.",
+      confirmDelete: "삭제",
+      confirmRemove: "제거",
     },
   };
 
@@ -264,6 +504,26 @@
   var PERMISSION_MODES = [
     "default", "acceptEdits", "dontAsk", "plan", "bypassPermissions",
   ];
+  // `permissions.defaultMode` in the Claude CLI settings file uses the same six
+  // ids PermissionsSettingsPanel.tsx offers. Kept apart from the AIPA pref above
+  // because the two stores are different and main validates them separately.
+  var CLI_PERMISSION_MODES = [
+    "default", "acceptEdits", "autoEdit", "plan", "dontAsk", "bypassPermissions",
+  ];
+  // Same format the preload and main enforce; the form refuses earlier so the
+  // Add button can say why.
+  var PANEL_KEY_RE = /^(sk-ant-|sk-)[A-Za-z0-9_-]+$/;
+  var PANEL_BASE_URL_RE = /^https?:\/\/[^\s]+$/i;
+
+  function fill(template, params) {
+    var out = String(template || "");
+    var source = params || {};
+    var keys = Object.keys(source);
+    for (var i = 0; i < keys.length; i++) {
+      out = out.split("{" + keys[i] + "}").join(String(source[keys[i]]));
+    }
+    return out;
+  }
 
   function mount(host, api) {
     var hostApi = api || {};
@@ -281,6 +541,14 @@
     var sectionsEl = sh.getElementById("sections");
     var footNoteEl = sh.getElementById("footNote");
     var openAipaBtn = sh.getElementById("openAipaBtn");
+    var scrimEl = sh.getElementById("scrim");
+    var dialogEl = sh.getElementById("dialog");
+    var dialogTitleEl = sh.getElementById("dialogTitle");
+    var dialogBodyEl = sh.getElementById("dialogBody");
+    var dialogFieldsEl = sh.getElementById("dialogFields");
+    var dialogErrorEl = sh.getElementById("dialogError");
+    var dialogCancelEl = sh.getElementById("dialogCancel");
+    var dialogConfirmEl = sh.getElementById("dialogConfirm");
 
     var state = {
       summary: emptySummary(),
@@ -300,6 +568,26 @@
       failed: false,
       heightFrame: null,
       fitFrame: null,
+      // Key pool (sanitized rows; no key material ever lands here).
+      pool: [],
+      poolActiveId: "",
+      poolLoaded: false,
+      poolError: "",
+      newPoolLabel: "",
+      newPoolKey: "",
+      newPoolBaseUrl: "",
+      addPoolError: "",
+      // Claude CLI permissions view.
+      permissions: emptyPermissions(),
+      permissionsLoaded: false,
+      permissionsError: "",
+      // Folders the file-system gate may read; null = not read yet.
+      folders: null,
+      foldersLoaded: false,
+      foldersError: "",
+      // One in-panel dialog at a time (no native prompt/confirm).
+      dialog: null,
+      dialogReturn: "",
     };
     var observer = null;
 
@@ -371,6 +659,77 @@
     }
     function configured(summary) {
       return summary.hasApiKey === true || summary.keyCount > 0;
+    }
+
+    function emptyPermissions() {
+      return {
+        allow: [],
+        deny: [],
+        ask: [],
+        additionalDirectories: [],
+        defaultMode: "default",
+      };
+    }
+
+    // The preload already sanitizes; this is the panel's own boundary against
+    // a bridge from another build. Only strings survive, bounded and deduped.
+    function normalizeRuleList(rows) {
+      var out = [];
+      var seen = Object.create(null);
+      if (!Array.isArray(rows)) return out;
+      for (var i = 0; i < rows.length; i++) {
+        var rule = textValue(rows[i]);
+        if (!rule || rule.length > 400 || seen[rule]) continue;
+        seen[rule] = true;
+        out.push(rule);
+        if (out.length >= 200) break;
+      }
+      return out;
+    }
+    function normalizePermissions(raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      var mode = textValue(source.defaultMode);
+      return {
+        allow: normalizeRuleList(source.allow),
+        deny: normalizeRuleList(source.deny),
+        ask: normalizeRuleList(source.ask),
+        additionalDirectories: normalizeRuleList(source.additionalDirectories),
+        defaultMode: CLI_PERMISSION_MODES.indexOf(mode) !== -1 ? mode : "default",
+      };
+    }
+    function normalizePool(raw) {
+      var out = [];
+      var seen = Object.create(null);
+      if (!Array.isArray(raw)) return out;
+      for (var i = 0; i < raw.length; i++) {
+        var row = raw[i];
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        var id = textValue(row.id);
+        if (!id || seen[id]) continue;
+        seen[id] = true;
+        out.push({
+          id: id,
+          label: textValue(row.label) || id,
+          baseUrl: textValue(row.baseUrl),
+          enabled: row.enabled === true,
+          exhausted: row.exhausted === true,
+          hasKey: row.hasKey === true,
+          masked: textValue(row.masked),
+        });
+        if (out.length >= 50) break;
+      }
+      return out;
+    }
+    function normalizeFolderList(raw) {
+      if (!Array.isArray(raw)) return null;
+      var out = [];
+      for (var i = 0; i < raw.length; i++) {
+        var dir = textValue(raw[i]);
+        if (!dir || dir.length > 1000 || dir.indexOf("\0") !== -1) continue;
+        out.push(dir);
+        if (out.length >= 100) break;
+      }
+      return out;
     }
 
     function normalizeModels(rows) {
@@ -467,6 +826,30 @@
       var apiObject = bridge();
       return !!(apiObject && typeof apiObject.setPetPref === "function");
     }
+    function canPoolRead() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.getApiKeyPool === "function");
+    }
+    function canPoolWrite() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.addApiKey === "function" &&
+        typeof apiObject.updateApiKey === "function" &&
+        typeof apiObject.setApiKeyEnabled === "function" &&
+        typeof apiObject.deleteApiKey === "function" &&
+        typeof apiObject.resetApiKeyExhausted === "function" &&
+        typeof apiObject.setActiveApiKey === "function");
+    }
+    function canPermissionsWrite() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.getPermissions === "function" &&
+        typeof apiObject.savePermissions === "function");
+    }
+    function canFolderWrite() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.getAllowedFolders === "function" &&
+        typeof apiObject.forgetAllowedFolder === "function" &&
+        typeof apiObject.grantAllowedFolder === "function");
+    }
 
     function errorText(err) {
       var raw = err instanceof Error ? err.message : String(err || "");
@@ -483,6 +866,72 @@
       if (code === "rejected") return copy.keyRejected;
       if (result && typeof result.error === "string" && result.error) return result.error.slice(0, 200);
       return copy.saveFailed;
+    }
+    function poolErrorText(result) {
+      var copy = t();
+      var code = result && typeof result.code === "string" ? result.code : "";
+      if (code === "empty") return copy.keyEmpty;
+      if (code === "invalid") return copy.poolInvalid;
+      if (code === "limit") return copy.poolLimit;
+      if (code === "missing") return copy.poolMissing;
+      if (code === "malformed") return copy.poolMalformed;
+      if (result && typeof result.error === "string" && result.error) return result.error.slice(0, 200);
+      return copy.saveFailed;
+    }
+    function permissionsErrorText(result) {
+      var copy = t();
+      if (result && result.code === "invalid") return copy.poolInvalid;
+      if (result && typeof result.error === "string" && result.error) return result.error.slice(0, 200);
+      return copy.saveFailed;
+    }
+
+    // ── Serialized section writes ────────────────────────────────────────────
+    // The pool, the permissions document and the folder grants each have one
+    // writer. Work queued under the same key coalesces: a second click replaces
+    // the pending request for that control instead of appending a stale one.
+    // Different keys run in order. Every answer repaints from what the store
+    // returned; a failure re-reads the section rather than leaving an optimistic
+    // value standing.
+    var opQueues = Object.create(null);
+
+    function enqueueOp(section, key, run, onDone) {
+      var queue = opQueues[section];
+      if (!queue) queue = opQueues[section] = { running: false, order: [], ops: Object.create(null) };
+      var existing = queue.ops[key];
+      if (existing) {
+        existing.run = run;
+        existing.onDone = onDone;
+      } else {
+        queue.order.push(key);
+        queue.ops[key] = { run: run, onDone: onDone };
+      }
+      if (!queue.running) drainQueue(section);
+    }
+
+    function drainQueue(section) {
+      var queue = opQueues[section];
+      if (!queue || queue.running) return;
+      var key = queue.order.shift();
+      if (key === undefined) return;
+      var op = queue.ops[key];
+      delete queue.ops[key];
+      if (!op) { drainQueue(section); return; }
+      queue.running = true;
+      var pending;
+      try {
+        pending = Promise.resolve(op.run());
+      } catch (err) {
+        pending = Promise.reject(err);
+      }
+      pending.catch(function (err) {
+        return { ok: false, code: "failed", error: errorText(err) };
+      }).then(function (result) {
+        queue.running = false;
+        try {
+          op.onDone(result);
+        } catch (err) { /* a handler must not stop the queue */ }
+        drainQueue(section);
+      });
     }
 
     function setNote(message, tone) {
@@ -786,6 +1235,440 @@
       return made.row;
     }
 
+    // ── Key pool rows ────────────────────────────────────────────────────────
+    function smallButton(id, label, className, onClick) {
+      var button = document.createElement("button");
+      button.className = "chip-action" + (className ? " " + className : "");
+      button.id = id;
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+        onClick();
+      });
+      return button;
+    }
+    function safeDomId(value) {
+      return String(value).replace(/[^A-Za-z0-9_-]/g, "_");
+    }
+
+    function poolStatusText(entry, active) {
+      var copy = t();
+      if (entry.exhausted) return copy.exhaustedLabel;
+      // "Active" is the key the next turn would use. A disabled or exhausted
+      // entry is skipped by the key selector, so it must not say Active.
+      if (active && entry.enabled) return copy.activeKey;
+      return entry.enabled ? copy.enabledLabel : copy.disabledLabel;
+    }
+
+    function poolEntryRow(entry) {
+      var copy = t();
+      var active = entry.id === state.poolActiveId;
+      var enabled = canPoolWrite();
+      var domId = safeDomId(entry.id);
+
+      var row = document.createElement("div");
+      row.className = "pool-row";
+      if (active) row.classList.add("is-active");
+      if (entry.exhausted) row.classList.add("is-exhausted");
+
+      var dot = document.createElement("span");
+      dot.className = "pool-dot";
+      dot.setAttribute("aria-hidden", "true");
+      dot.setAttribute("data-state",
+        entry.exhausted ? "exhausted" : (entry.enabled ? "enabled" : "off"));
+
+      var main = document.createElement("div");
+      main.className = "pool-main";
+      var name = document.createElement("span");
+      name.className = "pool-name";
+      name.textContent = entry.label;
+      var meta = document.createElement("span");
+      meta.className = "pool-meta";
+      var preview = document.createElement("span");
+      preview.className = "pool-key";
+      preview.textContent = entry.hasKey ? entry.masked : copy.keyMissing;
+      if (!entry.hasKey) preview.classList.add("is-missing");
+      meta.appendChild(preview);
+      if (entry.baseUrl) {
+        var endpoint = document.createElement("span");
+        endpoint.className = "pool-baseurl";
+        endpoint.textContent = entry.baseUrl;
+        endpoint.title = entry.baseUrl;
+        meta.appendChild(endpoint);
+      }
+      main.appendChild(name);
+      main.appendChild(meta);
+
+      var status = document.createElement("span");
+      status.className = "pool-status";
+      status.setAttribute("data-state", entry.exhausted ? "exhausted"
+        : active && entry.enabled ? "active" : entry.enabled ? "enabled" : "off");
+      status.textContent = poolStatusText(entry, active);
+
+      var actions = document.createElement("div");
+      actions.className = "pool-actions";
+      if (!active && entry.enabled && !entry.exhausted) {
+        var use = smallButton("pool-use-" + domId, copy.setActive, "", function () {
+          poolAct("pool:active:" + entry.id,
+            function () { return call("setActiveApiKey", [{ id: entry.id }]); },
+            "pool-use-" + domId);
+        });
+        use.disabled = !enabled;
+        actions.appendChild(use);
+      }
+      var toggle = smallButton("pool-toggle-" + domId,
+        entry.enabled ? copy.disable : copy.enable, "", function () {
+          poolAct("pool:toggle:" + entry.id,
+            function () {
+              return call("setApiKeyEnabled", [{ id: entry.id, enabled: !entry.enabled }]);
+            }, "pool-toggle-" + domId);
+        });
+      toggle.disabled = !enabled;
+      toggle.setAttribute("aria-pressed", entry.enabled ? "true" : "false");
+      actions.appendChild(toggle);
+
+      if (entry.exhausted) {
+        var reset = smallButton("pool-reset-" + domId, copy.reset, "", function () {
+          poolAct("pool:reset:" + entry.id,
+            function () { return call("resetApiKeyExhausted", [{ id: entry.id }]); },
+            "pool-reset-" + domId);
+        });
+        reset.disabled = !enabled;
+        actions.appendChild(reset);
+      }
+
+      var edit = smallButton("pool-edit-" + domId, copy.edit, "", function () {
+        openDialog({
+          kind: "edit-key",
+          id: entry.id,
+          label: entry.label,
+          baseUrl: entry.baseUrl,
+          apiKey: "",
+          error: "",
+        }, "dialog-label");
+      });
+      edit.disabled = !enabled;
+      actions.appendChild(edit);
+
+      var remove = smallButton("pool-delete-" + domId, copy.delete, "is-danger", function () {
+        openDialog({
+          kind: "delete-key",
+          id: entry.id,
+          label: entry.label,
+          error: "",
+        }, "dialogConfirm");
+      });
+      remove.disabled = !enabled;
+      actions.appendChild(remove);
+
+      row.appendChild(dot);
+      row.appendChild(main);
+      row.appendChild(status);
+      row.appendChild(actions);
+      return row;
+    }
+
+    function poolListRow() {
+      var copy = t();
+      var made = makeRow(copy.keysLabel);
+      if (!state.poolLoaded) {
+        made.control.appendChild(readOnlyValue(
+          state.poolError || copy.missing, { missing: true, title: state.poolError }));
+        return made.row;
+      }
+      if (!state.pool.length) {
+        made.control.appendChild(noteNode(copy.noPoolKeys, ""));
+      } else {
+        var list = document.createElement("div");
+        list.className = "pool-list";
+        var anyExhausted = false;
+        for (var i = 0; i < state.pool.length; i++) {
+          if (state.pool[i].exhausted) anyExhausted = true;
+          list.appendChild(poolEntryRow(state.pool[i]));
+        }
+        made.control.appendChild(list);
+        if (anyExhausted && canPoolWrite()) {
+          var resetAll = smallButton("pool-reset-all", copy.resetAll, "", function () {
+            poolAct("pool:reset:all",
+              function () { return call("resetApiKeyExhausted", [{}]); },
+              "pool-reset-all");
+          });
+          made.control.appendChild(resetAll);
+        }
+      }
+      // The single-key Replace row above and this pool are one system: Replace
+      // updates the active pool key (or the single saved key); the pool is what
+      // rotates when a key is exhausted.
+      made.control.appendChild(noteNode(copy.keyPoolHint, ""));
+      if (state.poolError) made.control.appendChild(noteNode(state.poolError, "error"));
+      return made.row;
+    }
+
+    function poolAddRow() {
+      var copy = t();
+      var made = makeRow(copy.addKeyLabel);
+      var writable = canPoolWrite();
+      var grid = document.createElement("div");
+      grid.className = "form-grid";
+
+      function field(labelText, input) {
+        var wrap = document.createElement("label");
+        wrap.className = "form-field";
+        var caption = document.createElement("span");
+        caption.className = "form-caption";
+        caption.textContent = labelText;
+        wrap.appendChild(caption);
+        wrap.appendChild(input);
+        return wrap;
+      }
+
+      var labelInput = document.createElement("input");
+      labelInput.className = "control";
+      labelInput.id = "pool-new-label";
+      labelInput.type = "text";
+      labelInput.spellcheck = false;
+      labelInput.placeholder = copy.keyLabelField;
+      labelInput.value = state.newPoolLabel;
+      labelInput.disabled = !writable;
+      labelInput.addEventListener("input", function () {
+        state.newPoolLabel = labelInput.value;
+      });
+
+      var keyInput = document.createElement("input");
+      keyInput.className = "control";
+      keyInput.id = "pool-new-key";
+      keyInput.type = "password";
+      keyInput.autocomplete = "off";
+      keyInput.spellcheck = false;
+      keyInput.placeholder = copy.keyValueField;
+      keyInput.value = state.newPoolKey;
+      keyInput.disabled = !writable;
+      keyInput.addEventListener("input", function () {
+        state.newPoolKey = keyInput.value;
+        state.addPoolError = "";
+      });
+      keyInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.isComposing) {
+          event.preventDefault();
+          addPoolKey();
+        }
+      });
+
+      var urlInput = document.createElement("input");
+      urlInput.className = "control";
+      urlInput.id = "pool-new-baseurl";
+      urlInput.type = "text";
+      urlInput.spellcheck = false;
+      urlInput.placeholder = copy.keyBaseUrlField;
+      urlInput.value = state.newPoolBaseUrl;
+      urlInput.disabled = !writable;
+      urlInput.addEventListener("input", function () {
+        state.newPoolBaseUrl = urlInput.value;
+        state.addPoolError = "";
+      });
+      urlInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.isComposing) {
+          event.preventDefault();
+          addPoolKey();
+        }
+      });
+
+      grid.appendChild(field(copy.keyLabelField, labelInput));
+      grid.appendChild(field(copy.keyValueField, keyInput));
+      grid.appendChild(field(copy.keyBaseUrlField, urlInput));
+      made.control.appendChild(grid);
+
+      var line = document.createElement("div");
+      line.className = "inline-line";
+      var add = document.createElement("button");
+      add.className = "action";
+      add.id = "pool-add";
+      add.type = "button";
+      add.textContent = copy.add;
+      add.disabled = !writable;
+      add.addEventListener("click", function (event) {
+        event.preventDefault();
+        addPoolKey();
+      });
+      line.appendChild(add);
+      line.appendChild(noteNode(state.addPoolError || copy.keyBaseUrlHint,
+        state.addPoolError ? "error" : ""));
+      made.control.appendChild(line);
+      return made.row;
+    }
+
+    // ── Permissions & folder rows ────────────────────────────────────────────
+    function ruleRow(type, rule, index) {
+      var copy = t();
+      var row = document.createElement("div");
+      row.className = "rule-row";
+      var text = document.createElement("span");
+      text.className = "rule-text";
+      text.textContent = rule;
+      var remove = smallButton("rule-" + type + "-" + index, "✕", "is-icon", function () {
+        var next = Object.assign({}, state.permissions);
+        var list = (state.permissions[type] || []).slice();
+        list.splice(index, 1);
+        next[type] = list;
+        savePermissions(next, "rule-" + type + "-add");
+      });
+      remove.disabled = !canPermissionsWrite();
+      remove.setAttribute("aria-label",
+        fill(copy.removeRuleAria, { rule: rule }));
+      remove.title = fill(copy.removeRuleAria, { rule: rule });
+      row.appendChild(text);
+      row.appendChild(remove);
+      return row;
+    }
+
+    function ruleListRow(title, type, addLabel) {
+      var copy = t();
+      var made = makeRow(title);
+      if (!state.permissionsLoaded) {
+        made.control.appendChild(readOnlyValue(
+          state.permissionsError || copy.missing,
+          { missing: true, title: state.permissionsError }));
+        return made.row;
+      }
+      var list = state.permissions[type] || [];
+      var wrap = document.createElement("div");
+      wrap.className = "rule-list";
+      if (!list.length) {
+        wrap.appendChild(noteNode(copy.noRules, ""));
+      } else {
+        for (var i = 0; i < list.length; i++) {
+          wrap.appendChild(ruleRow(type, list[i], i));
+        }
+      }
+      made.control.appendChild(wrap);
+      var add = smallButton("rule-" + type + "-add", addLabel, "", function () {
+        openDialog({
+          kind: "add-rule",
+          type: type,
+          value: "",
+          error: "",
+        }, "dialog-rule");
+      });
+      add.disabled = !canPermissionsWrite();
+      made.control.appendChild(add);
+      return made.row;
+    }
+
+    function dirListRow() {
+      var copy = t();
+      var made = makeRow(copy.extraDirectories);
+      if (!state.permissionsLoaded) {
+        made.control.appendChild(readOnlyValue(
+          state.permissionsError || copy.missing,
+          { missing: true, title: state.permissionsError }));
+        return made.row;
+      }
+      var list = state.permissions.additionalDirectories || [];
+      var wrap = document.createElement("div");
+      wrap.className = "rule-list";
+      if (!list.length) {
+        wrap.appendChild(noteNode(copy.noDirs, ""));
+      } else {
+        for (var i = 0; i < list.length; i++) {
+          (function (index, dir) {
+            var row = document.createElement("div");
+            row.className = "rule-row";
+            var text = document.createElement("span");
+            text.className = "rule-text is-path";
+            text.textContent = dir;
+            text.title = dir;
+            var remove = smallButton("dir-remove-" + index, "✕", "is-icon", function () {
+              var next = Object.assign({}, state.permissions);
+              var dirs = (state.permissions.additionalDirectories || []).slice();
+              dirs.splice(index, 1);
+              next.additionalDirectories = dirs;
+              savePermissions(next, "dir-add");
+            });
+            remove.disabled = !canPermissionsWrite();
+            remove.setAttribute("aria-label", fill(copy.removeDirAria, { dir: dir }));
+            remove.title = fill(copy.removeDirAria, { dir: dir });
+            row.appendChild(text);
+            row.appendChild(remove);
+            wrap.appendChild(row);
+          })(i, list[i]);
+        }
+      }
+      made.control.appendChild(wrap);
+      var add = smallButton("dir-add", copy.addDirectory, "", function () {
+        openDialog({ kind: "add-dir", value: "", error: "" }, "dialog-dir");
+      });
+      add.disabled = !canPermissionsWrite();
+      made.control.appendChild(add);
+      return made.row;
+    }
+
+    function cliModeRow() {
+      var copy = t();
+      var made = makeRow(copy.cliDefaultMode);
+      if (!state.permissionsLoaded) {
+        made.control.appendChild(readOnlyValue(
+          state.permissionsError || copy.missing,
+          { missing: true, title: state.permissionsError }));
+        return made.row;
+      }
+      var options = [];
+      for (var i = 0; i < CLI_PERMISSION_MODES.length; i++) {
+        var id = CLI_PERMISSION_MODES[i];
+        options.push({ id: id, label: modeLabel(id) || id });
+      }
+      made.control.appendChild(segmented(
+        copy.cliDefaultMode, "cliMode", options,
+        state.permissions.defaultMode, writeDefaultMode,
+        { canWrite: canPermissionsWrite() }));
+      return made.row;
+    }
+
+    function allowedFoldersRow() {
+      var copy = t();
+      var made = makeRow(copy.allowedFolders);
+      var wrap = document.createElement("div");
+      wrap.className = "rule-list";
+      if (!state.foldersLoaded) {
+        wrap.appendChild(readOnlyValue(
+          state.foldersError || copy.missing,
+          { missing: true, title: state.foldersError }));
+      } else if (state.foldersError && !state.folders) {
+        wrap.appendChild(noteNode(copy.foldersLoadFailed, "error"));
+      } else if (!state.folders || !state.folders.length) {
+        wrap.appendChild(noteNode(copy.allowedFoldersEmpty, ""));
+      } else {
+        for (var i = 0; i < state.folders.length; i++) {
+          (function (dir) {
+            var row = document.createElement("div");
+            row.className = "rule-row is-folder";
+            var text = document.createElement("span");
+            text.className = "rule-text is-path";
+            text.textContent = dir;
+            text.title = dir;
+            var remove = smallButton("folder-remove-" + safeDomId(dir), "✕", "is-icon", function () {
+              openDialog({ kind: "remove-folder", dir: dir, error: "" }, "dialogConfirm");
+            });
+            remove.disabled = !canFolderWrite();
+            remove.setAttribute("aria-label", fill(copy.removeFolderAria, { folder: dir }));
+            remove.title = fill(copy.removeFolderAria, { folder: dir });
+            row.appendChild(text);
+            row.appendChild(remove);
+            wrap.appendChild(row);
+          })(state.folders[i]);
+        }
+      }
+      made.control.appendChild(wrap);
+      var add = smallButton("folder-add", copy.chooseFolderGrant, "", function () {
+        grantFolder();
+      });
+      add.disabled = !canFolderWrite();
+      made.control.appendChild(add);
+      made.control.appendChild(noteNode(copy.allowedFoldersHint, ""));
+      made.control.appendChild(noteNode(copy.permissionsHint, ""));
+      return made.row;
+    }
+
     function dirRow() {
       var copy = t();
       var made = makeRow(copy.path);
@@ -938,6 +1821,7 @@
     function modeLabel(id) {
       var copy = t();
       if (id === "acceptEdits") return copy.modeAcceptEdits;
+      if (id === "autoEdit") return copy.modeAutoEdit;
       if (id === "dontAsk") return copy.modeDontAsk;
       if (id === "plan") return copy.modePlan;
       if (id === "bypassPermissions") return copy.modeBypass;
@@ -1092,6 +1976,451 @@
       return section.el;
     }
 
+    // ── In-panel dialog ──────────────────────────────────────────────────────
+    // Every confirmation and edit happens in this shadow-tree dialog; no
+    // window.prompt/confirm exists on this surface. Escape closes only the
+    // dialog, Enter submits from a field, focus moves in on open and back to
+    // the control that opened it, and Tab stays inside.
+    function dialogTitleFor(dlg) {
+      var copy = t();
+      if (dlg.kind === "edit-key") return copy.editKeyTitle;
+      if (dlg.kind === "delete-key") return copy.deleteKeyTitle;
+      if (dlg.kind === "remove-folder") return copy.removeFolderTitle;
+      if (dlg.kind === "add-rule") {
+        if (dlg.type === "deny") return copy.ruleTitleDeny;
+        if (dlg.type === "ask") return copy.ruleTitleAsk;
+        return copy.ruleTitleAllow;
+      }
+      if (dlg.kind === "add-dir") return copy.addDirectory;
+      return copy.eyebrow;
+    }
+    function dialogBodyFor(dlg) {
+      var copy = t();
+      if (dlg.kind === "delete-key") return fill(copy.deleteKeyBody, { label: dlg.label });
+      if (dlg.kind === "remove-folder") return fill(copy.removeFolderBody, { path: dlg.dir });
+      return "";
+    }
+    function dialogField(captionText, input, hint) {
+      var wrap = document.createElement("label");
+      wrap.className = "form-field";
+      var caption = document.createElement("span");
+      caption.className = "form-caption";
+      caption.textContent = captionText;
+      wrap.appendChild(caption);
+      wrap.appendChild(input);
+      if (hint) wrap.appendChild(noteNode(hint, ""));
+      return wrap;
+    }
+    function dialogTextInput(id, value, placeholder, type, onInput) {
+      var input = document.createElement("input");
+      input.className = "control";
+      input.id = id;
+      input.type = type || "text";
+      input.spellcheck = false;
+      if (type === "password") input.autocomplete = "off";
+      input.placeholder = placeholder || "";
+      input.value = value || "";
+      input.addEventListener("input", function () {
+        onInput(input.value);
+        if (state.dialog) {
+          state.dialog.error = "";
+          dialogErrorEl.hidden = true;
+        }
+      });
+      return input;
+    }
+
+    function renderDialog() {
+      var copy = t();
+      var dlg = state.dialog;
+      if (!dlg) {
+        scrimEl.hidden = true;
+        return;
+      }
+      scrimEl.hidden = false;
+      dialogTitleEl.textContent = dialogTitleFor(dlg);
+      var body = dialogBodyFor(dlg);
+      dialogBodyEl.textContent = body;
+      dialogBodyEl.hidden = !body;
+      dialogFieldsEl.textContent = "";
+
+      if (dlg.kind === "edit-key") {
+        dialogFieldsEl.appendChild(dialogField(copy.keyLabelField,
+          dialogTextInput("dialog-label", dlg.label, copy.keyLabelField, "text",
+            function (value) { dlg.label = value; })));
+        dialogFieldsEl.appendChild(dialogField(copy.keyBaseUrlField,
+          dialogTextInput("dialog-baseUrl", dlg.baseUrl, copy.keyBaseUrlField, "text",
+            function (value) { dlg.baseUrl = value; })));
+        dialogFieldsEl.appendChild(dialogField(copy.keyValueField,
+          dialogTextInput("dialog-key", dlg.apiKey, copy.keyValueField, "password",
+            function (value) { dlg.apiKey = value; }), copy.keyKeepHint));
+      } else if (dlg.kind === "add-rule") {
+        dialogFieldsEl.appendChild(dialogField(copy.addRule,
+          dialogTextInput("dialog-rule", dlg.value, copy.rulePlaceholder, "text",
+            function (value) { dlg.value = value; })));
+      } else if (dlg.kind === "add-dir") {
+        dialogFieldsEl.appendChild(dialogField(copy.extraDirectories,
+          dialogTextInput("dialog-dir", dlg.value, copy.dirPlaceholder, "text",
+            function (value) { dlg.value = value; })));
+      }
+
+      dialogErrorEl.textContent = dlg.error || "";
+      dialogErrorEl.hidden = !dlg.error;
+      dialogCancelEl.textContent = copy.cancel;
+      dialogConfirmEl.textContent = dlg.kind === "delete-key" ? copy.confirmDelete
+        : dlg.kind === "remove-folder" ? copy.confirmRemove
+          : dlg.kind === "edit-key" ? copy.save : copy.add;
+      dialogConfirmEl.classList.toggle("is-danger",
+        dlg.kind === "delete-key" || dlg.kind === "remove-folder");
+      var writable = dlg.kind === "delete-key" || dlg.kind === "edit-key"
+        ? canPoolWrite()
+        : dlg.kind === "remove-folder" ? canFolderWrite() : canPermissionsWrite();
+      dialogConfirmEl.disabled = !writable;
+    }
+
+    function openDialog(next, focusId) {
+      var active = sh.activeElement;
+      state.dialogReturn = active && active.id &&
+        (active.tagName === "INPUT" || active.tagName === "BUTTON") ? active.id : "";
+      state.dialog = next;
+      state.focusKey = focusId || "dialogConfirm";
+      render();
+    }
+
+    function closeDialog() {
+      if (!state.dialog) return;
+      state.dialog = null;
+      state.focusKey = state.dialogReturn || "panel";
+      state.dialogReturn = "";
+      render();
+    }
+
+    function dialogFocusables() {
+      var nodes = dialogEl.querySelectorAll("input, button");
+      var out = [];
+      for (var i = 0; i < nodes.length; i++) {
+        if (!nodes[i].disabled) out.push(nodes[i]);
+      }
+      return out;
+    }
+
+    function trapDialogFocus(event) {
+      var nodes = dialogFocusables();
+      if (!nodes.length) return;
+      var first = nodes[0];
+      var last = nodes[nodes.length - 1];
+      var active = sh.activeElement;
+      if (event.shiftKey && (active === first || active === dialogEl)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    function confirmDialog() {
+      var dlg = state.dialog;
+      if (!dlg) return;
+      if (dlg.kind === "delete-key") confirmDeleteKey(dlg);
+      else if (dlg.kind === "edit-key") confirmEditKey(dlg);
+      else if (dlg.kind === "add-rule") confirmAddRule(dlg);
+      else if (dlg.kind === "add-dir") confirmAddDir(dlg);
+      else if (dlg.kind === "remove-folder") confirmRemoveFolder(dlg);
+    }
+
+    // ── Key pool actions ─────────────────────────────────────────────────────
+    function applyPool(result) {
+      state.pool = normalizePool(result.pool);
+      state.poolActiveId = textValue(result.activeId);
+      state.poolLoaded = true;
+      state.poolError = "";
+    }
+
+    // Codes below mean the preload refused before any IPC, so the confirmed
+    // list still stands. Anything else went to the store: re-read it.
+    function poolFailureTouchedStore(result) {
+      var code = result && typeof result.code === "string" ? result.code : "";
+      return code !== "invalid" && code !== "limit" && code !== "empty" && code !== "missing";
+    }
+
+    function poolAct(opKey, run, focusId) {
+      enqueueOp("pool", opKey, run, function (result) {
+        if (result && result.ok === true) {
+          applyPool(result);
+          setNote(t().saved, "ok");
+        } else {
+          setNote(poolErrorText(result), "error");
+          if (poolFailureTouchedStore(result)) loadPool();
+        }
+        state.focusKey = focusId || state.focusKey;
+        render();
+      });
+    }
+
+    function addPoolKey() {
+      var copy = t();
+      if (!canPoolWrite()) return;
+      var key = state.newPoolKey.trim();
+      var baseUrl = state.newPoolBaseUrl.trim();
+      if (!key) {
+        state.addPoolError = copy.keyEmpty;
+        state.focusKey = "pool-new-key";
+        render();
+        return;
+      }
+      if (!PANEL_KEY_RE.test(key)) {
+        state.addPoolError = copy.keyInvalid;
+        state.focusKey = "pool-new-key";
+        render();
+        return;
+      }
+      if (baseUrl && !PANEL_BASE_URL_RE.test(baseUrl)) {
+        state.addPoolError = copy.keyBaseUrlInvalid;
+        state.focusKey = "pool-new-baseurl";
+        render();
+        return;
+      }
+      state.addPoolError = "";
+      enqueueOp("pool", "pool:add", function () {
+        return call("addApiKey", [{
+          label: state.newPoolLabel.trim(),
+          apiKey: key,
+          baseUrl: baseUrl,
+        }]);
+      }, function (result) {
+        if (result && result.ok === true) {
+          applyPool(result);
+          state.newPoolLabel = "";
+          state.newPoolKey = "";
+          state.newPoolBaseUrl = "";
+          state.addPoolError = "";
+          setNote(copy.keyAdded, "ok");
+          state.focusKey = "pool-add";
+        } else {
+          state.addPoolError = poolErrorText(result);
+          setNote(state.addPoolError, "error");
+          state.focusKey = "pool-new-key";
+          if (poolFailureTouchedStore(result)) loadPool();
+        }
+        render();
+      });
+    }
+
+    function confirmDeleteKey(dlg) {
+      var copy = t();
+      enqueueOp("pool", "pool:delete:" + dlg.id, function () {
+        return call("deleteApiKey", [{ id: dlg.id }]);
+      }, function (result) {
+        if (result && result.ok === true) {
+          applyPool(result);
+          if (state.dialog === dlg) {
+            state.dialog = null;
+            state.focusKey = "pool-add";
+            state.dialogReturn = "";
+          }
+          setNote(copy.keyDeleted, "ok");
+        } else {
+          dlg.error = poolErrorText(result);
+          if (poolFailureTouchedStore(result)) loadPool();
+        }
+        render();
+      });
+    }
+
+    function confirmEditKey(dlg) {
+      var copy = t();
+      var baseUrl = String(dlg.baseUrl || "").trim();
+      if (baseUrl && !PANEL_BASE_URL_RE.test(baseUrl)) {
+        dlg.error = copy.keyBaseUrlInvalid;
+        render();
+        return;
+      }
+      var apiKey = String(dlg.apiKey || "").trim();
+      if (apiKey && !PANEL_KEY_RE.test(apiKey)) {
+        dlg.error = copy.keyInvalid;
+        render();
+        return;
+      }
+      var record = { id: dlg.id, label: String(dlg.label || "").trim(), baseUrl: baseUrl };
+      // The key is only sent when the user typed one; an empty box keeps the
+      // stored key (the preload enforces the same rule).
+      if (apiKey) record.apiKey = apiKey;
+      enqueueOp("pool", "pool:edit:" + dlg.id, function () {
+        return call("updateApiKey", [record]);
+      }, function (result) {
+        if (result && result.ok === true) {
+          applyPool(result);
+          if (state.dialog === dlg) {
+            state.dialog = null;
+            state.focusKey = "pool-edit-" + safeDomId(dlg.id);
+            state.dialogReturn = "";
+          }
+          setNote(copy.keyUpdated, "ok");
+        } else {
+          dlg.apiKey = "";
+          dlg.error = poolErrorText(result);
+          if (poolFailureTouchedStore(result)) loadPool();
+        }
+        render();
+      });
+    }
+
+    // ── Permission actions ───────────────────────────────────────────────────
+    function applyPermissions(result) {
+      state.permissions = normalizePermissions(result.permissions);
+      state.permissionsLoaded = true;
+      state.permissionsError = "";
+    }
+
+    function savePermissions(next, focusId, onDone) {
+      if (focusId) state.focusKey = focusId;
+      // Optimistic paint: the new view is what the user just chose. A failure
+      // re-reads the document in the preload's answer and repaints that.
+      state.permissions = next;
+      render();
+      enqueueOp("perm", "perm", function () {
+        return call("savePermissions", [next]);
+      }, function (result) {
+        if (result && result.ok === true) {
+          applyPermissions(result);
+          setNote(t().saved, "ok");
+        } else {
+          var message = permissionsErrorText(result);
+          setNote(message, "error");
+          if (onDone) onDone(result, message);
+          loadPermissions();
+        }
+        if (result && result.ok === true && onDone) onDone(result, "");
+        render();
+      });
+    }
+
+    function writeDefaultMode(mode) {
+      if (CLI_PERMISSION_MODES.indexOf(mode) === -1 || !canPermissionsWrite()) return;
+      var next = Object.assign({}, state.permissions);
+      next.defaultMode = mode;
+      savePermissions(next, "cliMode-" + mode);
+    }
+
+    function confirmAddRule(dlg) {
+      var copy = t();
+      var rule = String(dlg.value || "").trim();
+      if (!rule) {
+        dlg.error = copy.ruleInvalid;
+        render();
+        return;
+      }
+      if (rule.length > 400 || /[\u0000-\u001F\u007F]/.test(rule)) {
+        dlg.error = copy.ruleInvalid;
+        render();
+        return;
+      }
+      var list = state.permissions[dlg.type] || [];
+      if (list.indexOf(rule) !== -1) {
+        dlg.error = copy.ruleExists;
+        render();
+        return;
+      }
+      var next = Object.assign({}, state.permissions);
+      next[dlg.type] = list.concat([rule]);
+      savePermissions(next, "rule-" + dlg.type + "-add", function (result) {
+        if (result && result.ok === true) {
+          if (state.dialog === dlg) {
+            state.dialog = null;
+            state.focusKey = "rule-" + dlg.type + "-add";
+            state.dialogReturn = "";
+          }
+        } else {
+          dlg.error = permissionsErrorText(result);
+        }
+      });
+    }
+
+    function confirmAddDir(dlg) {
+      var copy = t();
+      var dir = String(dlg.value || "").trim();
+      if (!dir || dir.length > 400 || dir.indexOf("\0") !== -1) {
+        dlg.error = copy.dirInvalid;
+        render();
+        return;
+      }
+      var dirs = state.permissions.additionalDirectories || [];
+      if (dirs.indexOf(dir) !== -1) {
+        dlg.error = copy.dirInvalid;
+        render();
+        return;
+      }
+      var next = Object.assign({}, state.permissions);
+      next.additionalDirectories = dirs.concat([dir]);
+      savePermissions(next, "dir-add", function (result) {
+        if (result && result.ok === true) {
+          if (state.dialog === dlg) {
+            state.dialog = null;
+            state.focusKey = "dir-add";
+            state.dialogReturn = "";
+          }
+        } else {
+          dlg.error = permissionsErrorText(result);
+        }
+      });
+    }
+
+    // ── Folder actions ───────────────────────────────────────────────────────
+    function applyFolderAnswer(result) {
+      var folders = normalizeFolderList(result.folders);
+      state.folders = folders;
+      state.foldersError = "";
+      state.foldersLoaded = true;
+    }
+
+    function grantFolder() {
+      if (!canFolderWrite()) return;
+      state.focusKey = "folder-add";
+      enqueueOp("folder", "folder:grant", function () {
+        return call("grantAllowedFolder", []);
+      }, function (result) {
+        if (result && result.ok === true) {
+          applyFolderAnswer(result);
+          // The list main returned is the only evidence of a grant. A picked
+          // path that is not in it was not added.
+          if (result.cancelled) {
+            setNote("", "");
+          } else if (result.added) {
+            setNote(t().folderAdded, "ok");
+          } else {
+            setNote(t().folderNotAdded, "error");
+          }
+        } else {
+          setNote(result && result.error ? String(result.error).slice(0, 200) : t().foldersLoadFailed, "error");
+          loadFolders();
+        }
+        render();
+      });
+    }
+
+    function confirmRemoveFolder(dlg) {
+      var copy = t();
+      enqueueOp("folder", "folder:forget:" + dlg.dir, function () {
+        return call("forgetAllowedFolder", [dlg.dir]);
+      }, function (result) {
+        if (result && result.ok === true) {
+          applyFolderAnswer(result);
+          if (state.dialog === dlg) {
+            state.dialog = null;
+            state.focusKey = "folder-add";
+            state.dialogReturn = "";
+          }
+          setNote(result.forgotten ? copy.folderRemoved : copy.folderNotRemoved,
+            result.forgotten ? "ok" : "error");
+        } else {
+          dlg.error = result && result.error ? String(result.error).slice(0, 200) : copy.saveFailed;
+          loadFolders();
+        }
+        render();
+      });
+    }
+
     function render() {
       var copy = t();
       // A background repaint (models arriving) must not drop the control the
@@ -1104,7 +2433,11 @@
       state.pathEl = null;
 
       appendSection(copy.engineModel, [engineRow(), modelRow(), keyRow()], 0);
-      appendSection(copy.workingDir, [dirRow()], 1);
+      appendSection(copy.keyPool, [
+        poolListRow(),
+        poolAddRow(),
+      ], 1);
+      appendSection(copy.workingDir, [dirRow()], 2);
       appendSection(copy.behavior, [
         textSizeRow(),
         permissionRow(),
@@ -1114,7 +2447,15 @@
           state.summary.desktopNotifications,
           writeAppBool("desktopNotifications", "desktopNotifications", "desktopNotifications"),
           canPrefWrite()),
-      ], 2);
+      ], 3);
+      appendSection(copy.permissionsFolders, [
+        cliModeRow(),
+        ruleListRow(copy.allowRules, "allow", copy.addRule),
+        ruleListRow(copy.denyRules, "deny", copy.addRule),
+        ruleListRow(copy.askRules, "ask", copy.addRule),
+        dirListRow(),
+        allowedFoldersRow(),
+      ], 4);
       appendSection(copy.pet, [
         petSizeRow(),
         petSoundRow(),
@@ -1122,12 +2463,13 @@
         boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
           writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
         petSettingsRow(),
-      ], 3);
-      appendSection(copy.appearanceLanguage, [themeRow(), languageRow()], 4);
-      appendSection(copy.shortcuts, [shortcutRow()], 5);
-      appendSection(copy.version, [versionRow()], 6);
+      ], 5);
+      appendSection(copy.appearanceLanguage, [themeRow(), languageRow()], 6);
+      appendSection(copy.shortcuts, [shortcutRow()], 7);
+      appendSection(copy.version, [versionRow()], 8);
 
-      paintChrome(7);
+      renderDialog();
+      paintChrome(9);
       if (!state.focusKey && activeId) state.focusKey = activeId;
       restoreFocus();
       scheduleFit();
@@ -1365,6 +2707,73 @@
       });
     }
 
+    // ── Pool / permissions / folders ─────────────────────────────────────────
+    function loadPool() {
+      if (!canPoolRead()) return;
+      call("getApiKeyPool", []).then(function (result) {
+        if (state.closing) return;
+        if (result && result.ok === true) {
+          applyPool(result);
+        } else {
+          state.pool = [];
+          state.poolActiveId = "";
+          state.poolLoaded = false;
+          state.poolError = poolErrorText(result);
+        }
+        render();
+      }).catch(function (err) {
+        if (state.closing) return;
+        state.pool = [];
+        state.poolLoaded = false;
+        state.poolError = errorText(err) || t().saveFailed;
+        render();
+      });
+    }
+
+    function loadPermissions() {
+      if (!canPermissionsWrite()) return;
+      call("getPermissions", []).then(function (result) {
+        if (state.closing) return;
+        if (result && result.ok === true) {
+          applyPermissions(result);
+        } else {
+          state.permissionsLoaded = false;
+          state.permissionsError = permissionsErrorText(result);
+        }
+        render();
+      }).catch(function (err) {
+        if (state.closing) return;
+        state.permissionsLoaded = false;
+        state.permissionsError = errorText(err) || t().permissionsLoadFailed;
+        render();
+      });
+    }
+
+    function loadFolders() {
+      var apiObject = bridge();
+      if (!apiObject || typeof apiObject.getAllowedFolders !== "function") return;
+      call("getAllowedFolders", []).then(function (result) {
+        if (state.closing) return;
+        if (result && result.ok === true) {
+          applyFolderAnswer(result);
+        } else {
+          // A failed read is not "nothing granted": drop the old list so it
+          // cannot stand in for an answer this read did not give.
+          state.folders = null;
+          state.foldersLoaded = true;
+          state.foldersError = result && result.error ? String(result.error).slice(0, 200)
+            : t().foldersLoadFailed;
+        }
+        render();
+      }).catch(function (err) {
+        if (state.closing) return;
+        state.folders = null;
+        state.foldersLoaded = true;
+        state.foldersError = errorText(err) || t().foldersLoadFailed;
+        render();
+      });
+    }
+
     // ── Loading ──────────────────────────────────────────────────────────────
     function reload() {
       if (state.closing) return;
@@ -1374,6 +2783,22 @@
       state.keyDraft = "";
       state.keyError = "";
       state.keyOk = "";
+      state.pool = [];
+      state.poolActiveId = "";
+      state.poolLoaded = false;
+      state.poolError = "";
+      state.newPoolLabel = "";
+      state.newPoolKey = "";
+      state.newPoolBaseUrl = "";
+      state.addPoolError = "";
+      state.permissions = emptyPermissions();
+      state.permissionsLoaded = false;
+      state.permissionsError = "";
+      state.folders = null;
+      state.foldersLoaded = false;
+      state.foldersError = "";
+      state.dialog = null;
+      state.dialogReturn = "";
       setNote("", "");
       state.failed = false;
       // A reload replaces the confirmed state; do not let an in-flight control
@@ -1402,6 +2827,9 @@
         state.failed = false;
         render();
         loadModels();
+        loadPool();
+        loadPermissions();
+        loadFolders();
       }).catch(function () {
         if (state.closing) return;
         state.summary = emptySummary();
@@ -1444,12 +2872,47 @@
       if (hostApi && typeof hostApi.openInMain === "function") hostApi.openInMain();
     });
 
+    dialogCancelEl.addEventListener("click", function (event) {
+      event.preventDefault();
+      closeDialog();
+    });
+    dialogConfirmEl.addEventListener("click", function (event) {
+      event.preventDefault();
+      confirmDialog();
+    });
+    scrimEl.addEventListener("mousedown", function (event) {
+      if (event.target === scrimEl) closeDialog();
+    });
+    dialogEl.addEventListener("keydown", function (event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      // Escape closes only the dialog; the surface stays open.
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeDialog();
+        return;
+      }
+      if (event.key === "Tab") {
+        trapDialogFocus(event);
+        return;
+      }
+      // Enter in a field submits; a focused button keeps its native click.
+      if (event.key === "Enter" && event.target && event.target.tagName === "INPUT") {
+        event.preventDefault();
+        confirmDialog();
+      }
+    });
+
     sh.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
 
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        if (state.dialog) {
+          closeDialog();
+          return;
+        }
         if (typeof hostApi.close === "function") hostApi.close();
         return;
       }
