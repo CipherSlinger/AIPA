@@ -6,10 +6,12 @@
  * panel host's `data-mode`.
  *
  * The body stays the History detail's grammar — quiet label/value rows
- * separated by hairlines, one section title per group — but five rows now
+ * separated by hairlines, one section title per group — but the editable rows
  * carry a control: a model select, a password entry for the key, a folder
- * button, and two segmented pickers. Controls use the row material and the
- * same hairlines; the accent is a border/ink, never a filled text surface.
+ * button, segmented pickers (theme, language, permission mode, pet size), a
+ * text-size stepper, and switches for the boolean prefs. Controls use the row
+ * material and the same hairlines; the accent is a border/ink/fill tint, never
+ * a filled text surface.
  *
  * Inks are held to the surface's floors: text controls and values use
  * `--text`, quiet labels use `--muted`, and accent/ok/error inks resolve per
@@ -347,6 +349,113 @@ select.control option {
 .seg:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 .seg:disabled { opacity: 0.55; cursor: default; }
 
+/* A boolean is a switch in the same material as the segmented pickers: a
+   hairline track, a small knob, amber only while on. The state word beside it
+   keeps the row readable without relying on colour. */
+.switch {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 20px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 9px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  outline: none;
+}
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  background: var(--control-bg);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.switch-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: left 140ms ease, background 140ms ease;
+}
+.switch[aria-checked="true"] { color: var(--accent-ink); }
+.switch[aria-checked="true"] .switch-track {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.switch[aria-checked="true"] .switch-knob {
+  left: 15px;
+  background: var(--accent-ink);
+}
+.switch:hover .switch-track,
+.switch:focus-visible .switch-track {
+  border-color: color-mix(in srgb, var(--muted) 92%, transparent);
+}
+.switch[aria-checked="true"]:hover .switch-track,
+.switch[aria-checked="true"]:focus-visible .switch-track {
+  border-color: var(--accent-ink);
+}
+.switch:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 2px; }
+.switch:disabled { opacity: 0.55; cursor: default; }
+
+/* Text size: a compact stepper, − [value] +, on the control material. */
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: flex-start;
+  min-width: 0;
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+}
+.step {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 22px;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, background 140ms ease;
+}
+.step + .step-value,
+.step-value + .step { border-left: 1px solid var(--hairline); }
+.step:hover,
+.step:focus-visible {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.step:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: -1px; }
+.step:disabled { opacity: 0.4; cursor: default; background: transparent; color: var(--muted); }
+.step-value {
+  min-width: 48px;
+  padding: 0 8px;
+  font-size: 9.5px;
+  line-height: 22px;
+  text-align: center;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
 .note {
   font-size: 8px;
   line-height: 12px;
@@ -402,8 +511,11 @@ select.control option {
 .ghost:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel { transition: none; }
+  .panel,
+  .switch-track,
+  .switch-knob { transition: none; }
   .control,
   .action,
-  .seg { transition: none; }
+  .seg,
+  .step { transition: none; }
 }

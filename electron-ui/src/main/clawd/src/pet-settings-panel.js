@@ -2,7 +2,8 @@
  * pet-settings-panel.js — the editable Settings surface, hosted in its own
  * window (and still mountable from the menu's slot).
  *
- * Five controls cover the settings people actually change day to day:
+ * The controls cover the settings people actually change day to day. Each one
+ * reuses a channel the app already owns — no new IPC is registered:
  *
  *   model        → prefs:set('model')          (the model picker's own key)
  *   API key      → config:setApiKey            (the renderer's key channel;
@@ -11,13 +12,21 @@
  *   folder       → fs:showOpenDialog → prefs:set('workingDir')
  *   theme        → prefs:set('theme')          (the same three ids)
  *   language     → prefs:set('language')       (the same two choices)
+ *   text size    → prefs:set('fontSize')       (stepper, 12–20)
+ *   permission   → prefs:set('permissionMode') (segmented)
+ *   alerts/sound → prefs:set('notifySound' | 'desktopNotifications')
+ *   pet size     → clawd:setPrefs('size')      (segmented S/M/L)
+ *   pet sound    → clawd:setPrefs('soundMuted')
+ *   launch login → settings:update('openAtLogin')  (the OS login-item effect;
+ *                  clawd:setPrefs only writes the file for this key)
  *
- * The rest of the bridge is read-only, so everything else is a status row:
- * engine/version, plus text size, permission mode, notification sound, desktop
- * alerts, pet size/sound/DND and launch at login. Those values travel on the
- * same `pet-settings:summary` channel; the surface preload has no write for
- * them, so editing stays in AIPA Settings (the footer) or the full pet
- * Settings window (the Pet section's Open row).
+ * DND is deliberately still a status row: the pet keeps it as module-level
+ * runtime state (`doNotDisturb` in the pet's main loop), and its prefs schema
+ * has no such key. Writing one here would only leave a stray file entry that
+ * the pet never reads, so the row shows the live value instead.
+ *
+ * The preload whitelists every key and validates type/value before invoking;
+ * `allowedFolders` and key material have no path through this surface.
  *
  * The key is write-only here. `load()` adopts booleans, never key material;
  * the password field starts empty and is only ever filled with what the user
@@ -98,7 +107,10 @@
       petSound: "Sound",
       soundMuted: "Muted",
       doNotDisturb: "Do not disturb",
+      dndRuntimeHint: "Set from the pet menu; not saved.",
       launchAtLogin: "Launch at login",
+      textSizeDown: "Smaller text",
+      textSizeUp: "Larger text",
       shortcuts: "Shortcuts",
       briefShortcut: "Brief shortcut",
       petSettings: "Pet settings",
@@ -161,7 +173,10 @@
       petSound: "提示音",
       soundMuted: "静音",
       doNotDisturb: "勿扰模式",
+      dndRuntimeHint: "在桌宠菜单中切换，不会被保存。",
       launchAtLogin: "开机启动",
+      textSizeDown: "减小文字",
+      textSizeUp: "增大文字",
       shortcuts: "快捷键",
       briefShortcut: "简报快捷键",
       petSettings: "桌宠设置",
@@ -224,7 +239,10 @@
       petSound: "소리",
       soundMuted: "음소거",
       doNotDisturb: "방해 금지",
+      dndRuntimeHint: "펫 메뉴에서 전환되며 저장되지 않습니다.",
       launchAtLogin: "로그인 시 실행",
+      textSizeDown: "글자 작게",
+      textSizeUp: "글자 크게",
       shortcuts: "단축키",
       briefShortcut: "브리핑 단축키",
       petSettings: "펫 설정",
@@ -441,6 +459,14 @@
       var apiObject = bridge();
       return !!(apiObject && typeof apiObject.setModel === "function");
     }
+    function canPrefWrite() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.setPref === "function");
+    }
+    function canPetPrefWrite() {
+      var apiObject = bridge();
+      return !!(apiObject && typeof apiObject.setPetPref === "function");
+    }
 
     function errorText(err) {
       var raw = err instanceof Error ? err.message : String(err || "");
@@ -462,6 +488,124 @@
     function setNote(message, tone) {
       state.note = message || "";
       state.noteTone = tone || "";
+    }
+
+    // ── Preference writes ────────────────────────────────────────────────────
+    // One write in flight per control. A click while it runs replaces the
+    // queued value instead of appending, so a rapid burst coalesces to the
+    // user's last choice rather than replaying stale intermediates. Each change
+    // paints optimistically, then settles on the value the write returns; a
+    // failure restores the last confirmed value and reports via the footer note.
+    var pendingWrites = Object.create(null);
+
+    function writeThroughControl(controlId, requested, plan) {
+      var slot = pendingWrites[controlId];
+      if (!slot) {
+        slot = pendingWrites[controlId] = { running: false, queued: null, confirmed: plan.read() };
+      }
+      // The confirmed value is what the store last agreed to — captured before
+      // this optimistic paint so a failure has somewhere honest to return to.
+      if (!slot.running) slot.confirmed = plan.read();
+      plan.paint(requested);
+      state.focusKey = typeof plan.focusId === "function"
+        ? plan.focusId(requested) : plan.focusId;
+      render();
+      if (slot.running) {
+        slot.queued = requested;
+        return;
+      }
+      slot.running = true;
+      settleWrite(slot, requested, plan);
+    }
+
+    function settleWrite(slot, requested, plan) {
+      plan.invoke(requested).then(function (result) {
+        var ok = !!result && result.ok === true;
+        if (ok) slot.confirmed = result.value !== undefined ? result.value : requested;
+        if (slot.queued !== null && slot.queued !== undefined) {
+          var next = slot.queued;
+          slot.queued = null;
+          settleWrite(slot, next, plan);
+          return;
+        }
+        slot.running = false;
+        state.focusKey = typeof plan.focusId === "function"
+          ? plan.focusId(requested) : plan.focusId;
+        if (ok) {
+          plan.paint(slot.confirmed);
+          setNote(t().saved, "ok");
+        } else {
+          plan.paint(slot.confirmed);
+          setNote(result && typeof result.error === "string" && result.error
+            ? result.error.slice(0, 200) : t().saveFailed, "error");
+        }
+        render();
+      }, function (err) {
+        // A transport failure is not a rejected value: if the user already
+        // picked something newer, run that; otherwise roll back.
+        if (slot.queued !== null && slot.queued !== undefined) {
+          var next = slot.queued;
+          slot.queued = null;
+          settleWrite(slot, next, plan);
+          return;
+        }
+        slot.running = false;
+        state.focusKey = typeof plan.focusId === "function"
+          ? plan.focusId(requested) : plan.focusId;
+        plan.paint(slot.confirmed);
+        setNote(errorText(err) || t().saveFailed, "error");
+        render();
+      });
+    }
+
+    function writeFontSize(value) {
+      var next = Math.max(12, Math.min(20, Math.round(value)));
+      writeThroughControl("fontSize", next, {
+        read: function () { return state.summary.fontSize; },
+        paint: function (v) { state.summary.fontSize = v; },
+        focusId: function () { return next <= 12 ? "fontSize-plus" : "fontSize-minus"; },
+        invoke: function (v) { return call("setPref", ["fontSize", v]); },
+      });
+    }
+
+    function writePermissionMode(value) {
+      writeThroughControl("permissionMode", value, {
+        read: function () { return state.summary.permissionMode; },
+        paint: function (v) { state.summary.permissionMode = v; },
+        focusId: function (v) { return "permission-" + v; },
+        invoke: function (v) { return call("setPref", ["permissionMode", v]); },
+      });
+    }
+
+    function writeAppBool(key, field, focusId) {
+      return function (value) {
+        writeThroughControl(focusId, value, {
+          read: function () { return state.summary[field]; },
+          paint: function (v) { state.summary[field] = v; },
+          focusId: focusId,
+          invoke: function (v) { return call("setPref", [key, v]); },
+        });
+      };
+    }
+
+    function writePetBool(key, field, focusId) {
+      return function (value) {
+        writeThroughControl(focusId, value, {
+          read: function () { return state.summary[field]; },
+          paint: function (v) { state.summary[field] = v; },
+          focusId: focusId,
+          invoke: function (v) { return call("setPetPref", [key, v]); },
+        });
+      };
+    }
+
+    function writePetSize(value) {
+      writeThroughControl("petSize", value, {
+        read: function () { return petSizeLabel(state.summary.petSize); },
+        paint: function (v) { state.summary.petSize = v; },
+        focusId: function (v) { return "petSize-" + v; },
+        invoke: function (v) { return call("setPetPref", ["size", v]); },
+      });
     }
 
     // ── Rendering ────────────────────────────────────────────────────────────
@@ -673,7 +817,10 @@
       return made.row;
     }
 
-    function segmented(groupLabel, idPrefix, options, activeId, onPick) {
+    function segmented(groupLabel, idPrefix, options, activeId, onPick, opts) {
+      var config = opts || {};
+      var writable = config.canWrite === undefined
+        ? (!state.busy && canWrite()) : config.canWrite === true;
       var group = document.createElement("div");
       group.className = "seg-group";
       group.setAttribute("role", "group");
@@ -686,7 +833,7 @@
           button.type = "button";
           button.textContent = option.label;
           button.setAttribute("aria-pressed", option.id === activeId ? "true" : "false");
-          button.disabled = !!state.busy || !canWrite();
+          button.disabled = !writable;
           button.addEventListener("click", function (event) {
             event.preventDefault();
             onPick(option.id);
@@ -695,6 +842,43 @@
         })(options[i]);
       }
       return group;
+    }
+
+    // A boolean control matching the segmented pickers' weight: a small track
+    // and knob, amber when on, the state word beside it. It is a real button
+    // with role=switch, so Space/Enter activate it like any other button.
+    function switchControl(label, id, checked, onToggle, disabled, onText, offText) {
+      var button = document.createElement("button");
+      button.className = "switch";
+      button.id = id;
+      button.type = "button";
+      button.setAttribute("role", "switch");
+      button.setAttribute("aria-checked", checked === true ? "true" : "false");
+      button.setAttribute("aria-label", label);
+      button.disabled = !!disabled;
+
+      var track = document.createElement("span");
+      track.className = "switch-track";
+      track.setAttribute("aria-hidden", "true");
+      var knob = document.createElement("span");
+      knob.className = "switch-knob";
+      track.appendChild(knob);
+
+      var text = document.createElement("span");
+      text.className = "switch-text";
+      text.setAttribute("aria-hidden", "true");
+      text.textContent = checked === true
+        ? (onText || t().on)
+        : (offText || t().off);
+
+      button.appendChild(track);
+      button.appendChild(text);
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+        if (button.disabled) return;
+        onToggle(checked !== true);
+      });
+      return button;
     }
 
     function themeRow() {
@@ -731,21 +915,24 @@
       return made.row;
     }
 
-    // ── Status rows ──────────────────────────────────────────────────────────
-    // These settings are read-only on this bridge: the surface preload exposes
-    // writes for model, key, folder, theme and language only. The values come
-    // from the same summary channel; the full AIPA / pet Settings windows own
-    // the edits. "On" uses the normal ink, "Off" the muted one — state, not a
-    // new colour.
+    // ── Controls ────────────────────────────────────────────────────────────
+    // Every row below writes through the whitelisted bridge. A null value is
+    // shown as missing rather than guessed at; "On" uses the normal ink, "Off"
+    // the muted one — state, not a new colour.
     function boolText(value) {
       var copy = t();
       if (value === true) return copy.on;
       if (value === false) return copy.off;
       return copy.missing;
     }
-    function boolRow(label, value) {
+    function boolSwitchRow(label, id, value, onToggle, writable, onText, offText) {
       var made = makeRow(label);
-      made.control.appendChild(readOnlyValue(boolText(value), { missing: value !== true }));
+      if (value !== true && value !== false) {
+        made.control.appendChild(readOnlyValue(t().missing, { missing: true }));
+        return made.row;
+      }
+      made.control.appendChild(switchControl(
+        label, id, value, onToggle, !writable, onText, offText));
       return made.row;
     }
     function modeLabel(id) {
@@ -761,16 +948,57 @@
       var copy = t();
       var made = makeRow(copy.textSize);
       var size = state.summary.fontSize;
-      made.control.appendChild(readOnlyValue(size ? size + " px" : copy.missing, {
-        missing: !size,
-      }));
+      if (!size) {
+        made.control.appendChild(readOnlyValue(copy.missing, { missing: true }));
+        return made.row;
+      }
+      var writable = canPrefWrite();
+      var stepper = document.createElement("div");
+      stepper.className = "stepper";
+      stepper.setAttribute("role", "group");
+      stepper.setAttribute("aria-label", copy.textSize);
+
+      function stepButton(glyph, id, delta, disabled, ariaLabel) {
+        var button = document.createElement("button");
+        button.className = "step";
+        button.id = id;
+        button.type = "button";
+        button.textContent = glyph;
+        button.setAttribute("aria-label", ariaLabel);
+        button.disabled = disabled;
+        button.addEventListener("click", function (event) {
+          event.preventDefault();
+          writeFontSize(size + delta);
+        });
+        return button;
+      }
+
+      var readout = document.createElement("span");
+      readout.className = "step-value";
+      readout.id = "fontSize-value";
+      readout.textContent = size + " px";
+      readout.setAttribute("aria-live", "polite");
+
+      stepper.appendChild(stepButton("−", "fontSize-minus", -1,
+        !writable || size <= 12, copy.textSizeDown));
+      stepper.appendChild(readout);
+      stepper.appendChild(stepButton("+", "fontSize-plus", 1,
+        !writable || size >= 20, copy.textSizeUp));
+      made.control.appendChild(stepper);
       return made.row;
     }
     function permissionRow() {
       var copy = t();
       var made = makeRow(copy.permissionMode);
-      var label = modeLabel(state.summary.permissionMode);
-      made.control.appendChild(readOnlyValue(label || copy.missing, { missing: !label }));
+      var options = [];
+      for (var i = 0; i < PERMISSION_MODES.length; i++) {
+        var id = PERMISSION_MODES[i];
+        options.push({ id: id, label: modeLabel(id) || id });
+      }
+      made.control.appendChild(segmented(
+        copy.permissionMode, "permission", options,
+        state.summary.permissionMode, writePermissionMode,
+        { canWrite: canPrefWrite() }));
       return made.row;
     }
     // Same mapping AIPA's Settings page uses: P:8 = S, P:10 = M, larger = L.
@@ -787,16 +1015,40 @@
     function petSizeRow() {
       var copy = t();
       var made = makeRow(copy.petSize);
-      var label = petSizeLabel(state.summary.petSize);
-      made.control.appendChild(readOnlyValue(label || copy.missing, { missing: !label }));
+      var options = [
+        { id: "S", label: "S" },
+        { id: "M", label: "M" },
+        { id: "L", label: "L" },
+      ];
+      made.control.appendChild(segmented(
+        copy.petSize, "petSize", options, petSizeLabel(state.summary.petSize),
+        writePetSize, { canWrite: canPetPrefWrite() }));
       return made.row;
     }
     function petSoundRow() {
       var copy = t();
-      var made = makeRow(copy.petSound);
+      // The switch means "sound on", the way a reader expects, so its
+      // on-state is the inverse of the stored `soundMuted` flag.
       var muted = state.summary.petSoundMuted;
-      var text = muted === true ? copy.soundMuted : boolText(muted);
-      made.control.appendChild(readOnlyValue(text, { missing: muted !== false }));
+      var enabled = muted === true ? false : muted === false ? true : null;
+      return boolSwitchRow(
+        copy.petSound, "petSoundMuted", enabled,
+        function (nextEnabled) {
+          writePetBool("soundMuted", "petSoundMuted", "petSoundMuted")(nextEnabled !== true);
+        },
+        canPetPrefWrite(), copy.on, copy.soundMuted);
+    }
+    // DND has no persisted pet pref (the pet's schema carries no such key); the
+    // live instance owns the state and its menu toggles it. Keep the row as a
+    // status read so it never disagrees with what is running.
+    function dndRow() {
+      var copy = t();
+      var made = makeRow(copy.doNotDisturb);
+      var value = state.summary.petDoNotDisturb;
+      made.control.appendChild(readOnlyValue(boolText(value), {
+        missing: value !== true && value !== false,
+      }));
+      made.control.appendChild(noteNode(copy.dndRuntimeHint, ""));
       return made.row;
     }
     function shortcutRow() {
@@ -856,14 +1108,19 @@
       appendSection(copy.behavior, [
         textSizeRow(),
         permissionRow(),
-        boolRow(copy.completionSound, state.summary.notifySound),
-        boolRow(copy.desktopNotifications, state.summary.desktopNotifications),
+        boolSwitchRow(copy.completionSound, "notifySound", state.summary.notifySound,
+          writeAppBool("notifySound", "notifySound", "notifySound"), canPrefWrite()),
+        boolSwitchRow(copy.desktopNotifications, "desktopNotifications",
+          state.summary.desktopNotifications,
+          writeAppBool("desktopNotifications", "desktopNotifications", "desktopNotifications"),
+          canPrefWrite()),
       ], 2);
       appendSection(copy.pet, [
         petSizeRow(),
         petSoundRow(),
-        boolRow(copy.doNotDisturb, state.summary.petDoNotDisturb),
-        boolRow(copy.launchAtLogin, state.summary.launchAtLogin),
+        dndRow(),
+        boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
+          writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
         petSettingsRow(),
       ], 3);
       appendSection(copy.appearanceLanguage, [themeRow(), languageRow()], 4);
@@ -1119,6 +1376,9 @@
       state.keyOk = "";
       setNote("", "");
       state.failed = false;
+      // A reload replaces the confirmed state; do not let an in-flight control
+      // roll back to a value from the previous snapshot.
+      pendingWrites = Object.create(null);
       render();
 
       var pending;
