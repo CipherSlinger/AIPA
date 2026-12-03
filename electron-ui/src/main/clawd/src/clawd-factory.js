@@ -1625,6 +1625,10 @@ function handlePetMenuAction(actionId) {
       callPetMenuCallback("openNotices");
       break;
     case "settings": callPetMenuCallback("openSettings"); break;
+    // The settings surface's status rows cannot write their prefs (its bridge
+    // has no channel for them), so this hands off to the full pet Settings
+    // window, which already owns size/sound/login/update and the rest.
+    case "pet-settings": openSettingsWindow(); break;
     case "hide": callPetMenuCallback("toggleHidden"); break;
     case "native": showPetContextMenu(); break;
     // The pet's own bar — no AIPA callback involved.
@@ -1697,6 +1701,7 @@ const PET_SURFACE_IDS = new Set([
   "runs",
   "skills",
   "workflows",
+  "org",
   "settings",
   "brief",
   "notices",

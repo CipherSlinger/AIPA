@@ -366,6 +366,19 @@ contextBridge.exposeInMainWorld("workflowsPanelAPI", {
   },
 });
 
+// Organisation. Deliberately the narrowest bridge of the set: one read and one
+// hand-off. `org:save` and `org:setActive` are not exposed — the renderer is
+// the document's only writer, and a whole-document save from a second writer
+// would clobber its edits. The active id arrives with the same `org:load`
+// document, so no second read is needed either.
+contextBridge.exposeInMainWorld("orgPanelAPI", {
+  load: () => ipcRenderer.invoke("org:load"),
+  openInMain: () => {
+    ipcRenderer.send("pet-surface-action", "open-aipa");
+    return true;
+  },
+});
+
 // Chat. The same narrow bridge the menu's chat panel uses: one send, one
 // abort, one event stream, and exactly the three answer channels.
 function petChatString(value, max) {
