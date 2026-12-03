@@ -363,12 +363,10 @@ function createWindow(options: { show?: boolean } = {}): BrowserWindow | null {
  * must not resurrect the React window. Route those through
  * `openClawdPetMenuPanel` (see the `openPetPanel` helpers below) instead.
  *
- * It remains for exactly two deliberate paths:
- *   1. an in-pet "Open in AIPA" hand-off registered through
- *      `setClawdMainWindowRunner` — the user explicitly asked for the full
- *      window from a pet surface; and
- *   2. `showMainWindow` on an OS `activate` (dock/taskbar), where the user
- *      asked for the application itself rather than a pet panel.
+ * It remains for exactly one deliberate path: an in-pet "Open in AIPA"
+ * hand-off registered through `setClawdMainWindowRunner` — the user explicitly
+ * asked for the full window from a pet surface. An OS `activate`
+ * (dock/taskbar) opens the pet chat instead.
  *
  * A `menu:*` message sent before the renderer's listeners exist is lost, so
  * this waits for `did-finish-load` (the signal `App`'s first React commit
@@ -431,6 +429,13 @@ function setupCSP(): void {
   ].join('; ')
 
   const csp = isDev ? devCSP : prodCSP
+  // The pet pages are the one document family that legitimately embeds SVG
+  // through `<object>`: eye tracking and scripted accessories need the SVG
+  // document, not an `<img>` frame. The global `object-src 'none'` blocked
+  // every such load, so the sprite silently fell back to the image channel
+  // (losing the animation) and logged a CSP error on each swap. Relaxed for
+  // pet main frames only — every other document keeps `object-src 'none'`.
+  const petCsp = (isDev ? devCSP : prodCSP).replace("object-src 'none'", "object-src 'self' file:")
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     // Plugin frames are served by our own protocol handler, which sets this
@@ -443,10 +448,14 @@ function setupCSP(): void {
       callback({ responseHeaders: details.responseHeaders })
       return
     }
+    // Only the pet's own main frames get the object-permitting policy.
+    const isPetDocument = details.resourceType === 'mainFrame'
+      && details.url.startsWith('file:')
+      && /[\\/]clawd[\\/]src[\\/]/.test(details.url)
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [csp],
+        'Content-Security-Policy': [isPetDocument ? petCsp : csp],
       },
     })
   })
@@ -632,19 +641,6 @@ function askAboutClipboardFromNativeMenu(): void {
   if (openPetChat()) return
   if (sendMenuToExistingWindow('menu:clipboardQuickAction', clipboardText)) return
   log.warn('Clipboard quick action: the pet chat surface is not routable and no main window exists')
-}
-
-/**
- * LAST RESORT — see `withMainWindow`. Remaining caller: the OS `activate`
- * event (macOS dock / Windows taskbar activation), where the user asked for
- * the application itself. No tray row, app-menu row or global chord may use it.
- */
-function showMainWindow(): void {
-  withMainWindow(win => {
-    if (win.isMinimized()) win.restore()
-    win.show()
-    win.focus()
-  })
 }
 
 /**
@@ -1439,11 +1435,11 @@ app.whenReady().then(() => {
   )
 
   app.on('activate', () => {
-    // The pet's own windows count in getAllWindows(), so the old "no windows
-    // at all" test skipped the window on macOS while the pet was running. A
-    // dock click should also reveal a hidden window, not only create a missing
-    // one, which is what showMainWindow does.
-    showMainWindow()
+    // A dock/taskbar activation is a request to see AIPA, not a request to
+    // resurrect the retired React window. `showAipaFromMenu` opens the pet's
+    // chat surface and — if the pet is not routable — raises an existing React
+    // window, but never creates one.
+    showAipaFromMenu()
   })
 })
 
