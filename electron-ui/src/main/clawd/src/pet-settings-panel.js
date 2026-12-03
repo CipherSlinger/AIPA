@@ -12,12 +12,16 @@
  *   theme        → prefs:set('theme')          (the same three ids)
  *   language     → prefs:set('language')       (the same two choices)
  *
+ * The rest of the bridge is read-only, so everything else is a status row:
+ * engine/version, plus text size, permission mode, notification sound, desktop
+ * alerts, pet size/sound/DND and launch at login. Those values travel on the
+ * same `pet-settings:summary` channel; the surface preload has no write for
+ * them, so editing stays in AIPA Settings (the footer) or the full pet
+ * Settings window (the Pet section's Open row).
+ *
  * The key is write-only here. `load()` adopts booleans, never key material;
  * the password field starts empty and is only ever filled with what the user
  * types. Every write returns a status object, never the stored value.
- *
- * Everything else stays read-only (engine, version) and the footer is the
- * one door out: "more settings in AIPA".
  *
  * The mount seam is unchanged — `{ focus, destroy }` — and the panel keeps
  * following the menu's tokens, `data-mode`, `api.reportHeight` and `api.close`.
@@ -82,6 +86,29 @@
       modelsFailed: "Showing the saved model list.",
       currentModel: "Current",
       noModels: "No models available.",
+      behavior: "Behavior",
+      textSize: "Text size",
+      permissionMode: "Permission mode",
+      completionSound: "Completion sound",
+      desktopNotifications: "Desktop alerts",
+      on: "On",
+      off: "Off",
+      pet: "Pet",
+      petSize: "Size",
+      petSound: "Sound",
+      soundMuted: "Muted",
+      doNotDisturb: "Do not disturb",
+      launchAtLogin: "Launch at login",
+      shortcuts: "Shortcuts",
+      briefShortcut: "Brief shortcut",
+      petSettings: "Pet settings",
+      petSettingsHint: "Opens the pet's full settings window.",
+      open: "Open",
+      modeDefault: "Default",
+      modeAcceptEdits: "Accept Edits",
+      modeDontAsk: "Don't Ask",
+      modePlan: "Plan Only",
+      modeBypass: "Bypass",
     },
     zh: {
       eyebrow: "设置",
@@ -122,6 +149,29 @@
       modelsFailed: "显示已保存的模型列表。",
       currentModel: "当前",
       noModels: "没有可用模型。",
+      behavior: "行为",
+      textSize: "文字大小",
+      permissionMode: "权限模式",
+      completionSound: "完成提示音",
+      desktopNotifications: "桌面通知",
+      on: "开",
+      off: "关",
+      pet: "桌宠",
+      petSize: "尺寸",
+      petSound: "提示音",
+      soundMuted: "静音",
+      doNotDisturb: "勿扰模式",
+      launchAtLogin: "开机启动",
+      shortcuts: "快捷键",
+      briefShortcut: "简报快捷键",
+      petSettings: "桌宠设置",
+      petSettingsHint: "打开桌宠的完整设置窗口。",
+      open: "打开",
+      modeDefault: "默认",
+      modeAcceptEdits: "接受编辑",
+      modeDontAsk: "不再询问",
+      modePlan: "仅计划",
+      modeBypass: "跳过",
     },
     ko: {
       eyebrow: "설정",
@@ -162,6 +212,29 @@
       modelsFailed: "저장된 모델 목록을 표시합니다.",
       currentModel: "현재",
       noModels: "사용 가능한 모델이 없습니다.",
+      behavior: "동작",
+      textSize: "글자 크기",
+      permissionMode: "권한 모드",
+      completionSound: "완료 알림음",
+      desktopNotifications: "데스크톱 알림",
+      on: "켜짐",
+      off: "꺼짐",
+      pet: "펫",
+      petSize: "크기",
+      petSound: "소리",
+      soundMuted: "음소거",
+      doNotDisturb: "방해 금지",
+      launchAtLogin: "로그인 시 실행",
+      shortcuts: "단축키",
+      briefShortcut: "브리핑 단축키",
+      petSettings: "펫 설정",
+      petSettingsHint: "펫의 전체 설정 창을 엽니다.",
+      open: "열기",
+      modeDefault: "기본",
+      modeAcceptEdits: "편집 허용",
+      modeDontAsk: "묻지 않음",
+      modePlan: "계획만",
+      modeBypass: "권한 우회",
     },
   };
 
@@ -169,6 +242,10 @@
   // settingsConstants.ts; language offers the two languages the app ships.
   var THEMES = ["system", "vscode", "light"];
   var LANGUAGES = ["en", "zh-CN"];
+  // The ids SettingsAdvanced.tsx writes; anything else is shown as missing.
+  var PERMISSION_MODES = [
+    "default", "acceptEdits", "dontAsk", "plan", "bypassPermissions",
+  ];
 
   function mount(host, api) {
     var hostApi = api || {};
@@ -238,10 +315,19 @@
         keyCount: 0,
         appVersion: "",
         engine: "",
+        fontSize: 0,
+        permissionMode: "",
+        notifySound: null,
+        desktopNotifications: null,
+        petSize: "",
+        petSoundMuted: null,
+        petDoNotDisturb: null,
+        launchAtLogin: null,
       };
     }
     function normalize(raw) {
       var source = raw && typeof raw === "object" ? raw : {};
+      var rawSize = source.fontSize;
       return {
         model: textValue(source.model),
         workingDir: textValue(source.workingDir),
@@ -251,6 +337,18 @@
         keyCount: typeof source.keyCount === "number" && source.keyCount > 0 ? source.keyCount : 0,
         appVersion: textValue(source.appVersion),
         engine: textValue(source.engine),
+        fontSize: typeof rawSize === "number" && isFinite(rawSize) && rawSize > 0
+          ? Math.max(10, Math.min(32, Math.round(rawSize))) : 0,
+        permissionMode: PERMISSION_MODES.indexOf(textValue(source.permissionMode)) !== -1
+          ? textValue(source.permissionMode) : "",
+        notifySound: typeof source.notifySound === "boolean" ? source.notifySound : null,
+        desktopNotifications: typeof source.desktopNotifications === "boolean"
+          ? source.desktopNotifications : null,
+        petSize: textValue(source.petSize),
+        petSoundMuted: typeof source.petSoundMuted === "boolean" ? source.petSoundMuted : null,
+        petDoNotDisturb: typeof source.petDoNotDisturb === "boolean"
+          ? source.petDoNotDisturb : null,
+        launchAtLogin: typeof source.launchAtLogin === "boolean" ? source.launchAtLogin : null,
       };
     }
     function configured(summary) {
@@ -633,6 +731,108 @@
       return made.row;
     }
 
+    // ── Status rows ──────────────────────────────────────────────────────────
+    // These settings are read-only on this bridge: the surface preload exposes
+    // writes for model, key, folder, theme and language only. The values come
+    // from the same summary channel; the full AIPA / pet Settings windows own
+    // the edits. "On" uses the normal ink, "Off" the muted one — state, not a
+    // new colour.
+    function boolText(value) {
+      var copy = t();
+      if (value === true) return copy.on;
+      if (value === false) return copy.off;
+      return copy.missing;
+    }
+    function boolRow(label, value) {
+      var made = makeRow(label);
+      made.control.appendChild(readOnlyValue(boolText(value), { missing: value !== true }));
+      return made.row;
+    }
+    function modeLabel(id) {
+      var copy = t();
+      if (id === "acceptEdits") return copy.modeAcceptEdits;
+      if (id === "dontAsk") return copy.modeDontAsk;
+      if (id === "plan") return copy.modePlan;
+      if (id === "bypassPermissions") return copy.modeBypass;
+      if (id === "default") return copy.modeDefault;
+      return "";
+    }
+    function textSizeRow() {
+      var copy = t();
+      var made = makeRow(copy.textSize);
+      var size = state.summary.fontSize;
+      made.control.appendChild(readOnlyValue(size ? size + " px" : copy.missing, {
+        missing: !size,
+      }));
+      return made.row;
+    }
+    function permissionRow() {
+      var copy = t();
+      var made = makeRow(copy.permissionMode);
+      var label = modeLabel(state.summary.permissionMode);
+      made.control.appendChild(readOnlyValue(label || copy.missing, { missing: !label }));
+      return made.row;
+    }
+    // Same mapping AIPA's Settings page uses: P:8 = S, P:10 = M, larger = L.
+    // The pet's own default is P:9, which reads as M.
+    function petSizeLabel(raw) {
+      var text = String(raw || "");
+      var value = text.indexOf("P:") === 0 ? Number(text.slice(2))
+        : text === "S" ? 8 : text === "M" ? 10 : text === "L" ? 15 : 0;
+      if (!isFinite(value) || value <= 0) return "";
+      if (value <= 8) return "S";
+      if (value <= 10) return "M";
+      return "L";
+    }
+    function petSizeRow() {
+      var copy = t();
+      var made = makeRow(copy.petSize);
+      var label = petSizeLabel(state.summary.petSize);
+      made.control.appendChild(readOnlyValue(label || copy.missing, { missing: !label }));
+      return made.row;
+    }
+    function petSoundRow() {
+      var copy = t();
+      var made = makeRow(copy.petSound);
+      var muted = state.summary.petSoundMuted;
+      var text = muted === true ? copy.soundMuted : boolText(muted);
+      made.control.appendChild(readOnlyValue(text, { missing: muted !== false }));
+      return made.row;
+    }
+    function shortcutRow() {
+      var copy = t();
+      var made = makeRow(copy.briefShortcut);
+      var chord = hostApi && typeof hostApi.shortcut === "string"
+        ? hostApi.shortcut.trim() : "";
+      made.control.appendChild(readOnlyValue(chord || copy.missing, { missing: !chord }));
+      return made.row;
+    }
+    function petSettingsRow() {
+      var copy = t();
+      var made = makeRow(copy.petSettings);
+      var surface = window.petSurfaceAPI;
+      if (surface && typeof surface.action === "function") {
+        var open = document.createElement("button");
+        open.className = "action";
+        open.id = "pet-settings-open";
+        open.type = "button";
+        open.textContent = copy.open;
+        open.setAttribute("aria-label", copy.petSettings);
+        open.addEventListener("click", function (event) {
+          event.preventDefault();
+          // The surface manager closes this window first, then main routes the
+          // action to the full pet Settings window.
+          surface.action("pet-settings");
+        });
+        made.control.appendChild(open);
+        made.control.appendChild(noteNode(copy.petSettingsHint, ""));
+      } else {
+        // Menu-hosted fallback (no surface action bridge): nothing to open.
+        made.control.appendChild(readOnlyValue(copy.missing, { missing: true }));
+      }
+      return made.row;
+    }
+
     function appendSection(title, rows, index) {
       var section = makeSection(title, index);
       for (var i = 0; i < rows.length; i++) section.fields.appendChild(rows[i]);
@@ -653,10 +853,24 @@
 
       appendSection(copy.engineModel, [engineRow(), modelRow(), keyRow()], 0);
       appendSection(copy.workingDir, [dirRow()], 1);
-      appendSection(copy.appearanceLanguage, [themeRow(), languageRow()], 2);
-      appendSection(copy.version, [versionRow()], 3);
+      appendSection(copy.behavior, [
+        textSizeRow(),
+        permissionRow(),
+        boolRow(copy.completionSound, state.summary.notifySound),
+        boolRow(copy.desktopNotifications, state.summary.desktopNotifications),
+      ], 2);
+      appendSection(copy.pet, [
+        petSizeRow(),
+        petSoundRow(),
+        boolRow(copy.doNotDisturb, state.summary.petDoNotDisturb),
+        boolRow(copy.launchAtLogin, state.summary.launchAtLogin),
+        petSettingsRow(),
+      ], 3);
+      appendSection(copy.appearanceLanguage, [themeRow(), languageRow()], 4);
+      appendSection(copy.shortcuts, [shortcutRow()], 5);
+      appendSection(copy.version, [versionRow()], 6);
 
-      paintChrome(4);
+      paintChrome(7);
       if (!state.focusKey && activeId) state.focusKey = activeId;
       restoreFocus();
       scheduleFit();

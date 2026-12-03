@@ -299,6 +299,10 @@ select.control option {
 .action:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 .action:disabled { opacity: 0.55; cursor: default; }
 
+/* A lone action button in a control column (the pet-settings hand-off) must
+   not stretch to the column's width the way a flex child would. */
+.field-control > .action { align-self: flex-start; }
+
 .dir-line {
   display: flex;
   align-items: flex-start;
