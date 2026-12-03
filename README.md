@@ -627,8 +627,14 @@ other. The surfaces are:
   next-run preview, and every refusal from main shown in the form. It is also the
   only pet surface that can answer an unattended run's held permission request:
   an approval card names the job, the exact ask and how long it has waited, and
-  an answer that lost the race says the request is gone. Skills shows a catalogue
-  and drops the edit token the
+  an answer that lost the race says the request is gone. Workflows is an editor
+  too — create, rename, duplicate, delete/restore, reorder, and edit steps
+  (prompt, condition branches, parallel prompts) — with unknown fields such as
+  canvas position and persona binding preserved on every round-trip. Memory
+  files can be created, edited and deleted in place; the form always shows the
+  exact path it will write, and a SHA-256 compare-and-swap refuses to overwrite a
+  file changed elsewhere. Notes can be created, edited, recategorised, reordered
+  and deleted. Skills shows a catalogue and drops the edit token the
   main process returns. Organisation opens the department tree with search, a
   detail card and counts and is **editable in place**: create, rename, move,
   cascade-delete and set the active department; add, edit, reorder and delete
