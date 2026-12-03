@@ -689,7 +689,11 @@ function recentSessionAge(timestamp: number, now: number): string {
 /**
  * The callbacks the pet's radial menu calls. Each one is independent, so the
  * factory can hide a petal whose callback is absent; `initClawdIntegration`
- * always supplies them all, but the pet is also loaded by harnesses.
+ * supplies the routable set, but the pet is also loaded by harnesses.
+ *
+ * There is deliberately no `openMain`: the React window is retired, the ring's
+ * fixed digit map keeps key 2 reserved and simply omits the row, and no pet
+ * surface hands off to a window that will never open.
  */
 const petMenuCallbacks = {
   /**
@@ -700,13 +704,6 @@ const petMenuCallbacks = {
    * stays active until the fresh send names the new thread.
    */
   newChat: (): boolean => openPetSurfaceRoute('chat', { fresh: true }),
-  openMain: (): void => {
-    withClawdMainWindow(win => {
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
-    })
-  },
   /**
    * The ring's third petal. The task list is a panel the pet menu already
    * hosts, so the petal opens it in place instead of summoning AIPA's window.
@@ -720,7 +717,7 @@ const petMenuCallbacks = {
   /**
    * The conversation behind the running turn, for the menu's RUNNING chip.
    * The strip's owner is the only "current turn" the main process knows; the
-   * bridge→session map turns it into something `menu:openSession` can open.
+   * bridge→session map turns it into something the pet chat surface can open.
    *
    * The label is deliberately left empty: naming the conversation means
    * walking the session store, and this runs on the menu's reveal path — the
@@ -891,11 +888,10 @@ const petMenuCallbacks = {
 /**
  * Initialize the embedded clawd desktop pet.
  *
- * Called once at boot by the main process. `mainWindow` may be null: since AF,
- * the app can start pet-only, and the pet's own surfaces do not need the main
- * window. The factory only uses it as the pet windows' parent (taskbar merge);
- * a null parent is a supported state, and hand-offs reach a window created
- * later through `withClawdMainWindow`.
+ * Called once at boot by the main process. `mainWindow` may be null: the app
+ * starts pet-only, and the pet's own surfaces do not need the main window. The
+ * factory only uses it as the pet windows' parent (taskbar merge); a null
+ * parent is the normal state now that no route creates the React window.
  *
  * Only initializes if the user has clawd enabled in preferences.
  */
@@ -1139,24 +1135,9 @@ export function getClawdLanguage(): string {
 }
 
 /**
- * The main-process "ensure the window, then run" path. Registered by index.ts,
- * the only module that can create the window and knows when its renderer can
- * receive a `menu:*` message. Kept as a hook so this module stays importable
- * on its own (harnesses load the pet without the app entry point).
- */
-type MainWindowRunner = (fn: (win: BrowserWindow) => void) => void
-let mainWindowRunner: MainWindowRunner | null = null
-
-/** Install (or, with null, clear) the on-demand main-window runner. */
-export function setClawdMainWindowRunner(runner: MainWindowRunner | null): void {
-  mainWindowRunner = runner
-}
-
-/**
  * Keep the integration's window reference in step when the main process
- * creates a window outside a `withClawdMainWindow` hand-off (tray click, app
- * menu, launch-with-window). Broadcasts that must not create a window rely on
- * this being current.
+ * creates a window (only a rollback launch window now). Broadcasts that must
+ * not create a window rely on this being current.
  */
 export function noteClawdMainWindow(win: BrowserWindow | null): void {
   if (!win || win.isDestroyed()) return
@@ -1164,9 +1145,10 @@ export function noteClawdMainWindow(win: BrowserWindow | null): void {
 }
 
 /**
- * Run `fn` only when a main window already exists. This is the old
- * `withClawdMainWindow` shape, kept for background broadcasts: "the store
- * changed" must never open a window just to tell a renderer that is not there.
+ * Run `fn` only when a main window already exists. Kept for background
+ * broadcasts: "the store changed" must never open a window just to tell a
+ * renderer that is not there. With the React window retired there normally is
+ * none, so this is a no-op in the product.
  */
 export function withExistingClawdMainWindow(fn: (win: BrowserWindow) => void): void {
   const win = mainWindowRef
@@ -1175,33 +1157,6 @@ export function withExistingClawdMainWindow(fn: (win: BrowserWindow) => void): v
     fn(win)
   } catch (err) {
     log.warn('withExistingClawdMainWindow callback threw:', String(err))
-  }
-}
-
-/**
- * Run `fn` against the AIPA main window, creating it if there is none and
- * waiting until it can receive a `menu:*` message.
- *
- * Every pet-surface hand-off (new chat, open AIPA, tasks, settings, a recent
- * session, a notice row, a bubble's Open) flows through here. The window may
- * legitimately not exist at boot; the registered runner ensures it and defers
- * the callback to the first `did-finish-load`. With no runner (harnesses), the
- * old shape remains: run against the window if it exists, otherwise no-op.
- */
-export function withClawdMainWindow(fn: (win: BrowserWindow) => void): void {
-  if (mainWindowRunner) {
-    mainWindowRunner(win => {
-      if (!win.isDestroyed()) mainWindowRef = win
-      fn(win)
-    })
-    return
-  }
-  const win = mainWindowRef
-  if (!win || win.isDestroyed()) return
-  try {
-    fn(win)
-  } catch (err) {
-    log.warn('withClawdMainWindow callback threw:', String(err))
   }
 }
 

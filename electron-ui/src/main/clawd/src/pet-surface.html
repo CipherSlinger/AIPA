@@ -205,8 +205,8 @@
   /**
    * The panel's host API. Every module receives the same shape the menu gave
    * it: mode, its shortcut hint, the one-shot directive, reportHeight and
-   * close. The Settings panel is the one module that reads `load` and
-   * `openInMain` from this object rather than from its own window global.
+   * close. The Settings panel is the one module that reads `load` from this
+   * object rather than from its own window global.
    */
   function hostApi(payload) {
     var options = {
@@ -222,10 +222,6 @@
           return Promise.resolve({});
         }
         return window.settingsPanelAPI.load();
-      };
-      options.openInMain = function () {
-        if (api) api.action("settings");
-        else close();
       };
     }
     return options;

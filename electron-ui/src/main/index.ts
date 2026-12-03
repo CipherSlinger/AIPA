@@ -10,7 +10,6 @@ import {
   isClawdAttentionAvailable,
   noteClawdMainWindow,
   openClawdPetMenuPanel,
-  setClawdMainWindowRunner,
   showClawdNotice,
   type ClawdPetMenuDirective,
   type ClawdPetMenuPanel,
@@ -51,10 +50,11 @@ const isDev = process.env.NODE_ENV === 'development'
  * AF3 — the one reversible switch for "does launch open the main window?".
  *
  * `false` (the default) boots AIPA as the desktop pet alone: no renderer
- * window exists until a hand-off asks for one. Flipping it to `true` restores
- * the pre-AF launch: `whenReady` creates the window exactly as it always did.
- * Nothing else changes with the flag — the on-demand path stays in place and
- * simply finds the window already there.
+ * window is ever created. There is no on-demand path any more — the React
+ * window is retired, and every product route opens a pet surface instead.
+ *
+ * `true` is rollback only: `whenReady` creates the window at launch, exactly as
+ * the pre-AF build did. Even then nothing routes to it; it simply appears.
  */
 const CREATE_MAIN_WINDOW_AT_LAUNCH = false
 
@@ -69,12 +69,6 @@ let isQuitting = false
  * on every navigation (`did-start-loading`) and set on `did-finish-load`.
  */
 let mainWindowReady = false
-/**
- * Callbacks waiting for the first `did-finish-load`. A hand-off that creates
- * the window queues here; a hand-off against a reloading window queues here
- * too, so its `menu:*` message is not sent into a page that has no listeners.
- */
-const mainWindowReadyWaiters: Array<(win: BrowserWindow) => void> = []
 
 /**
  * The session rows last handed to `rebuildAppMenu`. Automation changes force a
@@ -116,14 +110,13 @@ function resolveAppIcon(): string | null {
 }
 
 /**
- * Create the main renderer window, or return the live one. It is no longer
- * called only from `whenReady`: `withMainWindow` creates it on demand, so the
- * guard keeps two hand-offs landing at once from opening two windows.
+ * Create the main renderer window, or return the live one. The on-demand
+ * creation path is gone: this is reached only from the `whenReady` launch
+ * branch behind `CREATE_MAIN_WINDOW_AT_LAUNCH`, kept for rollback. No product
+ * route asks for the React window any more.
  *
- * `show: false` is for the on-demand path. The window is revealed by the
- * hand-off's own callback once the renderer is ready — which avoids a white
- * flash, and lets `showInactive()`-style hand-offs (the notice log's Tasks
- * row) keep focus where the user put it.
+ * `show: false` remains supported for a caller that wants an invisible window,
+ * though the launch branch uses the default (visible) behaviour.
  */
 function createWindow(options: { show?: boolean } = {}): BrowserWindow | null {
   if (mainWindow && !mainWindow.isDestroyed()) return mainWindow
@@ -141,8 +134,8 @@ function createWindow(options: { show?: boolean } = {}): BrowserWindow | null {
   const iconFile = resolveAppIcon()
 
   const windowOptions: Electron.BrowserWindowConstructorOptions = {
-    // Launch (and macOS activate) keep the default: the window appears at
-    // once. On-demand creation stays hidden until the hand-off shows it.
+    // Launch (the rollback constant) keeps the default: the window appears at
+    // once. There is no on-demand path that would pass `show: false`.
     show: options.show !== false,
     width: savedBounds?.width || 1400,
     height: savedBounds?.height || 900,
@@ -194,36 +187,31 @@ function createWindow(options: { show?: boolean } = {}): BrowserWindow | null {
   mainWindow = new BrowserWindow(windowOptions)
   const win = mainWindow
   mainWindowReady = false
-  // Broadcasts that must not create a window read this reference; keep it
-  // current even when the window came from the tray/app menu rather than a
-  // withClawdMainWindow hand-off.
+  // Broadcasts that must not create a window read this reference; a rollback
+  // launch window is the only way it is ever set.
   noteClawdMainWindow(win)
 
   // A renderer reload makes the chat view unknown. A conversation the renderer
   // restores re-reports itself through `session:detectInterruption` or
   // `session:setActive`; keeping the previous pointer would let the pet's quick
   // command label a fresh draft with the conversation from before the reload.
-  // It also means listeners are being torn down and rebuilt: every hand-off
-  // waits for the next `did-finish-load` again.
+  // It also means listeners are being torn down and rebuilt, so the readiness
+  // flag resets until the next `did-finish-load`.
   win.webContents.on('did-start-loading', () => {
     mainWindowReady = false
     clearActiveSession()
   })
 
   // The renderer's listeners exist by the time the load event is dispatched
-  // (App attaches them during the first React commit), so this is the first
-  // moment a `menu:*` send cannot be lost. The empty initial document is
-  // ignored: only the app's own document marks the window ready.
+  // (App attaches them during the first React commit). The empty initial
+  // document is ignored: only the app's own document marks the window ready.
+  // This still gates the tray theme broadcast for a rollback launch window.
   const onFinishedLoad = () => {
     if (win.isDestroyed()) return
     const url = win.webContents.getURL()
     if (!url || url === 'about:blank') return
     if (win !== mainWindow) return
     mainWindowReady = true
-    while (mainWindowReadyWaiters.length > 0) {
-      const waiter = mainWindowReadyWaiters.shift()
-      if (waiter) runMainWindowCallback(win, waiter)
-    }
   }
   win.webContents.on('did-finish-load', onFinishedLoad)
 
@@ -339,9 +327,6 @@ function createWindow(options: { show?: boolean } = {}): BrowserWindow | null {
     if (win !== mainWindow) return
     mainWindow = null
     mainWindowReady = false
-    // Callbacks queued for this renderer cannot run against a window that no
-    // longer exists; a later hand-off creates a fresh window and starts over.
-    mainWindowReadyWaiters.length = 0
   })
 
   // Minimize to tray instead of closing
@@ -353,52 +338,6 @@ function createWindow(options: { show?: boolean } = {}): BrowserWindow | null {
   })
 
   return win
-}
-
-/**
- * LAST RESORT ONLY — creates the React main window when none exists.
- *
- * Ordinary tray rows, application-menu rows and global chords must NEVER call
- * this: the desktop pet and its surfaces are the whole UI now, and a menu click
- * must not resurrect the React window. Route those through
- * `openClawdPetMenuPanel` (see the `openPetPanel` helpers below) instead.
- *
- * It remains for exactly one deliberate path: an in-pet "Open in AIPA"
- * hand-off registered through `setClawdMainWindowRunner` — the user explicitly
- * asked for the full window from a pet surface. An OS `activate`
- * (dock/taskbar) opens the pet chat instead.
- *
- * A `menu:*` message sent before the renderer's listeners exist is lost, so
- * this waits for `did-finish-load` (the signal `App`'s first React commit
- * precedes) whenever the window is still loading or reloading. Callers keep
- * their old shape: show/focus, then send.
- */
-function withMainWindow(fn: (win: BrowserWindow) => void): void {
-  let win = mainWindow
-  if (!win || win.isDestroyed()) {
-    try {
-      win = createWindow({ show: false })
-    } catch (err) {
-      log.error('Could not create the main window on demand:', String(err))
-      return
-    }
-  }
-  if (!win || win.isDestroyed()) return
-  if (win === mainWindow && mainWindowReady) {
-    runMainWindowCallback(win, fn)
-    return
-  }
-  mainWindowReadyWaiters.push(fn)
-}
-
-/** Try/catch around one queued hand-off; a broken callback must not poison the queue. */
-function runMainWindowCallback(win: BrowserWindow, fn: (win: BrowserWindow) => void): void {
-  if (win.isDestroyed()) return
-  try {
-    fn(win)
-  } catch (err) {
-    log.warn('main-window callback threw:', String(err))
-  }
 }
 
 function setupCSP(): void {
@@ -529,63 +468,26 @@ function openPetChat(directive?: ClawdPetMenuDirective): boolean {
   return openPetPanel('chat', directive)
 }
 
+/** Only used to hide/toggle a rollback launch window and to theme it. Never created here. */
 function liveMainWindow(): BrowserWindow | null {
   return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
-}
-
-function bringExistingWindowForward(win: BrowserWindow): void {
-  if (win.isMinimized()) win.restore()
-  if (!win.isVisible()) win.show()
-  win.focus()
-}
-
-/**
- * Hand a `menu:*` message to an ALREADY-created React window. This is the
- * fallback when the pet is not running or is hidden and the user still has a
- * window open from an earlier explicit "open in AIPA" action. It never
- * creates a window: the readiness queue is only reached once `win` exists.
- */
-function sendMenuToExistingWindow(channel: string, ...args: unknown[]): boolean {
-  const win = liveMainWindow()
-  if (!win) return false
-  bringExistingWindowForward(win)
-  const deliver = (): void => {
-    if (win.isDestroyed()) return
-    try {
-      win.webContents.send(channel, ...args)
-    } catch (err) {
-      log.warn(`Could not send ${channel} to the existing main window:`, String(err))
-    }
-  }
-  if (win === mainWindow && mainWindowReady) deliver()
-  else mainWindowReadyWaiters.push(() => deliver())
-  return true
 }
 
 /**
  * Tray click / "Show AIPA" / View → Show AIPA. The pet chat is the app's
  * front door; there is no exported "bare ring" opener, so the chat surface is
- * the routable equivalent of the menu. If the pet is gone but a React window
- * already exists, reveal that — but never create one.
+ * the routable equivalent of the menu. Nothing else is a fallback: the React
+ * window is retired.
  */
 function showAipaFromMenu(): void {
   if (openPetChat()) return
-  const win = liveMainWindow()
-  if (win) {
-    bringExistingWindowForward(win)
-    return
-  }
-  log.warn('Show AIPA: the pet chat surface is not routable and no main window exists')
+  log.warn('Show AIPA: the pet chat surface is not routable')
 }
 
 /** Tray "New Chat" / File → New Session. Same fresh directive as the pet menu's New Task. */
 function newChatFromNativeMenu(): void {
   if (openPetChat({ fresh: true })) return
-  // The pet is not up. An existing React window can still start a draft; the
-  // active pointer is cleared exactly as the old row did.
-  clearActiveSession()
-  if (sendMenuToExistingWindow('menu:newSession')) return
-  log.warn('New Chat: the pet chat surface is not routable and no main window exists')
+  log.warn('New Chat: the pet chat surface is not routable')
 }
 
 /**
@@ -598,8 +500,7 @@ function openRecentSessionInPet(sessionId: string): void {
     noteActiveSession(sessionId)
     return
   }
-  if (sendMenuToExistingWindow('menu:openSession', sessionId)) return
-  log.warn(`Recent session ${sessionId}: the pet chat surface is not routable and no main window exists`)
+  log.warn(`Recent session ${sessionId}: the pet chat surface is not routable`)
 }
 
 /**
@@ -608,29 +509,26 @@ function openRecentSessionInPet(sessionId: string): void {
  */
 function openAutomationsSettings(): void {
   if (openPetPanel('runs')) return
-  if (sendMenuToExistingWindow('menu:openAutomations')) return
-  log.warn('Automations: the pet runs surface is not routable and no main window exists')
+  log.warn('Automations: the pet runs surface is not routable')
 }
 
 /** Edit → Settings, Help → Keyboard Shortcuts / About. The pet settings surface owns all three. */
-function openPetSettingsSurface(fallbackChannel: string): void {
+function openPetSettingsSurface(): void {
   if (openPetPanel('settings')) return
-  if (sendMenuToExistingWindow(fallbackChannel)) return
-  log.warn('Settings: the pet settings surface is not routable and no main window exists')
+  log.warn('Settings: the pet settings surface is not routable')
 }
 
 /** View → Toggle Terminal. The terminal is its own pet surface window. */
 function openPetTerminalSurface(): void {
   if (openPetPanel('terminal')) return
-  if (sendMenuToExistingWindow('menu:toggleTerminal')) return
-  log.warn('Terminal: the pet terminal surface is not routable and no main window exists')
+  log.warn('Terminal: the pet terminal surface is not routable')
 }
 
 /**
  * Tray "Ask about Clipboard" and the clipboard chord. The pet chat surface is
  * the routable ask surface: the quick-command bar has no main-process opener
  * and no prefill channel, so the text stays on the clipboard for the user to
- * paste into the composer this focuses. It never creates the React window.
+ * paste into the composer this focuses.
  */
 function askAboutClipboardFromNativeMenu(): void {
   const clipboardText = clipboard.readText().trim()
@@ -639,8 +537,7 @@ function askAboutClipboardFromNativeMenu(): void {
     return
   }
   if (openPetChat()) return
-  if (sendMenuToExistingWindow('menu:clipboardQuickAction', clipboardText)) return
-  log.warn('Clipboard quick action: the pet chat surface is not routable and no main window exists')
+  log.warn('Clipboard quick action: the pet chat surface is not routable')
 }
 
 /**
@@ -787,7 +684,7 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
         { role: 'paste' },
         { role: 'selectAll' },
         { type: 'separator' },
-        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => openPetSettingsSurface('menu:openSettings') },
+        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => openPetSettingsSurface() },
       ],
     },
     {
@@ -814,10 +711,10 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
     {
       label: 'Help',
       submenu: [
-        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: () => openPetSettingsSurface('menu:keyboardShortcuts') },
+        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: () => openPetSettingsSurface() },
         { type: 'separator' },
         // The settings surface's Version section answers "which AIPA is this?".
-        { label: 'About AIPA', click: () => openPetSettingsSurface('menu:about') },
+        { label: 'About AIPA', click: () => openPetSettingsSurface() },
         {
           label: 'Open Config Folder',
           click: () => {
@@ -1270,20 +1167,12 @@ function servePluginProtocol(): void {
 
 registerPluginScheme()
 
-// LAST RESORT — the pet's explicit "Open in AIPA" hand-offs (openMain, an org
-// panel's "open in main", a notice whose only destination is the full app)
-// still create the React window when the user asks for it from inside a pet
-// surface. Ordinary tray/menu/chord entries never reach this runner; they route
-// to pet surfaces above.
-setClawdMainWindowRunner(withMainWindow)
-
 /**
  * AF1 — boot the pet with no main window to point at.
  *
  * Attention, the integration, the boot greeting and the tray's pet submenu all
- * exist without a renderer window. Only the hand-offs in `petMenuCallbacks`
- * (new chat, settings, tasks, a recent session, a notice row) need one, and
- * those now create it through `withClawdMainWindow`.
+ * exist without a renderer window. Every entry point routes to a pet surface;
+ * there is no on-demand React-window hand-off any more.
  *
  * Deferred a turn so the tray and the global hotkeys are registered first: with
  * the window absent they are the only way to summon AIPA, and they must not
@@ -1294,8 +1183,7 @@ function bootPetSurfaces(): void {
     // Attention first: it only registers focus listeners and a window
     // getter, and events must be routable as soon as a bridge can raise one.
     initClawdAttention(() => mainWindow)
-    // No window yet is a supported state: the pet's own surfaces (menu,
-    // bubbles, brief, notices) do not need one; only hand-offs do.
+    // No window is the normal state: every pet surface owns its own window.
     initClawdIntegration(mainWindow && !mainWindow.isDestroyed() ? mainWindow : null)
     scheduleClawdBootGreeting()
     rebuildTrayMenu()
@@ -1431,14 +1319,13 @@ app.whenReady().then(() => {
   log.info(
     CREATE_MAIN_WINDOW_AT_LAUNCH
       ? 'AIPA started (main window at launch)'
-      : 'AIPA started (pet only; main window created on demand)',
+      : 'AIPA started (pet only; no renderer window)',
   )
 
   app.on('activate', () => {
     // A dock/taskbar activation is a request to see AIPA, not a request to
     // resurrect the retired React window. `showAipaFromMenu` opens the pet's
-    // chat surface and — if the pet is not routable — raises an existing React
-    // window, but never creates one.
+    // chat surface and nothing else.
     showAipaFromMenu()
   })
 })

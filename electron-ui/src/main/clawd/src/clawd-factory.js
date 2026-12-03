@@ -1609,7 +1609,10 @@ function getPetMenuPayload() {
     // pet's own context menu is always there.
     available: {
       newChat: hasPetMenuCallback("newChat"),
-      openAipa: hasPetMenuCallback("openMain"),
+      // The React window is retired. The row stays in the fixed PETALS map (so
+      // its digit stays reserved and the rest do not renumber) but is never
+      // rendered: `openMain` is deliberately not in the callback object.
+      openAipa: false,
       stop: hasPetMenuCallback("stopTurn") && hasPetMenuCallback("isBusy"),
       taskList: hasPetMenuCallback("openTaskList"),
       silence: hasPetMenuCallback("toggleSilence"),
@@ -1636,7 +1639,6 @@ function getPetMenuPayload() {
 function handlePetMenuAction(actionId) {
   switch (actionId) {
     case "new-chat": callPetMenuCallback("newChat"); break;
-    case "open-aipa": callPetMenuCallback("openMain"); break;
     case "stop": callPetMenuCallback("stopTurn"); break;
     // The third petal: the pet's door to AIPA's task list, replacing STOP there
     // (a turn can still be aborted from the strip's own button).

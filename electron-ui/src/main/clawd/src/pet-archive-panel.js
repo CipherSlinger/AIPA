@@ -10,10 +10,10 @@
  * message count, and the last prompt when the row carries one — never a
  * transcript: this module never asks main to load a conversation.
  *
- * "Open in AIPA" is the only door out: the preload sends the menu's existing
- * `session:<id>` action, which main turns into `menu:openSession` on the main
- * window. There is no write channel in this panel or its preload surface; the
- * archived set is only ever read, never changed here.
+ * "Open conversation" is the only door out: the preload sends the existing
+ * `session:<id>` action, which main routes into the pet chat surface. There is
+ * no write channel in this panel or its preload surface; the archived set is
+ * only ever read, never changed here.
  *
  * It follows the other guests: a shadow tree, the menu's tokens, `data-mode`
  * for light/dark, `hostOptions.reportHeight` for the window, and
@@ -45,7 +45,6 @@
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
-      <button class="ghost" id="openAipaBtn" type="button">Open AIPA</button>
     </footer>
   </div>`;
 
@@ -56,9 +55,8 @@
       searchPlaceholder: "Search archived conversations",
       searchLabel: "Search archived conversations",
       clearSearch: "Clear search",
-      readOnly: "Read-only · opens in AIPA",
-      openAipa: "Open AIPA",
-      openInAipa: "Open in AIPA",
+      readOnly: "Read-only",
+      openSession: "Open conversation",
       emptyTitle: "No archived conversations",
       emptySub: "Archive a conversation in AIPA and it appears here.",
       noMatches: "No matching conversations",
@@ -85,9 +83,8 @@
       searchPlaceholder: "搜索归档会话",
       searchLabel: "搜索归档会话",
       clearSearch: "清除搜索",
-      readOnly: "只读 · 在 AIPA 中打开",
-      openAipa: "打开 AIPA",
-      openInAipa: "在 AIPA 中打开",
+      readOnly: "只读",
+      openSession: "打开对话",
       emptyTitle: "还没有归档会话",
       emptySub: "在 AIPA 里归档的会话会出现在这里。",
       noMatches: "没有匹配的会话",
@@ -114,9 +111,8 @@
       searchPlaceholder: "보관된 대화 검색",
       searchLabel: "보관된 대화 검색",
       clearSearch: "검색 지우기",
-      readOnly: "읽기 전용 · AIPA에서 열기",
-      openAipa: "AIPA 열기",
-      openInAipa: "AIPA에서 열기",
+      readOnly: "읽기 전용",
+      openSession: "대화 열기",
       emptyTitle: "아직 보관된 대화가 없습니다",
       emptySub: "AIPA에서 보관한 대화가 여기에 표시됩니다.",
       noMatches: "일치하는 대화가 없습니다",
@@ -158,7 +154,6 @@
     var emptyEl = sh.getElementById("empty");
     var detailEl = sh.getElementById("detail");
     var footNoteEl = sh.getElementById("footNote");
-    var openAipaBtn = sh.getElementById("openAipaBtn");
 
     var state = {
       rows: [],
@@ -329,7 +324,6 @@
       searchClear.title = copy.clearSearch;
       footNoteEl.textContent = state.statusText || copy.readOnly;
       footNoteEl.classList.toggle("is-error", state.statusError);
-      openAipaBtn.textContent = copy.openAipa;
       filterEl.classList.toggle("has-query", state.query.length > 0);
       if (searchInput.value !== state.query) searchInput.value = state.query;
     }
@@ -503,7 +497,7 @@
       var open = document.createElement("button");
       open.type = "button";
       open.className = "primary open-session";
-      open.textContent = copy.openInAipa;
+      open.textContent = copy.openSession;
       open.addEventListener("click", function (event) {
         event.preventDefault();
         if (!api || typeof api.openSession !== "function") {
@@ -652,20 +646,6 @@
       searchInput.value = "";
       selectFromSearch("");
       focusSearch(false);
-    });
-    openAipaBtn.addEventListener("click", function (event) {
-      event.preventDefault();
-      if (api && typeof api.openInMain === "function") {
-        api.openInMain();
-        return;
-      }
-      // The Archive surface's own "open AIPA" hand-off; the menu's second
-      // circle is the same destination. The footer still works through the
-      // page's own action channel if this module is mounted against an older
-      // preload.
-      if (window.petMenuAPI && typeof window.petMenuAPI.choose === "function") {
-        window.petMenuAPI.choose("open-aipa");
-      }
     });
     listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });

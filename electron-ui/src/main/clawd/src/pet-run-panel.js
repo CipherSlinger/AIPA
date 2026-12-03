@@ -96,7 +96,6 @@
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
-      <button class="ghost" id="openAipaBtn" type="button">Open AIPA</button>
     </footer>
   </div>`;
 
@@ -109,7 +108,6 @@
       filterAll: "All", filterOk: "OK", filterFailed: "Failed", outcomeGroup: "Outcome",
       liveTitle: "Running now", readOnlyRuns: "Read-only history · live from scheduler",
       manageNote: "Jobs and approvals · live from scheduler",
-      openAipa: "Open AIPA",
       emptyTitle: "No runs yet", emptySub: "Scheduled jobs show their runs here after they finish.",
       noMatches: "No matching runs", noMatchesSub: "Try another name or outcome.",
       back: "Back", idLabel: "Job id", triggerLabel: "Trigger", outcomeLabel: "Outcome",
@@ -199,7 +197,6 @@
       filterAll: "全部", filterOk: "成功", filterFailed: "失败", outcomeGroup: "结果",
       liveTitle: "正在运行", readOnlyRuns: "只读历史 · 调度器实时同步",
       manageNote: "任务与审批 · 调度器实时同步",
-      openAipa: "打开 AIPA",
       emptyTitle: "还没有运行记录", emptySub: "定时任务运行结束后会出现在这里。",
       noMatches: "没有匹配的运行", noMatchesSub: "换个任务名或结果试试。",
       back: "返回", idLabel: "任务 ID", triggerLabel: "触发方式", outcomeLabel: "结果",
@@ -289,7 +286,6 @@
       filterAll: "전체", filterOk: "성공", filterFailed: "실패", outcomeGroup: "결과",
       liveTitle: "지금 실행 중", readOnlyRuns: "읽기 전용 기록 · 스케줄러 실시간",
       manageNote: "작업과 승인 · 스케줄러 실시간",
-      openAipa: "AIPA 열기",
       emptyTitle: "아직 실행 기록이 없습니다", emptySub: "예약 작업이 끝나면 여기에 표시됩니다.",
       noMatches: "일치하는 실행이 없습니다", noMatchesSub: "다른 작업 이름이나 결과를 시도해 보세요.",
       back: "뒤로", idLabel: "작업 ID", triggerLabel: "트리거", outcomeLabel: "결과",
@@ -419,7 +415,6 @@
     var jobsEmptyEl = sh.getElementById("jobsEmpty");
     var editorWrapEl = sh.getElementById("editorWrap");
     var footNoteEl = sh.getElementById("footNote");
-    var openAipaBtn = sh.getElementById("openAipaBtn");
 
     var state = {
       view: "runs",
@@ -834,7 +829,6 @@
         outcomeButtons[i].setAttribute("aria-pressed", active ? "true" : "false");
       }
       liveTitleEl.textContent = copy.liveTitle;
-      openAipaBtn.textContent = copy.openAipa;
       filterEl.classList.toggle("has-query", state.query.length > 0);
       if (searchInput.value !== state.query) searchInput.value = state.query;
       paintFoot();
@@ -2571,16 +2565,6 @@
         selectOutcome(event.currentTarget.dataset.outcome || "all");
       });
     }
-    openAipaBtn.addEventListener("click", function (event) {
-      event.preventDefault();
-      if (api && typeof api.openInMain === "function") {
-        api.openInMain();
-        return;
-      }
-      if (window.petMenuAPI && typeof window.petMenuAPI.choose === "function") {
-        window.petMenuAPI.choose("open-aipa");
-      }
-    });
     listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     liveListEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });

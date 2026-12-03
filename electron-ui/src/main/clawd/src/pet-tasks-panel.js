@@ -8,9 +8,8 @@
  * due-day chooser. Both speak the brief's existing `task-brief:action` shapes
  * (`{ type: 'done' | 'defer' | 'undo', id, dueOn }`) through the preload
  * surface; there is no create, rename, note, material, archive, delete, move,
- * route or link call here or in its preload surface. Every other gesture that
- * would change something is a hand-off: it focuses AIPA on the task (or the
- * conversation), and AIPA's own single write path does the work.
+ * route or link call here or in its preload surface. A conversation opens
+ * through the pet chat surface; there is no hand-off to a React window.
  *
  * The panel follows the four existing guests:
  *   - it lives in a shadow tree so its ids and styles cannot leak into the menu;
@@ -60,7 +59,6 @@
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
-      <button class="ghost" id="openTasksBtn" type="button">Open Tasks</button>
     </footer>
     <div class="status" id="status" role="status" aria-live="polite" hidden></div>
   </div>
@@ -86,8 +84,8 @@
       clearSearch: "Clear search",
       archived: "Archived",
       active: "Active",
-      openTasks: "Open Tasks",
-      readOnly: "Done and due day · other changes in AIPA",
+      readOnly: "Done and due day · read-only otherwise",
+      detailReadOnly: "Read-only · open a conversation above to continue.",
       emptyDesk: "Nothing on your desk",
       emptyDeskSub: "Captured and dispatched tasks land here.",
       emptyArchived: "Nothing archived",
@@ -163,7 +161,6 @@
       cost: "{amount}",
       costAtLeast: "≥{amount}",
       reveal: "Reveal folder",
-      openInAipa: "Open in AIPA",
       openConversation: "Open",
       openConversationLabel: "Open conversation {id}",
       missingFolder: "This task's folder is missing.",
@@ -204,8 +201,8 @@
       clearSearch: "清除搜索",
       archived: "已归档",
       active: "进行中",
-      openTasks: "打开任务",
-      readOnly: "完成和截止日 · 其他修改请到 AIPA",
+      readOnly: "完成和截止日 · 其余只读",
+      detailReadOnly: "只读 · 在上方打开对话继续。",
       emptyDesk: "桌面上没有任务",
       emptyDeskSub: "记下的和派发的任务会出现在这里。",
       emptyArchived: "没有归档任务",
@@ -281,7 +278,6 @@
       cost: "{amount}",
       costAtLeast: "≥{amount}",
       reveal: "打开文件夹",
-      openInAipa: "在 AIPA 中打开",
       openConversation: "打开",
       openConversationLabel: "打开会话 {id}",
       missingFolder: "这个任务的文件夹不见了。",
@@ -322,8 +318,8 @@
       clearSearch: "검색 지우기",
       archived: "보관됨",
       active: "진행 중",
-      openTasks: "작업 열기",
-      readOnly: "완료 및 마감일 · 그 외 변경은 AIPA에서",
+      readOnly: "완료 및 마감일 · 그 외에는 읽기 전용",
+      detailReadOnly: "읽기 전용 · 위에서 대화를 열어 계속하세요.",
       emptyDesk: "책상에 작업이 없습니다",
       emptyDeskSub: "기록하거나 배정한 작업이 여기에 표시됩니다.",
       emptyArchived: "보관된 작업이 없습니다",
@@ -399,7 +395,6 @@
       cost: "{amount}",
       costAtLeast: "≥{amount}",
       reveal: "폴더 열기",
-      openInAipa: "AIPA에서 열기",
       openConversation: "열기",
       openConversationLabel: "대화 {id} 열기",
       missingFolder: "이 작업의 폴더를 찾을 수 없습니다.",
@@ -453,7 +448,6 @@
     var emptyEl = sh.getElementById("empty");
     var detailEl = sh.getElementById("detail");
     var footNoteEl = sh.getElementById("footNote");
-    var openTasksBtn = sh.getElementById("openTasksBtn");
     var statusEl = sh.getElementById("status");
     var errorEl = sh.getElementById("error");
     var undoEl = sh.getElementById("undo");
@@ -941,7 +935,6 @@
       archiveToggle.setAttribute("aria-label", state.archived ? copy.active : copy.archived);
       archiveToggle.title = state.archived ? copy.active : copy.archived;
       footNoteEl.textContent = copy.readOnly;
-      openTasksBtn.textContent = copy.openTasks;
       filterEl.classList.toggle("has-query", state.query.length > 0);
       if (searchInput.value !== state.query) searchInput.value = state.query;
     }
@@ -1406,8 +1399,9 @@
       }
       detailEl.appendChild(history);
 
-      // The only buttons that leave the panel. Both are hand-offs: AIPA owns
-      // every write, and the folder reveal is a read.
+      // The folder reveal is a read. There is no "open in AIPA" hand-off any
+      // more: every conversation opens through the pet chat surface, and the
+      // static note says so instead of offering a window that will not open.
       var actions = document.createElement("div");
       actions.className = "detail-actions";
       var reveal = document.createElement("button");
@@ -1425,20 +1419,11 @@
           showStatus(copy.folderMissingError, true);
         });
       });
-      var open = document.createElement("button");
-      open.type = "button";
-      open.className = "primary open-in-main";
-      open.textContent = copy.openInAipa;
-      open.addEventListener("click", function (event) {
-        event.preventDefault();
-        if (api && typeof api.openInMain === "function") {
-          // A build without the brief host has no hand-off handler; the
-          // rejection is not something this read-only panel can fix.
-          Promise.resolve(api.openInMain(task.id)).catch(function () { /* no host */ });
-        }
-      });
+      var note = document.createElement("span");
+      note.className = "foot-note";
+      note.textContent = copy.detailReadOnly;
       actions.appendChild(reveal);
-      actions.appendChild(open);
+      actions.appendChild(note);
       detailEl.appendChild(actions);
     }
 
@@ -1963,12 +1948,6 @@
       state.selectedId = "";
       render(false);
       reportHeight();
-    });
-    openTasksBtn.addEventListener("click", function (event) {
-      event.preventDefault();
-      if (api && typeof api.openInMain === "function") {
-        Promise.resolve(api.openInMain("")).catch(function () { /* no host */ });
-      }
     });
     // A real button: Tab reaches it and Enter/Space activate it through the
     // browser's native click, so no new global chord is introduced.

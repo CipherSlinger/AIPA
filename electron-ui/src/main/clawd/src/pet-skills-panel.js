@@ -4,8 +4,8 @@
  * The sixth row of the AIPA pages ring. It paints the same list AIPA's own
  * Skills page paints (`skills:list`) and shows one skill's body through
  * `skills:read`. Both are pure reads: this module and its preload surface have
- * no way to create, change, move or remove a skill — "Manage in AIPA" is the
- * only door out, and it focuses the main window where every write lives.
+ * no way to create, change, move or remove a skill — there is no editor and no
+ * hand-off to a retired main window.
  *
  * It follows the other guests: a shadow tree, the menu's tokens, `data-mode`
  * for light/dark, `hostOptions.reportHeight` for the window, and
@@ -42,7 +42,6 @@
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
-      <button class="ghost" id="manageBtn" type="button">Manage in AIPA</button>
     </footer>
   </div>`;
 
@@ -57,8 +56,7 @@
       filterAll: "All",
       filterPersonal: "Personal",
       filterProject: "Project",
-      readOnly: "Read-only · manage in AIPA",
-      manage: "Manage in AIPA",
+      readOnly: "Read-only",
       personal: "PERSONAL",
       project: "PROJECT",
       emptyTitle: "No skills yet",
@@ -72,7 +70,6 @@
       emptyBody: "This skill has no body.",
       reading: "Reading…",
       readFailed: "Could not read this skill. Try again.",
-      manageFailed: "Could not open AIPA. Try again.",
     },
     zh: {
       eyebrow: "技能",
@@ -84,8 +81,7 @@
       filterAll: "全部",
       filterPersonal: "个人",
       filterProject: "项目",
-      readOnly: "只读 · 在 AIPA 中管理",
-      manage: "在 AIPA 中管理",
+      readOnly: "只读",
       personal: "个人",
       project: "项目",
       emptyTitle: "还没有技能",
@@ -99,7 +95,6 @@
       emptyBody: "这个技能没有正文。",
       reading: "读取中…",
       readFailed: "无法读取技能，请重试。",
-      manageFailed: "无法打开 AIPA，请重试。",
     },
     ko: {
       eyebrow: "스킬",
@@ -111,8 +106,7 @@
       filterAll: "전체",
       filterPersonal: "개인",
       filterProject: "프로젝트",
-      readOnly: "읽기 전용 · AIPA에서 관리",
-      manage: "AIPA에서 관리",
+      readOnly: "읽기 전용",
       personal: "개인",
       project: "프로젝트",
       emptyTitle: "아직 스킬이 없습니다",
@@ -126,7 +120,6 @@
       emptyBody: "이 스킬에는 본문이 없습니다.",
       reading: "읽는 중…",
       readFailed: "스킬을 읽지 못했습니다. 다시 시도하세요.",
-      manageFailed: "AIPA를 열지 못했습니다. 다시 시도하세요.",
     },
   };
 
@@ -151,7 +144,6 @@
     var emptyEl = sh.getElementById("empty");
     var detailEl = sh.getElementById("detail");
     var footNoteEl = sh.getElementById("footNote");
-    var manageBtn = sh.getElementById("manageBtn");
 
     var state = {
       rows: [],
@@ -317,7 +309,6 @@
       }
       footNoteEl.textContent = state.statusText || copy.readOnly;
       footNoteEl.classList.toggle("is-error", state.statusError);
-      manageBtn.textContent = copy.manage;
       filterEl.classList.toggle("has-query", state.query.length > 0);
       if (searchInput.value !== state.query) searchInput.value = state.query;
     }
@@ -695,18 +686,6 @@
         });
       })(scopeButtons[s]);
     }
-    manageBtn.addEventListener("click", function (event) {
-      event.preventDefault();
-      if (api && typeof api.openInMain === "function") {
-        api.openInMain();
-        return;
-      }
-      if (window.petMenuAPI && typeof window.petMenuAPI.choose === "function") {
-        window.petMenuAPI.choose("open-aipa");
-      } else {
-        showStatus(t().manageFailed, true);
-      }
-    });
     listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
 

@@ -8,9 +8,9 @@
  * time, origin, message count, and the last prompt when the row carries one —
  * never a transcript: this module never asks main to load a conversation.
  *
- * "Open in AIPA" is the only door out: the preload sends the menu's existing
- * `session:<id>` action, which main turns into `menu:openSession` on the main
- * window. There is no write channel in this panel or its preload surface.
+ * "Open conversation" is the only door out: the preload sends the existing
+ * `session:<id>` action, which main routes into the pet chat surface. Row
+ * edits (rename, archive, delete, restore) stay on the same narrow bridge.
  *
  * It follows the other guests: a shadow tree, the menu's tokens, `data-mode`
  * for light/dark, `hostOptions.reportHeight` for the window, and
@@ -47,7 +47,6 @@
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
-      <button class="ghost" id="openAipaBtn" type="button">Open AIPA</button>
     </footer>
   </div>`;
 
@@ -58,10 +57,9 @@
       searchPlaceholder: "Search conversations",
       searchLabel: "Search conversations",
       clearSearch: "Clear search",
-      readOnly: "Read-only · opens in AIPA",
-      hint: "Edits save here · opens in AIPA",
-      openAipa: "Open AIPA",
-      openInAipa: "Open in AIPA",
+      readOnly: "Read-only",
+      hint: "Edits save here · open a conversation to continue",
+      openSession: "Open conversation",
       emptyTitle: "No conversations yet",
       emptySub: "Conversations you start in AIPA appear here.",
       archivedEmptyTitle: "No active conversations",
@@ -116,10 +114,9 @@
       searchPlaceholder: "搜索会话",
       searchLabel: "搜索会话",
       clearSearch: "清除搜索",
-      readOnly: "只读 · 在 AIPA 中打开",
-      hint: "修改直接保存 · 在 AIPA 中打开",
-      openAipa: "打开 AIPA",
-      openInAipa: "在 AIPA 中打开",
+      readOnly: "只读",
+      hint: "修改直接保存 · 打开对话继续",
+      openSession: "打开对话",
       emptyTitle: "还没有会话",
       emptySub: "在 AIPA 里开始的会话会出现在这里。",
       archivedEmptyTitle: "没有进行中的会话",
@@ -174,10 +171,9 @@
       searchPlaceholder: "대화 검색",
       searchLabel: "대화 검색",
       clearSearch: "검색 지우기",
-      readOnly: "읽기 전용 · AIPA에서 열기",
-      hint: "편집은 여기에서 저장 · AIPA에서 열기",
-      openAipa: "AIPA 열기",
-      openInAipa: "AIPA에서 열기",
+      readOnly: "읽기 전용",
+      hint: "편집은 여기에서 저장 · 대화를 열어 계속하세요",
+      openSession: "대화 열기",
       emptyTitle: "아직 대화가 없습니다",
       emptySub: "AIPA에서 시작한 대화가 여기에 표시됩니다.",
       archivedEmptyTitle: "진행 중인 대화가 없습니다",
@@ -251,7 +247,6 @@
     var undoTextEl = sh.getElementById("undoText");
     var undoBtn = sh.getElementById("undoBtn");
     var footNoteEl = sh.getElementById("footNote");
-    var openAipaBtn = sh.getElementById("openAipaBtn");
 
     var state = {
       rows: [],
@@ -509,7 +504,6 @@
       searchClear.setAttribute("aria-label", copy.clearSearch);
       searchClear.title = copy.clearSearch;
       paintFoot();
-      openAipaBtn.textContent = copy.openAipa;
       filterEl.classList.toggle("has-query", state.query.length > 0);
       if (searchInput.value !== state.query) searchInput.value = state.query;
 
@@ -1047,7 +1041,7 @@
       var open = document.createElement("button");
       open.type = "button";
       open.className = "primary open-session";
-      open.textContent = copy.openInAipa;
+      open.textContent = copy.openSession;
       open.addEventListener("click", function (event) {
         event.preventDefault();
         if (!api || typeof api.openSession !== "function") {
@@ -1204,20 +1198,6 @@
     undoBtn.addEventListener("click", function (event) {
       event.preventDefault();
       undoOffer();
-    });
-    openAipaBtn.addEventListener("click", function (event) {
-      event.preventDefault();
-      if (api && typeof api.openInMain === "function") {
-        api.openInMain();
-        return;
-      }
-      // The History surface deliberately has no "open AIPA" method: the same
-      // destination is one escape away (the column's second circle). The
-      // footer still works through the page's own action channel if this
-      // module is mounted against an older preload.
-      if (window.petMenuAPI && typeof window.petMenuAPI.choose === "function") {
-        window.petMenuAPI.choose("open-aipa");
-      }
     });
     listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });

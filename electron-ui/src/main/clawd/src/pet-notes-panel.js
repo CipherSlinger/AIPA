@@ -62,7 +62,6 @@
       clearSearch: "Clear search",
       footIdle: "Editable here · changes save automatically",
       footReadOnly: "Read-only bridge · writing is unavailable",
-      openAipa: "Open AIPA",
       emptyTitle: "No notes yet",
       emptySub: "Create one here. Notes save as you type.",
       noMatches: "No matching notes",
@@ -116,7 +115,6 @@
       clearSearch: "清除搜索",
       footIdle: "可在此编辑 · 更改会自动保存",
       footReadOnly: "只读桥接 · 无法写入",
-      openAipa: "打开 AIPA",
       emptyTitle: "还没有笔记",
       emptySub: "可以在这里创建；输入时自动保存。",
       noMatches: "没有匹配的笔记",
@@ -170,7 +168,6 @@
       clearSearch: "검색 지우기",
       footIdle: "여기서 편집 가능 · 변경 사항은 자동 저장됩니다",
       footReadOnly: "읽기 전용 브리지 · 쓰기 불가",
-      openAipa: "AIPA 열기",
       emptyTitle: "아직 노트가 없습니다",
       emptySub: "여기서 만드세요. 입력하는 대로 저장됩니다.",
       noMatches: "일치하는 노트가 없습니다",
@@ -610,9 +607,10 @@
         newBtn.hidden = state.view === "detail";
         newBtn.disabled = false;
       } else {
-        newBtn.textContent = copy.openAipa;
-        newBtn.hidden = state.view === "detail";
-        newBtn.disabled = !(api && typeof api.openInMain === "function");
+        // A read-only host has nowhere to hand the create gesture: hide it
+        // rather than offering a button that would do nothing.
+        newBtn.hidden = true;
+        newBtn.disabled = true;
       }
       paintStatus();
     }
@@ -1131,10 +1129,7 @@
     });
     newBtn.addEventListener("click", function (event) {
       event.preventDefault();
-      if (!editable) {
-        if (api && typeof api.openInMain === "function") api.openInMain();
-        return;
-      }
+      if (!editable) return;
       createNote();
     });
     listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });

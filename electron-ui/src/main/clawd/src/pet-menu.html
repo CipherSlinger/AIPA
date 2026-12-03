@@ -1143,9 +1143,9 @@ body { position: relative; }
         return window.PetWorkflowsPanel.mount(host, hostApi);
       },
     },
-    // A read-only summary of the app's own settings, so a user can confirm the
-    // engine, model, folder, key presence and version without opening the
-    // settings window. Editing stays there; the footer hands off.
+    // The app's own settings, editable here. The surface window is the product
+    // path; this slot mount survives only behind HOST_PANELS_IN_SLOT for
+    // rollback, and it no longer hands anything to a window.
     settings: {
       id: "settings",
       mount: function (host, hostApi) {
@@ -1157,7 +1157,6 @@ body { position: relative; }
             }
             return window.settingsPanelAPI.load();
           },
-          openInMain: function () { dismiss("settings"); },
         });
         return window.PetSettingsPanel.mount(host, bridged);
       },
@@ -2411,14 +2410,13 @@ body { position: relative; }
       enterSessions();
       return;
     }
-    // Contract AA: the rows behind the sixth circle. All are hosted read-only
-    // panels; if a module failed to load, hand off to AIPA rather than leaving
-    // a row that does nothing.
-    // Contract AD: the one interactive page. A missing module falls back to
-    // AIPA's own chat, never to a dead row.
+    // The rows behind the sixth circle each own a surface window. If a module
+    // failed to load, close the menu — there is no React window to hand off to
+    // any more, and a row that does nothing is worse than no row.
+    // Contract AD: the one interactive page, chat, is a surface too.
     if (btn.dataset.action === "chat-panel" && view === "pages") {
       if (requestSurface("chat")) return;
-      dismiss("open-aipa");
+      dismiss(null);
       return;
     }
     if (btn.dataset.action === "history-panel" && view === "pages") {
@@ -2428,32 +2426,32 @@ body { position: relative; }
     }
     if (btn.dataset.action === "memory-panel" && view === "pages") {
       if (requestSurface("memory")) return;
-      dismiss("open-aipa");
+      dismiss(null);
       return;
     }
     if (btn.dataset.action === "archive-panel" && view === "pages") {
       if (requestSurface("archive")) return;
-      dismiss("open-aipa");
+      dismiss(null);
       return;
     }
     if (btn.dataset.action === "notes-panel" && view === "pages") {
       if (requestSurface("notes")) return;
-      dismiss("open-aipa");
+      dismiss(null);
       return;
     }
     if (btn.dataset.action === "run-panel" && view === "pages") {
       if (requestSurface("runs")) return;
-      dismiss("open-aipa");
+      dismiss(null);
       return;
     }
     if (btn.dataset.action === "skills-panel" && view === "pages") {
       if (requestSurface("skills")) return;
-      dismiss("open-aipa");
+      dismiss(null);
       return;
     }
     if (btn.dataset.action === "workflows-panel" && view === "pages") {
       if (requestSurface("workflows")) return;
-      dismiss("open-aipa");
+      dismiss(null);
       return;
     }
     // The Work Calendar is a whole plugin. `<plugin id>` is the factory's

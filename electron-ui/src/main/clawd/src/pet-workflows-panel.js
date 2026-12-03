@@ -72,8 +72,6 @@
       clearSearch: "Clear search",
       readOnly: "Read-only bridge · open AIPA to edit",
       footIdle: "Editable here",
-      openAipa: "Open AIPA",
-      editFailed: "Could not open AIPA. Try again.",
       back: "Back",
       cancel: "Cancel",
       confirm: "Confirm",
@@ -182,8 +180,6 @@
       clearSearch: "清除搜索",
       readOnly: "只读桥接 · 打开 AIPA 编辑",
       footIdle: "可在此编辑",
-      openAipa: "打开 AIPA",
-      editFailed: "无法打开 AIPA，请重试。",
       back: "返回",
       cancel: "取消",
       confirm: "确认",
@@ -292,8 +288,6 @@
       clearSearch: "검색 지우기",
       readOnly: "읽기 전용 브리지 · AIPA에서 편집",
       footIdle: "여기서 편집 가능",
-      openAipa: "AIPA 열기",
-      editFailed: "AIPA를 열지 못했습니다. 다시 시도하세요.",
       back: "뒤로",
       cancel: "취소",
       confirm: "확인",
@@ -816,9 +810,10 @@
       undoBtn.textContent = copy.undo;
       undoBtn.hidden = !editable || !state.undo || state.view === "editor";
       if (!editable) {
-        newBtn.textContent = copy.openAipa;
-        newBtn.hidden = false;
-        newBtn.disabled = false;
+        // A read-only host has nowhere to hand the create gesture: hide it
+        // rather than offering a button that would do nothing.
+        newBtn.hidden = true;
+        newBtn.disabled = true;
         trashBtn.hidden = true;
       } else {
         newBtn.textContent = copy.newWorkflow;
@@ -2059,11 +2054,7 @@
     }
     newBtn.addEventListener("click", function (event) {
       event.preventDefault();
-      if (!editable) {
-        if (api && typeof api.openInMain === "function") api.openInMain();
-        else setNotice(t().editFailed, true);
-        return;
-      }
+      if (!editable) return;
       if (state.workflows.length >= MAX_WORKFLOWS) {
         setNotice(t().limitReached, true);
         return;

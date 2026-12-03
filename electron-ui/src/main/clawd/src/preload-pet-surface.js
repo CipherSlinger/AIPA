@@ -11,11 +11,12 @@
  *   - "close the surface" goes to `pet-surface-close`, so the panel's own
  *     close really closes the window.
  *
- * Hand-offs (Open AIPA, open a conversation, the settings footer) travel over
- * `pet-surface-action` as one action id, which main routes through the same
- * factory table the menu uses. No panel gets a broader bridge than it has
- * today: every `load`, `save`, `action`, `copy` and `respond*` channel keeps
- * its existing shape and narrow validation.
+ * Hand-offs that still have a destination (open a conversation, the Settings
+ * footer's pet-settings window) travel over `pet-surface-action` as one action
+ * id, which main routes through the same factory table the menu uses. There is
+ * deliberately no `openInMain`: the React window is retired. No panel gets a
+ * broader bridge than it has today: every `load`, `save`, `action`, `copy` and
+ * `respond*` channel keeps its existing shape and narrow validation.
  *
  * The page itself uses `petSurfaceAPI` for the show payload, the ready
  * handshake, height reports and close. That is page infrastructure, not a
@@ -152,13 +153,6 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
       else if (typeof action.dueOn === "string") out.dueOn = action.dueOn;
     }
     return ipcRenderer.invoke("task-brief:action", out);
-  },
-  openInMain: (taskId) => {
-    var id = typeof taskId === "string" ? taskId : "";
-    return ipcRenderer.invoke(
-      "task-brief:action",
-      id ? { type: "open", id: id } : { type: "open-tasks" },
-    );
   },
   openConversation: (sessionId) => {
     var id = typeof sessionId === "string" ? sessionId : "";
@@ -429,10 +423,6 @@ contextBridge.exposeInMainWorld("archivePanelAPI", {
     var id = typeof sessionId === "string" ? sessionId : "";
     if (!/^[A-Za-z0-9_-]+$/.test(id)) return false;
     ipcRenderer.send("pet-surface-action", "session:" + id);
-    return true;
-  },
-  openInMain: () => {
-    ipcRenderer.send("pet-surface-action", "open-aipa");
     return true;
   },
 });
@@ -838,13 +828,9 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
   },
 
   onUpdate: (cb) => subscribe("pet-menu-runs-updated", cb),
-  openInMain: () => {
-    ipcRenderer.send("pet-surface-action", "open-aipa");
-    return true;
-  },
 });
 
-// Skills. Same read-only pair; the editor stays in AIPA.
+// Skills. Same read-only pair; there is no editor in this surface.
 contextBridge.exposeInMainWorld("skillsPanelAPI", {
   list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
     return Array.isArray(rows) ? rows : [];
@@ -865,10 +851,6 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
     }).catch(function () {
       return { ok: false, error: "read_failed" };
     });
-  },
-  openInMain: () => {
-    ipcRenderer.send("pet-surface-action", "open-aipa");
-    return true;
   },
 });
 
@@ -1087,10 +1069,6 @@ contextBridge.exposeInMainWorld("workflowsPanelAPI", {
         return { ok: false, error: "write_failed" };
       });
   },
-  openInMain: () => {
-    ipcRenderer.send("pet-surface-action", "open-aipa");
-    return true;
-  },
 });
 
 // Organisation. With the React main window retired, the pet surface is the
@@ -1211,10 +1189,6 @@ contextBridge.exposeInMainWorld("petChatAPI", {
       payload.feedback = record.feedback.trim().slice(0, 2000);
     }
     return ipcRenderer.invoke("cli:respondPlanApproval", payload);
-  },
-  openInMain: () => {
-    ipcRenderer.send("pet-surface-action", "open-aipa");
-    return true;
   },
 });
 

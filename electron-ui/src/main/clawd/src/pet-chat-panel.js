@@ -66,7 +66,6 @@
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
-      <button class="ghost" id="openAipaBtn" type="button">Open AIPA</button>
     </footer>
   </div>`;
 
@@ -81,19 +80,18 @@
       stop: "Stop",
       stopping: "Stopping…",
       composerHint: "Enter to send · Shift+Enter for a new line",
-      readOnly: "Talk & answer · results and diffs are read-only · edit in AIPA",
-      openAipa: "Open AIPA",
+      readOnly: "Talk & answer · results and diffs are read-only",
+      cannotAnswerHere: "This request can't be answered here.",
       emptyTitle: "Start a conversation",
-      emptySub: "The turn runs in AIPA's own conversation, so it is here when you open the app.",
+      emptySub: "The turn runs in AIPA's own conversation, so it is here when you reopen this panel.",
       loading: "Loading the conversation…",
       loadFailed: "Could not load the conversation.",
       sendFailed: "The turn could not start.",
       turnFailed: "The turn failed.",
       stopped: "Stopped.",
       connectionClosed: "The engine connection closed.",
-      answerInAipa: "Answer in AIPA",
-      engineUnavailable: "No signed-in engine. Open AIPA to sign in.",
-      engineProbeFailed: "Could not check the engine. Open AIPA.",
+      engineUnavailable: "No signed-in engine. Add a key in Settings.",
+      engineProbeFailed: "Could not check the engine. Open Settings.",
       runningTool: "running {name}",
       usedTool: "used {name}",
       you: "YOU",
@@ -103,7 +101,7 @@
       deny: "Deny",
       permissionNeeded: "PERMISSION",
       permissionDetail: "This turn needs your approval to continue.",
-      alwaysAllowHint: "Approves this request now; standing rules are managed in AIPA.",
+      alwaysAllowHint: "Approves this request now; standing rules are managed in Settings.",
       questionNeeded: "QUESTION · {name}",
       planNeeded: "PLAN APPROVAL",
       planFrom: "From {name}",
@@ -132,7 +130,7 @@
       answerFailed: "The answer could not be sent.",
       answerFirst: "Answer the request above to continue",
       answersNeeded: "{n} requests are waiting for an answer",
-      openUrlHint: "Open this link in AIPA to finish the sign-in.",
+      openUrlHint: "Open this link in your browser to finish the sign-in.",
       showAllLines: "Show all {n} lines",
       showLess: "Show less",
       showResult: "Show result",
@@ -157,19 +155,18 @@
       stop: "停止",
       stopping: "正在停止…",
       composerHint: "Enter 发送 · Shift+Enter 换行",
-      readOnly: "对话与回答 · 结果与差异只读 · 修改请在 AIPA",
-      openAipa: "打开 AIPA",
+      readOnly: "对话与回答 · 结果与差异只读",
+      cannotAnswerHere: "此请求无法在这里回答。",
       emptyTitle: "开始一段对话",
-      emptySub: "这一轮在 AIPA 自己的会话里运行，打开应用时也会在这里。",
+      emptySub: "这一轮在 AIPA 自己的会话里运行，重新打开面板时也会在这里。",
       loading: "正在载入会话…",
       loadFailed: "无法载入会话。",
       sendFailed: "这一轮没能开始。",
       turnFailed: "这一轮失败了。",
       stopped: "已停止。",
       connectionClosed: "引擎连接已断开。",
-      answerInAipa: "在 AIPA 中回答",
-      engineUnavailable: "没有已登录的引擎。请在 AIPA 中登录。",
-      engineProbeFailed: "无法检查引擎。请打开 AIPA。",
+      engineUnavailable: "没有已登录的引擎。请在设置中添加密钥。",
+      engineProbeFailed: "无法检查引擎。请打开设置。",
       runningTool: "正在运行 {name}",
       usedTool: "已使用 {name}",
       you: "你",
@@ -179,7 +176,7 @@
       deny: "拒绝",
       permissionNeeded: "需要授权",
       permissionDetail: "这一轮需要你确认后才能继续。",
-      alwaysAllowHint: "仅批准本次请求；永久规则请在 AIPA 中管理。",
+      alwaysAllowHint: "仅批准本次请求；永久规则请在设置中管理。",
       questionNeeded: "提问 · {name}",
       planNeeded: "需要批准计划",
       planFrom: "来自 {name}",
@@ -208,7 +205,7 @@
       answerFailed: "回答未能送达。",
       answerFirst: "先回答上面的请求再继续",
       answersNeeded: "还有 {n} 个请求等待回答",
-      openUrlHint: "请在 AIPA 中打开下面的链接完成登录。",
+      openUrlHint: "请在浏览器中打开下面的链接完成登录。",
       showAllLines: "展开全部 {n} 行",
       showLess: "收起",
       showResult: "展开结果",
@@ -233,19 +230,18 @@
       stop: "중지",
       stopping: "중지 중…",
       composerHint: "Enter 전송 · Shift+Enter 줄바꿈",
-      readOnly: "대화와 응답 · 결과와 변경은 읽기 전용 · 편집은 AIPA에서",
-      openAipa: "AIPA 열기",
+      readOnly: "대화와 응답 · 결과와 변경은 읽기 전용",
+      cannotAnswerHere: "이 요청은 여기에서 답할 수 없습니다.",
       emptyTitle: "대화를 시작하세요",
-      emptySub: "턴은 AIPA의 대화에서 실행되므로 앱을 열 때도 여기에 있습니다.",
+      emptySub: "턴은 AIPA의 대화에서 실행되므로 이 패널을 다시 열 때도 여기에 있습니다.",
       loading: "대화를 불러오는 중…",
       loadFailed: "대화를 불러오지 못했습니다.",
       sendFailed: "턴을 시작하지 못했습니다.",
       turnFailed: "턴이 실패했습니다.",
       stopped: "중지됨.",
       connectionClosed: "엔진 연결이 종료되었습니다.",
-      answerInAipa: "AIPA에서 답하기",
-      engineUnavailable: "로그인된 엔진이 없습니다. AIPA에서 로그인하세요.",
-      engineProbeFailed: "엔진을 확인하지 못했습니다. AIPA를 여세요.",
+      engineUnavailable: "로그인된 엔진이 없습니다. 설정에서 키를 추가하세요.",
+      engineProbeFailed: "엔진을 확인하지 못했습니다. 설정을 여세요.",
       runningTool: "실행 중 {name}",
       usedTool: "사용함 {name}",
       you: "나",
@@ -255,7 +251,7 @@
       deny: "거부",
       permissionNeeded: "권한 승인 필요",
       permissionDetail: "계속하려면 승인이 필요합니다.",
-      alwaysAllowHint: "이번 요청만 승인합니다. 상시 규칙은 AIPA에서 관리합니다.",
+      alwaysAllowHint: "이번 요청만 승인합니다. 상시 규칙은 설정에서 관리합니다.",
       questionNeeded: "질문 · {name}",
       planNeeded: "계획 승인 필요",
       planFrom: "보낸 곳: {name}",
@@ -284,7 +280,7 @@
       answerFailed: "답변을 보내지 못했습니다.",
       answerFirst: "계속하려면 위 요청에 먼저 답하세요",
       answersNeeded: "보내기 전에 {n}개의 답변이 필요합니다",
-      openUrlHint: "로그인을 마치려면 AIPA에서 아래 링크를 여세요.",
+      openUrlHint: "로그인을 마치려면 브라우저에서 아래 링크를 여세요.",
       showAllLines: "전체 {n}줄 보기",
       showLess: "접기",
       showResult: "결과 펼치기",
@@ -341,7 +337,6 @@
     var composerHint = sh.getElementById("composerHint");
     var composerCount = sh.getElementById("composerCount");
     var footNote = sh.getElementById("footNote");
-    var openAipaBtn = sh.getElementById("openAipaBtn");
 
     var state = {
       closing: false,
@@ -1195,7 +1190,7 @@
       }, status, label);
     }
     function answerHandoff(actions) {
-      actions.appendChild(makeButton("answer-btn", t().answerInAipa, openAipa));
+      actions.appendChild(make("div", "answer-sub", t().cannotAnswerHere));
     }
 
     // ── Permission card ────────────────────────────────────────────────────────
@@ -1717,7 +1712,6 @@
         var url = typeof payload.url === "string" ? payload.url : "";
         if (url) body.appendChild(make("pre", "answer-target", clipText(url, 1200)));
         body.appendChild(make("div", "answer-sub", t().openUrlHint));
-        actions.appendChild(makeButton("answer-btn", t().openAipa, openAipa));
         actions.appendChild(makeButton("answer-btn", t().submit, function () {
           answerElicitation(request, { action: "accept", content: {} }, "accepted", t().answeredAccepted);
         }));
@@ -2075,7 +2069,6 @@
       sendBtn.textContent = copy.send;
       stopBtn.textContent = state.stopping ? copy.stopping : copy.stop;
       footNote.textContent = copy.readOnly;
-      openAipaBtn.textContent = copy.openAipa;
       showEmpty();
     }
     function updateComposer() {
@@ -2107,16 +2100,6 @@
       if (!state.booted || !engineAvailable()) { focusPanel(); return; }
       try { input.focus({ preventScroll: true }); } catch (err) { focusPanel(); }
     }
-    function openAipa() {
-      if (api && typeof api.openInMain === "function") {
-        api.openInMain();
-        return;
-      }
-      if (window.petMenuAPI && typeof window.petMenuAPI.choose === "function") {
-        window.petMenuAPI.choose("open-aipa");
-      }
-    }
-
     // ── Sending ────────────────────────────────────────────────────────────────
     function sendPrompt() {
       if (state.closing) return;
@@ -2402,10 +2385,6 @@
     newSessionBtn.addEventListener("click", function (event) {
       event.preventDefault();
       newSession();
-    });
-    openAipaBtn.addEventListener("click", function (event) {
-      event.preventDefault();
-      openAipa();
     });
     // Follow the tail until the user scrolls up. Programmatic scrolls set a
     // flag first so they never count as the user leaving the bottom.

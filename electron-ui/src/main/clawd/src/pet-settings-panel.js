@@ -78,7 +78,6 @@
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote" aria-live="polite"></span>
-      <button class="ghost" id="openAipaBtn" type="button">More settings in AIPA</button>
     </footer>
   </div>`;
 
@@ -100,8 +99,7 @@
       version: "Version",
       appVersion: "App version",
       missing: "—",
-      moreNote: "Everything else lives in AIPA",
-      openSettings: "More settings in AIPA",
+      moreNote: "Changes save as you apply them",
       loadFailed: "Could not read settings.",
       saved: "Saved",
       saveFailed: "Could not save.",
@@ -237,8 +235,7 @@
       version: "版本",
       appVersion: "应用版本",
       missing: "—",
-      moreNote: "其余设置请在 AIPA 中调整",
-      openSettings: "更多设置请在 AIPA 中调整",
+      moreNote: "应用后立即保存",
       loadFailed: "无法读取设置。",
       saved: "已保存",
       saveFailed: "保存失败。",
@@ -374,8 +371,7 @@
       version: "버전",
       appVersion: "앱 버전",
       missing: "—",
-      moreNote: "나머지 설정은 AIPA에 있습니다",
-      openSettings: "AIPA에서 더 많은 설정",
+      moreNote: "적용하면 바로 저장됩니다",
       loadFailed: "설정을 읽지 못했습니다.",
       saved: "저장됨",
       saveFailed: "저장하지 못했습니다.",
@@ -540,7 +536,6 @@
     var bodyEl = sh.getElementById("body");
     var sectionsEl = sh.getElementById("sections");
     var footNoteEl = sh.getElementById("footNote");
-    var openAipaBtn = sh.getElementById("openAipaBtn");
     var scrimEl = sh.getElementById("scrim");
     var dialogEl = sh.getElementById("dialog");
     var dialogTitleEl = sh.getElementById("dialogTitle");
@@ -796,9 +791,9 @@
 
     // ── Bridge ───────────────────────────────────────────────────────────────
     // Writes live on the preload's `settingsPanelAPI`, not on the hosting page:
-    // the surface page owns `load`/`openInMain`, while the write bridge is the
-    // same one the menu exposes. A missing bridge degrades to a read-only
-    // summary rather than throwing.
+    // the surface page owns `load`, while the write bridge is the same one the
+    // menu exposes. A missing bridge degrades to a read-only summary rather
+    // than throwing.
     function bridge() {
       var candidate = window.settingsPanelAPI;
       return candidate && typeof candidate === "object" ? candidate : null;
@@ -1070,7 +1065,6 @@
         : (state.note || copy.moreNote);
       footNoteEl.classList.toggle("is-error", state.failed || state.noteTone === "error");
       footNoteEl.classList.toggle("is-ok", !state.failed && state.noteTone === "ok");
-      openAipaBtn.textContent = copy.openSettings;
     }
 
     function makeSection(title, index) {
@@ -2867,11 +2861,6 @@
     }
 
     // ── Events ───────────────────────────────────────────────────────────────
-    openAipaBtn.addEventListener("click", function (event) {
-      event.preventDefault();
-      if (hostApi && typeof hostApi.openInMain === "function") hostApi.openInMain();
-    });
-
     dialogCancelEl.addEventListener("click", function (event) {
       event.preventDefault();
       closeDialog();
