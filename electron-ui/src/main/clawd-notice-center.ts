@@ -1184,12 +1184,31 @@ export function isClawdNoticeCenterOpen(): boolean {
 }
 
 /**
+ * Is a notice-log surface alive at all — not necessarily on screen yet? The
+ * standalone window is created hidden and only revealed after the page reports
+ * its first measured height, and a hosted panel lives in the menu. A refresh
+ * during either gap must still reach the page: `webContents.send` works before
+ * reveal, and dropping it here is what made a notice announced while the log
+ * was opening invisible until some later repaint.
+ */
+function hasLiveNoticeSurface(): boolean {
+  if (noticeWin && !noticeWin.isDestroyed()) return true
+  return !!noticeHost && !noticeHost.webContents.isDestroyed()
+}
+
+/**
  * Re-render an open notice centre after the history changed underneath it — a
  * bubble that announced something while the log was already on screen. A
  * closed window pays nothing, so callers need no "is it open" check.
+ *
+ * "Open" deliberately means the surface exists, not that it is visible yet:
+ * the window exists from `openClawdNoticeCenter` through its reveal, and a
+ * notice recorded in that window would otherwise be painted from a payload
+ * that predates it. The hosted panel has the same rule — it is never
+ * `noticeWin`, so the old visibility check used to skip it entirely.
  */
 export function refreshClawdNoticeCenter(): void {
-  if (!isOpen()) return
+  if (!hasLiveNoticeSurface()) return
   emitUpdate()
 }
 
