@@ -593,14 +593,16 @@ opens in its own window beside it. These are real captures of the built app.
 ### 🪟 The app itself moves into the pet
 
 AIPA no longer asks the user to keep a full application window open to reach its
-own pages. A sixth circle in the column — **AIPA Pages** — opens a ring of the
+own pages. The **AIPA Pages** circle — the last in the column — opens a ring of the
 application's surfaces. The ring is a **menu**: choosing a row opens that surface
 in **its own window**, drawn in the same language as the ring — the same plate,
 the same hairline and inner highlight, a quiet row on top carrying the surface's
 glyph and a close, with that row as the drag handle. Windows are 550 wide, take
-their height from their content, tile beside the pet with an even gap, and can be
-open side by side, so a conversation and the desk it is about can sit next to each
-other. The surfaces are:
+their height from their content, and open **centred on the work area** of the
+display the pet is on; the first lands exactly in the middle, later ones peek a
+step down and to the right so a stack stays distinguishable, and can sit open
+side by side, so a conversation and the desk it is about can share the screen.
+The surfaces are:
 
 - **Chat** — the only interactive one. It sends through the same bridge, the same
   key pool and the same persisted conversation the main window uses, streams the
@@ -657,7 +659,12 @@ other. The surfaces are:
   keeps the stored key and its model list byte-for-byte — and **permissions**
   (allow/deny/ask rules, default mode, additional directories, allowed-folder
   removal), where every write carries only `permissions` and all other CLI
-  settings survive unchanged.
+  settings survive unchanged. The same page manages **plugins** (enable,
+  uninstall, install from a folder chosen in the OS dialog or by npm package
+  name, then reload the sidebar plugins and confirm against the list), **MCP
+  servers** (add/enable/remove/reload; environment and header values never
+  cross the bridge — only their key names are shown), and **text snippets**
+  (`::keyword` expansions, validated as one document).
 
 Every one of these was built on the same seam: one registry entry, one Shadow-DOM
 module, one narrow preload surface. None of them writes. Opening, editing and
