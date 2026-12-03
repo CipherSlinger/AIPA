@@ -6,6 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Never use co-author-by line while git commit
 - Update `README.md` and `README_EN.md` for every important commit
 - After every code change, run `npm run check` (from `electron-ui/`) to catch TypeScript and ESLint errors. Fix all errors before committing. Do not commit broken code.
+- **Build every target the change touches — prefer `npm run build` over individual targets.** `main`, `preload` and `renderer` are separate compilations: a change to `src/preload/index.ts` that is not followed by `npm run build:preload` leaves the running app on the old bridge, and anything reading the new API silently falls back instead of failing. This has already cost one round (the org-data migration appeared not to run because the preload was stale).
 - **Bump the plugin version for every change under `src/main/plugins/builtin/`.** Bundled plugins are copied into `~/.aipa/plugins` only when their `plugin.json` version is strictly greater than the installed one (`default-plugins.ts` → `ensureBundledPlugins`). Without a bump the app keeps running the old copy and the change looks like it did nothing.
 
 ## Working Style
