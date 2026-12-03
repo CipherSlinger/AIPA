@@ -317,15 +317,229 @@ contextBridge.exposeInMainWorld("notesPanelAPI", {
   },
 });
 
-// Run activity. Same two reads and the same push signal the menu retargeted.
+// Automations (formerly Run activity). Reads the same two channels the menu
+// retargets and the same push signal, plus the job catalogue reads the editor
+// needs (`prefs:get('workflows')`, `skills:list`). Every write is one of the
+// automation handlers that already exists — no new channel and no arbitrary
+// channel name: each method below names its channel literally.
+//
+// Validation happens here, before IPC. A value that is not the shape the
+// handler accepts is refused with `{ ok:false, error:'invalid_request' }`
+// rather than being coerced into a store write: bounded strings, the three
+// known trigger kinds, the three action kinds, the two skill roots and strict
+// booleans. The panel also validates for the user's sake; this is the second
+// gate and the one an injected page cannot skip. No key material is read or
+// written by any method here.
+var RUN_PANEL_MAX = {
+  id: 200,
+  name: 80,
+  prompt: 4000,
+  path: 2048,
+  cron: 120,
+  skillDir: 256,
+  workflowId: 200,
+};
+
+function runPanelString(value, max) {
+  if (typeof value !== "string") return null;
+  var text = value.trim();
+  if (!text || text.length > max) return null;
+  return text;
+}
+
+function runPanelOptionalString(value, max) {
+  if (value === undefined || value === null || value === "") return "";
+  return runPanelString(value, max);
+}
+
+function runPanelTrigger(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (raw.kind === "cron") {
+    var expr = runPanelString(raw.expr, RUN_PANEL_MAX.cron);
+    return expr ? { kind: "cron", expr: expr } : null;
+  }
+  if (raw.kind === "interval") {
+    if (typeof raw.minutes !== "number" || !isFinite(raw.minutes) ||
+      Math.floor(raw.minutes) !== raw.minutes || raw.minutes < 1 || raw.minutes > 10080) return null;
+    return { kind: "interval", minutes: raw.minutes };
+  }
+  if (raw.kind === "watch") {
+    var watchPath = runPanelString(raw.path, RUN_PANEL_MAX.path);
+    if (!watchPath) return null;
+    if (raw.recursive !== undefined && typeof raw.recursive !== "boolean") return null;
+    var debounce = raw.debounceMinutes === undefined ? 5 : raw.debounceMinutes;
+    if (typeof debounce !== "number" || !isFinite(debounce) ||
+      Math.floor(debounce) !== debounce || debounce < 1 || debounce > 1440) return null;
+    return {
+      kind: "watch",
+      path: watchPath,
+      recursive: raw.recursive !== false,
+      debounceMinutes: debounce,
+    };
+  }
+  return null;
+}
+
+function runPanelAction(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (raw.kind === "workflow") {
+    var workflowId = runPanelString(raw.workflowId, RUN_PANEL_MAX.workflowId);
+    return workflowId ? { kind: "workflow", workflowId: workflowId } : null;
+  }
+  if (raw.kind === "prompt") {
+    var prompt = runPanelString(raw.prompt, RUN_PANEL_MAX.prompt);
+    if (!prompt) return null;
+    var cwd = runPanelOptionalString(raw.cwd, RUN_PANEL_MAX.path);
+    return cwd ? { kind: "prompt", prompt: prompt, cwd: cwd } : { kind: "prompt", prompt: prompt };
+  }
+  if (raw.kind === "skill") {
+    if (raw.skillSource !== "personal" && raw.skillSource !== "project") return null;
+    // '' is the documented identity of a root-level SKILL.md, so an empty dir
+    // is a real choice rather than a missing value.
+    if (typeof raw.skillDir !== "string" || raw.skillDir.length > RUN_PANEL_MAX.skillDir) return null;
+    return { kind: "skill", skillSource: raw.skillSource, skillDir: raw.skillDir.trim() };
+  }
+  return null;
+}
+
+function runPanelInput(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  var name = runPanelString(raw.name, RUN_PANEL_MAX.name);
+  var trigger = runPanelTrigger(raw.trigger);
+  var action = runPanelAction(raw.action);
+  if (!name || !trigger || !action) return null;
+  // Every flag, when present, must be a real boolean; absence is the default
+  // (on / off / catch up). A string like "false" must not be read as truthy.
+  if (raw.enabled !== undefined && typeof raw.enabled !== "boolean") return null;
+  if (raw.quietOnSuccess !== undefined && typeof raw.quietOnSuccess !== "boolean") return null;
+  if (raw.retryOnFailure !== undefined && typeof raw.retryOnFailure !== "boolean") return null;
+  if (raw.missedRunPolicy !== undefined && raw.missedRunPolicy !== "run" && raw.missedRunPolicy !== "skip") {
+    return null;
+  }
+  // A malformed limit is refused, never dropped: dropping it on an edit would
+  // silently remove the user's spend rail.
+  if (raw.dailyCostLimitUsd !== undefined &&
+    (typeof raw.dailyCostLimitUsd !== "number" || !isFinite(raw.dailyCostLimitUsd) || raw.dailyCostLimitUsd <= 0)) {
+    return null;
+  }
+  var input = {
+    name: name,
+    enabled: raw.enabled !== false,
+    trigger: trigger,
+    action: action,
+  };
+  if (raw.quietOnSuccess === true) input.quietOnSuccess = true;
+  if (raw.retryOnFailure === true) input.retryOnFailure = true;
+  if (raw.missedRunPolicy === "skip") input.missedRunPolicy = "skip";
+  if (typeof raw.dailyCostLimitUsd === "number" && isFinite(raw.dailyCostLimitUsd) && raw.dailyCostLimitUsd > 0) {
+    input.dailyCostLimitUsd = raw.dailyCostLimitUsd;
+  }
+  return input;
+}
+
+function runPanelId(value) {
+  return runPanelString(value, RUN_PANEL_MAX.id);
+}
+
+function runPanelInvalid() {
+  return Promise.resolve({ ok: false, error: "invalid_request" });
+}
+
 contextBridge.exposeInMainWorld("runPanelAPI", {
+  // Read: jobs, limits, and the held approvals (same list call).
   loadJobs: () => ipcRenderer.invoke("automation:list").then(function (listed) {
     var jobs = listed && Array.isArray(listed.jobs) ? listed.jobs : [];
-    return { jobs: jobs, limits: listed && listed.limits ? listed.limits : null };
+    var approvals = listed && Array.isArray(listed.approvals) ? listed.approvals : [];
+    return {
+      jobs: jobs,
+      limits: listed && listed.limits ? listed.limits : null,
+      approvals: approvals,
+    };
   }).catch(function () {
-    return { jobs: [], limits: null };
+    // null, not an empty payload: an unreadable store must not be painted as
+    // "no jobs" / "nothing waiting".
+    return null;
   }),
   loadRunActivity: () => ipcRenderer.invoke("automation:runActivity"),
+  loadWorkflows: () => ipcRenderer.invoke("prefs:get", "workflows").then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () { return []; }),
+  // Skills are scanned from the app working directory, exactly as the React
+  // editor does. A missing preference is the personal root only.
+  loadSkills: () => ipcRenderer.invoke("prefs:get", "workingDir").then(function (dir) {
+    return ipcRenderer.invoke("skills:list", typeof dir === "string" && dir ? dir : undefined);
+  }).then(function (rows) {
+    return Array.isArray(rows) ? rows : [];
+  }).catch(function () { return []; }),
+  loadTrash: () => ipcRenderer.invoke("automation:trash:list").then(function (result) {
+    if (!result || typeof result !== "object") return { ok: false, code: "write_failed" };
+    return result;
+  }).catch(function () { return { ok: false, code: "write_failed" }; }),
+
+  // Read-only schedule preview for the form's trigger sentence.
+  previewTrigger: (trigger) => {
+    var normalized = runPanelTrigger(trigger);
+    if (!normalized) return Promise.resolve({ ok: false, error: "trigger_invalid" });
+    return ipcRenderer.invoke("automation:preview", normalized);
+  },
+
+  createJob: (input) => {
+    var normalized = runPanelInput(input);
+    return normalized ? ipcRenderer.invoke("automation:create", normalized) : runPanelInvalid();
+  },
+  updateJob: (id, input) => {
+    var jobId = runPanelId(id);
+    var normalized = runPanelInput(input);
+    return jobId && normalized ? ipcRenderer.invoke("automation:update", jobId, normalized) : runPanelInvalid();
+  },
+  cloneJob: (id) => {
+    var jobId = runPanelId(id);
+    return jobId ? ipcRenderer.invoke("automation:clone", { id: jobId }) : runPanelInvalid();
+  },
+  deleteJob: (id) => {
+    var jobId = runPanelId(id);
+    return jobId ? ipcRenderer.invoke("automation:delete", jobId) : runPanelInvalid();
+  },
+  restoreTrash: (id) => {
+    var trashId = runPanelId(id);
+    return trashId ? ipcRenderer.invoke("automation:trash:restore", trashId) : runPanelInvalid();
+  },
+  removeTrash: (id) => {
+    var trashId = runPanelId(id);
+    return trashId ? ipcRenderer.invoke("automation:trash:remove", trashId) : runPanelInvalid();
+  },
+  setEnabled: (id, enabled) => {
+    var jobId = runPanelId(id);
+    if (!jobId || typeof enabled !== "boolean") return runPanelInvalid();
+    return ipcRenderer.invoke("automation:setEnabled", jobId, enabled);
+  },
+  runNow: (id) => {
+    var jobId = runPanelId(id);
+    return jobId ? ipcRenderer.invoke("automation:runNow", jobId) : runPanelInvalid();
+  },
+  setPausedAll: (paused) => {
+    if (typeof paused !== "boolean") return runPanelInvalid();
+    return ipcRenderer.invoke("automation:setPausedAll", paused);
+  },
+  setGlobalBudget: (limitUsd) => {
+    if (limitUsd !== null && (typeof limitUsd !== "number" || !isFinite(limitUsd) || limitUsd <= 0)) {
+      return runPanelInvalid();
+    }
+    return ipcRenderer.invoke("automation:setGlobalBudget", limitUsd);
+  },
+  // Names job and request; the handler already refuses anything else. There is
+  // deliberately no per-job or "always allow" method.
+  respondApproval: (jobId, requestId, approved) => {
+    var job = runPanelId(jobId);
+    var request = runPanelId(requestId);
+    if (!job || !request || typeof approved !== "boolean") return runPanelInvalid();
+    return ipcRenderer.invoke("automation:approvalRespond", {
+      jobId: job,
+      requestId: request,
+      approved: approved,
+    });
+  },
+
   onUpdate: (cb) => subscribe("pet-menu-runs-updated", cb),
   openInMain: () => {
     ipcRenderer.send("pet-surface-action", "open-aipa");

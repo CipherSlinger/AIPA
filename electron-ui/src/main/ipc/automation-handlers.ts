@@ -31,12 +31,28 @@ import { listTrashedJobs, purgeTrashedJobs, removeTrashedJob } from '../trash/jo
 import { safeHandle } from './register/safe-handle'
 
 export function registerAutomationHandlers(): void {
+  // Job list + limits + the held approval queue.
+  //
+  // The queue is appended here rather than given a channel of its own: every
+  // surface that shows jobs already re-reads this call on `automation:changed`,
+  // so a second read channel would be a second round trip that could answer a
+  // different instant. Only the fields a card paints leave the process — the
+  // queue's internal `runKey` stays behind. An entry is not persisted and lives
+  // at most one run, so this is a live read, never history.
   ipcMain.handle('automation:list', () => {
     try {
-      return listAutomationJobs()
+      const listed = listAutomationJobs()
+      const approvals = runApprovalQueue.list().map(hold => ({
+        jobId: hold.jobId,
+        jobName: hold.jobName,
+        requestId: hold.requestId,
+        subject: hold.subject,
+        since: hold.since,
+      }))
+      return { ...listed, approvals }
     } catch (err) {
       console.error('[automation:list]', err)
-      return { jobs: [], limits: null }
+      return { jobs: [], limits: null, approvals: [] }
     }
   })
 
