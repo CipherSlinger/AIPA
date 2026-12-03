@@ -1,9 +1,10 @@
-/* pet-memory-panel.css — the read-only Memory panel, hosted in the pet menu.
+/* pet-memory-panel.css — the Memory panel, hosted in the pet surface.
  *
  * Same grammar as the History panel: the menu's surface, no plate, a shadow
  * tree, the menu's tokens, `data-mode` for light/dark. List rows carry the
- * file's name and one meta line (scope · size · modified); the detail is one
- * scrollable monospace block and a quiet "edit in AIPA" hand-off.
+ * file's name and one meta line (scope · size · modified); the detail shows
+ * the path and body, and the editor is the same field language the Workflows
+ * panel uses. Dialogs are in-panel, never native.
  */
 *,
 *::before,
@@ -243,12 +244,15 @@
 }
 .list::-webkit-scrollbar,
 .detail::-webkit-scrollbar,
+.editor::-webkit-scrollbar,
 .memory-text::-webkit-scrollbar { width: 6px; height: 6px; }
 .list::-webkit-scrollbar-track,
 .detail::-webkit-scrollbar-track,
+.editor::-webkit-scrollbar-track,
 .memory-text::-webkit-scrollbar-track { background: transparent; }
 .list::-webkit-scrollbar-thumb,
 .detail::-webkit-scrollbar-thumb,
+.editor::-webkit-scrollbar-thumb,
 .memory-text::-webkit-scrollbar-thumb {
   border-radius: 3px;
   background: transparent;
@@ -256,6 +260,7 @@
 }
 .list:hover::-webkit-scrollbar-thumb,
 .detail:hover::-webkit-scrollbar-thumb,
+.editor:hover::-webkit-scrollbar-thumb,
 .memory-text:hover::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--accent) 34%, transparent);
 }
@@ -497,6 +502,8 @@
   letter-spacing: 0.04em;
   color: var(--muted);
 }
+.foot-note.is-error { color: var(--error); }
+.foot-note.is-ok { color: var(--ok); }
 .ghost {
   appearance: none;
   flex: none;
@@ -518,6 +525,306 @@
 .ghost:hover,
 .ghost:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
 .ghost:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.ghost:disabled { opacity: 0.4; cursor: default; border-color: var(--hairline); }
+.ghost-primary {
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--row-bg));
+}
+
+/* ── Real actions and the editor ─────────────────────────────────────────── */
+:host {
+  --ok: #78c98a;
+}
+:host([data-mode="light"]) {
+  --ok: #2f7a3f;
+}
+
+.detail-path {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 5px 7px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  font-size: 8.5px;
+  color: var(--muted);
+}
+.detail-path-label {
+  flex: none;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.detail-path-value {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-family: var(--ui-font);
+  user-select: text;
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+}
+.act {
+  appearance: none;
+  flex: none;
+  padding: 5px 8px;
+  border: 1px solid var(--key-border);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.act:hover,
+.act:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.act:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.act:disabled { opacity: 0.35; cursor: default; color: var(--muted); border-color: var(--hairline); }
+.act.is-primary {
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.act.is-danger {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 55%, transparent);
+}
+.act.is-danger:hover,
+.act.is-danger:focus-visible { border-color: var(--error); color: var(--error); }
+
+.editor {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 12px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--row-bg);
+}
+.detail-head .detail-badge,
+.detail-badge {
+  flex: none;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  white-space: nowrap;
+}
+.editor-title { overflow-wrap: anywhere; }
+.scope-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 11px;
+}
+.scope-row .field-label { flex: none; }
+.scope-choices { display: flex; gap: 4px; }
+.choice {
+  appearance: none;
+  padding: 3px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: var(--row-bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+}
+.choice:hover,
+.choice:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.choice.is-active {
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.choice:disabled { opacity: 0.35; cursor: default; }
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin-top: 9px;
+}
+.field-label {
+  display: block;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.field-input,
+.field-textarea,
+.field-select {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  outline: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.field-textarea {
+  min-height: 150px;
+  resize: vertical;
+  line-height: 15px;
+  font-family: var(--ui-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.field-select { cursor: pointer; }
+.field-input:focus,
+.field-textarea:focus,
+.field-select:focus,
+.field-input:focus-visible,
+.field-textarea:focus-visible,
+.field-select:focus-visible {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.field-note {
+  display: block;
+  margin-top: 3px;
+  font-size: 8px;
+  line-height: 12px;
+  color: var(--muted);
+}
+.field-note.is-error { color: var(--error); }
+.target {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 10px;
+  padding: 6px 7px;
+  border: 1px solid var(--hairline);
+  border-left: 2px solid var(--accent-ink);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.target-label {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.target-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: 8.5px;
+  user-select: text;
+}
+.editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 13px;
+}
+.save-status {
+  display: block;
+  min-height: 12px;
+  margin-top: 6px;
+  font-size: 8.5px;
+  line-height: 12px;
+  letter-spacing: 0.03em;
+  text-align: right;
+  color: var(--muted);
+}
+.save-status.is-error { color: var(--error); }
+.save-status.is-ok { color: var(--ok); }
+.conflict,
+.collision {
+  margin-top: 10px;
+  padding: 8px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 44%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.conflict-title {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text);
+}
+.conflict-body {
+  display: block;
+  margin-top: 3px;
+  font-size: 8.5px;
+  line-height: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.conflict-actions { display: flex; gap: 5px; margin-top: 7px; }
+
+/* ── In-panel dialog ─────────────────────────────────────────────────────── */
+.dialog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: color-mix(in srgb, #000 44%, transparent);
+}
+:host([data-mode="light"]) .dialog-layer { background: rgba(22, 26, 30, 0.28); }
+.dialog {
+  width: 100%;
+  max-width: 380px;
+  padding: 14px 15px;
+  border: 1px solid var(--key-border);
+  background: var(--head-bg);
+  color: var(--text);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.48);
+}
+.dialog-title {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.dialog-body {
+  margin-top: 6px;
+  font-size: 9px;
+  line-height: 15px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 13px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .panel { transition: none; }

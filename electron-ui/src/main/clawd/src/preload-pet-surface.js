@@ -251,7 +251,95 @@ contextBridge.exposeInMainWorld("historyPanelAPI", {
   },
 });
 
-// Memory. Same read-only `memory:list` / `memory:read` pair.
+// Memory. The panel reads with `memory:list` / `memory:read` and writes only
+// through the three handlers the main process already owns: `memory:create`,
+// `memory:write` and `memory:delete`. No new channel, no arbitrary path.
+//
+// Every argument is checked here before an invoke exists: bounded name, body
+// and path sizes; the two-value scope enum; a four-value type enum; no NUL,
+// CR or LF in a name (main interpolates it into a frontmatter line); and a
+// path that is absolute, ends in `.md`, lives under a `.claude` segment and
+// carries no `.`/`..` segment. `memory-manager`'s `resolveMemoryPath` and
+// `createMemoryFile` remain the authority — this is the second gate, the one
+// an injected page cannot skip. `rename` is not a channel: renaming is a
+// `memory:write` of the same path with the frontmatter `name:` line changed,
+// so the panel keeps the path and the CAS token visible while it does it.
+var MEMORY_PANEL_MAX_PATH = 4096;
+var MEMORY_PANEL_MAX_NAME = 80;
+var MEMORY_PANEL_MAX_DESC = 500;
+var MEMORY_PANEL_MAX_BODY = 256 * 1024;
+var MEMORY_PANEL_TYPES = ["user", "feedback", "project", "reference"];
+var MEMORY_PANEL_SHA = /^[a-f0-9]{64}$/;
+
+function memoryPanelInvalid(code) {
+  return Promise.resolve({ ok: false, code: code || "invalid_request", message: "Invalid memory request" });
+}
+
+function memoryPanelUtf8Bytes(text) {
+  // TextEncoder, not Buffer: this preload also runs in a sandboxed renderer
+  // where the Node Buffer global is not guaranteed.
+  if (typeof TextEncoder === "function") {
+    try { return new TextEncoder().encode(text).length; } catch (err) { /* fall through */ }
+  }
+  return String(text).length;
+}
+
+// An absolute path under a `.claude` directory, ending in `.md`, with no
+// traversal segment. Relative paths are refused outright: main would resolve
+// them against whatever cwd it happens to hold.
+function memoryPanelPath(value) {
+  if (typeof value !== "string") return "";
+  var target = value.trim();
+  if (!target || target.length > MEMORY_PANEL_MAX_PATH) return "";
+  if (/[\u0000\r\n]/.test(target)) return "";
+  var absolute = target.charAt(0) === "/" ||
+    /^[A-Za-z]:[\\/]/.test(target) ||
+    target.slice(0, 2) === "\\\\";
+  if (!absolute) return "";
+  var parts = target.split(/[\\/]+/);
+  var inClaude = false;
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i] === ".." || parts[i] === ".") return "";
+    if (parts[i] === ".claude") inClaude = true;
+  }
+  if (!inClaude) return "";
+  if (!/\.md$/i.test(parts[parts.length - 1] || "")) return "";
+  return target;
+}
+
+function memoryPanelName(value) {
+  if (typeof value !== "string") return "";
+  var name = value.trim();
+  if (!name || name.length > MEMORY_PANEL_MAX_NAME) return "";
+  if (/[\u0000\r\n]/.test(name)) return "";
+  return name;
+}
+
+function memoryPanelDescription(value) {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") return null;
+  var text = value.trim();
+  if (text.length > MEMORY_PANEL_MAX_DESC) return null;
+  // Main writes `description: ${value}` verbatim; a newline would inject a
+  // second frontmatter field. Refuse rather than strip.
+  if (/[\u0000\r\n]/.test(text)) return null;
+  return text;
+}
+
+function memoryPanelBody(value) {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string") return null;
+  return memoryPanelUtf8Bytes(value) > MEMORY_PANEL_MAX_BODY ? null : value;
+}
+
+function memoryPanelProjectHash(value) {
+  if (typeof value !== "string") return "";
+  var hash = value.trim();
+  if (!hash || hash.length > 200) return "";
+  if (hash === "." || hash === ".." || /[\\/:\u0000\r\n]/.test(hash)) return "";
+  return hash;
+}
+
 contextBridge.exposeInMainWorld("memoryPanelAPI", {
   load: (scope) => {
     var wanted = scope === "global" || scope === "project" ? scope : "all";
@@ -262,13 +350,64 @@ contextBridge.exposeInMainWorld("memoryPanelAPI", {
     });
   },
   read: (filePath) => {
-    var target = typeof filePath === "string" ? filePath : "";
-    if (!target) return Promise.resolve({ ok: false, code: "not_found", message: "No file selected" });
+    var target = memoryPanelPath(filePath);
+    if (!target) return memoryPanelInvalid("outside_roots");
     return ipcRenderer.invoke("memory:read", { filePath: target });
   },
-  openInMain: () => {
-    ipcRenderer.send("pet-surface-action", "open-aipa");
-    return true;
+  create: (input) => {
+    var raw = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+    var scope = raw.scope === "project" ? "project" : (raw.scope === "global" || raw.scope === undefined ? "global" : "");
+    if (!scope) return memoryPanelInvalid("invalid_scope");
+    var name = memoryPanelName(raw.name);
+    if (!name) return memoryPanelInvalid("invalid_name");
+    var description = memoryPanelDescription(raw.description);
+    if (description === null) return memoryPanelInvalid("invalid_description");
+    var type = raw.type === undefined ? "reference" : raw.type;
+    if (MEMORY_PANEL_TYPES.indexOf(type) === -1) return memoryPanelInvalid("invalid_type");
+    var body = memoryPanelBody(raw.body);
+    if (body === null) return memoryPanelInvalid("too_large");
+    var payload = {
+      name: name,
+      description: description,
+      type: type,
+      body: body,
+      scope: scope,
+    };
+    if (scope === "project") {
+      var projectHash = memoryPanelProjectHash(raw.projectHash);
+      // Main refuses a project create without a usable hash rather than
+      // redirecting it to global; the same refusal happens here first.
+      if (!projectHash) return memoryPanelInvalid("invalid_scope");
+      payload.projectHash = projectHash;
+    }
+    return ipcRenderer.invoke("memory:create", payload).catch(function () {
+      return { ok: false, code: "write_failed", message: "Could not create the memory file" };
+    });
+  },
+  write: (filePath, content, expectedSha256) => {
+    var target = memoryPanelPath(filePath);
+    if (!target) return memoryPanelInvalid("outside_roots");
+    if (typeof content !== "string") return memoryPanelInvalid("invalid_content");
+    if (memoryPanelUtf8Bytes(content) > MEMORY_PANEL_MAX_BODY) return memoryPanelInvalid("too_large");
+    var payload = { filePath: target, content: content };
+    if (expectedSha256 !== undefined && expectedSha256 !== null && expectedSha256 !== "") {
+      if (typeof expectedSha256 !== "string" || !MEMORY_PANEL_SHA.test(expectedSha256)) {
+        return memoryPanelInvalid("invalid_sha");
+      }
+      payload.expectedSha256 = expectedSha256;
+    }
+    return ipcRenderer.invoke("memory:write", payload).catch(function () {
+      return { ok: false, code: "write_failed", message: "Could not write the memory file" };
+    });
+  },
+  remove: (filePath) => {
+    var target = memoryPanelPath(filePath);
+    if (!target) {
+      return Promise.resolve({ success: false, code: "outside_roots", error: "Invalid memory file path" });
+    }
+    return ipcRenderer.invoke("memory:delete", { filePath: target }).catch(function () {
+      return { success: false, error: "Could not delete the memory file" };
+    });
   },
 });
 
@@ -298,12 +437,173 @@ contextBridge.exposeInMainWorld("archivePanelAPI", {
   },
 });
 
-// Notes. Same two preference reads; every edit stays in AIPA.
+// Notes. The read is still the two preferences the renderer's Notes page
+// reads; the write is the same pair, `prefs:set('notes')` and
+// `prefs:set('noteCategories')`, never an arbitrary key.
+//
+// The complete document is copied and checked before either invoke: bounded
+// arrays and strings, unique note/category ids, a known category for every
+// non-empty `categoryId`, JSON-shaped values only, and prototype keys
+// (`__proto__`, `constructor`, `prototype`) refused at any depth. The copy
+// keeps unknown fields, so a note or category written by a newer build
+// survives this editor's read-modify-write unchanged. Writes are serialized
+// here as well as in the panel, so two windows can never interleave the two
+// keys of one document.
+var NOTES_PANEL_MAX_NOTES = 200;
+var NOTES_PANEL_MAX_CATEGORIES = 50;
+var NOTES_PANEL_MAX_ID = 200;
+var NOTES_PANEL_MAX_TITLE = 2000;
+var NOTES_PANEL_MAX_CONTENT = 20000;
+var NOTES_PANEL_MAX_NAME = 200;
+var NOTES_PANEL_MAX_COLOR = 100;
+var NOTES_PANEL_MAX_EMOJI = 32;
+var NOTES_PANEL_MAX_DEPTH = 8;
+var NOTES_PANEL_BUDGET = 2000000;
+
+function notesPanelInvalid() {
+  return { ok: false, error: "invalid_document" };
+}
+
+function notesPanelDangerousKey(key) {
+  return key === "__proto__" || key === "constructor" || key === "prototype";
+}
+
+// Structured copy of JSON-shaped data with hard bounds. `undefined` object
+// members are dropped the way JSON drops them (the Notes page clears a
+// category by writing undefined); any other non-JSON value is refused rather
+// than silently lost. Unknown keys survive this copy.
+function notesPanelCopy(value, depth, budget) {
+  budget.remaining -= 1;
+  if (budget.remaining < 0 || depth > NOTES_PANEL_MAX_DEPTH) return { ok: false };
+
+  if (value === null) return { ok: true, value: null };
+  var type = typeof value;
+  if (type === "string") {
+    if (value.length > NOTES_PANEL_MAX_CONTENT) return { ok: false };
+    budget.remaining -= value.length;
+    return budget.remaining < 0 ? { ok: false } : { ok: true, value: value };
+  }
+  if (type === "number") {
+    return isFinite(value) ? { ok: true, value: value } : { ok: false };
+  }
+  if (type === "boolean") return { ok: true, value: value };
+  if (type !== "object") return { ok: false };
+
+  if (Array.isArray(value)) {
+    if (value.length > 500) return { ok: false };
+    var array = [];
+    for (var i = 0; i < value.length; i++) {
+      if (value[i] === undefined) return { ok: false };
+      var item = notesPanelCopy(value[i], depth + 1, budget);
+      if (!item.ok) return item;
+      array.push(item.value);
+    }
+    return { ok: true, value: array };
+  }
+
+  var keys = Object.keys(value);
+  if (keys.length > 100) return { ok: false };
+  var copy = {};
+  for (var k = 0; k < keys.length; k++) {
+    var key = keys[k];
+    if (key.length > NOTES_PANEL_MAX_ID || notesPanelDangerousKey(key)) return { ok: false };
+    var member = value[key];
+    if (member === undefined) continue;
+    var copied = notesPanelCopy(member, depth + 1, budget);
+    if (!copied.ok) return copied;
+    copy[key] = copied.value;
+  }
+  return { ok: true, value: copy };
+}
+
+function notesPanelText(value, max) {
+  return typeof value === "string" && value.length <= max;
+}
+
+function notesPanelId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= NOTES_PANEL_MAX_ID;
+}
+
+function notesPanelTime(value) {
+  return typeof value === "number" && isFinite(value) && value >= 0;
+}
+
+// The whole document, copied once then checked. A refusal happens here, before
+// either `prefs:set` invoke, so a malformed edit never reaches the store.
+function notesPanelValidateDocument(document) {
+  var copied = notesPanelCopy(document, 0, { remaining: NOTES_PANEL_BUDGET });
+  if (!copied.ok) return notesPanelInvalid();
+  var doc = copied.value;
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return notesPanelInvalid();
+  if (!Array.isArray(doc.notes) || doc.notes.length > NOTES_PANEL_MAX_NOTES) return notesPanelInvalid();
+  if (!Array.isArray(doc.categories) || doc.categories.length > NOTES_PANEL_MAX_CATEGORIES) {
+    return notesPanelInvalid();
+  }
+
+  var categoryIds = {};
+  for (var c = 0; c < doc.categories.length; c++) {
+    var category = doc.categories[c];
+    if (!category || typeof category !== "object" || Array.isArray(category)) return notesPanelInvalid();
+    if (!notesPanelId(category.id) || categoryIds[category.id]) return notesPanelInvalid();
+    categoryIds[category.id] = true;
+    if (!notesPanelText(category.name, NOTES_PANEL_MAX_NAME) || !category.name.trim()) {
+      return notesPanelInvalid();
+    }
+    if (category.color !== undefined && !notesPanelText(category.color, NOTES_PANEL_MAX_COLOR)) {
+      return notesPanelInvalid();
+    }
+    if (category.emoji !== undefined && !notesPanelText(category.emoji, NOTES_PANEL_MAX_EMOJI)) {
+      return notesPanelInvalid();
+    }
+    if (category.createdAt !== undefined && !notesPanelTime(category.createdAt)) return notesPanelInvalid();
+  }
+
+  var noteIds = {};
+  for (var n = 0; n < doc.notes.length; n++) {
+    var note = doc.notes[n];
+    if (!note || typeof note !== "object" || Array.isArray(note)) return notesPanelInvalid();
+    if (!notesPanelId(note.id) || noteIds[note.id]) return notesPanelInvalid();
+    noteIds[note.id] = true;
+    if (!notesPanelText(note.title, NOTES_PANEL_MAX_TITLE)) return notesPanelInvalid();
+    if (!notesPanelText(note.content, NOTES_PANEL_MAX_CONTENT)) return notesPanelInvalid();
+    if (!notesPanelTime(note.createdAt) || !notesPanelTime(note.updatedAt)) return notesPanelInvalid();
+    // An empty/absent category is "uncategorized"; a non-empty id must name a
+    // category in the same document, or the editor would save a dangling ref.
+    if (note.categoryId !== undefined && note.categoryId !== null) {
+      if (!notesPanelId(note.categoryId) || !categoryIds[note.categoryId]) return notesPanelInvalid();
+    }
+    if (note.pinned !== undefined && typeof note.pinned !== "boolean") return notesPanelInvalid();
+  }
+  return { ok: true, notes: doc.notes, categories: doc.categories };
+}
+
+var notesPanelWriteChain = Promise.resolve();
+
+function notesPanelSave(document) {
+  var checked = notesPanelValidateDocument(document);
+  if (!checked.ok) return Promise.resolve(checked);
+  notesPanelWriteChain = notesPanelWriteChain.catch(function () {}).then(function () {
+    return ipcRenderer.invoke("prefs:set", "notes", checked.notes)
+      .then(function () {
+        return ipcRenderer.invoke("prefs:set", "noteCategories", checked.categories);
+      })
+      .then(function () {
+        return { ok: true };
+      })
+      .catch(function () {
+        return { ok: false, error: "write_failed" };
+      });
+  });
+  return notesPanelWriteChain;
+}
+
 contextBridge.exposeInMainWorld("notesPanelAPI", {
   load: () => Promise.all([
     ipcRenderer.invoke("prefs:get", "notes"),
     ipcRenderer.invoke("prefs:get", "noteCategories"),
   ]).then(function (result) {
+    // Raw rows on purpose: the panel edits the stored objects and keeps every
+    // field this build does not know about.
     return {
       notes: Array.isArray(result[0]) ? result[0] : [],
       categories: Array.isArray(result[1]) ? result[1] : [],
@@ -311,10 +611,7 @@ contextBridge.exposeInMainWorld("notesPanelAPI", {
   }).catch(function () {
     return { notes: [], categories: [] };
   }),
-  openInMain: () => {
-    ipcRenderer.send("pet-surface-action", "open-aipa");
-    return true;
-  },
+  save: (document) => notesPanelSave(document),
 });
 
 // Automations (formerly Run activity). Reads the same two channels the menu
