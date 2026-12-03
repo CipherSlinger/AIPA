@@ -4,7 +4,7 @@
 
 ![AIPA's pet menu: the icon column with More open](docs/images/pet-menu.png)
 
-*The pet's menu: New Task, Task List, Brief, Capture, More and AIPA Pages. More is open.*
+*The pet's menu: New Task, Task List, Capture, More and AIPA Pages. More is open.*
 
 ## Why it exists
 
@@ -93,7 +93,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 ```
 
 - **Pet-only boot.** `app.whenReady` starts the tray, registers global chords and brings up the pet. `CREATE_MAIN_WINDOW_AT_LAUNCH` is `false`; no product route creates the React window, which survives only as a debug rollback.
-- **Menu and windows.** The ring's column is New Task, Task List, Brief, Capture, More and AIPA Pages. More holds Silence, Notices, Settings, Hide Pet, All Commands, Recent, Ask and Review.
+- **Menu and windows.** The ring's column is New Task, Task List, Capture, More and AIPA Pages. More holds Silence, Notices, Settings, Hide Pet, All Commands, Recent, Ask, Brief and Review.
 - **Surfaces.** Panel surfaces open in a 550px window centred on the work area; later panels peek 26px so a stack stays distinguishable. Terminal and plugin surfaces take the extra width they need. One window per surface: reopening focuses it.
 - **Engine.** Codex is the primary engine. The bridge spawns `codex app-server --stdio`, sends `initialize`, `thread/start` (or `thread/resume`) and `turn/start`, and reads newline-delimited JSON-RPC. The legacy Claude CLI remains a fallback.
 - **IPC.** Channels are grouped as `pty:*`, `cli:*`, `session:*`, `config:*`, `prefs:*`, `fs:*` and `menu:*`, alongside task, automation, memory, organisation and plugin channels.
@@ -106,7 +106,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 |---|---|---|
 | Chat | AIPA Pages, New Task, summon | Streams a turn; answers permission, question and plan cards |
 | Tasks | Ring | The grouped work desk |
-| Brief | Ring | Today's desk with due and done in place |
+| Brief | More | Today's on-desk view with due and done in place |
 | Capture | Ring | One-line task capture |
 | History | AIPA Pages | Conversation list with preview and row actions |
 | Memory | AIPA Pages | Create, edit and delete memory files |

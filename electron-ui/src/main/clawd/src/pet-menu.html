@@ -1245,19 +1245,19 @@ body { position: relative; }
   // Fixed order = fixed shortcut numbers, even when a callback is missing and
   // its icon is not rendered. The column stacks them top to bottom in this
   // order; there are no angles any more.
-  // The first level is the work loop, not the settings drawer: what is on my
-  // desk (Brief), file one line (Capture), then the list and a new task. The
-  // pet controls — Silence, Hide — and the occasional pages moved into MORE.
+  // The first level is the work loop, not the settings drawer: open my desk,
+  // file one line, then a new task. The Brief reads the same desk but only
+  // its on-desk rows, so it is a second view rather than a second door: it
+  // lives in MORE and keeps its own chord and due-reminder path.
   var PETALS = [
     { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#f3af12", glyph: "chat", fallback: "New Task" },
     { action: "tasks", key: "2", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
-    { action: "brief", key: "3", label: "brief", available: "brief", accent: "#f3af12", glyph: "brief", fallback: "Brief" },
-    { action: "capture", key: "4", label: "capture", available: null, accent: "#f3af12", glyph: "capture", fallback: "Capture" },
-    { action: "more", key: "5", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
+    { action: "capture", key: "3", label: "capture", available: null, accent: "#f3af12", glyph: "capture", fallback: "Capture" },
+    { action: "more", key: "4", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
     // Contract AA: the last circle opens the ring of AIPA's own pages. It is
     // always offered (there is no app callback to gate); the rows behind it
     // are the pages migrated so far.
-    { action: "pages", key: "6", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
+    { action: "pages", key: "5", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
   ];
 
   // The sixth circle's ring. Same row anatomy as every other level: glyph,
@@ -1323,9 +1323,13 @@ body { position: relative; }
     // ASK opens the quick command bar: type a prompt, send it as a real Codex
     // turn, and read the answer as a pet notice.
     { action: "ask", key: "7", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
+    // BRIEF is the on-desk view of the same task store the Tasks list shows.
+    // It stays reachable from its chord and the due reminders; this row is the
+    // in-ring door now that the first level is reserved for the work loop.
+    { action: "brief", key: "8", label: "brief", available: "brief", accent: "#f3af12", glyph: "brief", fallback: "Brief" },
     // REVIEW is the week just ended. Hosted in place like the brief and the
     // notice log; the standalone window remains the path for review notices.
-    { action: "review", key: "8", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
+    { action: "review", key: "9", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
   ];
 
   var labels = {};
