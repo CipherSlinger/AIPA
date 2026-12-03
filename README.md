@@ -648,7 +648,13 @@ other. The surfaces are:
   through the existing `prefs:set` / `clawd:setPrefs` / `settings:update`
   channels, with the preload validating a fixed whitelist before any IPC and
   the panel painting optimistically, coalescing rapid changes and rolling back
-  to the last confirmed value on failure.
+  to the last confirmed value on failure. It also owns the **API key pool**
+  (add, enable, delete, reset exhausted, set active) — a key crosses the bridge
+  only as `hasKey` and a four-character masked preview, and editing a label
+  keeps the stored key and its model list byte-for-byte — and **permissions**
+  (allow/deny/ask rules, default mode, additional directories, allowed-folder
+  removal), where every write carries only `permissions` and all other CLI
+  settings survive unchanged.
 
 Every one of these was built on the same seam: one registry entry, one Shadow-DOM
 module, one narrow preload surface. None of them writes. Opening, editing and
