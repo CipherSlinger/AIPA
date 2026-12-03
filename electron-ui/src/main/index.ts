@@ -5,9 +5,15 @@ import {
   initClawdIntegration,
   shutdownClawdIntegration,
   getClawdSubmenu,
+  getClawdLanguage,
+  applyClawdPetPref,
   isClawdAttentionAvailable,
   noteClawdMainWindow,
+  openClawdPetMenuPanel,
   setClawdMainWindowRunner,
+  showClawdNotice,
+  type ClawdPetMenuDirective,
+  type ClawdPetMenuPanel,
 } from './clawd-integration'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
 import { scheduleClawdBootGreeting } from './clawd-notice-sources'
@@ -27,8 +33,8 @@ import { ptyManager } from './pty/pty-manager'
 import { listSessions } from './sessions/session-reader'
 import { saveNow as saveSessionIndexNow } from './sessions/session-index-cache'
 import { getPref, setPref } from './config/config-manager'
-import { clearActiveSession } from './active-session'
-import { claimSummonChord, summonWindowActions, type SummonChord } from './window/summon'
+import { clearActiveSession, noteActiveSession } from './active-session'
+import { claimSummonChord, type SummonChord } from './window/summon'
 import {
   CLIPBOARD_QUICK_ACTION_CHORD,
   recordClipboardRegistration,
@@ -349,7 +355,19 @@ function createWindow(options: { show?: boolean } = {}): BrowserWindow | null {
 }
 
 /**
- * Run `fn` against the AIPA main window, creating it if there is none.
+ * LAST RESORT ONLY — creates the React main window when none exists.
+ *
+ * Ordinary tray rows, application-menu rows and global chords must NEVER call
+ * this: the desktop pet and its surfaces are the whole UI now, and a menu click
+ * must not resurrect the React window. Route those through
+ * `openClawdPetMenuPanel` (see the `openPetPanel` helpers below) instead.
+ *
+ * It remains for exactly two deliberate paths:
+ *   1. an in-pet "Open in AIPA" hand-off registered through
+ *      `setClawdMainWindowRunner` — the user explicitly asked for the full
+ *      window from a pet surface; and
+ *   2. `showMainWindow` on an OS `activate` (dock/taskbar), where the user
+ *      asked for the application itself rather than a pet panel.
  *
  * A `menu:*` message sent before the renderer's listeners exist is lost, so
  * this waits for `did-finish-load` (the signal `App`'s first React commit
@@ -448,7 +466,7 @@ function createAppMenu(): void {
         recentSessionItems = sorted.map(s => ({
           label: (s.title || s.lastPrompt || 'Untitled').slice(0, 60),
           click: () => {
-            sendMenu('menu:openSession', s.sessionId)
+            openRecentSessionInPet(s.sessionId)
           },
         }))
       } else {
@@ -474,6 +492,149 @@ function isZhMenu(): boolean {
   return prefLang === 'zh-CN' || (prefLang !== 'en' && app.getLocale().toLowerCase().startsWith('zh'))
 }
 
+/**
+ * The surface ids this file routes to. The integration's exported union still
+ * names the original panel set; the factory's `openPetSurface` validates the
+ * id against its own registry (`PET_SURFACE_IDS` plus the terminal id), so
+ * these are real routes even when the compile-time union has not caught up.
+ */
+type PetRoutePanel = ClawdPetMenuPanel | 'settings' | 'runs' | 'terminal'
+
+/**
+ * Open one pet surface. Returns false when the pet is off, hidden, or the
+ * panel is not routable. A false result is never a reason to create the React
+ * window the pet surfaces exist to replace.
+ */
+function openPetPanel(panel: PetRoutePanel, directive?: ClawdPetMenuDirective): boolean {
+  // The cast only bridges the narrower integration type; the factory performs
+  // the real validation before opening anything.
+  return openClawdPetMenuPanel(panel as ClawdPetMenuPanel, directive)
+}
+
+/** The pet's chat surface, which is AIPA's home now. */
+function openPetChat(directive?: ClawdPetMenuDirective): boolean {
+  return openPetPanel('chat', directive)
+}
+
+function liveMainWindow(): BrowserWindow | null {
+  return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
+}
+
+function bringExistingWindowForward(win: BrowserWindow): void {
+  if (win.isMinimized()) win.restore()
+  if (!win.isVisible()) win.show()
+  win.focus()
+}
+
+/**
+ * Hand a `menu:*` message to an ALREADY-created React window. This is the
+ * fallback when the pet is not running or is hidden and the user still has a
+ * window open from an earlier explicit "open in AIPA" action. It never
+ * creates a window: the readiness queue is only reached once `win` exists.
+ */
+function sendMenuToExistingWindow(channel: string, ...args: unknown[]): boolean {
+  const win = liveMainWindow()
+  if (!win) return false
+  bringExistingWindowForward(win)
+  const deliver = (): void => {
+    if (win.isDestroyed()) return
+    try {
+      win.webContents.send(channel, ...args)
+    } catch (err) {
+      log.warn(`Could not send ${channel} to the existing main window:`, String(err))
+    }
+  }
+  if (win === mainWindow && mainWindowReady) deliver()
+  else mainWindowReadyWaiters.push(() => deliver())
+  return true
+}
+
+/**
+ * Tray click / "Show AIPA" / View → Show AIPA. The pet chat is the app's
+ * front door; there is no exported "bare ring" opener, so the chat surface is
+ * the routable equivalent of the menu. If the pet is gone but a React window
+ * already exists, reveal that — but never create one.
+ */
+function showAipaFromMenu(): void {
+  if (openPetChat()) return
+  const win = liveMainWindow()
+  if (win) {
+    bringExistingWindowForward(win)
+    return
+  }
+  log.warn('Show AIPA: the pet chat surface is not routable and no main window exists')
+}
+
+/** Tray "New Chat" / File → New Session. Same fresh directive as the pet menu's New Task. */
+function newChatFromNativeMenu(): void {
+  if (openPetChat({ fresh: true })) return
+  // The pet is not up. An existing React window can still start a draft; the
+  // active pointer is cleared exactly as the old row did.
+  clearActiveSession()
+  if (sendMenuToExistingWindow('menu:newSession')) return
+  log.warn('New Chat: the pet chat surface is not routable and no main window exists')
+}
+
+/**
+ * Tray/app-menu recent session. Mirrors the pet menu's `openRecentSession`:
+ * open the chat panel first so a hidden pet is a no-op rather than a stray
+ * pointer move, then make the chip's conversation the active one.
+ */
+function openRecentSessionInPet(sessionId: string): void {
+  if (openPetChat()) {
+    noteActiveSession(sessionId)
+    return
+  }
+  if (sendMenuToExistingWindow('menu:openSession', sessionId)) return
+  log.warn(`Recent session ${sessionId}: the pet chat surface is not routable and no main window exists`)
+}
+
+/**
+ * Automations → "Manage Automations" and the Automations menu section. The
+ * pet's runs surface is the management surface now.
+ */
+function openAutomationsSettings(): void {
+  if (openPetPanel('runs')) return
+  if (sendMenuToExistingWindow('menu:openAutomations')) return
+  log.warn('Automations: the pet runs surface is not routable and no main window exists')
+}
+
+/** Edit → Settings, Help → Keyboard Shortcuts / About. The pet settings surface owns all three. */
+function openPetSettingsSurface(fallbackChannel: string): void {
+  if (openPetPanel('settings')) return
+  if (sendMenuToExistingWindow(fallbackChannel)) return
+  log.warn('Settings: the pet settings surface is not routable and no main window exists')
+}
+
+/** View → Toggle Terminal. The terminal is its own pet surface window. */
+function openPetTerminalSurface(): void {
+  if (openPetPanel('terminal')) return
+  if (sendMenuToExistingWindow('menu:toggleTerminal')) return
+  log.warn('Terminal: the pet terminal surface is not routable and no main window exists')
+}
+
+/**
+ * Tray "Ask about Clipboard" and the clipboard chord. The pet chat surface is
+ * the routable ask surface: the quick-command bar has no main-process opener
+ * and no prefill channel, so the text stays on the clipboard for the user to
+ * paste into the composer this focuses. It never creates the React window.
+ */
+function askAboutClipboardFromNativeMenu(): void {
+  const clipboardText = clipboard.readText().trim()
+  if (!clipboardText) {
+    log.debug('Clipboard quick action: clipboard is empty')
+    return
+  }
+  if (openPetChat()) return
+  if (sendMenuToExistingWindow('menu:clipboardQuickAction', clipboardText)) return
+  log.warn('Clipboard quick action: the pet chat surface is not routable and no main window exists')
+}
+
+/**
+ * LAST RESORT — see `withMainWindow`. Remaining caller: the OS `activate`
+ * event (macOS dock / Windows taskbar activation), where the user asked for
+ * the application itself. No tray row, app-menu row or global chord may use it.
+ */
 function showMainWindow(): void {
   withMainWindow(win => {
     if (win.isMinimized()) win.restore()
@@ -482,28 +643,29 @@ function showMainWindow(): void {
   })
 }
 
-function openAutomationsSettings(): void {
-  withMainWindow(win => {
-    if (win.isMinimized()) win.restore()
-    win.show()
-    win.focus()
-    win.webContents.send('menu:openAutomations')
-  })
-}
-
 /**
- * Send a `menu:*` hand-off, creating the window first when it is absent. A
- * window created from the tray must come forward as well: the old rows showed
- * and focused the existing window before sending, and a newly created window
- * is not guaranteed to take focus on Windows.
+ * A native menu cannot show an error, and the React window is no longer a
+ * surface we may create for one. The pet notice says what was refused without
+ * changing any state; when the pet is not running the refusal is only logged
+ * (the menu rows already describe the real state, since nothing changed).
  */
-function sendMenu(channel: string, ...args: unknown[]): void {
-  withMainWindow(win => {
-    if (win.isMinimized()) win.restore()
-    win.show()
-    win.focus()
-    win.webContents.send(channel, ...args)
-  })
+function showAutomationMenuError(message: string): void {
+  log.warn(message)
+  const zh = isZhMenu()
+  try {
+    showClawdNotice({
+      kind: 'warning',
+      title: zh ? '定时任务' : 'Automations',
+      message,
+      pill: 'AIPA',
+      mode: 'error',
+      lang: getClawdLanguage(),
+      clickAction: 'none',
+      typed: true,
+    }, 9000)
+  } catch (err) {
+    log.warn('Could not show the automation error in the pet:', String(err))
+  }
 }
 
 function runAutomationNowFromMenu(id: string): void {
@@ -511,10 +673,13 @@ function runAutomationNowFromMenu(id: string): void {
   if (result.ok) return
   // The menu snapshot can be stale: the job may have started or been deleted
   // between the last rebuild and the click. A native menu has nowhere to show
-  // an error, so surface the refusal by bringing the window forward instead of
-  // swallowing it.
-  log.warn(`Run-now refused for automation ${id}: ${result.error}`)
-  showMainWindow()
+  // an error, so the pet speaks the refusal instead of swallowing it — never
+  // the React window.
+  showAutomationMenuError(
+    isZhMenu()
+      ? `无法立即运行该定时任务：${result.error}`
+      : `Could not run this automation now: ${result.error}`,
+  )
 }
 
 /**
@@ -533,8 +698,11 @@ function toggleAutomationPause(pausedNow: boolean): void {
   if (result.ok) return
   // Same surface as a refused run-now: a native menu cannot show an error, and
   // nothing changed, so the rows on screen still describe the real state.
-  log.warn(`Pause-all refused: ${result.error}`)
-  showMainWindow()
+  showAutomationMenuError(
+    isZhMenu()
+      ? `无法切换全部定时任务：${result.error}`
+      : `Could not toggle all automations: ${result.error}`,
+  )
 }
 
 /** The Automations row, with the job list read fresh at rebuild time. */
@@ -593,16 +761,17 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
     {
       label: 'File',
       submenu: [
-        { label: 'New Session', accelerator: 'CmdOrCtrl+N', click: () => { clearActiveSession(); sendMenu('menu:newSession') } },
-        { label: 'Open Folder...', accelerator: 'CmdOrCtrl+O', click: () => sendMenu('menu:openFolder') },
+        // Every row below routes to a pet surface (or an already-open React
+        // window as a last resort). Rows with no pet equivalent — Open Folder,
+        // Export Conversation — are omitted instead of creating the window the
+        // pet exists to replace.
+        { label: 'New Session', accelerator: 'CmdOrCtrl+N', click: () => newChatFromNativeMenu() },
         {
           label: 'Recent Sessions',
           submenu: recentSessionItems,
         },
         { type: 'separator' },
         automationsMenuItem(isZh),
-        { type: 'separator' },
-        { label: 'Export Conversation', accelerator: 'CmdOrCtrl+Shift+E', click: () => sendMenu('menu:exportConversation') },
         { type: 'separator' },
         { label: 'Quit', accelerator: 'CmdOrCtrl+Q', click: () => app.quit() },
       ],
@@ -618,7 +787,7 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
         { role: 'paste' },
         { role: 'selectAll' },
         { type: 'separator' },
-        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => sendMenu('menu:openSettings') },
+        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => openPetSettingsSurface('menu:openSettings') },
       ],
     },
     {
@@ -628,29 +797,27 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
         // and a menu accelerator only fires while AIPA itself is focused — it
         // would double-fire with the global registration whenever the app is in
         // front. This row is the fallback when another app owns every chord.
-        { label: showAipaMenuLabel(isZh), click: () => showMainWindow() },
+        { label: showAipaMenuLabel(isZh), click: () => showAipaFromMenu() },
         { type: 'separator' },
-        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendMenu('menu:toggleSidebar') },
-        { label: 'Toggle Terminal', accelerator: 'CmdOrCtrl+`', click: () => sendMenu('menu:toggleTerminal') },
-        { label: 'Command Palette', accelerator: 'CmdOrCtrl+Shift+P', click: () => sendMenu('menu:commandPalette') },
-        { type: 'separator' },
-        { label: 'Focus Mode', accelerator: 'CmdOrCtrl+Shift+O', click: () => sendMenu('menu:toggleFocusMode') },
-        { label: 'Always on Top', accelerator: 'CmdOrCtrl+Shift+T', click: () => sendMenu('menu:toggleAlwaysOnTop') },
+        // Toggle Terminal has a pet surface of its own. Sidebar, Command
+        // Palette (its quick-command bar has no main-process route), Focus
+        // Mode and Always on Top are React-window-only, so they are omitted.
+        { label: 'Toggle Terminal', accelerator: 'CmdOrCtrl+`', click: () => openPetTerminalSurface() },
         { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        { role: 'toggleDevTools' as const },
       ],
     },
     {
       label: 'Help',
       submenu: [
-        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: () => sendMenu('menu:keyboardShortcuts') },
+        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: () => openPetSettingsSurface('menu:keyboardShortcuts') },
         { type: 'separator' },
-        { label: 'About AIPA', click: () => sendMenu('menu:about') },
+        // The settings surface's Version section answers "which AIPA is this?".
+        { label: 'About AIPA', click: () => openPetSettingsSurface('menu:about') },
         {
           label: 'Open Config Folder',
           click: () => {
@@ -691,14 +858,16 @@ function createTray(): void {
     rebuildTrayMenu()
   })
 
-  // Single click on tray icon toggles window visibility. With no window the
-  // click is the user asking for AIPA, so it creates one.
+  // Single click on the tray icon asks for AIPA. A visible React window can
+  // still be hidden (no creation involved), but everything else opens the pet
+  // chat — the tray click never creates the React window.
   tray.on('click', () => {
-    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
-      mainWindow.hide()
+    const win = liveMainWindow()
+    if (win && win.isVisible()) {
+      win.hide()
       return
     }
-    showMainWindow()
+    showAipaFromMenu()
   })
 }
 
@@ -768,7 +937,7 @@ function rebuildTrayMenu(options: { reuseSessionCache?: boolean } = {}): void {
         recentSessionItems = sorted.map(s => ({
           label: (s.title || s.lastPrompt || 'Untitled').slice(0, 50),
           click: () => {
-            sendMenu('menu:openSession', s.sessionId)
+            openRecentSessionInPet(s.sessionId)
           },
         }))
       } else {
@@ -795,29 +964,20 @@ function rebuildTrayMenu(options: { reuseSessionCache?: boolean } = {}): void {
   const contextMenu = Menu.buildFromTemplate([
     {
       label: showAipaMenuLabel(isZh),
-      click: () => showMainWindow(),
+      click: () => showAipaFromMenu(),
     },
     { type: 'separator' },
     {
       label: isZh ? '新建会话' : 'New Chat',
-      click: () => {
-        clearActiveSession()
-        sendMenu('menu:newSession')
-      },
+      // Same fresh directive the pet menu's New Task uses.
+      click: () => newChatFromNativeMenu(),
     },
     // Automations sit next to New Chat because both are ways to start work;
     // everything after this point is navigation or app-level settings.
     automationsMenuItem(isZh),
     {
       label: isZh ? '询问剪贴板内容' : 'Ask about Clipboard',
-      click: () => {
-        const clipboardText = clipboard.readText().trim()
-        if (!clipboardText) {
-          showMainWindow()
-          return
-        }
-        sendMenu('menu:clipboardQuickAction', clipboardText)
-      },
+      click: () => askAboutClipboardFromNativeMenu(),
     },
     {
       label: isZh ? '最近会话' : 'Recent Sessions',
@@ -830,8 +990,21 @@ function rebuildTrayMenu(options: { reuseSessionCache?: boolean } = {}): void {
       label: themeLabel,
       click: () => {
         const newTheme = currentTheme === 'light' ? 'vscode' : 'light'
-        ;(setPref as any)('theme', newTheme)
-        mainWindow?.webContents.send('menu:themeChanged', newTheme)
+        setPref('theme', newTheme)
+        // Same sync path as `prefs:set` (config-handlers): the running pet has
+        // its own in-memory theme and only repaints when it is told. This is
+        // the whole point of the toggle now that the pet may be the only UI.
+        applyClawdPetPref('appTheme', newTheme)
+        // Keep an already-open renderer in step; never create one for a theme
+        // flip.
+        const win = liveMainWindow()
+        if (win && mainWindowReady) {
+          try {
+            win.webContents.send('menu:themeChanged', newTheme)
+          } catch (err) {
+            log.warn('Could not send theme change to the existing main window:', String(err))
+          }
+        }
         // Rebuild tray menu to update the theme label
         rebuildTrayMenu()
       },
@@ -867,44 +1040,40 @@ let summonShortcutChord: SummonChord | null = null
 let summonShortcutAttempted = false
 /** The unavailable notice is a once-per-launch message, not a per-window one. */
 let summonUnavailableNoticeSent = false
-
 /**
- * Bring the main window forward without toggling it. A hidden window has to be
- * shown, a minimized one restored, and only then focused — `focus()` on a
- * hidden or minimized window does not put it in front on Windows.
+ * Set when registration failed before the pet was up. `bootPetSurfaces` calls
+ * `notifySummonUnavailable` once the HUD exists; this keeps that call from
+ * speaking on every normal launch.
  */
-function bringMainWindowForward(after?: (win: BrowserWindow) => void): void {
-  withMainWindow(win => {
-    const actions = summonWindowActions({
-      visible: win.isVisible(),
-      minimized: win.isMinimized(),
-    })
-    for (const action of actions) {
-      if (action === 'show') win.show()
-      else if (action === 'restore') win.restore()
-      else win.focus()
-    }
-    after?.(win)
-  })
-}
+let summonUnavailableNoticeNeeded = false
 
 /**
- * Tell the renderer, once, that no global chord could be claimed. Deferred to
- * `did-finish-load` when the page is still loading: `App` attaches its
- * `menu:*` listener during the first React commit, which is before the load
- * event, so sending earlier would drop the notice on the floor.
+ * Tell the user, once, that no global chord could be claimed. The pet is the
+ * surface that exists at launch, so its HUD says so; nothing is queued for a
+ * React window that may never be created. If the pet never comes up, the warn
+ * line in `registerSummonShortcut` (which chords were tried, what still works)
+ * is the remaining trace.
  */
 function notifySummonUnavailable(): void {
-  if (summonUnavailableNoticeSent) return
+  if (!summonUnavailableNoticeNeeded || summonUnavailableNoticeSent) return
+  // Hotkeys are registered a turn before the pet boots. Returning here leaves
+  // the notice pending; `bootPetSurfaces` retries once the pet is running.
+  if (!isClawdAttentionAvailable()) return
   summonUnavailableNoticeSent = true
-  const send = (win: BrowserWindow) => {
-    win.webContents.send('menu:globalShortcutUnavailable')
-  }
-  // Do not open a window just to deliver a warning. If the user has not asked
-  // for AIPA yet, the notice waits in the readiness queue and rides in with
-  // the first window that opens later; an already-ready window gets it now.
-  if (mainWindow && !mainWindow.isDestroyed() && mainWindowReady) send(mainWindow)
-  else mainWindowReadyWaiters.push(send)
+  const zh = isZhMenu()
+  const shown = showClawdNotice({
+    kind: 'warning',
+    title: zh ? '唤出快捷键不可用' : 'Summon shortcut unavailable',
+    message: zh
+      ? '所有候选全局快捷键都被其他程序占用。请从托盘菜单或应用菜单打开 AIPA。'
+      : 'Every candidate global shortcut is owned by another app. Open AIPA from the tray or app menu.',
+    pill: '',
+    mode: 'error',
+    lang: getClawdLanguage(),
+    clickAction: 'none',
+    typed: true,
+  }, 12000)
+  if (!shown) log.debug('Summon-unavailable notice could not be shown (pet unavailable)')
 }
 
 /**
@@ -922,13 +1091,11 @@ function registerSummonShortcut(): void {
   summonShortcutAttempted = true
 
   const onTrigger = () => {
-    // Only after the window is on screen — and only after it can receive the
-    // message. A capture request reaching a hidden or still-loading window
-    // would focus a composer the user cannot see, and the request would be
-    // spent before they ever look at it.
-    bringMainWindowForward(win => {
-      if (!win.isDestroyed() && win.isVisible()) win.webContents.send('menu:quickCapture')
-    })
+    // The pet chat surface is the composer now: opening it puts the user in
+    // the same "start typing" state `menu:quickCapture` did, without creating
+    // the React window. A hidden or sleeping pet returns false (no surface),
+    // which is the same no-op the old chord had when no window could be shown.
+    if (!openPetChat()) log.warn('Summon chord: the pet chat surface is not routable')
   }
 
   const { chord, attempts } = claimSummonChord(candidate => globalShortcut.register(candidate, onTrigger))
@@ -943,8 +1110,9 @@ function registerSummonShortcut(): void {
     log.warn(
       `No global summon shortcut could be registered; tried ${attempts.map(a => a.chord).join(', ')}. ` +
       'globalShortcut.register refused each one — another application almost certainly owns it. ' +
-      `View > ${showAipaMenuLabel(false)} in the app menu still brings the window forward.`,
+      `View > ${showAipaMenuLabel(false)} in the app menu still opens the pet chat.`,
     )
+    summonUnavailableNoticeNeeded = true
     notifySummonUnavailable()
   }
 }
@@ -952,15 +1120,12 @@ function registerSummonShortcut(): void {
 function registerGlobalHotkey(): void {
   registerSummonShortcut()
 
-  // Quick clipboard action — reads clipboard, opens AIPA, sends to chat
-  const clipboardRegistered = globalShortcut.register(CLIPBOARD_QUICK_ACTION_CHORD, () => {
-    const clipboardText = clipboard.readText().trim()
-    if (!clipboardText) {
-      showMainWindow()
-      return
-    }
-    sendMenu('menu:clipboardQuickAction', clipboardText)
-  })
+  // Quick clipboard action — reads the clipboard and focuses the pet's chat
+  // composer. Never opens the React window.
+  const clipboardRegistered = globalShortcut.register(
+    CLIPBOARD_QUICK_ACTION_CHORD,
+    () => askAboutClipboardFromNativeMenu(),
+  )
   // Same boolean the OS returned; the status snapshot never re-derives it.
   recordClipboardRegistration(clipboardRegistered)
   if (clipboardRegistered) {
@@ -1105,9 +1270,11 @@ function servePluginProtocol(): void {
 
 registerPluginScheme()
 
-// Every pet-surface hand-off goes through the main window, and the main window
-// may not exist yet. Register the ensure-then-run path with the integration so
-// `withClawdMainWindow` creates the window instead of no-opping.
+// LAST RESORT — the pet's explicit "Open in AIPA" hand-offs (openMain, an org
+// panel's "open in main", a notice whose only destination is the full app)
+// still create the React window when the user asks for it from inside a pet
+// surface. Ordinary tray/menu/chord entries never reach this runner; they route
+// to pet surfaces above.
 setClawdMainWindowRunner(withMainWindow)
 
 /**
@@ -1135,6 +1302,9 @@ function bootPetSurfaces(): void {
   } catch (err) {
     log.warn('initClawdIntegration failed (non-fatal):', String(err))
   }
+  // Registration failed before this boot, so the HUD was not there to hear it.
+  // A no-op on every normal launch (`summonUnavailableNoticeNeeded` is false).
+  notifySummonUnavailable()
   // After the task store exists and attention can route a raise. The
   // scheduler checks immediately (silent before 08:00), then on a daily
   // timer aimed at the next local 08:00, a minute heartbeat and system

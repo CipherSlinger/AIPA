@@ -640,10 +640,19 @@ function scheduleRender(): void {
   renderTimer.unref?.()
 }
 
-/** The user has the app in front of them: in-app state is enough. */
+/**
+ * The user has the app in front of them: in-app state is enough.
+ *
+ * With no React main window (the normal state — the pet surfaces are the UI)
+ * there is nothing the user can be looking at, so this is always false. That
+ * is what lets an approval, failure or due card reach the pet bubble instead
+ * of silently degrading to an OS notification because a window was absent.
+ * The pet's own hidden/DND/quiet checks decide whether it may speak.
+ */
 function isUserLooking(): boolean {
   const win = getWindow()
-  return !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused()
+  if (!win || win.isDestroyed()) return false
+  return win.isVisible() && !win.isMinimized() && win.isFocused()
 }
 
 /**
@@ -696,8 +705,11 @@ function announceAttention(item: AttentionItem, requestId: string | null): boole
 /** The quiet rule: the pet only calls when the app is not in front of the user. */
 function canSummon(): boolean {
   if (!isAttentionEnabled()) return false
-  const win = getWindow()
-  if (!win || win.isDestroyed()) return false
+  // No main window is the normal pet-only state, not a reason to withhold the
+  // bubble. `isUserLooking()` is false without one, so the only thing that
+  // suppresses an alert here is a live, focused React window — the user is
+  // already seeing the in-app state. Every DND/silence/hidden/bubbles rule
+  // below stays exactly as it was.
   if (isUserLooking()) return false
   if (!isClawdAttentionAvailable()) return false
   // A timed silence ("Silence for…") is an explicit "leave me alone", the same
