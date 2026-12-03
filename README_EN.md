@@ -618,12 +618,18 @@ other. The surfaces are:
   reopening the menu shows the same card, answerable. Past **two minutes**, or once
   the turn is no longer running, it collapses instead: writing a fresh decision into
   an id the server may already have closed would be a confident lie.
-- **History, Memory, Archive, Notes, Run activity, Skills, Workflows, Settings** —
-  read-only views of the app's own surfaces. Run activity is live: the scheduler's
+- **History, Memory, Archive, Notes, Run activity, Skills, Workflows, Organisation,
+  Settings** — views of the app's own surfaces. Run activity is live: the scheduler's
   existing broadcast is retargeted to the menu, so "is anything running" answers
   itself without polling. Skills shows a catalogue and drops the edit token the
-  main process returns; Settings is a summary (engine, model, folder, whether a key
-  exists — never the key, theme, language, version) and hands editing back to AIPA.
+  main process returns. Organisation opens the department tree with search, a
+  detail card and counts; it reads the one `org:load` document, so the active
+  department comes with the tree, and awkward data is shown the way the store
+  already rules on it — a dangling parent is re-rooted, a cycle is broken without
+  losing a node, duplicate names stay distinct by id, and an empty org gets a
+  quiet empty state instead of an error. Settings is a summary (engine, model,
+  folder, whether a key exists — never the key, theme, language, version) and
+  hands editing back to AIPA.
 
 Every one of these was built on the same seam: one registry entry, one Shadow-DOM
 module, one narrow preload surface. None of them writes. Opening, editing and
@@ -637,11 +643,16 @@ dropped frame on a fast fling and left the pet permanently offset, so a few quic
 flicks walked it across the desktop.
 
 The app itself now **starts as the pet**. No window is created at launch: the tray,
-the global chords and the pet come up first, and the main window exists only when
-something asks for it — 「打开 AIPA」, and nothing else the pet offers. That window
-is created, shown and focused on demand, and closing it leaves the pet, the tray and
-the process running; quitting is explicit. A single constant in the main entry restores
-the old launch behaviour for anyone who wants a window at startup.
+the global chords and the pet come up first. The tray, the application menu, the
+global chords and every notification route into pet surfaces — New Chat, recent
+sessions, settings, run activity, terminal — and never create a window. Session,
+task, plugin and notification clicks land on the matching pet surface; the three
+old "scan every visible window and send it a `menu:*` command" fallbacks are gone,
+because a pet window has no such listener and the click would vanish. The React
+window remains only behind the pet menu's explicit 「打开 AIPA」 row, and closing it
+leaves the pet, the tray and the process running; quitting is explicit. A single
+constant in the main entry restores the old launch behaviour for anyone who wants
+a window at startup.
 
 ### 🏗️ The company grows from the work
 
