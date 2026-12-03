@@ -230,6 +230,32 @@ export function isCodexSession(sessionId: string): boolean {
 }
 
 /**
+ * The working directory a recorded Codex thread ran in.
+ *
+ * A turn sent from the pet must run in the same folder the chat surface would
+ * have used for that conversation. The renderer's tab cwd comes from the
+ * rollout's `session_meta` (or the first `turn_context`); this reads the same
+ * lines directly so main can answer without a full session list.
+ */
+export function codexSessionCwd(sessionId: string): string | undefined {
+  if (!isValidSessionId(sessionId)) return undefined
+  const filePath = findSessionFile(sessionId)
+  if (!filePath || !isSessionPathSafe(filePath)) return undefined
+  const lines = readJsonLines(filePath)
+  for (const line of lines) {
+    if (line.type !== 'session_meta') continue
+    const payload = (line.payload ?? {}) as Record<string, unknown>
+    if (typeof payload.cwd === 'string' && payload.cwd.trim()) return payload.cwd
+  }
+  for (const line of lines) {
+    if (line.type !== 'turn_context') continue
+    const payload = (line.payload ?? {}) as Record<string, unknown>
+    if (typeof payload.cwd === 'string' && payload.cwd.trim()) return payload.cwd
+  }
+  return undefined
+}
+
+/**
  * List all sessions from the index and session directories.
  */
 export function listSessions(): CodexSessionListItem[] {

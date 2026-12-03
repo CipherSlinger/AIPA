@@ -34,6 +34,7 @@ import {
   deleteMemoryFile,
 } from '../../sessions/memory-manager'
 import { assembleMemoryContext, readPersonalMemories } from '../../sessions/memory-context'
+import { buildMemoryReceipt } from '../../turns/turn-assembly'
 import { checkIsGitRepo, listWorktrees, createWorktree, removeWorktree } from '../../sessions/worktree-manager'
 import { listPlugins, setPluginEnabled, uninstallPlugin, registerLocalPlugin, installNpmPlugin } from '../../plugins/plugin-manager'
 import { safePath, getAllowedFsRoots, validateApiKey } from '../../utils/validate'
@@ -410,15 +411,20 @@ export function registerConfigHandlers(): void {
     personalMemories?: import('../../sessions/memory-context').PersonalMemoryLike[]
   }) => {
     try {
-      return await assembleMemoryContext({
+      const result = await assembleMemoryContext({
         cwd: typeof cwd === 'string' ? cwd : '',
         personalMemories: Array.isArray(personalMemories) ? personalMemories : readPersonalMemories(),
       })
+      // The receipt is built by the same main-side helper the pet panel's turn
+      // uses. The renderer ignores this extra field (it builds its own receipt
+      // from the same result today), so adding it changes no send behaviour; it
+      // is what makes the two surfaces share one receipt implementation.
+      return { ...result, receipt: buildMemoryReceipt(result).receipt }
     } catch (err) {
       log.warn('memory:buildContext error:', String(err))
       // Complete shape: a caller must not be able to tell a failed read from
       // an older build by looking for a missing field.
-      return { text: '', applied: [], omitted: [], used: {}, truncated: [], unreadable: [], sources: [] }
+      return { text: '', applied: [], omitted: [], used: {}, truncated: [], unreadable: [], sources: [], receipt: null }
     }
   })
 

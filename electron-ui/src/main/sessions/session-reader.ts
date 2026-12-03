@@ -327,6 +327,21 @@ export function loadSession(sessionId: string): SessionMessage[] {
   return []
 }
 
+/**
+ * The working directory a recorded Claude conversation ran in.
+ *
+ * Legacy transcripts record `cwd` on their entries; the first one that names a
+ * non-empty path is the conversation's folder. Same purpose as
+ * `codexSessionCwd`: a pet turn must resume in the folder the chat surface used.
+ */
+export function claudeSessionCwd(sessionId: string): string | undefined {
+  for (const entry of loadSession(sessionId)) {
+    const cwd = (entry as { cwd?: unknown }).cwd
+    if (typeof cwd === 'string' && cwd.trim()) return cwd
+  }
+  return undefined
+}
+
 /** The Claude projects root, so the trash can guard what a delete may move. */
 export function claudeProjectsDir(): string {
   return PROJECTS_DIR

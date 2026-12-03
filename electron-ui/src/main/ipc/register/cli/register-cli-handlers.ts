@@ -1,7 +1,9 @@
 import { ipcMain } from 'electron'
 import type { WebContents } from 'electron'
-import os from 'os'
 import { createLogger } from '../../../utils/logger'
+import { assembleTurnForSend } from '../../../turns/turn-context'
+import { readRendererTurnOverrides, sanitizeTurnOverrides } from '../../../turns/renderer-overrides'
+import type { TurnOverrides } from '../../../turns/turn-assembly'
 import {
   codexBridgeManager,
   forkCodexThread,
@@ -732,10 +734,42 @@ export function registerCliHandlers(send: SendFn): void {
       if (probe.kind === 'claude') Object.assign(env, probe.env)
     }
 
+    // The per-conversation persona/model/effort the chat renderer would use:
+    // its localStorage records, plus any explicit payload (kept for harness
+    // callers that cannot share the renderer's storage). A new conversation
+    // inherits the renderer's "default for new conversations" persona, exactly
+    // like `newConversation` in the renderer.
+    const storedOverrides = await readRendererTurnOverrides(event.sender, state.threadId)
+    const payloadOverrides = sanitizeTurnOverrides(record)
+    const overrides: TurnOverrides = { ...storedOverrides, ...payloadOverrides }
+    if (!state.threadId && !overrides.personaId) {
+      const activePersonaId = getRawPref('activePersonaId')
+      if (typeof activePersonaId === 'string' && activePersonaId.trim()) {
+        overrides.personaId = activePersonaId.trim()
+      }
+    }
+
+    // Same envelope as a renderer send for this conversation: persona prefix,
+    // memory block, recorded folder, and the resolved model/effort.
+    let assembly: Awaited<ReturnType<typeof assembleTurnForSend>>
+    try {
+      assembly = await assembleTurnForSend({
+        prompt,
+        sessionId: state.threadId,
+        // Ctrl+N keeps the tab's folder; the panel's "new session" does too.
+        cwdSessionId: getActiveSessionId(),
+        overrides,
+      })
+    } catch (err) {
+      return { success: false, error: String(err) }
+    }
+
     let cwd: string
     try {
-      const workingDir = getPref('workingDir') || os.homedir()
-      cwd = safePath(workingDir, getAllowedFsRoots(workingDir))
+      // The renderer's own `cli:sendMessage` validates the model and cwd before
+      // accepting a turn; a panel turn must not be a way around that gate.
+      if (assembly.model) validateModelName(assembly.model)
+      cwd = safePath(assembly.cwd, getAllowedFsRoots(getPref('workingDir') as string | undefined))
     } catch (err) {
       return { success: false, error: String(err) }
     }
@@ -764,14 +798,17 @@ export function registerCliHandlers(send: SendFn): void {
       send(channel, data)
     }
 
-    const model = getPref('model')
     const permissionMode = getPref('permissionMode')
     const args: Record<string, unknown> = {
-      prompt,
+      // The assembled prompt: system prefix + the user's text (raw for
+      // `/compact`, which the send path detects verbatim).
+      prompt: assembly.prompt,
       cwd,
       ...(state.threadId ? { sessionId: state.threadId } : {}),
       ...(state.bridgeId ? { activeBridgeId: state.bridgeId } : {}),
-      ...(typeof model === 'string' && model ? { model } : {}),
+      // The renderer always sends the resolved model (persona/override/global).
+      model: assembly.model,
+      ...(assembly.effort ? { effort: assembly.effort } : {}),
       ...(typeof permissionMode === 'string' ? { permissionMode } : {}),
     }
 
