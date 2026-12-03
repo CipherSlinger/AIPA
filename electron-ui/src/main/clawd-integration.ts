@@ -29,6 +29,9 @@ import {
 import { createLogger } from './utils/logger'
 import { isValidSessionId } from './utils/validate'
 import { noteActiveSession } from './active-session'
+import { getTask, type TaskView } from './tasks/task-store'
+import { loadLocale } from './automation/workflow-plan'
+import { currentUiLocale } from './turns/turn-context'
 import type { PetActivity } from './pet-activity'
 
 // One switch for where the four panels live. See the module for the rollback.
@@ -71,6 +74,23 @@ export type ClawdPetMenuPanel =
  */
 export interface ClawdPetMenuDirective {
   fresh?: boolean
+  /**
+   * Reveal this task's row in the Tasks surface: select, scroll into view and
+   * focus it. A missing id opens the list with a quiet inline note instead.
+   * The id is an opaque store key, never a path (`sanitizePetMenuDirective`).
+   */
+  taskId?: string
+  /**
+   * The working directory a fresh conversation must run in. `openClawdStartTaskRoute`
+   * fills it from the task record; the pet-chat send handler still runs the
+   * allowed-roots gate before the engine sees it.
+   */
+  cwd?: string
+  /**
+   * The text placed in the composer for a fresh conversation. It is never sent:
+   * the user presses Enter. Bounded by `sanitizePetMenuDirective`.
+   */
+  prefill?: string
 }
 
 // Type declarations for global properties shared with clawd-factory.js
@@ -403,18 +423,152 @@ export function openClawdSessionRoute(sessionId: unknown): boolean {
   return true
 }
 
+/** The task store's own id alphabet (`task-<uuid>`), never a path. */
+const TASK_ROUTE_ID_RE = /^[A-Za-z0-9_-]{1,128}$/
+
 /**
- * Open the pet's Tasks surface. `taskId` travels with the click so a future
- * reveal directive can select the row, but the surface has none today: the
- * only directive `pet-surface.js` forwards is the chat panes' `fresh`. The list
- * is still the honest destination, and the id that could not be revealed is
- * logged rather than dropped in silence.
+ * Open the pet's Tasks surface, optionally revealing one task's row.
+ *
+ * `taskId` travels as the surface's one-shot directive; the panel selects,
+ * scrolls to and focuses that row after its first read. A task that is not in
+ * the store is not an error the caller must pre-check: the panel shows the list
+ * with a quiet inline note, so the click still lands somewhere honest. An id
+ * with the wrong shape is refused before it reaches the sandboxed page.
  */
 export function openClawdTasksRoute(taskId?: unknown): boolean {
+  let directive: ClawdPetMenuDirective | undefined
   if (typeof taskId === 'string' && taskId) {
-    log.warn(`petMenu: no tasks reveal directive; opening the list instead of task ${taskId}`)
+    if (!TASK_ROUTE_ID_RE.test(taskId)) {
+      log.warn('petMenu: tasks reveal ignored: not a task id')
+    } else {
+      directive = { taskId }
+    }
   }
-  return openPetSurfaceRoute('tasks')
+  return openPetSurfaceRoute('tasks', directive)
+}
+
+// ── Task dispatch from the pet ──────────────────────────────────────────────
+// The renderer's `buildTaskBrief` (`src/renderer/lib/taskDispatch.ts`) is the
+// one brief the user sees in a dispatched task tab. The pet runs on main, so it
+// reproduces that text from the same locale keys rather than inventing a second
+// wording. Nothing here sends: the composer is filled and the user presses
+// Enter in the chat surface.
+
+/** English fallback for a build whose locale files are unavailable. */
+const TASK_BRIEF_FALLBACK_EN: Record<string, string> = {
+  'tasks.briefHeading': 'Task: {{title}}',
+  'tasks.briefFolder': "Work inside this task's folder — this conversation's working directory:\n{{directory}}",
+  'tasks.briefMaterialsHeading': 'Materials in this task (copies inside materials/):',
+  'tasks.briefMaterialsNone': 'This task has no materials yet. Do not assume any file exists in materials/.',
+  'tasks.briefMaterialRow': '- {{path}} (imported as {{name}})',
+  'tasks.briefDue': 'Due: {{date}}',
+  'tasks.briefInstruction': 'Keep every file you create inside the task folder. Put deliverables in output/ and notes in notes/. Ask me before changing anything outside it.',
+  'tasks.briefFollowup': "This is a follow-up conversation on the same task. The earlier conversations remain in the task's history.",
+}
+
+function briefString(locale: 'en' | 'zh-CN', key: string, params?: Record<string, string>): string {
+  let raw = ''
+  try {
+    const translated = loadLocale(locale)[key]
+    if (typeof translated === 'string' && translated) raw = translated
+  } catch { /* locale files unavailable */ }
+  if (!raw && locale !== 'en') {
+    try {
+      const english = loadLocale('en')[key]
+      if (typeof english === 'string' && english) raw = english
+    } catch { /* keep the built-in fallback */ }
+  }
+  if (!raw) raw = TASK_BRIEF_FALLBACK_EN[key] || ''
+  return raw.replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
+    params && params[name] !== undefined ? params[name] : match)
+}
+
+/** `formatDueDate` in `taskUi.ts`: a local day, not a UTC instant. */
+function briefDueDate(dueOn: string, locale: 'en' | 'zh-CN'): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dueOn)
+  if (!match) return dueOn
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const probe = new Date(Date.UTC(year, month - 1, day))
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+    return dueOn
+  }
+  try {
+    return new Date(year, month - 1, day).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+  } catch {
+    return dueOn
+  }
+}
+
+/** The exact brief `dispatchTask` would put in the composer for this task. */
+export function buildClawdTaskBrief(task: TaskView): string {
+  let locale: 'en' | 'zh-CN' = 'en'
+  try {
+    locale = currentUiLocale()
+  } catch { /* app not ready: English fallback */ }
+  const purpose = task.sessions.length > 0 ? 'followup' : 'dispatch'
+  const line = (key: string, params?: Record<string, string>) => briefString(locale, key, params)
+  const lines: string[] = [
+    line('tasks.briefHeading', { title: task.title }),
+    '',
+    line('tasks.briefFolder', { directory: task.directory }),
+    '',
+  ]
+  if (task.materials.length === 0) {
+    lines.push(line('tasks.briefMaterialsNone'))
+  } else {
+    lines.push(line('tasks.briefMaterialsHeading'))
+    for (const material of task.materials) {
+      const storedName = material.relPath.split('/').pop() || material.name
+      lines.push(storedName === material.name
+        ? `- ${material.relPath}`
+        : line('tasks.briefMaterialRow', { path: material.relPath, name: material.name }))
+    }
+  }
+  if (task.dueOn) {
+    lines.push('', line('tasks.briefDue', { date: briefDueDate(task.dueOn, locale) }))
+  }
+  lines.push('', line('tasks.briefInstruction'))
+  if (purpose === 'followup') lines.push('', line('tasks.briefFollowup'))
+  return lines.join('\n')
+}
+
+/**
+ * Start a task from the pet: the chat surface opens on a fresh conversation
+ * rooted in the task folder with the dispatch brief already in the composer.
+ *
+ * This is the pet equivalent of the renderer's `startTaskById` → `dispatchTask`
+ * path. It deliberately does not send and does not create a session; the first
+ * turn happens only when the user presses Enter in the composer. A task whose
+ * folder is gone is refused rather than opening a conversation that cannot run.
+ */
+export function openClawdStartTaskRoute(taskId: unknown): boolean {
+  if (typeof taskId !== 'string' || !TASK_ROUTE_ID_RE.test(taskId)) {
+    log.warn('openClawdStartTaskRoute ignored: not a task id')
+    return false
+  }
+  let task: TaskView | null = null
+  try {
+    task = getTask(taskId)
+  } catch (err) {
+    log.warn(`openClawdStartTaskRoute could not read task ${taskId}:`, String(err))
+    return false
+  }
+  if (!task) {
+    log.warn(`openClawdStartTaskRoute ignored: task ${taskId} is gone`)
+    return false
+  }
+  if (task.missing) {
+    log.warn(`openClawdStartTaskRoute ignored: the folder for task ${taskId} is missing`)
+    return false
+  }
+  const directive: ClawdPetMenuDirective = {
+    fresh: true,
+    cwd: task.directory,
+    prefill: buildClawdTaskBrief(task),
+  }
+  return openPetSurfaceRoute('chat', directive)
 }
 
 /** The pet's Settings surface (not AIPA's modal, and never the main window). */

@@ -290,6 +290,25 @@
     close();
   });
 
+  // A re-open of this surface (the Tasks row, another notice for a task) must
+  // act on the panel that is already mounted: select the row, or refill the
+  // composer, without destroying the window. A panel that does not implement
+  // the method simply ignores the instruction.
+  if (api && typeof api.onDirective === "function") {
+    api.onDirective(function (payload) {
+      if (!payload || typeof payload !== "object") return;
+      if (payload.surface !== surfaceId) return;
+      var directive = payload.directive;
+      if (!directive || typeof directive !== "object") return;
+      if (!mounted || typeof mounted.applyDirective !== "function") return;
+      try {
+        mounted.applyDirective(directive);
+      } catch (err) {
+        console.warn("Clawd: pet surface directive failed:", err && err.message);
+      }
+    });
+  }
+
   // A harness that loads this page without the product preload still gets a
   // usable dark/English stand-in, like the menu page's fallback payload.
   if (api && typeof api.onShow === "function") {

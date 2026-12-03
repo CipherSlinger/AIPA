@@ -145,6 +145,7 @@
       hideDiff: "Hide diff",
       turnChanges: "Turn changes",
       diffTruncated: "… diff truncated by the engine",
+      freshBusy: "Finish or stop the current turn before starting this task.",
     },
     zh: {
       eyebrow: "对话",
@@ -220,6 +221,7 @@
       hideDiff: "收起差异",
       turnChanges: "本轮改动",
       diffTruncated: "… 差异已被引擎截断",
+      freshBusy: "请先完成或停止当前这一轮，再开始这个任务。",
     },
     ko: {
       eyebrow: "대화",
@@ -295,6 +297,7 @@
       hideDiff: "변경 접기",
       turnChanges: "이번 턴 변경",
       diffTruncated: "… 엔진이 변경 내용을 잘랐습니다",
+      freshBusy: "이 작업을 시작하려면 현재 턴을 끝내거나 중지하세요.",
     },
   };
 
@@ -310,8 +313,10 @@
 
   function mount(host, options) {
     var hostOptions = options || {};
-    // AG: the one-shot instruction from this menu open. `fresh` is the only
-    // member today; an older host that sends none boots exactly as before.
+    // AG: the one-shot instruction from this open. `fresh` starts a new
+    // conversation; `cwd` roots it in the task folder and `prefill` fills the
+    // composer without sending. An older host that sends none boots exactly as
+    // before.
     var directive = hostOptions.directive && typeof hostOptions.directive === "object"
       ? hostOptions.directive
       : null;
@@ -346,6 +351,9 @@
       // "新会话" was chosen: the next prompt starts a fresh thread and asks
       // main to forget the followed conversation.
       pendingNew: false,
+      // A task dispatch's folder for the fresh thread. Main re-validates it;
+      // this only says which folder the panel's next send should ask for.
+      turnCwd: "",
       sessionId: "",
       engine: { available: true, kind: "codex" },
       messages: [],
@@ -2135,6 +2143,9 @@
 
       var options = {};
       if (state.pendingNew) options.newConversation = true;
+      // The task folder belongs to the fresh conversation only. Once a thread
+      // exists, main reads its recorded folder, so later sends need no cwd.
+      if (state.pendingNew && state.turnCwd) options.cwd = state.turnCwd;
 
       var pending;
       try {
@@ -2217,6 +2228,9 @@
       state.current = null;
       state.sessionId = "";
       state.pendingNew = true;
+      // "New session" from the panel is not a task dispatch: drop the task
+      // folder the composer may have been carrying.
+      state.turnCwd = "";
       state.errorNotice = null;
       state.infoNotice = null;
       state.sawResult = false;
@@ -2418,6 +2432,57 @@
       }
     });
 
+    // ── Re-open directive (an already-mounted surface) ─────────────────────────
+    // A task dispatch's two facts: the folder the fresh thread runs in, and the
+    // brief the user will see. They are applied even when the engine is not
+    // available, so the task still opens where the user expects; sending is
+    // what fails, not the draft.
+    function seedFreshComposer(source) {
+      if (!source || source.fresh !== true) return;
+      state.turnCwd = typeof source.cwd === "string" ? source.cwd : "";
+      if (typeof source.prefill === "string" && source.prefill) {
+        input.value = source.prefill;
+      }
+    }
+
+    // The surface window is reused, so a second "start this task" must reset
+    // the panel in place: drop the previous conversation, take the task folder,
+    // and fill the composer. Nothing is sent. A turn already in flight is left
+    // alone; discarding it would orphan work the user did not cancel.
+    function applyDirective(next) {
+      if (!next || typeof next !== "object") return;
+      if (!state.booted) {
+        // The boot read has not resolved yet: let it apply this instead of the
+        // mount directive, in the same one-shot place.
+        directive = next;
+        return;
+      }
+      if (next.fresh !== true) return;
+      if (state.running || state.stopping || pendingAnswerCount() > 0) {
+        showInfo(t().freshBusy);
+        focusInput();
+        return;
+      }
+      state.messages = [];
+      state.answers = [];
+      state.diffs = [];
+      state.pendingSeed = null;
+      state.current = null;
+      state.sessionId = "";
+      state.pendingNew = true;
+      state.errorNotice = null;
+      state.infoNotice = null;
+      state.sawResult = false;
+      state.cancelled = false;
+      state.userScrolled = false;
+      listEl.textContent = "";
+      input.value = "";
+      seedFreshComposer(next);
+      updateChrome();
+      updateComposer();
+      focusInput();
+    }
+
     // ── Boot ───────────────────────────────────────────────────────────────────
     function renderAll() {
       // This is the boot paint (history has no pending answer cards). Start with
@@ -2471,6 +2536,8 @@
       Promise.resolve(pending).then(function (reply) {
         if (state.closing) return;
         state.booted = true;
+        // The draft is the user's even when the engine needs attention.
+        seedFreshComposer(directive);
         if (!reply || reply.ok === false) {
           state.engine = { available: false, kind: "none", reason: "load_failed" };
           showError(t().loadFailed);
@@ -2504,6 +2571,7 @@
       }).catch(function () {
         if (state.closing) return;
         state.booted = true;
+        seedFreshComposer(directive);
         state.engine = { available: false, kind: "none", reason: "load_failed" };
         renderAll();
         panel.classList.add("visible");
@@ -2554,6 +2622,7 @@
     return {
       focus: focusInput,
       destroy: destroy,
+      applyDirective: applyDirective,
     };
   }
 

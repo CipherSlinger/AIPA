@@ -39,6 +39,7 @@ import { registerAutomationHandlers } from './automation-handlers'
 import { registerTaskHandlers } from './task-handlers'
 import { registerUsageHandlers } from './usage-handlers'
 import { registerOrgHandlers } from './org-handlers'
+import { broadcastToPetSurfaces } from './pet-surface-push'
 
 export { INTERNAL_BRIDGE_PREFIX } from './register/cli/send-message'
 
@@ -107,18 +108,7 @@ export function registerAllHandlers(
       // those channels in place. This is a push only — no second payload and
       // no new channel — exactly as `tasks:changed` below does for the Tasks
       // panel.
-      try {
-        for (const candidate of BrowserWindow.getAllWindows()) {
-          if (candidate.isDestroyed()) continue
-          let url = ''
-          try { url = candidate.webContents.getURL() } catch { continue }
-          // The pet's surfaces are two windows now: the ring itself and each
-          // standalone surface window. A push that reached only the ring would
-          // leave an open surface stale, so both are addressed by the same rule.
-          if (!url.includes('/pet-menu.html') && !url.includes('/pet-surface.html')) continue
-          candidate.webContents.send('pet-menu-runs-updated')
-        }
-      } catch { /* no menu window */ }
+      broadcastToPetSurfaces('pet-menu-runs-updated')
     }
     // The pet's needs-you badge exists while the main window is hidden, so the
     // renderer broadcast above is not enough: the badge needs the count too.
@@ -129,18 +119,7 @@ export function registerAllHandlers(
       // is the surface in use; retarget the same signal to the menu so an open
       // panel re-reads `tasks:list` in place. This is a push only — no second
       // payload and no second write path.
-      try {
-        for (const candidate of BrowserWindow.getAllWindows()) {
-          if (candidate.isDestroyed()) continue
-          let url = ''
-          try { url = candidate.webContents.getURL() } catch { continue }
-          // The pet's surfaces are two windows now: the ring itself and each
-          // standalone surface window. A push that reached only the ring would
-          // leave an open surface stale, so both are addressed by the same rule.
-          if (!url.includes('/pet-menu.html') && !url.includes('/pet-surface.html')) continue
-          candidate.webContents.send('pet-menu-tasks-updated')
-        }
-      } catch { /* no menu window */ }
+      broadcastToPetSurfaces('pet-menu-tasks-updated')
     }
   }
 

@@ -388,6 +388,22 @@ module.exports = function initPetSurface(ctx) {
     };
   }
 
+  /**
+   * Re-open instruction for an ALREADY-mounted surface. The page hands it to
+   * the panel's `applyDirective`, so the window is not recreated and its list,
+   * scroll and mounted listeners survive. This is the `tasks:reveal` push path:
+   * an open Tasks surface selects the clicked row instead of being replaced.
+   */
+  function sendReveal(win, id, directive) {
+    if (!win || win.isDestroyed()) return;
+    if (!directive || typeof directive !== "object") return;
+    try {
+      win.webContents.send("pet-surface-reveal", { surface: id, directive });
+    } catch {
+      // The window went away between the guard and the send.
+    }
+  }
+
   function sendShow(win, id, directive) {
     if (!win || win.isDestroyed()) return;
     let base = {};
@@ -417,8 +433,13 @@ module.exports = function initPetSurface(ctx) {
     const existing = windows.get(id);
     if (existing && existing.win && !existing.win.isDestroyed()) {
       // Still loading: the ready handshake will reveal it and take focus. Do
-      // not show an empty frame just because the row was hit twice.
-      if (!existing.ready) return true;
+      // not show an empty frame just because the row was hit twice. A directive
+      // that arrives in this window is kept and delivered on ready, so a
+      // reveal is not lost between the load and the mount.
+      if (!existing.ready) {
+        if (directive && typeof directive === "object") existing.pendingDirective = directive;
+        return true;
+      }
       try {
         existing.win.show();
         existing.win.focus();
@@ -427,6 +448,9 @@ module.exports = function initPetSurface(ctx) {
       } catch (err) {
         console.warn("Clawd: pet surface could not focus:", err && err.message);
       }
+      // The surface already exists, so its panel already mounted. Apply the
+      // instruction in place instead of replacing the window.
+      sendReveal(existing.win, id, directive);
       return true;
     }
 
@@ -466,7 +490,7 @@ module.exports = function initPetSurface(ctx) {
       return false;
     }
 
-    const entry = { win, detachHosts: () => {}, ready: false };
+    const entry = { win, detachHosts: () => {}, ready: false, pendingDirective: null };
     // Opening beside an already-visible surface makes this the newest member
     // of a group; its first height report will set the shared top for all.
     if (visibleCount() > 0) pendingAlignWin = win;
@@ -559,6 +583,12 @@ module.exports = function initPetSurface(ctx) {
       clearTimeout(found.entry.revealTimer);
       found.entry.revealTimer = null;
     }
+    // A re-open that landed while the page was loading: deliver its directive
+    // now that the panel is mounted, then reveal. The initial show already
+    // carried the directive for a first open, so this is never a duplicate.
+    const pending = found.entry.pendingDirective;
+    found.entry.pendingDirective = null;
+    if (pending) sendReveal(found.entry.win, found.id, pending);
     reveal(found.entry.win);
   };
 

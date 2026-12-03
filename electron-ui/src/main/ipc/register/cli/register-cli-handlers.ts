@@ -704,6 +704,10 @@ export function registerCliHandlers(send: SendFn): void {
     const prompt = typeof record.prompt === 'string' ? record.prompt.trim() : ''
     if (!prompt) return { success: false, error: 'empty' }
     if (state.sending) return { success: false, error: 'busy' }
+    // A task dispatch names the folder its fresh conversation runs in. It is
+    // only honoured on the turn that starts the thread; later turns read the
+    // recorded folder. `safePath` below is still the gate.
+    const requestedCwd = typeof record.cwd === 'string' ? record.cwd.trim() : ''
 
     // "新会话": the panel clears locally; the fresh thread is created by this
     // send, exactly like the renderer's new-conversation path.
@@ -769,7 +773,12 @@ export function registerCliHandlers(send: SendFn): void {
       // The renderer's own `cli:sendMessage` validates the model and cwd before
       // accepting a turn; a panel turn must not be a way around that gate.
       if (assembly.model) validateModelName(assembly.model)
-      cwd = safePath(assembly.cwd, getAllowedFsRoots(getPref('workingDir') as string | undefined))
+      // Only the turn that starts a thread may name its folder; a later send
+      // continues the recorded conversation wherever it actually runs.
+      cwd = safePath(
+        requestedCwd && !state.threadId ? requestedCwd : assembly.cwd,
+        getAllowedFsRoots(getPref('workingDir') as string | undefined),
+      )
     } catch (err) {
       return { success: false, error: String(err) }
     }

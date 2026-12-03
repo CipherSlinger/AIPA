@@ -382,6 +382,16 @@
     linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 78%),
     var(--row-bg);
 }
+/* A row the surface was opened to reveal. It is the same selection language
+   the detail slab and the focused row use, held after focus moves on so the
+   row the click named stays legible. */
+.row.is-revealed {
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 80%),
+    var(--row-bg);
+}
+.row.is-revealed::before { opacity: 1; }
 .row[data-status="needs_you"]   { --k: var(--k-needs); }
 .row[data-status="in_progress"] { --k: var(--k-progress); }
 .row[data-status="assigned"]    { --k: var(--k-assigned); }
@@ -586,6 +596,22 @@
 }
 
 /* ── Error and Undo ───────────────────────────────────────────────────────── */
+/* A quiet line for a reveal that named a task the store no longer holds. It is
+   not an error: the list is the destination, and this only says why no row is
+   marked. Muted ink and the plain row surface keep it from reading as alarm. */
+.reveal-note {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 7px 10px 0;
+  padding: 5px 8px;
+  border: 1px solid var(--hairline);
+  background: var(--row-bg);
+  color: var(--muted);
+  font-size: 8.5px;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+}
 .error {
   position: relative;
   z-index: 1;

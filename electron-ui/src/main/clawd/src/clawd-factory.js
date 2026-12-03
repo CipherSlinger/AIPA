@@ -1314,11 +1314,37 @@ let _pendingPetMenuDirective = null;
  * main process into a sandboxed page, so it is narrowed here like every other
  * value on this payload.
  */
+// A task id is an opaque store key (`task-<uuid>`), never a path. Restricting it
+// to the store's own alphabet keeps a renderer-supplied string from becoming
+// something that looks like a directory in a later hand-off.
+const PET_DIRECTIVE_TASK_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+// The chat directive carries the task folder the turn must run in. Main builds
+// it from the task record, but it still crosses into a sandboxed page and back
+// through `pet-chat:send`, so it is bounded here; the send handler runs the
+// real allowed-roots check before the engine sees it.
+const PET_DIRECTIVE_CWD_MAX = 1024;
+const PET_DIRECTIVE_PREFILL_MAX = 20_000;
+
 function sanitizePetMenuDirective(directive) {
   if (!directive || typeof directive !== "object") return null;
   const out = {};
   if (directive.fresh === true) out.fresh = true;
-  return out.fresh === true ? out : null;
+  if (typeof directive.taskId === "string") {
+    const taskId = directive.taskId.trim();
+    if (PET_DIRECTIVE_TASK_ID_RE.test(taskId)) out.taskId = taskId;
+  }
+  if (typeof directive.cwd === "string") {
+    const cwd = directive.cwd.trim();
+    // No NUL and no line breaks: a path is one value, not a list. Absolute-ness
+    // is the send handler's job (`safePath` resolves and gates it).
+    if (cwd && cwd.length <= PET_DIRECTIVE_CWD_MAX && !/[\0\r\n]/.test(cwd)) out.cwd = cwd;
+  }
+  if (typeof directive.prefill === "string" && directive.prefill.trim()) {
+    out.prefill = directive.prefill.length > PET_DIRECTIVE_PREFILL_MAX
+      ? directive.prefill.slice(0, PET_DIRECTIVE_PREFILL_MAX)
+      : directive.prefill;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /**

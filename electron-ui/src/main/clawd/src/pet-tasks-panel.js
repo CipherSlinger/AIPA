@@ -46,6 +46,7 @@
       </div>
       <button class="archive-toggle" id="archiveToggle" type="button" aria-pressed="false">Archived</button>
     </div>
+    <div class="reveal-note" id="revealNote" role="status" aria-live="polite" hidden></div>
     <div class="body" id="body">
       <div class="list" id="list"></div>
       <div class="empty" id="empty" hidden></div>
@@ -192,6 +193,7 @@
       untitled: "Untitled task",
       updated: "Updated {when}",
       dueLine: "Due {when}",
+      revealMissing: "That task is no longer on your desk — showing all tasks.",
     },
     zh: {
       eyebrow: "任务",
@@ -309,6 +311,7 @@
       untitled: "未命名任务",
       updated: "更新于 {when}",
       dueLine: "截止 {when}",
+      revealMissing: "这个任务已不在桌面上，已显示全部任务。",
     },
     ko: {
       eyebrow: "작업",
@@ -426,6 +429,7 @@
       untitled: "제목 없는 작업",
       updated: "{when} 업데이트",
       dueLine: "마감 {when}",
+      revealMissing: "해당 작업이 더 이상 목록에 없습니다. 전체 작업을 표시합니다.",
     },
   };
 
@@ -456,6 +460,7 @@
     var undoTextEl = sh.getElementById("undoText");
     var undoBtn = sh.getElementById("undoBtn");
     var dueMenuEl = sh.getElementById("dueMenu");
+    var revealNoteEl = sh.getElementById("revealNote");
 
     var state = {
       tasks: [],
@@ -463,6 +468,12 @@
       query: "",
       archived: false,
       selectedId: "",
+      // A task this surface was opened to reveal. It survives a reload until
+      // the task is found, so a list that starts empty still reveals when the
+      // store catches up; `revealedId` is the row currently highlighted.
+      pendingRevealId: "",
+      revealedId: "",
+      revealNote: "",
       booted: false,
       closing: false,
       loading: false,
@@ -485,6 +496,18 @@
       pendingDoneFocus: "",
       pendingDeferFocus: "",
     };
+    // The surface's one-shot open instruction: reveal this task's row once the
+    // first read lands. An older host sends none and boots as before.
+    var initialDirective = hostOptions.directive && typeof hostOptions.directive === "object"
+      ? hostOptions.directive
+      : null;
+    if (initialDirective && typeof initialDirective.taskId === "string" && initialDirective.taskId) {
+      state.pendingRevealId = initialDirective.taskId;
+    }
+    // A surface is shown only after its first height report, which can be later
+    // than the frame that tried to focus the row. Arm one focus hand-back so
+    // the row still takes focus when the window itself becomes active.
+    var revealFocusArmed = false;
     var observer = null;
     var unsubscribeUpdate = null;
     var undoTimer = null;
@@ -927,10 +950,11 @@
       var copy = t();
       var row = document.createElement("button");
       row.type = "button";
-      row.className = "row";
+      row.className = "row" + (task.id === state.revealedId ? " is-revealed" : "");
       row.dataset.id = task.id;
       row.dataset.status = task.status;
       row.setAttribute("aria-label", task.title);
+      if (task.id === state.revealedId) row.setAttribute("aria-current", "true");
 
       var body = document.createElement("span");
       body.className = "row-body";
@@ -1464,6 +1488,7 @@
     }
 
     function goBackToList() {
+      clearReveal();
       var keep = state.selectedId;
       state.selectedId = "";
       render(true);
@@ -1477,6 +1502,7 @@
 
     function selectTask(id) {
       if (!id) return;
+      clearReveal();
       state.selectedId = id;
       render(false);
       var back = detailEl.querySelector("#backBtn");
@@ -1509,6 +1535,79 @@
       try { el.focus({ preventScroll: true }); return true; } catch (err) {
         try { el.focus(); return true; } catch (err2) { return false; }
       }
+    }
+
+    // ── Reveal (a task click from a notice, the brief or AIPA) ───────────────
+    // The row is selected, scrolled to and focused; it is not opened into the
+    // detail view. A click that asked "show me this task" must not also decide
+    // that the user wanted the whole record. A task id the store does not hold
+    // still lands on the list, with one quiet line saying why it is not marked.
+    function clearReveal() {
+      state.pendingRevealId = "";
+      state.revealedId = "";
+      if (state.revealNote) {
+        state.revealNote = "";
+        revealNoteEl.textContent = "";
+        revealNoteEl.hidden = true;
+        reportHeight();
+      }
+    }
+
+    function showRevealNote(text) {
+      state.revealNote = text || "";
+      revealNoteEl.textContent = state.revealNote;
+      revealNoteEl.hidden = !state.revealNote;
+      reportHeight();
+    }
+
+    function findTaskById(id) {
+      if (!id) return null;
+      for (var i = 0; i < state.tasks.length; i++) {
+        if (state.tasks[i].id === id) return state.tasks[i];
+      }
+      return null;
+    }
+
+    function maybeReveal() {
+      var id = state.pendingRevealId;
+      if (!id) return false;
+      var task = findTaskById(id);
+      if (!task) {
+        // Keep the pending id: a reload (tasks:changed) may bring the record
+        // in behind the click. The note is the honest state meanwhile.
+        showRevealNote(t().revealMissing);
+        return false;
+      }
+      state.pendingRevealId = "";
+      state.revealedId = id;
+      showRevealNote("");
+      // A search or the archived scope must not hide the row the click named.
+      if (state.query) {
+        state.query = "";
+        searchInput.value = "";
+      }
+      var archived = task.status === "archived";
+      if (state.archived !== archived) state.archived = archived;
+      // Reveal is a list gesture, not an open. Leave any record the user was
+      // reading and show the list the row belongs to.
+      if (state.selectedId) state.selectedId = "";
+      render(false);
+      var row = listEl.querySelector('.row[data-id="' + cssEscape(id) + '"]');
+      if (!row) return false;
+      // The boot paint parks focus on the panel in a frame; land the row's
+      // focus after that so the reveal is the one the user sees, not a flash
+      // of the panel then a move to the row.
+      revealFocusArmed = true;
+      requestAnimationFrame(function () {
+        try { row.scrollIntoView({ block: "nearest" }); } catch (err) {
+          try { row.scrollIntoView(); } catch (err2) { /* gone */ }
+        }
+        focusEl(row);
+        // A focused window means the focus really landed; a hidden one will
+        // not deliver it, so leave the one-shot hand-back armed for `focus`.
+        if (document.hasFocus()) revealFocusArmed = false;
+      });
+      return true;
     }
 
     function normalizeUndo(raw) {
@@ -1764,6 +1863,7 @@
         state.loading = false;
         adopt(payload);
         render(preserve === true || state.booted);
+        maybeReveal();
         reportHeight();
         if (state.pendingReload) {
           state.pendingReload = false;
@@ -1832,6 +1932,7 @@
     }
 
     function selectFromSearch(query) {
+      clearReveal();
       state.query = query;
       state.selectedId = "";
       render(false);
@@ -1857,6 +1958,7 @@
     });
     archiveToggle.addEventListener("click", function (event) {
       event.preventDefault();
+      clearReveal();
       state.archived = !state.archived;
       state.selectedId = "";
       render(false);
@@ -2014,6 +2116,16 @@
       reportHeight();
       if (dueMenu.open) positionDueMenu();
     });
+    // The window becomes active after the first height report. If the row's
+    // focus was attempted while it was still hidden, land it now — once.
+    function onWindowFocus() {
+      if (!revealFocusArmed) return;
+      revealFocusArmed = false;
+      if (!state.revealedId || listEl.hidden) return;
+      var row = listEl.querySelector('.row[data-id="' + cssEscape(state.revealedId) + '"]');
+      if (row) focusEl(row);
+    }
+    window.addEventListener("focus", onWindowFocus);
 
     function destroy() {
       state.closing = true;
@@ -2034,6 +2146,7 @@
         try { unsubscribeUpdate(); } catch (err) { /* gone */ }
         unsubscribeUpdate = null;
       }
+      window.removeEventListener("focus", onWindowFocus);
       try { sh.innerHTML = ""; } catch (err) { /* gone */ }
     }
 
@@ -2050,9 +2163,24 @@
     }
     setTimeout(start, 150);
 
+    /**
+     * A re-open of this surface (another notice for a task, the brief's Open).
+     * The window is reused, so the reveal happens in place. It works before
+     * boot too: the pending id is picked up by the first read.
+     */
+    function applyDirective(next) {
+      if (!next || typeof next !== "object") return;
+      if (typeof next.taskId !== "string" || !next.taskId) return;
+      state.pendingRevealId = next.taskId;
+      state.revealedId = "";
+      showRevealNote("");
+      if (state.booted) maybeReveal();
+    }
+
     return {
       focus: focusPanel,
       destroy: destroy,
+      applyDirective: applyDirective,
     };
   }
 

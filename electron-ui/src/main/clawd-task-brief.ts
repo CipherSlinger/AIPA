@@ -39,12 +39,14 @@ import { getPref } from './config/config-manager'
 import {
   getClawdLanguage,
   openClawdSessionRoute,
+  openClawdStartTaskRoute,
   openClawdTasksRoute,
   withExistingClawdMainWindow,
 } from './clawd-integration'
 import { readDeptHandbookSnapshot } from './automation/dept-handbook-store'
 import { createTask, listTasks, updateTask, type TaskRecord, type TaskStatus, type TaskView } from './tasks/task-store'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
+import { broadcastToPetSurfaces } from './ipc/pet-surface-push'
 import { isDuplicateFinish, pruneFinishMarks } from './clawd-task-brief-dedupe'
 import { safeHandle } from './ipc/register/safe-handle'
 import { createLogger } from './utils/logger'
@@ -991,24 +993,21 @@ function focusAipa(target: AipaTarget): boolean {
   if (target.sessionId) return openClawdSessionRoute(target.sessionId)
   if (target.taskId) return openClawdTasksRoute(target.taskId)
   if (target.startTaskId) {
-    // Dispatch-from-the-card (a chat rooted in the task folder with the brief
-    // in the composer) has no pet equivalent: the chat surface's only directive
-    // is `fresh`. Open the list, where the task can be dispatched by hand, and
-    // say so rather than pretending the start happened.
-    log.warn('task brief start: no pet dispatch-with-brief hand-off; opening the Tasks list')
-    return openClawdTasksRoute()
+    // Dispatch-from-the-card now has a pet primitive: a fresh chat rooted in
+    // the task folder with the brief already in the composer (never sent).
+    return openClawdStartTaskRoute(target.startTaskId)
   }
   if (target.openTasks) return openClawdTasksRoute()
   return false
 }
 
 /**
- * Tell AIPA's renderer the store changed, the same way the capture bar and
- * notice centre do after mutating it. Guarded by
- * `withExistingClawdMainWindow`: a pet running with AIPA closed simply has
- * nowhere to send, and the card reports that rather than pretending the app's
- * list is current — and, crucially, the broadcast does not open a window just
- * to deliver it.
+ * Tell every surface that renders the store that it changed, the same way the
+ * capture bar and notice centre do after mutating it. The main window is
+ * addressed only when it already exists (`withExistingClawdMainWindow` never
+ * creates one); the pet surfaces are always pushed. "Delivered" is true when
+ * either received it, so the card reports an undelivered change honestly
+ * instead of pretending the list is current.
  */
 function notifyTasksChanged(): boolean {
   let sent = false
@@ -1017,7 +1016,11 @@ function notifyTasksChanged(): boolean {
     win.webContents.send('tasks:changed')
     sent = true
   })
-  return sent
+  // The main window is usually closed in a pet-only launch. Send the same bare
+  // signal to the pet surfaces directly; the IPC wrapper's retarget only sees
+  // traffic that goes through its own `send`, which this mutation does not.
+  const pushed = broadcastToPetSurfaces('pet-menu-tasks-updated')
+  return sent || pushed
 }
 
 function withError(payload: ClawdTaskBriefPayload, message: string): ClawdTaskBriefPayload {
