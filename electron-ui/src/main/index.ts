@@ -26,6 +26,7 @@ import { listNavPlugins } from './plugins/nav-plugin-manager'
 import { decodePluginPath, pluginHost } from './plugins/plugin-url'
 import { endAllPluginEdits } from './plugins/plugin-edit-session'
 import { registerAllHandlers } from './ipc/index'
+import { runMainStartupTasks, syncDeptBudgetsFromOrgStore, watchOrgStore } from './startup/main-startup'
 import { buildAutomationsSubmenu } from './automation-menu'
 import { listAutomationJobs, runAutomationNow, setAutomationPausedAll } from './automation/scheduler'
 import type { AutomationJobView } from './automation/types'
@@ -1364,6 +1365,19 @@ app.whenReady().then(() => {
   } catch (err) {
     log.warn('createAppMenu failed (non-fatal):', String(err))
   }
+
+  // Durable startup work that used to live only in the React renderer's init
+  // effect (App.tsx). A pet-only launch has no window to run it, so main does
+  // the same idempotent writes here: seed presets, migrate prefs, purge the
+  // trash holding areas, set the onboarding flag, and derive the handbook
+  // snapshot from the org store. It runs before the automation scheduler starts
+  // so a due job's first tick already sees the handbook.
+  try {
+    runMainStartupTasks()
+  } catch (err) {
+    log.warn('runMainStartupTasks failed (non-fatal):', String(err))
+  }
+
   // AF3 — the single switch. `false` (default) boots pet-only; `true` restores
   // the old launch-with-window behaviour with no other change.
   if (CREATE_MAIN_WINDOW_AT_LAUNCH) {
@@ -1385,6 +1399,22 @@ app.whenReady().then(() => {
     })
   } catch (err) {
     log.warn('registerAllHandlers failed (non-fatal):', String(err))
+  }
+
+  // The scheduler owns the live cap list and loads it when it starts, so the
+  // membership refresh has to come after `registerAllHandlers`. Idempotent: a
+  // tree whose memberships already match writes nothing.
+  try {
+    syncDeptBudgetsFromOrgStore()
+  } catch (err) {
+    log.warn('syncDeptBudgetsFromOrgStore failed (non-fatal):', String(err))
+  }
+  // The pet org panel edits the tree through `org:save`; keep the derived
+  // handbook snapshot and cap membership in step without a React window.
+  try {
+    watchOrgStore()
+  } catch (err) {
+    log.warn('watchOrgStore failed (non-fatal):', String(err))
   }
 
   try {
