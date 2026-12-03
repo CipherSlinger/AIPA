@@ -8,6 +8,21 @@
 // task migration still own a folder, and archive/search/brief keep resolving
 // legacy conversations through it. Nothing new writes one, and no department
 // flow creates or moves a folder.
+//
+// Storage (wave 53): the document — tree, active node and manual filings —
+// lives in the main process (`userData/org-chart.json`, see
+// src/main/org/org-store.ts) and is reached through `org:*` IPC. This module
+// keeps the same synchronous surface every component already uses: the store
+// state is plain memory, hydrated once at startup by `hydrateDepartmentStore()`
+// (awaited in src/renderer/index.tsx before the first render) and every
+// mutation writes the whole document through asynchronously. Writes are
+// fire-and-forget; a save failure is logged and never blocks a user action.
+//
+// The localStorage keys remain readable for two reasons only: migration (a
+// fresh main store imports a legacy tree once and leaves the copy in place, so
+// a failed migration is recoverable) and environments with no preload bridge
+// (the Node harnesses that bundle this store directly), where writes fall back
+// to the old localStorage behaviour.
 import { create } from 'zustand'
 
 export type OrgNodeKind = 'company' | 'department' | 'team'
@@ -127,6 +142,7 @@ interface DepartmentState {
 const STORAGE_KEY = 'aipa:departments'
 const ACTIVE_KEY = 'aipa:active-department'
 const FILINGS_KEY = 'aipa:session-filings'
+const ORG_DOCUMENT_VERSION = 1
 
 /**
  * Normalize the stored filing map. Nothing here is trusted: a hand-edited or
@@ -153,59 +169,98 @@ export function parseFilings(raw: unknown): FilingMap {
   return out
 }
 
-const loadFilings = (): FilingMap => {
-  try {
-    const saved = localStorage.getItem(FILINGS_KEY)
-    if (!saved) return {}
-    return parseFilings(JSON.parse(saved))
-  } catch { return {} }
+/**
+ * Normalize a tree payload (from the main store, from a legacy localStorage
+ * copy, or from a migration). This is the same validation the old synchronous
+ * `loadDepartments()` applied at module load: every in-memory node gets a
+ * `kind` and a parent that actually exists, so no view has to defend against a
+ * half-old payload. A dangling `parentId` would otherwise hide a node's card
+ * entirely.
+ */
+function normalizeDepartments(parsed: unknown): Department[] {
+  if (!Array.isArray(parsed)) return []
+  const nodes = parsed
+    .filter((d): d is Department => !!d && typeof d === 'object' && typeof (d as { id?: unknown }).id === 'string' && !!(d as { id?: unknown }).id)
+    .map(d => ({
+      ...d,
+      // A folder is optional now. Preserve a persisted string untouched (the
+      // legacy join reads it); drop anything else rather than let a hand-edited
+      // number reach `normalizePath` and throw during a render.
+      ...(typeof d.directory === 'string' && d.directory ? {} : { directory: undefined }),
+      kind: d.kind ?? 'department',
+      // Positions gained `personaId` without changing the payload shape, so
+      // there is nothing to migrate: an old position simply has no binding and
+      // hires as the department default. The id is repaired here rather than
+      // trusted, because an id-less position could not be edited or removed.
+      positions: (Array.isArray(d.positions) ? d.positions : [])
+        .filter(p => !!p && typeof p === 'object' && typeof p.title === 'string')
+        .map((p, i) => ({
+          ...p,
+          id: typeof p.id === 'string' && p.id ? p.id : `pos-legacy-${d.id}-${i}`,
+          brief: typeof p.brief === 'string' ? p.brief : '',
+        })),
+    }))
+  const ids = new Set(nodes.map(d => d.id))
+  return nodes.map(d => (d.parentId && ids.has(d.parentId) ? d : { ...d, parentId: undefined }))
 }
 
-const saveFilings = (filings: FilingMap) => {
-  try { localStorage.setItem(FILINGS_KEY, JSON.stringify(filings)) } catch {}
+/** The preload bridge, or undefined in a Node harness / a failed preload. */
+function bridge(): Window['electronAPI'] | undefined {
+  try {
+    return typeof window !== 'undefined' ? window.electronAPI : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** True when this environment can persist through the main-process store. */
+function hasOrgBridge(): boolean {
+  const api = bridge()
+  return !!api?.orgLoad && !!api?.orgSave
+}
+
+/** Read the legacy localStorage document, or null when no key exists. */
+function readLegacySnapshot(): { departments: Department[]; activeDepartmentId: string | null; filings: FilingMap } | null {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved === null) return null
+    let parsed: unknown = null
+    try { parsed = JSON.parse(saved) } catch { /* corrupt legacy copy reads as empty */ }
+    const filingsRaw = localStorage.getItem(FILINGS_KEY)
+    let filings: unknown = {}
+    try { filings = filingsRaw ? JSON.parse(filingsRaw) : {} } catch { /* corrupt filings read as none */ }
+    return {
+      departments: normalizeDepartments(parsed),
+      activeDepartmentId: localStorage.getItem(ACTIVE_KEY),
+      filings: parseFilings(filings),
+    }
+  } catch {
+    return null
+  }
+}
+
+/** The old localStorage write, used only when no IPC bridge exists. */
+function saveLegacySnapshot(): void {
+  const state = useDepartmentStore.getState()
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.departments)) } catch {}
+  try {
+    if (state.activeDepartmentId) localStorage.setItem(ACTIVE_KEY, state.activeDepartmentId)
+    else localStorage.removeItem(ACTIVE_KEY)
+  } catch {}
+  try { localStorage.setItem(FILINGS_KEY, JSON.stringify(state.filings)) } catch {}
 }
 
 /**
- * Read the stored tree. Normalising here (never written back) is what keeps the
- * added fields from needing a migration: every in-memory node gets a `kind` and
- * a parent that actually exists, so no view has to defend against a half-old
- * payload. A dangling `parentId` would otherwise hide a node's card entirely.
+ * The module's initial state. With a bridge it is empty and hydration fills it
+ * before React's first render (`hydrateDepartmentStore`). Without one — the
+ * Node harnesses — it keeps the old synchronous localStorage read so those
+ * runs behave exactly as before.
  */
-const loadDepartments = (): Department[] => {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY)
-    if (!saved) return []
-    const parsed: unknown = JSON.parse(saved)
-    if (!Array.isArray(parsed)) return []
-    const nodes = parsed
-      .filter((d): d is Department => !!d && typeof d.id === 'string' && !!d.id)
-      .map(d => ({
-        ...d,
-        // A folder is optional now. Preserve a persisted string untouched (the
-        // legacy join reads it); drop anything else rather than let a hand-edited
-        // number reach `normalizePath` and throw during a render.
-        ...(typeof d.directory === 'string' && d.directory ? {} : { directory: undefined }),
-        kind: d.kind ?? 'department',
-        // Positions gained `personaId` without changing the payload shape, so
-        // there is nothing to migrate: an old position simply has no binding and
-        // hires as the department default. The id is repaired here rather than
-        // trusted, because an id-less position could not be edited or removed.
-        positions: (d.positions ?? [])
-          .filter(p => !!p && typeof p.title === 'string')
-          .map((p, i) => ({
-            ...p,
-            id: typeof p.id === 'string' && p.id ? p.id : `pos-legacy-${d.id}-${i}`,
-            brief: typeof p.brief === 'string' ? p.brief : '',
-          })),
-      }))
-    const ids = new Set(nodes.map(d => d.id))
-    return nodes.map(d => (d.parentId && ids.has(d.parentId) ? d : { ...d, parentId: undefined }))
-  } catch { return [] }
-}
-
-const saveDepartments = (depts: Department[]) => {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(depts)) } catch {}
-}
+const initialSnapshot = (() => {
+  if (hasOrgBridge()) return { departments: [] as Department[], activeDepartmentId: null as string | null, filings: {} as FilingMap }
+  const legacy = readLegacySnapshot()
+  return legacy ?? { departments: [], activeDepartmentId: null, filings: {} }
+})()
 
 /** Stable, local-only id — positions never sync with anything on disk. */
 export function newPositionId(): string {
@@ -230,12 +285,10 @@ export function descendantIds(depts: Department[], id: string): Set<string> {
   return doomed
 }
 
-export const useDepartmentStore = create<DepartmentState>((set) => ({
-  departments: loadDepartments(),
-  activeDepartmentId: (() => {
-    try { return localStorage.getItem(ACTIVE_KEY) } catch { return null }
-  })(),
-  filings: loadFilings(),
+export const useDepartmentStore = create<DepartmentState>((set, get) => ({
+  departments: initialSnapshot.departments,
+  activeDepartmentId: initialSnapshot.activeDepartmentId,
+  filings: initialSnapshot.filings,
 
   addDepartment: (data) => {
     const dept: Department = {
@@ -243,11 +296,8 @@ export const useDepartmentStore = create<DepartmentState>((set) => ({
       id: `dept-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       createdAt: Date.now(),
     }
-    set((s) => {
-      const updated = [...s.departments, dept]
-      saveDepartments(updated)
-      return { departments: updated }
-    })
+    set((s) => ({ departments: [...s.departments, dept] }))
+    persistDocument()
     return dept
   },
 
@@ -259,47 +309,41 @@ export const useDepartmentStore = create<DepartmentState>((set) => ({
       // somewhere the user never chose.
       const doomed = descendantIds(s.departments, id)
       const updated = s.departments.filter((d) => !doomed.has(d.id))
-      saveDepartments(updated)
       const newActive = s.activeDepartmentId && doomed.has(s.activeDepartmentId) ? null : s.activeDepartmentId
-      try {
-        if (newActive) localStorage.setItem(ACTIVE_KEY, newActive)
-        else localStorage.removeItem(ACTIVE_KEY)
-      } catch {}
       return { departments: updated, activeDepartmentId: newActive }
     })
+    persistDocument()
   },
 
   updateDepartment: (id, updates) => {
-    set((s) => {
-      const updated = s.departments.map((d) => {
+    set((s) => ({
+      departments: s.departments.map((d) => {
         if (d.id !== id) return d
         const next = { ...d, ...updates }
         // The user's wording wins for good: once they rename a template node,
         // a later language switch must not overwrite it.
         if (updates.name !== undefined) delete next.presetName
         return next
-      })
-      saveDepartments(updated)
-      return { departments: updated }
-    })
+      }),
+    }))
+    persistDocument()
   },
 
   addPosition: (deptId, position) => {
     if (!position.title.trim()) return null
     const created: Position = { ...position, title: position.title.trim(), id: newPositionId() }
-    set((s) => {
-      const updated = s.departments.map((d) => (
+    set((s) => ({
+      departments: s.departments.map((d) => (
         d.id === deptId ? { ...d, positions: [...(d.positions ?? []), created] } : d
-      ))
-      saveDepartments(updated)
-      return { departments: updated }
-    })
+      )),
+    }))
+    persistDocument()
     return created
   },
 
   updatePosition: (deptId, positionId, updates) => {
-    set((s) => {
-      const updated = s.departments.map((d) => (
+    set((s) => ({
+      departments: s.departments.map((d) => (
         d.id === deptId && d.positions?.length
           ? {
             ...d,
@@ -314,57 +358,179 @@ export const useDepartmentStore = create<DepartmentState>((set) => ({
             }),
           }
           : d
-      ))
-      saveDepartments(updated)
-      return { departments: updated }
-    })
+      )),
+    }))
+    persistDocument()
   },
 
   removePosition: (deptId, positionId) => {
-    set((s) => {
-      const updated = s.departments.map((d) => (
+    set((s) => ({
+      departments: s.departments.map((d) => (
         d.id === deptId && d.positions?.length
           ? { ...d, positions: d.positions.filter(p => p.id !== positionId) }
           : d
-      ))
-      saveDepartments(updated)
-      return { departments: updated }
-    })
+      )),
+    }))
+    persistDocument()
   },
 
   setActiveDepartmentId: (id) => {
+    set({ activeDepartmentId: id })
+    const api = bridge()
+    if (api?.orgSetActive) {
+      // The narrow channel writes only this field; the tree stays untouched.
+      // It shares the write chain so it cannot overtake an earlier tree save.
+      enqueueWrite(() => api.orgSetActive(id).then((result) => {
+        if (result && !result.ok) console.warn('[AIPA] org: the main process could not store the active department:', result.error)
+        return result
+      }))
+      return
+    }
     try {
       if (id) localStorage.setItem(ACTIVE_KEY, id)
       else localStorage.removeItem(ACTIVE_KEY)
     } catch {}
-    set({ activeDepartmentId: id })
   },
 
   reorderDepartments: (depts) => {
-    saveDepartments(depts)
     set({ departments: depts })
+    persistDocument()
   },
 
   setSessionFiling: (sessionId, deptId, deptName) => {
     const id = sessionId.trim()
     if (!id || !deptId) return
-    set((s) => {
-      const next: FilingMap = {
+    set((s) => ({
+      filings: {
         ...s.filings,
         [id]: { deptId, deptName: deptName.trim(), filedAt: Date.now() },
-      }
-      saveFilings(next)
-      return { filings: next }
-    })
+      },
+    }))
+    persistDocument()
   },
 
   clearSessionFiling: (sessionId) => {
-    set((s) => {
-      if (!(sessionId in s.filings)) return s
-      const next = { ...s.filings }
-      delete next[sessionId]
-      saveFilings(next)
-      return { filings: next }
-    })
+    if (!(sessionId in get().filings)) return
+    const next = { ...get().filings }
+    delete next[sessionId]
+    set({ filings: next })
+    persistDocument()
   },
 }))
+
+/** The whole document currently held in memory. */
+function currentDocument(): { version: number; departments: unknown[]; activeDepartmentId: string | null; sessionFilings: unknown } {
+  const state = useDepartmentStore.getState()
+  return {
+    version: ORG_DOCUMENT_VERSION,
+    departments: state.departments,
+    activeDepartmentId: state.activeDepartmentId,
+    sessionFilings: state.filings,
+  }
+}
+
+/**
+ * Writes are chained rather than fired independently, so the order the user
+ * acted is the order the whole documents reach main even if an invoke is slow.
+ * There is deliberately no debounce: the tree is small, every mutation is a
+ * deliberate user action, and main writes atomically (tmp + rename).
+ */
+let writeChain: Promise<unknown> = Promise.resolve()
+
+function enqueueWrite(task: () => Promise<unknown>): void {
+  writeChain = writeChain.then(task).catch((err) => {
+    console.warn('[AIPA] org: could not save the org chart to the main process:', err)
+  })
+}
+
+/**
+ * Write the current document through. In a Node harness with no bridge this
+ * keeps the old synchronous localStorage behaviour.
+ */
+function persistDocument(): void {
+  const api = bridge()
+  if (!api?.orgSave) {
+    saveLegacySnapshot()
+    return
+  }
+  const document = currentDocument()
+  enqueueWrite(() => api.orgSave(document).then((result) => {
+    if (result && !result.ok) console.warn('[AIPA] org: the main process refused to save the org chart:', result.error)
+    return result
+  }))
+}
+
+/** Apply a validated/candidate document to the synchronous in-memory state. */
+function applyDocument(input: { departments?: unknown; activeDepartmentId?: unknown; sessionFilings?: unknown } | null | undefined): void {
+  const departments = normalizeDepartments(input?.departments)
+  const active = typeof input?.activeDepartmentId === 'string' && input.activeDepartmentId
+    ? input.activeDepartmentId
+    : null
+  useDepartmentStore.setState({
+    departments,
+    activeDepartmentId: active,
+    filings: parseFilings(input?.sessionFilings),
+  })
+}
+
+let hydration: Promise<void> | null = null
+
+/**
+ * Load the org document once at startup (and import a legacy localStorage tree
+ * exactly once on a fresh install).
+ *
+ * The store's public surface is synchronous; this is the one async step. Call
+ * it before the first React render (src/renderer/index.tsx) so every render and
+ * event handler sees the real tree, exactly as the old module-load localStorage
+ * read did. It never rejects: an unavailable or failing bridge leaves the
+ * store empty, which is the same shape as a fresh install.
+ *
+ * Migration rules: only when main has no store file at all (a fresh install),
+ * only when localStorage actually holds org data, and the localStorage copy is
+ * left in place so a failed migration is recoverable on the next launch. The
+ * import is logged once through this one-shot call.
+ */
+export function hydrateDepartmentStore(): Promise<void> {
+  if (hydration) return hydration
+  hydration = (async () => {
+    const api = bridge()
+    if (!api?.orgLoad || !api?.orgSave) return // no bridge: initialSync already read localStorage
+
+    try {
+      const loaded = await api.orgLoad()
+      if (loaded?.exists) {
+        applyDocument(loaded.document)
+        return
+      }
+
+      const legacy = readLegacySnapshot()
+      const hasLegacyData = !!legacy && (
+        legacy.departments.length > 0
+        || !!legacy.activeDepartmentId
+        || Object.keys(legacy.filings).length > 0
+      )
+      if (legacy && hasLegacyData) {
+        applyDocument({
+          departments: legacy.departments,
+          activeDepartmentId: legacy.activeDepartmentId,
+          sessionFilings: legacy.filings,
+        })
+        const result = await api.orgSave(currentDocument())
+        if (result?.ok) {
+          console.info(
+            `[AIPA] org: imported the legacy localStorage tree (${legacy.departments.length} departments, ${Object.keys(legacy.filings).length} filings) into the main-process store; the localStorage copy is kept`,
+          )
+        } else {
+          console.warn('[AIPA] org: legacy import did not reach the main store; the localStorage copy is kept for the next launch:', result?.error)
+        }
+        return
+      }
+
+      // Fresh install with no legacy copy: start empty.
+      if (legacy) applyDocument(null)
+    } catch (err) {
+      console.warn('[AIPA] org: could not load the org chart from the main process:', err)
+    }
+  })()
+  return hydration
+}

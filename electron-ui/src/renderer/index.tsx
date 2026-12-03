@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nProvider } from './i18n'
 import App from './App'
+import { hydrateDepartmentStore } from './store/departmentStore'
 
 console.log('[AIPA] index.tsx module loaded — mounting React')
 
@@ -25,14 +26,34 @@ window.addEventListener('vite:preloadError', () => {
   window.location.reload()
 })
 
-try {
+/**
+ * The org chart now lives in the main process. Its store keeps the same
+ * synchronous API components already use, so the one-time read (and a possible
+ * legacy localStorage import) has to finish before the first React render —
+ * exactly like the old module-load localStorage read. The timeout is a guard
+ * against a wedged IPC bridge: a fresh install is empty anyway, and a late
+ * hydration still updates the store when it arrives.
+ */
+async function hydrateBeforeRender(): Promise<void> {
+  try {
+    await Promise.race([
+      hydrateDepartmentStore(),
+      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+    ])
+  } catch { /* hydrateDepartmentStore never rejects; keep mounting regardless */ }
+}
+
+async function mountApp(): Promise<void> {
+  await hydrateBeforeRender()
   const root = createRoot(document.getElementById('root')!)
   root.render(
     <I18nProvider>
       <App />
     </I18nProvider>
   )
-} catch (err: unknown) {
+}
+
+mountApp().catch((err: unknown) => {
   // React failed to mount -- show a minimal recovery page (no React dependency)
   const rootEl = document.getElementById('root')!
   const message = err instanceof Error ? err.message : String(err)
@@ -51,4 +72,4 @@ try {
   const splash = document.getElementById('aipa-splash')
   if (splash) splash.style.display = 'none'
   if ((window as any).__aipaSplashTimer) clearTimeout((window as any).__aipaSplashTimer)
-}
+})

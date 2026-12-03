@@ -38,6 +38,7 @@ import { registerNavPluginHandlers } from './register/nav-plugin-handlers'
 import { registerAutomationHandlers } from './automation-handlers'
 import { registerTaskHandlers } from './task-handlers'
 import { registerUsageHandlers } from './usage-handlers'
+import { registerOrgHandlers } from './org-handlers'
 
 export { INTERNAL_BRIDGE_PREFIX } from './register/cli/send-message'
 
@@ -173,6 +174,9 @@ export function registerAllHandlers(
     // nothing here reads or writes a conversation, a department or workingDir.
     registerTaskHandlers(send)
     registerUsageHandlers()
+    // The org chart document (departments, active node, manual filings) lives
+    // in userData now; these are its only IPC channels.
+    registerOrgHandlers()
 
     // Background memory consolidation ("dream"). Created even while the
     // preference is off: the console must be able to show its state and turn

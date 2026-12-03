@@ -65,6 +65,27 @@ export interface SystemInitData {
   plugins: string[]
 }
 
+// ── Org chart (main-process store) ──────────────────────────────────────────
+// Mirrors `userData/org-chart.json` (src/main/org/org-store.ts). Departments
+// stay opaque on this boundary: the renderer's department store normalizes
+// them for its own types, and main validates the same shape on both read and
+// write. `exists: false` means no file has ever been written (a fresh
+// install), which is the only case in which the renderer may import a legacy
+// localStorage tree.
+
+export interface OrgStoreDocumentData {
+  version: number
+  departments: unknown[]
+  activeDepartmentId: string | null
+  sessionFilings: unknown
+}
+
+export interface OrgStoreLoadData {
+  /** False only when no store file exists yet. A corrupt file is `true`. */
+  exists: boolean
+  document: OrgStoreDocumentData
+}
+
 // ── Tasks (increments 1–2) ──────────────────────────────────────────────
 // Mirrors src/main/tasks/task-store.ts. The main process is the authority; the
 // renderer only caches what these calls return.
@@ -2751,6 +2772,28 @@ const electronAPI = {
   // no row are simply absent, which the UI must show as unknown, not zero.
   usageGetForSessions: (sessionIds: string[]) =>
     ipcRenderer.invoke('usage:getForSessions', sessionIds) as Promise<UsageEntryData[]>,
+
+  // ── Org chart (main-process store) ───────
+  // The renderer's synchronous department store hydrates from `orgLoad` once,
+  // before its first paint, and writes whole documents back after every
+  // mutation. `orgGetActive`/`orgSetActive` are the narrow pair for callers
+  // that do not hold the tree.
+  orgLoad: () =>
+    ipcRenderer.invoke('org:load') as Promise<OrgStoreLoadData>,
+  orgSave: (document: OrgStoreDocumentData) =>
+    ipcRenderer.invoke('org:save', document) as Promise<{
+      ok: boolean
+      error?: string
+      document?: OrgStoreDocumentData
+    }>,
+  orgGetActive: () =>
+    ipcRenderer.invoke('org:getActive') as Promise<{ activeDepartmentId: string | null }>,
+  orgSetActive: (id: string | null) =>
+    ipcRenderer.invoke('org:setActive', id) as Promise<{
+      ok: boolean
+      activeDepartmentId: string | null
+      error?: string
+    }>,
 
   // ── Config / prefs ───────────────────────
   // `configRead`/`configWrite` have no renderer caller (the renderer uses the
