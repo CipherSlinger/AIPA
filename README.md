@@ -634,7 +634,10 @@ other. The surfaces are:
   files can be created, edited and deleted in place; the form always shows the
   exact path it will write, and a SHA-256 compare-and-swap refuses to overwrite a
   file changed elsewhere. Notes can be created, edited, recategorised, reordered
-  and deleted. Skills shows a catalogue and drops the edit token the
+  and deleted. Personas has its own page: create, edit, duplicate, reorder and
+  delete; preset entries keep their fixed identity, a duplicate drops it and
+  becomes a custom expert, and every unknown field survives the round-trip.
+  Skills shows a catalogue and drops the edit token the
   main process returns. Organisation opens the department tree with search, a
   detail card and counts and is **editable in place**: create, rename, move,
   cascade-delete and set the active department; add, edit, reorder and delete
