@@ -621,7 +621,14 @@ other. The surfaces are:
 - **History, Memory, Archive, Notes, Run activity, Skills, Workflows, Organisation,
   Settings** — views of the app's own surfaces. Run activity is live: the scheduler's
   existing broadcast is retargeted to the menu, so "is anything running" answers
-  itself without polling. Skills shows a catalogue and drops the edit token the
+  itself without polling. **Automations** goes further: the page manages jobs —
+  create, edit, clone, delete/restore, enable, run now — with the same trigger
+  shapes as the app (daily, weekly, monthly, cron, interval, file watch), a live
+  next-run preview, and every refusal from main shown in the form. It is also the
+  only pet surface that can answer an unattended run's held permission request:
+  an approval card names the job, the exact ask and how long it has waited, and
+  an answer that lost the race says the request is gone. Skills shows a catalogue
+  and drops the edit token the
   main process returns. Organisation opens the department tree with search, a
   detail card and counts and is **editable in place**: create, rename, move,
   cascade-delete and set the active department; add, edit, reorder and delete
