@@ -34,6 +34,11 @@
   --sao-line-soft: color-mix(in srgb, var(--sao-amber) 18%, transparent);
   --sao-title-shadow: 0 16px 20px -12px rgba(0, 0, 0, 0.72);
   --sao-action-shadow: 0 -16px 20px -12px rgba(0, 0, 0, 0.66);
+  /* PanelView.qml opens at 400ms OutQuart and closes at 250ms; local button
+     state changes sit in the 150–250ms band. */
+  --sao-ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --sao-motion-struct: 400ms var(--sao-ease-out-quart);
+  --sao-motion-local: 180ms var(--sao-ease-out-quart);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -55,7 +60,7 @@
     0 0 42px color-mix(in srgb, var(--sao-amber) 11%, transparent);
   font-family: var(--ui-font, "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif);
   transform-origin: center center;
-  animation: sao-plate-open 340ms cubic-bezier(0.18, 0.82, 0.24, 1) both;
+  animation: sao-plate-open var(--sao-motion-struct) both;
 }
 
 :host([data-mode="light"]) .sao-dialog {
@@ -166,7 +171,9 @@
   letter-spacing: 0.2em;
   text-transform: uppercase;
   overflow-wrap: anywhere;
-  animation: sao-reveal-h 260ms 150ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* ThemeText.qml's 12.5%-same-colour outline, held to the title only. */
+  text-shadow: 0 0 0.6px currentColor;
+  animation: sao-reveal-h 250ms 150ms var(--sao-ease-out-quart) both;
 }
 
 /* The org panel keeps its own head row; strip the old in-flow margin and let
@@ -177,7 +184,7 @@
 
 /* ── Body copy ──────────────────────────────────────────────────────────── */
 .sao-band-body > * {
-  animation: sao-reveal-v 300ms 210ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: sao-reveal-v 300ms 210ms var(--sao-ease-out-quart) both;
 }
 .sao-band-body > *:nth-child(2) { animation-delay: 250ms; }
 .sao-band-body > *:nth-child(3) { animation-delay: 290ms; }
@@ -242,8 +249,11 @@
   white-space: nowrap;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, background 140ms ease, border-color 140ms ease, filter 140ms ease;
+  transition: color var(--sao-motion-local), background var(--sao-motion-local),
+    border-color var(--sao-motion-local), filter var(--sao-motion-local);
 }
+.sao-band-actions .btn:active,
+.sao-band-actions .action:active { filter: brightness(0.94); }
 .sao-band-actions .btn:hover,
 .sao-band-actions .btn:focus-visible,
 .sao-band-actions .action:hover,
@@ -321,8 +331,9 @@
   line-height: 1;
   cursor: pointer;
   outline: none;
-  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+  transition: transform var(--sao-motion-local), filter var(--sao-motion-local), box-shadow var(--sao-motion-local);
 }
+.sao-dialog .sao-circle:active { transform: scale(0.96); filter: brightness(0.94); }
 .sao-dialog .sao-circle:hover,
 .sao-dialog .sao-circle:focus-visible {
   transform: scale(1.06);
@@ -431,7 +442,7 @@
 
 .sao-dialog.is-closing {
   pointer-events: none;
-  animation: sao-plate-close 180ms cubic-bezier(0.4, 0, 0.8, 0.3) both;
+  animation: sao-plate-close 240ms var(--sao-ease-out-quart) both;
 }
 .sao-dialog.is-closing .sao-title,
 .sao-dialog.is-closing .dialog-title,

@@ -30,6 +30,11 @@ html, body {
    each skin. */
 :root {
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* PanelView.qml / MenuView.qml: structural moves use OutQuart at 400–500ms;
+     local state changes use 150–250ms. */
+  --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-struct: 420ms var(--ease-out-quart);
+  --motion-local: 180ms var(--ease-out-quart);
   --amber: #f3af12;
   --amber-fill: rgb(222, 166, 32);
   --ink: #241a05;
@@ -107,7 +112,7 @@ body { padding: 6px; }
   filter: var(--surface-drop);
   opacity: 0;
   transform: translateY(5px) scale(0.985);
-  transition: opacity 0.15s linear, transform 0.19s var(--ease);
+  transition: opacity 200ms linear, transform var(--motion-struct);
 }
 .panel.visible { opacity: 1; transform: none; }
 
@@ -130,6 +135,7 @@ body { padding: 6px; }
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--accent-ink);
+  text-shadow: 0 0 0.6px currentColor;
 }
 .eyebrow::before {
   content: "";
@@ -163,28 +169,31 @@ body { padding: 6px; }
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  /* ItemButton.qml's 26px icon / 9px gap / 35px inset, scaled to this 30px
+     instrument: 18px glyph, 9px gap, 10px inset. */
+  gap: 9px;
   width: 100%;
   height: 30px;
-  padding: 0 7px;
+  padding: 0 10px;
   border: 0;
   border-bottom: 1px solid var(--row-line);
   background: transparent;
-  color: var(--row-text);
+  color: color-mix(in srgb, var(--row-text) 88%, transparent);
   font: inherit;
   font-size: 12px;
   letter-spacing: 0.01em;
   text-align: left;
   cursor: pointer;
   outline: none;
-  animation: optionIn 150ms var(--ease) both;
-  animation-delay: calc(var(--i, 0) * 26ms);
-  transition: background 110ms linear, color 110ms linear;
+  animation: optionIn 200ms var(--ease-out-quart) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+  transition: background var(--motion-local), color var(--motion-local);
 }
 .option:last-child { border-bottom: 0; }
 .option:hover,
 .option:focus-visible,
 .option[aria-selected="true"] { background: var(--amber-fill); color: var(--ink); }
+.option:active { filter: brightness(0.94); }
 .option:focus-visible {
   outline: 1px solid var(--amber);
   outline-offset: -1px;
@@ -193,10 +202,11 @@ body { padding: 6px; }
   display: grid;
   place-items: center;
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   color: var(--accent-ink);
 }
+.glyph svg { display: block; width: 100%; height: 100%; }
 .option:hover .glyph,
 .option:focus-visible .glyph,
 .option[aria-selected="true"] .glyph { color: var(--ink); }
@@ -206,6 +216,7 @@ body { padding: 6px; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-shadow: 0 0 0.6px currentColor;
 }
 .key {
   flex: none;

@@ -18,6 +18,10 @@
   color: var(--text, #eaf6f4);
   font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
+  --wash-hover: color-mix(in srgb, var(--amber, #f3af12) 10%, transparent);
+  --wash-press: color-mix(in srgb, var(--amber, #f3af12) 18%, transparent);
+  --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-local: 180ms var(--ease-out-quart);
 }
 
 .panel {
@@ -38,7 +42,7 @@
   display: flex;
   align-items: stretch;
   gap: 2px;
-  padding: 5px 10px 0;
+  padding: 5px 12px 0;
   background: var(--head-bg, rgba(12, 24, 28, 0.97));
 }
 
@@ -60,10 +64,11 @@
   text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 110ms linear, border-color 110ms linear;
+  transition: color var(--motion-local), background var(--motion-local), border-color var(--motion-local);
 }
 
-.tab:hover { color: var(--text, #eaf6f4); }
+.tab:hover { color: var(--text, #eaf6f4); background: var(--wash-hover); }
+.tab:active { background: var(--wash-press); }
 
 .tab:focus-visible {
   outline: none;
@@ -74,6 +79,7 @@
 .tab[aria-selected="true"] {
   color: var(--text, #eaf6f4);
   border-bottom-color: var(--amber, #f3af12);
+  text-shadow: 0 0 0.6px currentColor;
 }
 
 .tab[aria-selected="true"]::after {

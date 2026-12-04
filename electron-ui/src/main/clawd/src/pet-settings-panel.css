@@ -36,6 +36,13 @@
   --accent-ink: var(--amber, #f3af12);
   --line: var(--col-border, rgba(158, 172, 176, 0.38));
   --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  --wash-hover: color-mix(in srgb, var(--accent) 10%, transparent);
+  --wash-press: color-mix(in srgb, var(--accent) 18%, transparent);
+  --wash-selected: color-mix(in srgb, var(--accent) 15%, transparent);
+  --state-line: color-mix(in srgb, var(--accent) 34%, transparent);
+  --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-local: 180ms var(--ease-out-quart);
+  --motion-struct: 420ms var(--ease-out-quart);
   --control-border: color-mix(in srgb, var(--muted) 70%, transparent);
   --control-bg: color-mix(in srgb, var(--row-bg) 92%, var(--text) 2%);
   --count-border: color-mix(in srgb, var(--accent-ink) 72%, transparent);
@@ -68,7 +75,7 @@
   border: 0;
   outline: none;
   opacity: 0;
-  transition: opacity 120ms linear;
+  transition: opacity var(--motion-local);
   font-family: var(--ui-font);
 }
 .panel.visible { opacity: 1; }
@@ -99,6 +106,7 @@
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--accent-ink);
+  text-shadow: 0 0 0.6px currentColor;
 }
 .eyebrow::before {
   content: "";
@@ -108,20 +116,23 @@
   background: currentColor;
   flex: none;
 }
+/* The quiet count: a hairline-separated number, not a second badge. */
 .count {
-  min-width: 18px;
-  padding: 1px 5px;
-  border: 1px solid var(--count-border);
-  border-radius: 1px;
+  min-width: 0;
+  padding: 0 0 0 8px;
+  border: 0;
+  border-left: 1px solid var(--hairline);
+  border-radius: 0;
   font-size: 9px;
   font-weight: 700;
   line-height: 11px;
   letter-spacing: 0.08em;
   text-align: center;
-  color: var(--accent-ink);
+  color: var(--muted);
+  opacity: 0.85;
   font-variant-numeric: tabular-nums;
 }
-.count[data-zero="true"] { color: var(--muted); }
+.count[data-zero="true"] { color: var(--muted); opacity: 0.5; }
 .spacer { flex: 1; }
 .scope {
   flex: none;
@@ -168,6 +179,7 @@
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--muted);
+  text-shadow: 0 0 0.6px currentColor;
 }
 .fields {
   display: flex;
@@ -240,7 +252,7 @@
   line-height: 14px;
   letter-spacing: 0.02em;
   outline: none;
-  transition: border-color 140ms ease;
+  transition: border-color var(--motion-local), background var(--motion-local);
 }
 .control::placeholder { color: var(--muted); opacity: 0.72; }
 .control:hover { border-color: color-mix(in srgb, var(--muted) 92%, transparent); }
@@ -294,10 +306,11 @@ select.control option {
   white-space: nowrap;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition: color var(--motion-local), border-color var(--motion-local), background var(--motion-local);
 }
 .action:hover,
 .action:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.action:active { background: var(--wash-press); }
 .action:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 .action:disabled { opacity: 0.55; cursor: default; }
 
@@ -337,14 +350,15 @@ select.control option {
   text-align: center;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+  transition: color var(--motion-local), border-color var(--motion-local), background var(--motion-local);
 }
 .seg:hover,
 .seg:focus-visible { color: var(--text); border-color: color-mix(in srgb, var(--muted) 92%, transparent); }
+.seg:active { background: var(--wash-press); }
 .seg[aria-pressed="true"] {
   color: var(--accent-ink);
   border-color: var(--accent-ink);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: var(--wash-selected);
 }
 .seg:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 .seg:disabled { opacity: 0.55; cursor: default; }
@@ -379,7 +393,7 @@ select.control option {
   border: 1px solid var(--control-border);
   border-radius: 7px;
   background: var(--control-bg);
-  transition: border-color 140ms ease, background 140ms ease;
+  transition: border-color var(--motion-local), background var(--motion-local);
 }
 .switch-knob {
   position: absolute;
@@ -389,7 +403,7 @@ select.control option {
   height: 10px;
   border-radius: 50%;
   background: var(--muted);
-  transition: left 140ms ease, background 140ms ease;
+  transition: left var(--motion-local), background var(--motion-local);
 }
 .switch[aria-checked="true"] { color: var(--accent-ink); }
 .switch[aria-checked="true"] .switch-track {
@@ -434,8 +448,9 @@ select.control option {
   text-align: center;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, background 140ms ease;
+  transition: color var(--motion-local), background var(--motion-local);
 }
+.step:active { background: var(--wash-press); }
 .step + .step-value,
 .step-value + .step { border-left: 1px solid var(--hairline); }
 .step:hover,
@@ -476,9 +491,10 @@ select.control option {
 .pool-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  /* SAO's 9px icon/text gap, kept while the row stays denser than the menu. */
+  gap: 9px;
   min-width: 0;
-  padding: 4px 5px;
+  padding: 4px 8px;
   border: 1px solid var(--hairline);
   background: var(--control-bg);
 }
@@ -504,11 +520,14 @@ select.control option {
   font-size: 9.5px;
   font-weight: 600;
   line-height: 13px;
-  color: var(--text);
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  text-shadow: 0 0 0.6px currentColor;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.pool-row:hover .pool-name,
+.pool-row:focus-within .pool-name { color: var(--text); }
 .pool-meta {
   display: flex;
   align-items: center;
@@ -574,10 +593,11 @@ select.control option {
   white-space: nowrap;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition: color var(--motion-local), border-color var(--motion-local), background var(--motion-local);
 }
 .chip-action:hover,
 .chip-action:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.chip-action:active { background: var(--wash-press); }
 .chip-action:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 .chip-action:disabled { opacity: 0.45; cursor: default; color: var(--muted); border-color: transparent; }
 .chip-action.is-danger { color: color-mix(in srgb, var(--error) 78%, var(--muted)); }
@@ -680,10 +700,11 @@ select.control option {
   white-space: nowrap;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition: color var(--motion-local), border-color var(--motion-local), background var(--motion-local);
 }
 .jump-chip:hover,
 .jump-chip:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.jump-chip:active { background: var(--wash-press); }
 .jump-chip:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 
 /* ── List rows (plugins, MCP servers, snippets) ──────────────────────────── */
@@ -695,12 +716,12 @@ select.control option {
 .item-row {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 9px;
   min-width: 0;
-  padding: 4px 5px;
+  padding: 4px 8px;
   border: 1px solid var(--hairline);
   background: var(--control-bg);
-  transition: opacity 140ms ease;
+  transition: opacity var(--motion-local);
 }
 .item-row.is-off { opacity: 0.6; }
 .item-row .switch {
@@ -730,9 +751,12 @@ select.control option {
   font-size: 9.5px;
   font-weight: 600;
   line-height: 13px;
-  color: var(--text);
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  text-shadow: 0 0 0.6px currentColor;
   overflow-wrap: anywhere;
 }
+.item-row:hover .item-name,
+.item-row:focus-within .item-name { color: var(--text); }
 .item-version {
   font-size: 8px;
   line-height: 11px;
@@ -947,10 +971,11 @@ select.control option {
   text-transform: uppercase;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition: color var(--motion-local), border-color var(--motion-local), background var(--motion-local);
 }
 .ghost:hover,
 .ghost:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+.ghost:active { background: var(--wash-press); }
 .ghost:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -29,7 +29,12 @@
   --accent-ink: var(--amber, #f3af12);
   --line: var(--col-border, rgba(158, 172, 176, 0.38));
   --hairline: color-mix(in srgb, var(--text) 13%, transparent);
-  --hover: color-mix(in srgb, var(--accent) 12%, transparent);
+  --wash-hover: color-mix(in srgb, var(--accent) 10%, transparent);
+  --wash-press: color-mix(in srgb, var(--accent) 18%, transparent);
+  --wash-selected: color-mix(in srgb, var(--accent) 15%, transparent);
+  --state-line: color-mix(in srgb, var(--accent) 34%, transparent);
+  --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-local: 180ms var(--ease-out-quart);
   --key-border: color-mix(in srgb, var(--text) 24%, transparent);
   --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
   --k-needs: #ffb454;
@@ -72,7 +77,7 @@
   clip-path: none;
   text-shadow: none;
   opacity: 0;
-  transition: opacity 120ms linear;
+  transition: opacity var(--motion-local);
   outline: none;
   font-family: var(--ui-font);
 }
@@ -115,6 +120,7 @@
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--accent-ink);
+  text-shadow: 0 0 0.6px currentColor;
 }
 .eyebrow::before {
   content: "";
@@ -124,20 +130,23 @@
   background: currentColor;
   flex: none;
 }
+/* The quiet count: a hairline-separated number, not a second badge. */
 .count {
-  min-width: 18px;
-  padding: 1px 5px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: 1px;
+  min-width: 0;
+  padding: 0 0 0 8px;
+  border: 0;
+  border-left: 1px solid var(--hairline);
+  border-radius: 0;
   font-size: 9px;
   font-weight: 700;
   line-height: 11px;
   letter-spacing: 0.08em;
   text-align: center;
-  color: var(--accent-ink);
+  color: var(--muted);
+  opacity: 0.85;
   font-variant-numeric: tabular-nums;
 }
-.count[data-zero="true"] { opacity: 0.55; }
+.count[data-zero="true"] { opacity: 0.5; }
 .range {
   flex: none;
   font-size: 8.5px;
@@ -310,9 +319,11 @@
   display: grid;
   grid-template-columns: 13px minmax(0, 1fr) auto;
   align-items: start;
-  gap: 8px;
+  /* ItemButton.qml's 9px icon/text gap; the 13px key box is this lane's
+     scaled icon column. */
+  gap: 9px;
   width: 100%;
-  padding: 6px 52px 6px 10px;
+  padding: 6px 52px 6px 12px;
   border: 1px solid transparent;
   border-radius: 0;
   /* The menu's row surface under the status tint: a panel paints no frame of
@@ -326,7 +337,7 @@
   text-align: left;
   cursor: pointer;
   outline: none;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition: background var(--motion-local), border-color var(--motion-local);
 }
 /* Status rail: the row's own colour, the one non-menu hue; it says why the row
    is here, not what the surface is. At 0.55 the light inks fell to ~2.1–2.5:1
@@ -344,15 +355,21 @@
 }
 .row:hover {
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 72%),
+    linear-gradient(90deg, var(--wash-hover), transparent 72%),
     var(--row-bg);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-color: var(--state-line);
+}
+.row:active {
+  background:
+    linear-gradient(90deg, var(--wash-press), transparent 82%),
+    var(--row-bg);
+  border-color: var(--state-line);
 }
 .row:focus-visible {
   outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 78%),
+    linear-gradient(90deg, var(--wash-selected), transparent 78%),
     var(--row-bg);
 }
 
@@ -399,8 +416,11 @@
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--text);
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  text-shadow: 0 0 0.6px currentColor;
 }
+.row:hover .title,
+.row:focus-visible .title { color: var(--text); }
 .meta {
   min-width: 0;
   overflow: hidden;
@@ -568,8 +588,8 @@
   opacity: 0.55;
   cursor: pointer;
   outline: none;
-  transition: opacity 140ms ease, color 140ms ease,
-    background 140ms ease, border-color 140ms ease;
+  transition: opacity var(--motion-local), color var(--motion-local),
+    background var(--motion-local), border-color var(--motion-local);
 }
 .start { right: 4px; }
 .done { right: 28px; }
@@ -586,8 +606,10 @@
   opacity: 1;
   color: var(--accent-ink);
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--wash-hover);
 }
+.start:active,
+.done:active { background: var(--wash-press); }
 .row-wrap.leaving {
   opacity: 0;
   transition: height 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
@@ -669,8 +691,9 @@
   text-transform: uppercase;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+  transition: color var(--motion-local), background var(--motion-local), border-color var(--motion-local);
 }
+.undo-btn:active { background: var(--wash-press); }
 .undo-btn:hover,
 .undo-btn:focus-visible {
   color: var(--accent-ink);
@@ -713,8 +736,9 @@
   text-transform: uppercase;
   cursor: pointer;
   outline: none;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background var(--motion-local), border-color var(--motion-local), color var(--motion-local);
 }
+.open-tasks:active { filter: brightness(0.95); }
 .open-tasks:hover,
 .open-tasks:focus-visible {
   color: var(--accent-ink);
@@ -739,8 +763,9 @@
   text-transform: uppercase;
   cursor: pointer;
   outline: none;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background var(--motion-local), border-color var(--motion-local), color var(--motion-local);
 }
+.new-task:active { background: var(--wash-press); }
 .new-task:hover,
 .new-task:focus-visible {
   color: var(--text);

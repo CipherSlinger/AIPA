@@ -33,6 +33,15 @@
      override deepens it for labels that must be read. */
   --accent-ink: var(--amber, #f3af12);
   --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  /* SAO's interaction steps in the HUD's amber. The kind inks stay semantic;
+     hover, press and selection are the surface's one wash. */
+  --wash-hover: color-mix(in srgb, var(--accent) 10%, transparent);
+  --wash-press: color-mix(in srgb, var(--accent) 18%, transparent);
+  --wash-selected: color-mix(in srgb, var(--accent) 15%, transparent);
+  --state-line: color-mix(in srgb, var(--accent) 34%, transparent);
+  --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-local: 180ms var(--ease-out-quart);
+  --motion-struct: 420ms var(--ease-out-quart);
   --surface: var(--row-bg, rgba(12, 24, 28, 0.94));
   --head-surface: var(--head-bg, rgba(12, 24, 28, 0.97));
   --scroll-thumb: color-mix(in srgb, var(--accent) 34%, transparent);
@@ -98,7 +107,7 @@
   clip-path: none;
   text-shadow: none;
   opacity: 0;
-  transition: opacity 120ms linear;
+  transition: opacity var(--motion-local);
   outline: none;
   font-family: inherit;
 }
@@ -142,6 +151,7 @@
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--accent-ink);
+  text-shadow: 0 0 0.6px currentColor;
 }
 .eyebrow::before {
   content: "";
@@ -151,24 +161,23 @@
   background: currentColor;
   flex: none;
 }
+/* The quiet count: a hairline-separated number, not a second badge. */
 .count {
-  min-width: 18px;
-  padding: 1px 5px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: 1px;
+  min-width: 0;
+  padding: 0 0 0 8px;
+  border: 0;
+  border-left: 1px solid var(--hairline);
+  border-radius: 0;
   font-size: 9px;
   font-weight: 700;
   line-height: 11px;
   letter-spacing: 0.08em;
   text-align: center;
-  color: var(--accent-ink);
+  color: var(--muted);
+  opacity: 0.85;
   font-variant-numeric: tabular-nums;
 }
-.count[data-zero="true"] {
-  opacity: 0.55;
-  border-color: color-mix(in srgb, var(--muted) 30%, transparent);
-  color: var(--muted);
-}
+.count[data-zero="true"] { opacity: 0.5; }
 .spacer { flex: 1; }
 .ghost {
   appearance: none;
@@ -184,7 +193,7 @@
   padding: 2px 6px;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, opacity 140ms ease;
+  transition: color var(--motion-local), opacity var(--motion-local);
 }
 .ghost:hover:not(:disabled),
 .ghost:focus-visible:not(:disabled) { color: var(--accent-ink); }
@@ -224,9 +233,10 @@
   flex: 0 0 auto;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+  transition: color var(--motion-local), border-color var(--motion-local), background var(--motion-local);
 }
-.chip:hover { color: var(--text); }
+.chip:hover { color: var(--text); background: var(--wash-hover); }
+.chip:active { background: var(--wash-press); }
 .chip:focus-visible {
   outline: 1px solid var(--accent-ink);
   outline-offset: 1px;
@@ -235,7 +245,7 @@
 .chip[aria-selected="true"] {
   color: var(--accent-ink);
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: var(--wash-selected);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
@@ -254,7 +264,7 @@
   background:
     linear-gradient(color-mix(in srgb, var(--accent) 3.5%, transparent), color-mix(in srgb, var(--accent) 3.5%, transparent)),
     var(--surface);
-  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+  transition: border-color var(--motion-local), background var(--motion-local), box-shadow var(--motion-local);
 }
 .search:focus-within {
   border-color: var(--accent-ink);
@@ -268,7 +278,7 @@
   width: 12px;
   height: 12px;
   color: var(--muted);
-  transition: color 140ms ease;
+  transition: color var(--motion-local);
 }
 .search:focus-within .search-glyph { color: var(--accent-ink); }
 .search-glyph svg { display: block; width: 100%; height: 100%; }
@@ -329,9 +339,10 @@
   line-height: 1;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition: color var(--motion-local), border-color var(--motion-local), box-shadow var(--motion-local);
 }
 .search.has-query .search-clear { display: inline-flex; }
+.search-clear:active { background: var(--wash-press); }
 .search-clear:hover,
 .search-clear:focus-visible {
   color: var(--accent-ink);
@@ -360,7 +371,7 @@
   pointer-events: none;
   background: linear-gradient(180deg, transparent, var(--fade-to));
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition: opacity var(--motion-local);
 }
 .panel.is-scrollable .list-wrap::after { opacity: 1; }
 .list {
@@ -414,6 +425,7 @@
   letter-spacing: 0.22em;
   text-transform: uppercase;
   white-space: nowrap;
+  text-shadow: 0 0 0.6px currentColor;
 }
 .day-rule {
   flex: 1;
@@ -437,10 +449,13 @@
   --k: var(--k-system);
   position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 40px;
+  /* ItemButton.qml is 26px icon + 9px gap at a 35px inset. The notice lane is
+     denser: 20px icon + 9px gap at a 14px inset keeps the same icon-to-text
+     rhythm without growing the row. */
+  grid-template-columns: 20px minmax(0, 1fr) 40px;
   align-items: start;
   gap: 9px;
-  padding: 6px 8px 6px 10px;
+  padding: 6px 8px 6px 14px;
   /* scrollIntoView({block:"nearest"}) from the keyboard model must leave the
      sticky header's 26px visible, so nudge the row clear of it. */
   scroll-margin-top: 26px;
@@ -455,7 +470,7 @@
   text-align: left;
   cursor: pointer;
   outline: none;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition: background var(--motion-local), border-color var(--motion-local);
 }
 /* Accent rail. Kept out of the grid so it can bleed to the panel edge. */
 .row::before {
@@ -474,23 +489,29 @@
 }
 .row:hover {
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--k) 13%, transparent), transparent 72%),
+    linear-gradient(90deg, var(--wash-hover), transparent 72%),
     var(--surface);
-  /* Interaction is amber; the tint still says which kind the row is. */
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  /* Interaction is amber; the rail and icon still say which kind the row is. */
+  border-color: var(--state-line);
+}
+.row:active {
+  background:
+    linear-gradient(90deg, var(--wash-press), transparent 82%),
+    var(--surface);
+  border-color: var(--state-line);
 }
 .row.selected,
 .row:focus-visible {
   outline: 1px solid var(--accent-ink);
   outline-offset: -1px;
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--k) 15%, transparent), transparent 78%),
+    linear-gradient(90deg, var(--wash-selected), transparent 78%),
     var(--surface);
 }
 
 .icon {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin-top: 1px;
   color: var(--k);
 }
@@ -530,13 +551,19 @@
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
-  color: var(--text);
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  text-shadow: 0 0 0.6px currentColor;
 }
+.row:hover .title,
+.row:focus-visible .title,
+.row.selected .title { color: var(--text); }
 .row[data-read="true"] .title {
   color: var(--read-ink);
   font-weight: 600;
   opacity: 0.95;
 }
+.row[data-read="true"]:hover .title,
+.row[data-read="true"]:focus-visible .title { color: var(--text); }
 .msg {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -616,7 +643,7 @@
   cursor: pointer;
   outline: none;
   opacity: 0;
-  transition: opacity 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition: opacity var(--motion-local), color var(--motion-local), border-color var(--motion-local), box-shadow var(--motion-local);
 }
 .row:hover .dismiss,
 .row.selected .dismiss,
@@ -627,6 +654,7 @@
   border-color: color-mix(in srgb, var(--danger) 60%, transparent);
   box-shadow: inset 0 0 0 1px var(--danger);
 }
+.dismiss:active { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 
 /* ── Expand / detail / actions ────────────────────────────────────────────── */
 /* The chevron lives in the title line so a collapsed row keeps its 48px
@@ -646,13 +674,13 @@
   cursor: pointer;
   outline: none;
   opacity: 0.5;
-  transition: opacity 140ms ease, color 140ms ease, filter 140ms ease;
+  transition: opacity var(--motion-local), color var(--motion-local), filter var(--motion-local);
 }
 .expand svg {
   display: block;
   width: 11px;
   height: 11px;
-  transition: transform 0.16s var(--ease);
+  transition: transform 180ms var(--ease-out-quart);
 }
 .row:hover .expand,
 .row.selected .expand,
@@ -682,11 +710,11 @@
   flex-direction: column;
   gap: 7px;
   margin-top: 3px;
-  /* The body column starts after the 18px icon and its 9px gap. The expanded
+  /* The body column starts after the 20px icon and its 9px gap. The expanded
      half is not reading text, it is chrome — meta, facts, the action strip —
      so it reclaims that column instead of wrapping a four-button strip. */
-  margin-left: -27px;
-  width: calc(100% + 27px);
+  margin-left: -29px;
+  width: calc(100% + 29px);
   padding-top: 7px;
   border-top: 1px solid color-mix(in srgb, var(--k) 22%, transparent);
   cursor: default;
@@ -772,8 +800,9 @@
   text-transform: uppercase;
   cursor: pointer;
   outline: none;
-  transition: color 140ms ease, border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+  transition: color var(--motion-local), border-color var(--motion-local), background var(--motion-local), box-shadow var(--motion-local);
 }
+.act:active:not(:disabled) { filter: brightness(0.95); }
 .act:hover:not(:disabled),
 .act:focus-visible:not(:disabled) {
   color: var(--k);
@@ -822,8 +851,9 @@
   text-transform: uppercase;
   cursor: pointer;
   outline: none;
-  transition: background 140ms ease, box-shadow 140ms ease;
+  transition: background var(--motion-local), box-shadow var(--motion-local);
 }
+.status-action:active { background: var(--wash-press); }
 .status-action:hover,
 .status-action:focus-visible {
   background: color-mix(in srgb, var(--k) 14%, transparent);
