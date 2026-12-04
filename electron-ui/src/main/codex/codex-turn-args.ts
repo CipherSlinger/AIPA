@@ -15,6 +15,7 @@
  * differently from the identical manual chat turn.
  */
 import { getApiKey } from '../config/config-manager'
+import { withActiveApiKey } from '../config/api-key-pool'
 import { CODEX_SANDBOX } from './codex-bridge'
 import type { ApprovalPolicy, CodexSandbox, CodexSendMessageArgs, CodexUserInput } from './codex-bridge'
 
@@ -91,7 +92,15 @@ export function resolveCodexApprovalPolicy(permissionMode: string | undefined): 
  * key in `env` always wins, which keeps provider routing intact.
  */
 function withInjectedKey(env: Record<string, string>): Record<string, string> {
-  const resolved = { ...env }
+  // The pool entry carries both halves of a relay credential: the key and its
+  // base URL. Injecting only the key sends a custom token to the official
+  // OpenAI host, which rejects it as "not signed in" — the failure quick
+  // command and automations used to show. `withActiveApiKey` fills both names
+  // for both engines and never overwrites an explicit provider route.
+  const resolved = withActiveApiKey(env)
+  if (resolved.OPENAI_API_KEY || resolved.ANTHROPIC_API_KEY) return resolved
+  // Fall back to the single Settings key (and the env var the app was launched
+  // with) exactly as before.
   const stored = getApiKey()
   // Only *supply* a key; never overwrite one that is already in the inherited
   // environment with an empty string. `sanitizeCodexEnv` copies

@@ -18,6 +18,7 @@ import { loadSession as loadClaudeSession } from '../../../sessions/session-read
 import { streamBridgeManager } from '../../../pty/stream-bridge'
 import { resolveAuxiliaryEngine } from '../../../llm/auxiliary-engine'
 import { getPref, getRawPref } from '../../../config/config-manager'
+import { activeApiKeyEntry } from '../../../config/api-key-pool'
 import { getActiveSessionId } from '../../../active-session'
 import {
   safePath,
@@ -195,32 +196,9 @@ interface PetChatKey {
  * assembled. The key never leaves main; only the turn's child process sees it.
  */
 function petChatKey(): PetChatKey {
-  try {
-    const pool = getRawPref('apiKeyPool')
-    const activeId = getRawPref('activeApiKeyId')
-    if (Array.isArray(pool)) {
-      const usable = pool.filter((entry): entry is Record<string, unknown> => {
-        if (!entry || typeof entry !== 'object') return false
-        const record = entry as Record<string, unknown>
-        return record.enabled === true && record.exhausted !== true &&
-          typeof record.apiKey === 'string' && record.apiKey.length > 0
-      })
-      const active = typeof activeId === 'string'
-        ? usable.find(entry => entry.id === activeId)
-        : undefined
-      const chosen = active || usable[0]
-      if (chosen) {
-        return {
-          key: chosen.apiKey as string,
-          baseUrl: typeof chosen.baseUrl === 'string' ? chosen.baseUrl.trim() : '',
-        }
-      }
-    }
-    const single = getRawPref('apiKey')
-    return { key: typeof single === 'string' ? single : '', baseUrl: '' }
-  } catch {
-    return { key: '', baseUrl: '' }
-  }
+  // Shared with every other turn path, so the panel cannot resolve a different
+  // pool entry (or a different relay URL) than the renderer and quick command.
+  return activeApiKeyEntry()
 }
 
 /** The renderer's send `env`: both key names, and both base-URL names. */
