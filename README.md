@@ -30,7 +30,7 @@ AIPA starts from the other direction. Launch it and no application window appear
 
 ### Organisation and people
 
-- **Organisation** is an editable tree: departments, teams, positions, moves, deletes and one active department.
+- **Organisation** is a task-based company: a working directory is **one task**, and a department holds many tasks with editable **expertise** tags and an **experience** log that grows as tasks finish. Filing is by expertise and history — manual assignment wins and folder paths never vote — and a main-process organiser splits a department or opens a sibling as the work accumulates, with a recorded rationale and Undo.
 - **Weekly Review** compares last week with the week before and lists what finished and what is still on the desk.
 - **Department budgets** cap a department's daily automation spend; a job filed under it also inherits its handbook context.
 
@@ -123,7 +123,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 | Automations | AIPA Pages | Jobs, run now, approvals, budgets, pause all |
 | Skills | Skill Market · Skills | Read-only skill catalogue |
 | Workflows | Skill Market · Workflows | Step, condition and branch editor |
-| Organisation | AIPA Pages | Department, team and position tree |
+| Organisation | AIPA Pages | Task-based departments with expertise, experience and self-organising growth |
 | Experts | Skill Market · Experts | Persona catalogue editor |
 | Plugins | Ring | Installed add-ons and built-in pages; pin a plugin to the desktop |
 | Work Calendar | Plugins | Plugin: month plan, reports and OKRs |
