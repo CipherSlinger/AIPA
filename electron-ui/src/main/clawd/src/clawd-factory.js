@@ -729,6 +729,10 @@ function syncHitStateAfterLoad() {
     // that lands before the bubble finishes loading still works. Only an
     // answerable card earns this: a passive card is not something to open.
     attentionActive: actionableActive,
+    // The page keeps the sprite at the window's bottom-left and the marks in
+    // its top-right tab. Without this it would size the hit area to the whole
+    // window and treat the empty tab as part of the pet.
+    lampPad: hitLampPadFor(_lastHitW || 0) || _lastHitPad,
   });
 }
 
@@ -793,7 +797,18 @@ function resetSoundCooldown() {
   lastSoundTime = 0;
 }
 
-let _lastHitW = 0, _lastHitH = 0;
+/**
+ * The notice lamp sits outside the sprite, in a small tab above its right
+ * corner. The hit window is therefore the sprite rect plus this square tab;
+ * the input shape is the union of the two so the extension never steals a
+ * click meant for the desktop. Scaled like the lamp itself.
+ */
+function hitLampPadFor(spriteW) {
+  const badge = Math.round(Math.min(26, Math.max(11, spriteW * 0.22)));
+  return Math.round(badge * 1.55) + 8;
+}
+
+let _lastHitW = 0, _lastHitH = 0, _lastHitPad = 0;
 function syncHitWin() {
   if (!hitWin || hitWin.isDestroyed() || !win || win.isDestroyed()) return;
   const bounds = win.getBounds();
@@ -803,10 +818,14 @@ function syncHitWin() {
   const w = Math.round(hit.right - hit.left);
   const h = Math.round(hit.bottom - hit.top);
   if (w <= 0 || h <= 0) return;
-  hitWin.setBounds({ x, y, width: w, height: h });
-  if (w !== _lastHitW || h !== _lastHitH) {
-    _lastHitW = w; _lastHitH = h;
-    hitWin.setShape([{ x: 0, y: 0, width: w, height: h }]);
+  const pad = hitLampPadFor(w);
+  hitWin.setBounds({ x, y: y - pad, width: w + pad, height: h + pad });
+  if (w !== _lastHitW || h !== _lastHitH || pad !== _lastHitPad) {
+    _lastHitW = w; _lastHitH = h; _lastHitPad = pad;
+    hitWin.setShape([
+      { x: 0, y: pad, width: w, height: h },
+      { x: w, y: 0, width: pad, height: pad },
+    ]);
   }
 }
 
@@ -2684,11 +2703,12 @@ function createWindow() {
     const hx = Math.round(initHit.left), hy = Math.round(initHit.top);
     const hw = Math.round(initHit.right - initHit.left);
     const hh = Math.round(initHit.bottom - initHit.top);
+    const lampPad = hitLampPadFor(hw);
 
     rendererConfigChannel.setHitConfig(themeLoader.getHitRendererConfig());
 
     hitWin = new BrowserWindow({
-      width: hw, height: hh, x: hx, y: hy,
+      width: hw + lampPad, height: hh + lampPad, x: hx, y: hy - lampPad,
       frame: false, transparent: true, resizable: false,
       skipTaskbar: true, hasShadow: false, fullscreenable: false,
       enableLargerThanScreen: true,
@@ -2701,7 +2721,11 @@ function createWindow() {
         backgroundThrottling: false,
       },
     });
-    hitWin.setShape([{ x: 0, y: 0, width: hw, height: hh }]);
+    hitWin.setShape([
+      { x: 0, y: lampPad, width: hw, height: hh },
+      { x: hw, y: 0, width: lampPad, height: lampPad },
+    ]);
+    _lastHitW = hw; _lastHitH = hh; _lastHitPad = lampPad;
     hitWin.setIgnoreMouseEvents(false);
     if (isMac) hitWin.setFocusable(false);
     if (isWin) {

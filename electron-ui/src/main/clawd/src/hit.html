@@ -5,7 +5,18 @@
   <style>
     * { margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: rgba(0,0,0,0.004); }
-    #hit-area { position: relative; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    /* The window is the sprite rect plus a square tab above its right corner
+       for the notice lamp. The hit area is the sprite only; the marks hang off
+       its top-right into the tab, so neither of them covers the pet. */
+    #hit-area {
+      position: absolute;
+      left: 0;
+      top: var(--lamp-pad, 0px);
+      width: calc(100% - var(--lamp-pad, 0px));
+      height: calc(100% - var(--lamp-pad, 0px));
+      cursor: grab;
+      touch-action: none;
+    }
     #hit-area.dragging { cursor: grabbing; }
 
     /* Pet marks: the notice lamp and the needs-you count. Both live inside the
@@ -17,8 +28,11 @@
        can be clipped by setShape. */
     #pet-marks {
       position: absolute;
-      top: 2%;
-      right: 2%;
+      /* Negative offsets carry the stack from the sprite's top-right corner
+         out into the lamp tab (the hit area starts one pad below the window,
+         and ends one pad left of its right edge). */
+      top: calc(-1 * var(--lamp-pad, 0px) + 2px);
+      right: calc(-1 * var(--lamp-pad, 0px) + 2px);
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -34,26 +48,33 @@
        chrome. Stroke weight matches the ring's marks. */
     #notice-lamp {
       box-sizing: border-box;
-      width: calc(var(--badge-size, 20px) * 1.06);
-      height: calc(var(--badge-size, 20px) * 1.06);
+      /* A status light, not an icon: 1.55x the badge keeps it readable at the
+         smallest pet (about 18px) and unmistakable at the largest (about
+         40px). The filled amber disc with the dark bulb reads at a glance on
+         any wallpaper, unlike the old thin outline. */
+      width: calc(var(--badge-size, 20px) * 1.55);
+      height: calc(var(--badge-size, 20px) * 1.55);
       padding: 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       border: 0;
       border-radius: 50%;
-      background: rgba(29, 24, 14, 0.78);
-      color: #f5c542;
+      background: #f5c542;
+      color: #2a1c02;
       cursor: pointer;
       user-select: none;
       -webkit-user-select: none;
       transform-origin: 82% 18%;
       transition: opacity 160ms ease, transform 160ms ease;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(245, 197, 66, 0.5);
+      box-shadow:
+        0 2px 6px rgba(0, 0, 0, 0.45),
+        0 0 0 2px rgba(20, 14, 2, 0.55),
+        0 0 12px rgba(245, 197, 66, 0.55);
     }
     #notice-lamp[hidden] { display: none; }
-    #notice-lamp svg { width: 64%; height: 64%; display: block; overflow: visible; }
-    #notice-lamp .lamp-filament { opacity: 0.72; }
+    #notice-lamp svg { width: 66%; height: 66%; display: block; overflow: visible; }
+    #notice-lamp .lamp-filament { opacity: 0.85; stroke-width: 2.4; }
     #notice-lamp.bump { animation: notice-lamp-bump 220ms ease-out; }
     /* A slow breath while unread notices exist: alive, not a siren. A count
        change bumps once, then settles back into the breath. */
@@ -65,8 +86,14 @@
       100% { transform: scale(1); opacity: 1; }
     }
     @keyframes notice-lamp-breathe {
-      0%, 100% { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(245, 197, 66, 0.5), 0 0 0 rgba(245, 197, 66, 0); }
-      50% { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(245, 197, 66, 0.7), 0 0 7px rgba(245, 197, 66, 0.55); }
+      0%, 100% {
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(20, 14, 2, 0.55),
+          0 0 8px rgba(245, 197, 66, 0.4);
+      }
+      50% {
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 0 2px rgba(20, 14, 2, 0.55),
+          0 0 18px rgba(245, 197, 66, 0.85);
+      }
     }
 
     /* "Needs you" badge, second in the stack. */

@@ -37,6 +37,13 @@ window.hitAPI.onStateSync((data) => {
     attentionActive = !!data.attentionActive;
     area.style.cursor = attentionActive && !miniMode ? "pointer" : (miniMode ? "default" : "");
   }
+  if (data.lampPad !== undefined) {
+    // The window is the sprite rect plus a lamp tab; the hit area and the
+    // marks are laid out from this pad, so it must arrive before they size.
+    const pad = Math.max(0, Math.round(Number(data.lampPad) || 0));
+    document.documentElement.style.setProperty("--lamp-pad", pad + "px");
+    sizeNeedsYouBadge();
+  }
   // DND and mini mode hide the badge (not queue it): the page owns those two
   // gates because main already owns "pref off", "silenced" and "pet hidden".
   renderNeedsYouBadge();
@@ -60,11 +67,16 @@ let badgePress = false;
 let badgeBumpTimer = null;
 
 function sizeNeedsYouBadge() {
-  // The hit window is sized to the sprite's hit rect, so its width tracks the
-  // pet's current scale. A fifth of that width keeps the badge proportional at
-  // every P:<ratio>; 11–26px keeps a single digit legible at the smallest pet
+  // The window is the sprite rect plus the lamp tab; only the sprite width may
+  // size the marks, or the extra pad would inflate them on every layout pass.
+  const pad = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue("--lamp-pad"),
+  ) || 0;
+  const spriteWidth = Math.max(1, window.innerWidth - pad);
+  // A fifth of the sprite width keeps the badge proportional at every
+  // P:<ratio>; 11–26px keeps a single digit legible at the smallest pet
   // without the pill swallowing a corner of the sprite.
-  const size = Math.round(Math.min(26, Math.max(11, window.innerWidth * 0.22)));
+  const size = Math.round(Math.min(26, Math.max(11, spriteWidth * 0.22)));
   document.documentElement.style.setProperty("--badge-size", size + "px");
 }
 
