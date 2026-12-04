@@ -171,6 +171,58 @@ body { position: relative; }
 .layer .panel { transform: translateX(-6px); transition: transform 160ms var(--ease-out); }
 .layer.is-active .panel { transform: none; }
 
+/* SAO's launcher scrolls its PathView when the display is shorter than the
+   column; ours keeps the eight discs in one scrollable band above the footer,
+   so a 672px menu shows every disc and a clamped, shorter menu still reaches
+   the last one with the wheel or the keyboard. The scrollbar is hidden: the
+   instrument has no chrome for it. */
+.petal-scroll {
+  position: absolute;
+  inset: 0 0 72px 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.petal-scroll::-webkit-scrollbar { width: 0; height: 0; }
+.petal-scroll > .petals {
+  position: absolute;
+  inset: 0;
+  height: calc(var(--icons-top) + 7 * var(--icon-step) + var(--col-w) + 16px);
+}
+/* The same idea for a level list: it scrolls inside the window instead of
+   running past the footer on a short work area. */
+.panel { scrollbar-width: none; }
+.panel::-webkit-scrollbar { width: 0; height: 0; }
+
+/* SAO's IndicatorView: two short bracket bars on the submenu's outer edge,
+   fading in when the level opens (250ms in, 200ms out). */
+.submenu-indicator {
+  position: absolute;
+  left: calc(var(--list-x) + var(--list-w) + 6px);
+  top: 50%;
+  width: 3px;
+  height: 70px;
+  transform: translateY(-50%);
+  opacity: 0;
+  transition: opacity 200ms linear;
+  pointer-events: none;
+}
+.submenu-indicator::before,
+.submenu-indicator::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 32px;
+  background: linear-gradient(180deg, rgba(243, 175, 18, 0), var(--amber));
+}
+.submenu-indicator::before { top: 0; }
+.submenu-indicator::after {
+  bottom: 0;
+  transform: scaleY(-1);
+}
+.layer.is-active .submenu-indicator { opacity: 0.85; transition-duration: 250ms; }
+
 /* The connector is a pointer, not a divider: a short 2px rule spanning the
    opened icon's row and a 19x17 triangular arrowhead aimed at that icon's
    centre. The layout script drives --rule-top / --rule-height / --arrow-top
@@ -223,6 +275,8 @@ body { position: relative; }
   left: var(--list-x);
   top: 14px;
   width: var(--list-w);
+  max-height: calc(100% - 96px);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -842,7 +896,9 @@ body { position: relative; }
 <body>
 <div class="ring" id="ring" tabindex="-1" role="menu" aria-label="AIPA quick menu">
   <div class="layer layer--outer is-active" id="outerLayer">
-    <div class="petals" id="petals"></div>
+    <div class="petal-scroll" id="petalScroll">
+      <div class="petals" id="petals"></div>
+    </div>
   </div>
 
   <div class="layer layer--nested" id="nestedLayer" aria-hidden="true">
@@ -851,6 +907,7 @@ body { position: relative; }
     <div class="panel" id="nestedPanel">
       <div class="petals" id="nestedPetals"></div>
     </div>
+    <div class="submenu-indicator" aria-hidden="true"></div>
   </div>
 
   <!-- Contract AA: the eighth circle's ring. It sits beside the column like the
@@ -861,6 +918,7 @@ body { position: relative; }
     <div class="panel" id="pagesPanel">
       <div class="petals" id="pagesPetals"></div>
     </div>
+    <div class="submenu-indicator" aria-hidden="true"></div>
   </div>
 
   <div class="layer layer--sessions" id="sessionsLayer" aria-hidden="true">
