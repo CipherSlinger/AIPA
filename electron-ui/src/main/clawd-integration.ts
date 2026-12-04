@@ -741,37 +741,6 @@ const petMenuCallbacks = {
     return !!activity && activity.phase !== 'idle'
   },
   stopTurn: (): boolean => stopActivityTurn(),
-  /**
-   * The conversation behind the running turn, for the menu's RUNNING chip.
-   * The strip's owner is the only "current turn" the main process knows; the
-   * bridge→session map turns it into something the pet chat surface can open.
-   *
-   * The label is deliberately left empty: naming the conversation means
-   * walking the session store, and this runs on the menu's reveal path — the
-   * very cost the RECENT ring was moved off it for. The page fills the name in
-   * from the listing it already asks for lazily, a few dozen milliseconds
-   * after the ring is up. Null in every direction that cannot produce a useful
-   * chip — no turn, no session id yet (a fresh Claude turn reveals it only at
-   * the result), a failed lookup — so the menu keeps its plain status line
-   * instead of offering a click that would open nothing.
-   */
-  runningSession: (): { id: string; label: string } | null => {
-    const activity = petActivitySnapshot()
-    if (!activity || activity.phase === 'idle' || !activity.owner) return null
-    try {
-      // Call-time require, like petActivitySnapshot(): bridge-state reaches
-      // clawd-attention, which reaches this module. Lazy keeps that cycle
-      // closed at load time; by a menu open every module is initialized.
-      const { sessionForBridge } = require('./ipc/register/cli/bridge-state') as {
-        sessionForBridge: (bridgeId: string) => string | null
-      }
-      const id = sessionForBridge(activity.owner)
-      return id ? { id, label: '' } : null
-    } catch (err) {
-      log.warn('petMenu.runningSession failed:', String(err))
-      return null
-    }
-  },
   /** Thirty minutes each way. The value is a stored deadline, so it survives a restart. */
   toggleSilence: (): 'quiet' | 'loud' => {
     const quiet = !isClawdQuietActive()

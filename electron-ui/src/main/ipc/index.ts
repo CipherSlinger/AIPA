@@ -29,6 +29,7 @@ import { registerAttachmentHandlers } from './attachment-handlers'
 import { registerShellHandlers } from './register/shell-handlers'
 import { registerWindowHandlers } from './window-handlers'
 import { registerSkillsHandlers } from './skills-handlers'
+import { registerSkillLoadoutHandlers } from './register/skill-loadout-handlers'
 import { registerDiagnosticsHandlers } from './diagnostics-handlers'
 import { registerBackupHandlers } from './backup-handlers'
 import { registerSpeculationHandlers } from './register/speculation-handlers'
@@ -142,6 +143,9 @@ export function registerAllHandlers(
     registerShellHandlers(win, send)
     registerWindowHandlers(getLiveWindow)
     registerSkillsHandlers()
+    // The Skills equipment screen. Reads/writes userData/skill-loadout.json and
+    // applies an equipped model through the same `model` pref the next turn reads.
+    registerSkillLoadoutHandlers()
     registerDiagnosticsHandlers()
     registerBackupHandlers(send)
     registerSpeculationHandlers()

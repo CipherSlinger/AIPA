@@ -14,7 +14,6 @@
 const { app, BrowserWindow, screen, Menu, ipcMain, globalShortcut, nativeTheme, dialog, shell } = require("electron");
 const path = require("path");
 const fs = require("fs");
-const os = require("os");
 const { pathToFileURL } = require("url");
 const { applyStationaryCollectionBehavior } = require("./mac-window");
 const hitGeometry = require("./hit-geometry");
@@ -1333,17 +1332,6 @@ function hasPetMenuCallback(name) {
 // exactly one action id, so the renderer never needs a second channel for what
 // is still "close the menu and open this conversation".
 const PET_MENU_SESSION_PREFIX = "session:";
-// The RUNNING chip carries the conversation it *displayed*. By the time it is
-// clicked the turn may have ended or another one may have begun, and the user
-// must open what they saw, not whatever is current.
-const PET_MENU_RUNNING_PREFIX = "running-session:";
-// One chip per finger shortcut on the third ring.
-const PET_MENU_SESSION_LIMIT = 5;
-// The full conversation count changes at the same minute-granularity as the
-// list itself. Counting it walks the same store the list already walked, so the
-// result is cached on the same fifteen-second cadence the AIPA callback uses.
-const PET_MENU_SESSION_COUNT_TTL_MS = 15_000;
-let _petMenuSessionCountCache = null;
 // A per-open instruction for the panel the menu is about to mount (e.g. the
 // chat panel's fresh-conversation directive). It is copied into the next
 // `pet-menu-show` payload and cleared there, which is what makes it one-shot:
@@ -1388,191 +1376,11 @@ function sanitizePetMenuDirective(directive) {
   return Object.keys(out).length ? out : null;
 }
 
-/**
- * How many conversations the RECENT ring is hiding.
- *
- * The AIPA callback hands back its five-row slice — one per number key — so the
- * slice alone cannot say whether there are six or sixty. The count comes from
- * the same Codex reader the callback uses, and only when the slice is full: an
- * absent reader (a standalone pet, a build without the session store) leaves
- * the total at the rows we have, which draws no "+N".
- */
-function countPetMenuSessions() {
-  const now = Date.now();
-  if (_petMenuSessionCountCache && now - _petMenuSessionCountCache.at < PET_MENU_SESSION_COUNT_TTL_MS) {
-    return _petMenuSessionCountCache.total;
-  }
-  let total = 0;
-  try {
-    const { listSessions } = require("../../codex/codex-session-reader");
-    const rows = typeof listSessions === "function" ? listSessions() : [];
-    if (Array.isArray(rows)) {
-      for (const row of rows) {
-        if (!row || row.archived === true) continue;
-        if (typeof row.sessionId !== "string" || !row.sessionId) continue;
-        total += 1;
-      }
-    }
-  } catch (err) {
-    // A count is a courtesy, never a reason for the ring to fail.
-    console.warn("Clawd: pet menu session count failed:", err && err.message);
-    total = 0;
-  }
-  _petMenuSessionCountCache = { at: now, total };
-  return total;
-}
-
-/**
- * The RECENT ring's data. Read once per open, and sanitized here rather than in
- * the renderer: a half-updated AIPA callback must not be able to put a
- * non-string into the chip's textContent or a non-string id into an action.
- *
- * The reply is an envelope, not a bare array: `ok:false` is what lets the menu
- * offer Retry instead of claiming the user has no conversations, and `total`
- * is what lets it say "+N" instead of silently stopping at the fifth chip.
- */
-function getPetMenuSessions() {
-  if (!hasPetMenuCallback("recentSessions")) {
-    return { ok: false, list: [], total: 0 };
-  }
-  const raw = callPetMenuCallback("recentSessions");
-  // A missing callback and one that threw both arrive as undefined. A real
-  // empty list is [] and stays a successful "no recent chats" answer.
-  if (!Array.isArray(raw)) return { ok: false, list: [], total: 0 };
-  const seen = new Set();
-  const out = [];
-  let total = 0;
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    if (typeof item.id !== "string" || !item.id || seen.has(item.id)) continue;
-    seen.add(item.id);
-    total += 1;
-    if (out.length >= PET_MENU_SESSION_LIMIT) continue;
-    out.push({
-      id: item.id,
-      label: typeof item.label === "string" ? item.label : "",
-      when: typeof item.when === "string" ? item.when : "",
-    });
-  }
-  // The callback's own slice is capped, so a full slice may still be the whole
-  // list. Ask the store only in that ambiguous case, and never let the count
-  // shrink below what was actually handed to us.
-  if (total >= PET_MENU_SESSION_LIMIT) {
-    total = Math.max(total, countPetMenuSessions());
-  }
-  return { ok: true, list: out, total };
-}
-
-// ── Radial menu telemetry ──
-// Two gauges on the menu. Sampling happens at open time and once every few
-// seconds while the ring is up — never on a background poll, so a closed menu
-// costs nothing. Every reading is 0–1 or null; null hides the bar.
-const PET_MENU_TELEMETRY_MS = 4000;
-// The previous os.cpus() totals, kept at module scope so the next reading is a
-// delta over the real interval rather than since boot.
-let _cpuTotals = null;
-let _petMenuTelemetryTimer = null;
-
-function clampRatio(value) {
-  if (!(value > 0)) return 0;
-  return value > 1 ? 1 : value;
-}
-
-function readCpuTotals() {
-  const cpus = os.cpus();
-  if (!Array.isArray(cpus) || cpus.length === 0) return null;
-  let busy = 0;
-  let idle = 0;
-  for (const cpu of cpus) {
-    const times = cpu && cpu.times;
-    if (!times) continue;
-    busy += (times.user || 0) + (times.nice || 0) + (times.sys || 0) + (times.irq || 0);
-    idle += times.idle || 0;
-  }
-  const total = busy + idle;
-  return total > 0 ? { busy, idle, total, cores: cpus.length } : null;
-}
-
-// Baseline taken when the factory loads, so the first menu open already has an
-// interval to measure. Sampling only on open made the first reading meaningless:
-// the delta was a few milliseconds wide, and the load-average fallback is always
-// zero on Windows.
-_cpuTotals = readCpuTotals();
-
-/**
- * CPU load as a fraction. With a previous sample this is the busy delta over
- * the total delta of that interval; on the first call (nothing to subtract)
- * it falls back to the one-minute load average spread over the cores.
- */
-function getPetMenuCpuRatio() {
-  try {
-    const sample = readCpuTotals();
-    if (!sample) return null;
-    const prev = _cpuTotals;
-    _cpuTotals = sample;
-    if (prev) {
-      const busy = sample.busy - prev.busy;
-      const total = sample.total - prev.total;
-      // The kernel's CPU counters are monotonic in practice, but a negative
-      // or zero interval means the reading is unusable, not that the CPU idled.
-      if (total > 0 && busy >= 0) return clampRatio(busy / total);
-    }
-    const load = os.loadavg();
-    return clampRatio((Array.isArray(load) && load[0] > 0 ? load[0] : 0) / sample.cores);
-  } catch {
-    // os.cpus()/loadavg() should not throw, but a menu must not fail to open
-    // because a gauge could not read the machine.
-    return null;
-  }
-}
-
-/** Used physical memory as a fraction; null when Electron has no reading. */
-function getPetMenuMemoryRatio() {
-  try {
-    if (typeof process.getSystemMemoryInfo !== "function") return null;
-    const info = process.getSystemMemoryInfo();
-    if (!info || !(info.total > 0)) return null;
-    return clampRatio((info.total - info.free) / info.total);
-  } catch {
-    return null;
-  }
-}
-
-function getPetMenuTelemetry() {
-  return {
-    cpu: getPetMenuCpuRatio(),
-    mem: getPetMenuMemoryRatio(),
-  };
-}
-
 function getPetMenuPayload() {
-  // When the silence lifts (epoch ms). Anything that is not a usable instant —
-  // a missing callback, a string, NaN, a clock already in the past — collapses
-  // to 0, which the menu reads as "no countdown" and renders the plain petal.
-  const quietUntilRaw = callPetMenuCallback("quietUntil");
-  const quietUntil = typeof quietUntilRaw === "number" && isFinite(quietUntilRaw) && quietUntilRaw > 0
-    ? Math.floor(quietUntilRaw)
-    : 0;
-  // The conversation the running turn belongs to, when the main process can
-  // name one. Sanitized here like the session chips: a half-updated callback
-  // must not put a non-string into the chip's label or its action id. Null (no
-  // turn, unknown session, missing callback) keeps the plain RUNNING line.
   // The directive belongs to exactly this open. Consume it here so a later
   // open cannot start another fresh conversation by accident.
   const initialDirective = _pendingPetMenuDirective;
   _pendingPetMenuDirective = null;
-  const runningRaw = callPetMenuCallback("runningSession");
-  const runningSession = runningRaw && typeof runningRaw === "object"
-    && typeof runningRaw.id === "string" && runningRaw.id
-    ? {
-        id: runningRaw.id,
-        // An empty label is a real state: the id is known, the name is not yet
-        // (the main process refuses to walk the session store on the reveal
-        // path). The page draws the plain RUNNING line and upgrades it when
-        // the lazy listing arrives.
-        label: typeof runningRaw.label === "string" ? runningRaw.label.trim() : "",
-      }
-    : null;
   return {
     lang,
     // Present only on the open that carried one; the page applies it once
@@ -1590,7 +1398,6 @@ function getPetMenuPayload() {
       taskList: t("petMenuTaskList"),
       silence: t("petMenuSilence"),
       resume: t("petMenuResume"),
-      silencedUntil: t("petMenuSilencedUntil"),
       more: t("petMenuMore"),
       // Second ring behind MORE.
       notices: t("petMenuNotices"),
@@ -1604,37 +1411,13 @@ function getPetMenuPayload() {
       // Second-ring leaf: opens the task brief beside the pet.
       brief: t("petMenuBrief"),
       noRecentChats: t("petMenuNoRecentChats"),
-      back: t("petMenuBack"),
-      close: t("petMenuClose"),
-      nothingRunning: t("petMenuNothingRunning"),
-      // Tooltip of the named RUNNING chip; the word RUNNING itself is drawn
-      // by the menu page (INLINE_LABELS), like the rest of the HUD chrome.
-      runningIn: t("petMenuRunningIn"),
     },
-    // The chord that actually opened the keyboard path, display-ready; empty
-    // when every candidate was taken, in which case the footer names none.
-    shortcut: formatPetMenuChord(_petMenuChord),
     // The brief's own summon chord. The hosted brief has no window of its own
     // to be told, so the menu's payload carries it for the panel's footer hint.
     briefShortcut: formatPetMenuChord(_taskBriefChord),
     // The same flag that routes the B chord: when false, the menu's BRIEF row
     // closes the menu and opens the standalone brief window, exactly as before.
     hostBrief: PANELS_IN_MENU,
-    // Deliberately not part of the payload: the session list costs a walk of
-    // the conversation store, and the menu must appear before that walk can
-    // time the reveal out. The renderer asks for it (`pet-menu-sessions`) only
-    // when RECENT is chosen. A renderer that still expects `sessions` here sees
-    // an empty ring with its "no recent chats" chip rather than a crash.
-    state: {
-      canStop: callPetMenuCallback("isBusy") === true,
-      quiet: callPetMenuCallback("isQuiet") === true,
-      quietUntil,
-      // Absent on an older main process; the menu then shows its plain dot.
-      runningSession,
-    },
-    // Optional for the renderer: an older pet-menu.html that does not know
-    // this key simply draws no gauges. `cpu`/`mem` are 0–1 or null.
-    telemetry: getPetMenuTelemetry(),
     // A petal whose AIPA callback is missing is not rendered at all; anything
     // else is an offer the user cannot take. `native` needs no callback — the
     // pet's own context menu is always there.
@@ -1707,14 +1490,8 @@ function handlePetMenuAction(actionId) {
     // this same menu rather than in AIPA's window.
     case "recent-all": callPetMenuCallback("openHistory"); break;
     default:
-      // The RUNNING chip's id travels with the action, so a turn ending while
-      // the ring is up cannot redirect the click to a different conversation.
-      if (actionId.startsWith(PET_MENU_RUNNING_PREFIX)) {
-        callPetMenuCallback("openRecentSession", actionId.slice(PET_MENU_RUNNING_PREFIX.length));
-        break;
-      }
-      // Third ring. The id after the prefix is the Codex thread id, already
-      // validated by the session reader before it reached this payload.
+      // The id after the prefix is the Codex thread id, already validated by
+      // the session reader before it reached this payload.
       if (actionId.startsWith(PET_MENU_SESSION_PREFIX)) {
         callPetMenuCallback("openRecentSession", actionId.slice(PET_MENU_SESSION_PREFIX.length));
       }
@@ -1727,7 +1504,6 @@ const _petMenuCtx = {
   getNearestWorkArea,
   getHitRectScreen,
   getPayload: () => getPetMenuPayload(),
-  getSessions: () => getPetMenuSessions(),
   onAction: (actionId) => handlePetMenuAction(actionId),
   // MORE no longer ends here: it opens the second ring inside the menu window,
   // and only the petal chosen there comes back as an action id.
@@ -1906,7 +1682,6 @@ function openPetSurface(panelId, directive) {
   // handed back to the app the menu interrupted: the surface is about to take
   // it, and restoring focus in between would flash the desktop.
   if (_petMenu) {
-    stopPetMenuTelemetryRefresh();
     try { _petMenu.close(false); } catch (err) {
       console.warn("Clawd: pet menu could not close for a surface:", err && err.message);
     }
@@ -2090,48 +1865,6 @@ function openStandaloneTaskCapture() {
   }
 }
 
-/**
- * Push a fresh gauge reading into the open menu. The menu's IPC surface is one
- * payload in / one action out by design, so this calls the page hook directly
- * rather than adding a channel for a value that is already optional in the
- * payload. A page that predates the hook ignores the call.
- */
-function pushPetMenuTelemetry() {
-  const menu = _petMenu && typeof _petMenu.getWindow === "function" ? _petMenu.getWindow() : null;
-  if (!menu || menu.isDestroyed()) {
-    stopPetMenuTelemetryRefresh();
-    return;
-  }
-  try {
-    menu.webContents.send("pet-menu-telemetry", getPetMenuTelemetry());
-  } catch {
-    stopPetMenuTelemetryRefresh();
-  }
-}
-
-function stopPetMenuTelemetryRefresh() {
-  if (!_petMenuTelemetryTimer) return;
-  clearInterval(_petMenuTelemetryTimer);
-  _petMenuTelemetryTimer = null;
-}
-
-function startPetMenuTelemetryRefresh() {
-  stopPetMenuTelemetryRefresh();
-  const menu = _petMenu && typeof _petMenu.getWindow === "function" ? _petMenu.getWindow() : null;
-  if (!menu || menu.isDestroyed()) return;
-  // The menu window is destroyed on close, so its own event is what guarantees
-  // the timer cannot outlive it — even on the click-away path the factory never
-  // hears about. A late event from a replaced window must not cancel the next
-  // menu's timer, hence the ownership check.
-  menu.once("closed", () => {
-    const current = _petMenu && typeof _petMenu.getWindow === "function" ? _petMenu.getWindow() : null;
-    if (current && current !== menu) return;
-    stopPetMenuTelemetryRefresh();
-  });
-  _petMenuTelemetryTimer = setInterval(pushPetMenuTelemetry, PET_MENU_TELEMETRY_MS);
-  _petMenuTelemetryTimer.unref?.();
-}
-
 function openPetMenu(panelId, directive) {
   // Contract AH: a named panel opens its own surface window. The ring itself
   // (no panelId) is still the menu. This is also the door the four routes from
@@ -2159,16 +1892,12 @@ function openPetMenu(panelId, directive) {
     const opened = menuModule.open(
       typeof panelId === "string" && panelId ? { panel: panelId } : undefined
     );
-    // `open()` also returns true when it just toggled an open menu shut; the
-    // refresh then has no window and stops itself. A menu that did not open
-    // must not leave its directive waiting for the next, unrelated open.
+    // A menu that did not open must not leave its directive waiting for the
+    // next, unrelated open.
     if (!opened) _pendingPetMenuDirective = null;
-    if (opened) startPetMenuTelemetryRefresh();
-    else stopPetMenuTelemetryRefresh();
     return opened;
   } catch (err) {
     _pendingPetMenuDirective = null;
-    stopPetMenuTelemetryRefresh();
     console.warn("Clawd: pet menu could not open:", err && err.message);
     return false;
   }
@@ -2176,7 +1905,6 @@ function openPetMenu(panelId, directive) {
 
 function closePetMenu() {
   if (!_petMenu) return;
-  stopPetMenuTelemetryRefresh();
   try {
     _petMenu.close();
   } catch (err) {
@@ -3267,7 +2995,6 @@ module.exports = function createClawdIntegration(aipaContext) {
     _server.cleanup();
     _updateBubble.cleanup();
     _attentionBubble.cleanup();
-    stopPetMenuTelemetryRefresh();
     if (_petMenu) {
       _petMenu.cleanup();
       _petMenu = null;

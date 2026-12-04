@@ -1001,13 +1001,55 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
   onUpdate: (cb) => subscribe("pet-menu-runs-updated", cb),
 });
 
-// Skills. Same read-only pair; there is no editor in this surface.
+// Skills. The catalogue reads are the same pair as before; the equipment
+// screen adds one durable loadout plus a whole-loadout write. The write is
+// shape-checked here before any IPC exists — four slots, a known engine id, a
+// bounded model id and bounded skill ids. Main still validates every id
+// against its own live catalogue and applies an equipped model through
+// `prefs:set('model')`.
+var SKILL_LOADOUT_MAX_ID = 256;
+function skillLoadoutId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= SKILL_LOADOUT_MAX_ID
+    ? value
+    : null;
+}
+function skillLoadoutPayload(raw) {
+  var source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  var skills = Array.isArray(source.skills) ? source.skills.slice(0, 4).map(skillLoadoutId) : [];
+  while (skills.length < 4) skills.push(null);
+  var model = typeof source.model === "string" && source.model.trim()
+    ? source.model.trim().slice(0, 200)
+    : null;
+  return {
+    // Codex is the only engine this build can equip; main refuses anything
+    // else rather than letting the renderer invent an engine id.
+    engine: "codex",
+    model: model,
+    skills: skills,
+  };
+}
+
 contextBridge.exposeInMainWorld("skillsPanelAPI", {
   list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
     return Array.isArray(rows) ? rows : [];
   }).catch(function () {
     return [];
   }),
+  loadLoadout: () => ipcRenderer.invoke("skills:loadout:load").then(function (result) {
+    if (!result || result.ok !== true || !result.loadout) {
+      return { ok: false, loadout: null, models: [], engine: "codex", engineWritable: false };
+    }
+    return result;
+  }).catch(function () {
+    return { ok: false, loadout: null, models: [], engine: "codex", engineWritable: false };
+  }),
+  saveLoadout: (loadout) => ipcRenderer.invoke("skills:loadout:save", skillLoadoutPayload(loadout))
+    .then(function (result) {
+      if (!result || typeof result !== "object") return { ok: false, code: "bad_answer" };
+      return result;
+    }).catch(function () {
+      return { ok: false, code: "write_failed" };
+    }),
   read: (dirPath) => {
     var target = typeof dirPath === "string" ? dirPath : "";
     if (!target) return Promise.resolve({ ok: false, error: "no_path" });

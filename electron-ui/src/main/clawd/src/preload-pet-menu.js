@@ -12,15 +12,6 @@ function subscribe(channel, cb) {
 // back. Everything else — positioning, focus, fallback — stays in pet-menu.js.
 contextBridge.exposeInMainWorld("petMenuAPI", {
   onShow: (cb) => ipcRenderer.on("pet-menu-show", (_, payload) => cb(payload)),
-  // A fresh CPU/memory reading for a menu that stays open. Separate from
-  // `pet-menu-show` on purpose: rebuilding the whole ring every few seconds
-  // would reset the layer the user is on.
-  onTelemetry: (cb) => ipcRenderer.on("pet-menu-telemetry", (_, data) => cb(data)),
-  // The RECENT ring asks for the conversation list only when it is opened;
-  // building it into every payload would put a session-store walk in the way
-  // of the menu appearing.
-  requestSessions: () => ipcRenderer.send("pet-menu-sessions"),
-  onSessions: (cb) => ipcRenderer.on("pet-menu-sessions", (_, list) => cb(list)),
   // A summon chord pressed while the menu is already up asks for one of the
   // hosted panels instead of opening a second menu.
   onOpenPanel: (cb) => ipcRenderer.on("pet-menu-open-panel", (_, id) => cb(id)),
@@ -425,12 +416,45 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
 // the body, never the edit token the app's editor needs, and has no method
 // that can create, change, move or remove a skill. "Manage in AIPA" is the
 // single hand-off, where the main window owns every edit.
+var SKILL_LOADOUT_MAX_ID = 256;
+function skillLoadoutPayload(raw) {
+  var source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  var skills = Array.isArray(source.skills) ? source.skills.slice(0, 4).map(function (value) {
+    return typeof value === "string" && value.length > 0 && value.length <= SKILL_LOADOUT_MAX_ID
+      ? value
+      : null;
+  }) : [];
+  while (skills.length < 4) skills.push(null);
+  return {
+    engine: "codex",
+    model: typeof source.model === "string" && source.model.trim()
+      ? source.model.trim().slice(0, 200)
+      : null,
+    skills: skills,
+  };
+}
+
 contextBridge.exposeInMainWorld("skillsPanelAPI", {
   list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
     return Array.isArray(rows) ? rows : [];
   }).catch(function () {
     return [];
   }),
+  loadLoadout: () => ipcRenderer.invoke("skills:loadout:load").then(function (result) {
+    if (!result || result.ok !== true || !result.loadout) {
+      return { ok: false, loadout: null, models: [], engine: "codex", engineWritable: false };
+    }
+    return result;
+  }).catch(function () {
+    return { ok: false, loadout: null, models: [], engine: "codex", engineWritable: false };
+  }),
+  saveLoadout: (loadout) => ipcRenderer.invoke("skills:loadout:save", skillLoadoutPayload(loadout))
+    .then(function (result) {
+      if (!result || typeof result !== "object") return { ok: false, code: "bad_answer" };
+      return result;
+    }).catch(function () {
+      return { ok: false, code: "write_failed" };
+    }),
   read: (dirPath) => {
     var target = typeof dirPath === "string" ? dirPath : "";
     if (!target) return Promise.resolve({ ok: false, error: "no_path" });

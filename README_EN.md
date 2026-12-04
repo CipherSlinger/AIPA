@@ -4,7 +4,7 @@
 
 ![AIPA's pet menu: the icon column with More open](docs/images/pet-menu.png)
 
-*The pet's menu: Task List, Library, Skill Market, Plugins and Settings. A left click on the pet offers New Task or Quick Ask.*
+*The pet's menu: Task List, Library, Skills, Plugins and Settings. A left click on the pet offers New Task or Quick Ask.*
 
 ## Why it exists
 
@@ -26,7 +26,7 @@ AIPA starts from the other direction. Launch it and no application window appear
 - **Chat** streams a Codex turn with one-line tool calls and keeps fenced code verbatim.
 - It answers the three requests a turn can raise: a permission card, a question in its real shape, and a plan approval.
 - **Ask** runs a quick question from anywhere; the clipboard chord sends the clipboard to the pet; **Recent** reopens a conversation.
-- **Experts** (personas) store reusable voices, prompts, models and output styles; they live in the **Skill Market** beside skills and workflows.
+- **Experts** (personas) store reusable voices, prompts, models and output styles; they live in **Skills** beside skills and workflows.
 
 ### Organisation and people
 
@@ -54,6 +54,11 @@ AIPA starts from the other direction. Launch it and no application window appear
 |---|---|
 | ![Tasks grouped by state](docs/images/surface-tasks.png) | ![Plugin Center with plugins and built-in pages](docs/images/plugin-center.png) |
 | Grouped, searchable, with Done and due day in place. | Open an add-on, or drag it onto the desktop as a widget. |
+
+| The Skills equipment screen | The pet-click chooser |
+|---|---|
+| ![Skills paper-doll with six equipment slots and a rarity inventory](docs/images/skills-equipment.png) | ![New Task or Quick Ask chooser above the pet](docs/images/pet-chooser.png) |
+| Engine, model and four skills as draggable equipment. | A left click on the pet offers New Task or Quick Ask. |
 
 | The Work Calendar plugin | A pinned desktop widget |
 |---|---|
@@ -99,7 +104,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 ```
 
 - **Pet-only boot.** `app.whenReady` starts the tray, registers global chords and brings up the pet. `CREATE_MAIN_WINDOW_AT_LAUNCH` is `false`; no product route creates the React window, which survives only as a debug rollback.
-- **Menu and windows.** The ring's column is Task List, Library, Skill Market, Plugins and Settings; there is no secondary ring. Library and the Skill Market are grouped surfaces with three tabs each, and the Tasks window carries Tasks, Automations and Review as three tabs. A left click on the pet opens a two-choice popup: New Task (a fresh chat) or Quick Ask. Notices light a lamp above the sprite; Capture, Brief, Silence and Recent keep their chords, tray rows or Library tabs.
+- **Menu and windows.** The ring's column is Task List, Library, Skills, Plugins and Settings; there is no secondary ring and no footer band. Library and Skills are grouped surfaces with three tabs each, and the Tasks window carries Tasks, Automations and Review as three tabs. A left click on the pet opens a two-choice popup: New Task (a fresh chat) or Quick Ask. Notices light a lamp above the sprite; Capture, Brief, Silence and Recent keep their chords, tray rows or Library tabs.
 - **Surfaces.** Panel surfaces open in a 550px window centred on the work area; later panels peek 26px so a stack stays distinguishable. Terminal and plugin surfaces take the extra width they need. One window per surface: reopening focuses it.
 - **Engine.** Codex is the primary engine. The bridge spawns `codex app-server --stdio`, sends `initialize`, `thread/start` (or `thread/resume`) and `turn/start`, and reads newline-delimited JSON-RPC. The legacy Claude CLI remains a fallback.
 - **IPC.** Channels are grouped as `pty:*`, `cli:*`, `session:*`, `config:*`, `prefs:*`, `fs:*` and `menu:*`, alongside task, automation, memory, organisation and plugin channels.
@@ -115,16 +120,16 @@ Electron preload  --- IPC ---  Main process (Node.js)
 | Brief | Chord, reminders | Today's on-desk view with due and done in place |
 | Capture | Chord, tray | One-line task capture |
 | Library | Ring | Conversations, Memory and Archive in one window with three tabs |
-| Skill Market | Ring | Skills, Workflows and Experts in one window with three tabs |
+| Skills | Ring | Skills, Workflows and Experts in one window with three tabs |
 | History | Library · Conversations | Conversation list with preview and row actions |
 | Memory | Library · Memory | Create, edit and delete memory files |
 | Archive | Library · Archive | Archived conversations, read-only |
 | Notes | Plugins | Create, edit, reorder and delete notes |
 | Automations | Tasks · Automations | Jobs, run now, approvals, budgets, pause all |
-| Skills | Skill Market · Skills | Read-only skill catalogue |
-| Workflows | Skill Market · Workflows | Step, condition and branch editor |
+| Skills | Skills · Skills | Equipment screen: six slots, engine/model/skill loadout |
+| Workflows | Skills · Workflows | Step, condition and branch editor |
 | Organisation | Settings | Task-based departments with expertise, experience and self-organising growth |
-| Experts | Skill Market · Experts | Persona catalogue editor |
+| Experts | Skills · Experts | Persona catalogue editor |
 | Plugins | Ring | Installed add-ons and built-in pages; pin a plugin to the desktop |
 | Work Calendar | Plugins | Plugin: month plan, reports and OKRs |
 | Notices | Lamp above the pet | Notification log and unread count |

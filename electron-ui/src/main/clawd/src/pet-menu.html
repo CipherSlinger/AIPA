@@ -8,8 +8,7 @@
    invented: a vertical column of circular icon buttons on the left, and a
    rectangular list that slides out to the right when a level opens, joined to
    the column by a triangular arrowhead and a thin rule. Amber is the
-   interaction colour; the cyan belongs to the running/telemetry state HUD.
-   There is no skew, no chamfer, no orbit track and no glow halo — the only
+   interaction colour. There is no skew, no chamfer, no orbit track and no glow halo — the only
    effects are the border colour change, the fill, and the connector. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
@@ -24,13 +23,12 @@ html, body {
 body { position: relative; }
 
 /* ── Geometry ───────────────────────────────────────────────────────────────
-   The window is 272x672. The first level is five circles (Task List, Library,
-   Skill Market, the Plugin Center and Settings), so the column runs from y20
-   to y364. Everything below is laid out from these
-   numbers: column at x20 (54px circles, 64px pitch), list at x106 (130px
-   rows), connector between the two, footer rows under the column. The footer
-   is bottom-anchored, so it moved down with the window instead of growing the
-   column. pet-menu.js and the harness both use them. */
+   The window is 272x400. The first level is five circles (Task List, Library,
+   Skills, the Plugin Center and Settings), so the column runs from y20 to
+   y364 and the circle column is the whole instrument. Everything is laid out
+   from these numbers: column at x20 (64px circles, 70px pitch), list at x106
+   (130px rows), connector between the two. pet-menu.js and the harness both
+   use them. */
 :root {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --amber: #f3af12;
@@ -38,8 +36,8 @@ body { position: relative; }
   --ink: #241a05;
   --col-x: 20px;
   /* SAO Utils' launcher: 64px discs with a 6px gap (70px pitch). Five
-     first-level circles fill the column from 20 to 364; the footer starts at
-     594, so the last disc has clear room above it. */
+     first-level circles fill the column from 20 to 364; the 400px window
+     leaves a clear 36px below the last disc. */
   --col-w: 64px;
   --icons-top: 20px;
   --icon-step: 70px;
@@ -47,16 +45,6 @@ body { position: relative; }
   /* The reference row is 130px; that clips "ALL COMMANDS" at the 10px label
      size this menu uses, so the list takes the 18px the window has left. */
   --list-w: 148px;
-  /* The footer is the instrument's foot, so it is measured from the window's
-     bottom, not from its top. At the 672px column aspect these are the 594/
-     614/634 tops; on a hosted panel they move down with the panel's bottom
-     edge instead of floating mid-window. */
-  --footer-run-bottom: 64px;
-  --footer-gauge-bottom: 44px;
-  --footer-hint-bottom: 24px;
-  /* One width for the footer's three rows: it ends where the list does, so the
-     status, gauges and hint read as one instrument rather than three chips. */
-  --footer-w: 234px;
   /* A hosted panel takes the list lane's place: it starts at the list's own
      left edge (x106) and runs to the window's right edge, so the icon column
      and the panel read as one instrument instead of two objects separated by
@@ -97,12 +85,6 @@ body { position: relative; }
   --panel-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   --label-bg: rgba(12, 24, 28, 0.96);
   --label-text: #eaf6f4;
-  --hint: #b8cbc8;
-  --footer-bg: rgba(8, 18, 21, 0.82);
-  --gauge-cpu: #3fe0c8;
-  --gauge-mem: #58a6ff;
-  --dot: #3fe0c8;
-  --dot-glow: rgba(63, 224, 200, 0.55);
 }
 
 /* Daylight: pale glass circles, white rows, the same amber. The reference
@@ -134,15 +116,6 @@ body { position: relative; }
   --panel-shadow: 0 6px 16px rgba(16, 42, 46, 0.16);
   --label-bg: rgba(255, 255, 255, 0.95);
   --label-text: #202a2f;
-  --hint: #4a555c;
-  /* Footer rows sit directly on the desktop, which can be any photograph;
-     each is a sub-info tag of the same glass as the rows rather than loose
-     type. */
-  --footer-bg: rgba(255, 255, 255, 0.92);
-  --gauge-cpu: #0b7c74;
-  --gauge-mem: #1d5fbf;
-  --dot: #0b7c74;
-  --dot-glow: rgba(11, 124, 116, 0.45);
 }
 
 /* ── Root ─────────────────────────────────────────────────────────────────── */
@@ -172,13 +145,13 @@ body { position: relative; }
 .layer.is-active .panel { transform: none; }
 
 /* SAO's launcher scrolls its PathView when the display is shorter than the
-   column; ours keeps the five discs in one scrollable band above the footer,
-   so a 672px menu shows every disc and a clamped, shorter menu still reaches
-   the last one with the wheel or the keyboard. The scrollbar is hidden: the
-   instrument has no chrome for it. */
+   column; ours keeps the five discs in one scrollable band, so a 400px menu
+   shows every disc and a clamped, shorter menu still reaches the last one
+   with the wheel or the keyboard. The scrollbar is hidden: the instrument
+   has no chrome for it. */
 .petal-scroll {
   position: absolute;
-  inset: 0 0 72px 0;
+  inset: 0;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
@@ -190,7 +163,7 @@ body { position: relative; }
   height: calc(var(--icons-top) + 4 * var(--icon-step) + var(--col-w) + 16px);
 }
 /* The same idea for a level list: it scrolls inside the window instead of
-   running past the footer on a short work area. */
+   running past the window edge on a short work area. */
 /* The connector is a pointer, not a divider: a short 2px rule spanning the
    opened icon's row and a 19x17 triangular arrowhead aimed at that icon's
    centre. The layout script drives --rule-top / --rule-height / --arrow-top
@@ -238,16 +211,9 @@ body { position: relative; }
 .rule--panel { left: calc(var(--panel-x) - 6px); }
 .arrow--panel { left: calc(var(--panel-x) - 22px); }
 
-/* A hosted panel starts at the list edge, so it owns the band the column
-   footer used to sit in. Hide the column foot while hosting: two foots in the
-   same strip was the first thing the narrower slot broke. The running line
-   stays — it is the one piece of state worth carrying across a panel. */
-:root.is-hosting .telemetry-row,
-:root.is-hosting .hint { display: none; }
-
 /* The panel slot: the same right-hand surface as the level list, but sized for
-   a hosted panel and clear of the footer. The window widens to reach it; the
-   page never stretches the slot beyond the panel's own width. */
+   a hosted panel and clear of the window edge. The window widens to reach it;
+   the page never stretches the slot beyond the panel's own width. */
 .panel-slot {
   position: absolute;
   left: var(--panel-x);
@@ -412,154 +378,6 @@ body { position: relative; }
   animation: arcDrain var(--arc-ms, 1000ms) linear forwards;
 }
 
-/* ── The running line ────────────────────────────────────────────────────── */
-/* A quiet row under the column, not a chip over plates: a cyan status dot
-   (state, not interaction), the word, and — when a conversation is known —
-   its name as the click-through. */
-.running {
-  position: absolute;
-  left: var(--col-x);
-  bottom: var(--footer-run-bottom);
-  width: var(--footer-w);
-  height: 14px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  appearance: none;
-  margin: 0;
-  padding: 3px 7px;
-  border: 0;
-  background: var(--footer-bg);
-  font-family: inherit;
-  font-size: 8px;
-  line-height: 1;
-  letter-spacing: 0.1em;
-  text-align: left;
-  color: var(--muted);
-  pointer-events: none;
-  animation: hintIn 260ms var(--ease-out) both;
-}
-.running[hidden] { display: none; }
-.running.is-session { pointer-events: auto; cursor: pointer; }
-.running.is-session:hover,
-.running.is-session:focus-visible {
-  outline: none;
-  color: var(--text);
-  text-decoration: underline;
-  text-decoration-color: var(--amber);
-  text-underline-offset: 3px;
-}
-.running.is-session:focus-visible {
-  filter: drop-shadow(0 0 6px rgba(243, 175, 18, 0.45));
-}
-.running-label {
-  min-width: 0;
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  letter-spacing: 0.02em;
-  color: var(--text);
-}
-.running-label[hidden] { display: none; }
-.running-label::before {
-  content: "·";
-  margin: 0 5px 0 2px;
-  color: var(--faint);
-}
-.running .dot {
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--dot);
-  box-shadow: 0 0 6px var(--dot-glow);
-  animation: runningPulse 1.8s ease-in-out infinite;
-}
-
-/* ── Telemetry ───────────────────────────────────────────────────────────── */
-/* Two 3px gauges sharing one plate on the footer line, under the column. The
-   box is fixed and a failed reading only flips visibility, so the row never
-   moves; when both readings are missing the whole plate disappears. */
-.telemetry-row {
-  position: absolute;
-  left: var(--col-x);
-  bottom: var(--footer-gauge-bottom);
-  width: var(--footer-w);
-  height: 14px;
-  display: flex;
-  gap: 12px;
-  background: var(--footer-bg);
-  pointer-events: none;
-  animation: hintIn 320ms var(--ease-out) both;
-}
-.telemetry-row:has(> .telemetry[data-empty="true"] + .telemetry[data-empty="true"]) {
-  visibility: hidden;
-}
-.telemetry {
-  --bar-color: var(--gauge-cpu);
-  flex: 1 1 0;
-  min-width: 0;
-  height: 14px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 7px;
-  font-size: 7px;
-  line-height: 1;
-  letter-spacing: 0.1em;
-}
-.telemetry--mem { --bar-color: var(--gauge-mem); }
-.telemetry[data-empty="true"] { visibility: hidden; }
-.telemetry .gauge-label {
-  flex: none;
-  color: var(--muted);
-  text-transform: uppercase;
-}
-.telemetry .gauge-track {
-  position: relative;
-  flex: 1 1 auto;
-  height: 3px;
-  background: color-mix(in srgb, var(--bar-color) 18%, transparent);
-}
-.telemetry .gauge-fill {
-  position: absolute;
-  inset: 0;
-  background: var(--bar-color);
-  transform: scaleX(var(--bar-fill, 0));
-  transform-origin: left center;
-  transition: transform 480ms var(--ease-out);
-}
-.telemetry .gauge-value {
-  flex: none;
-  min-width: 20px;
-  text-align: right;
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--bar-color);
-}
-
-.hint {
-  position: absolute;
-  left: var(--col-x);
-  bottom: var(--footer-hint-bottom);
-  width: var(--footer-w);
-  height: 14px;
-  display: flex;
-  align-items: center;
-  padding: 0 7px;
-  background: var(--footer-bg);
-  font-size: 7px;
-  line-height: 1;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--hint);
-  white-space: nowrap;
-  animation: hintIn 380ms var(--ease-out) both;
-  animation-delay: 120ms;
-  pointer-events: none;
-}
-
 /* ── Motion ──────────────────────────────────────────────────────────────── */
 @keyframes iconIn {
   from { opacity: 0; transform: translateY(-6px) scale(0.9); }
@@ -569,31 +387,18 @@ body { position: relative; }
   from { opacity: 0; transform: translateX(-8px); }
   to   { opacity: 1; transform: none; }
 }
-@keyframes hintIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes runningPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.35; transform: scale(0.72); }
-}
 @keyframes arcDrain {
   from { transform: scaleX(1); }
   to   { transform: scaleX(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .petal,
-  .running,
-  .telemetry-row,
-  .hint { animation: none; }
+  .petal { animation: none; }
   .layer,
   .layer .panel,
   .ring,
   .ring.closing { transition: opacity 80ms linear; transform: none; }
   .petal .arc.is-running { animation: none; transform: scaleX(1); opacity: 0.55; }
-  .telemetry .gauge-fill { transition: none; }
-  .running .dot { animation: none; }
 }
 </style>
 </head>
@@ -614,24 +419,6 @@ body { position: relative; }
     <div class="panel-slot" id="panelSlot"></div>
   </div>
 
-  <button class="running" id="running" type="button" aria-hidden="true" tabindex="-1" hidden>
-    <span class="dot" aria-hidden="true"></span>
-    <span id="runningText">RUNNING</span>
-    <span class="running-label" id="runningLabel" hidden></span>
-  </button>
-  <div class="telemetry-row" id="telemetryRow" aria-hidden="true">
-    <div class="telemetry telemetry--cpu" id="telemetryCpu" data-empty="true">
-      <span class="gauge-label">CPU</span>
-      <span class="gauge-track"><span class="gauge-fill"></span></span>
-      <span class="gauge-value" id="cpuValue">--</span>
-    </div>
-    <div class="telemetry telemetry--mem" id="telemetryMem" data-empty="true">
-      <span class="gauge-label">MEM</span>
-      <span class="gauge-track"><span class="gauge-fill"></span></span>
-      <span class="gauge-value" id="memValue">--</span>
-    </div>
-  </div>
-  <div class="hint" id="hint"></div>
 </div>
 <!-- Hosted panel modules. Each one registers itself on window.PetBriefPanel /
      window.PetNoticePanel and the slot registry below; only the ones the menu
@@ -664,19 +451,10 @@ body { position: relative; }
   var panelLayer = document.getElementById("panelLayer");
   var panelSlot = document.getElementById("panelSlot");
   var layer = document.getElementById("petals");
-  var hint = document.getElementById("hint");
-  var running = document.getElementById("running");
-  var runningText = document.getElementById("runningText");
-  var runningLabel = document.getElementById("runningLabel");
-  var telemetryCpu = document.getElementById("telemetryCpu");
-  var telemetryMem = document.getElementById("telemetryMem");
-  var cpuValue = document.getElementById("cpuValue");
-  var memValue = document.getElementById("memValue");
 
   // The list is laid out from the same numbers the stylesheet uses. The panel
-  // is vertically centred on the icon that opened it, then clamped
-  // between the window's top margin and the running row, so a long level can
-  // never cover the footer.
+  // is vertically centred on the icon that opened it, then clamped between the
+  // window's top and bottom margins.
 
   // ── Hosted panels ──────────────────────────────────────────────────────────
   // The slot beside the column renders either a level list or one of these.
@@ -768,8 +546,8 @@ body { position: relative; }
         return window.PetRunPanel.mount(host, hostApi);
       },
     },
-    // The Skill Market's Skills tab. It reads through `skills:list` and
-    // `skills:read`; every edit stays in AIPA.
+    // The Skills surface's Skills tab. It reads through `skills:list` and
+    // `skills:read`; the equipment loadout has its own narrow bridge.
     skills: {
       id: "skills",
       mount: function (host, hostApi) {
@@ -777,7 +555,7 @@ body { position: relative; }
         return window.PetSkillsPanel.mount(host, hostApi);
       },
     },
-    // The Skill Market's Workflows tab. It reads through the same
+    // The Skills surface's Workflows tab. It reads through the same
     // `prefs:get('workflows')` the app's workflow list reads; every edit stays
     // in AIPA.
     workflows: {
@@ -822,11 +600,10 @@ body { position: relative; }
   // --panel-x/--panel-gap/--panel-w variables.
   var PANEL_TOP = 14;
   var PANEL_BOTTOM = 12;
-  // The hosted floor is the column's own height (the five-circle column is
-  // 672): the last circle and the running line must fit under a panel too,
-  // since the column stays visible while the slot is open. The hosted width is
-  // unchanged; the ceiling follows the standalone surface's 720px band.
-  var PANEL_MIN_HEIGHT = 672;
+  // The hosted floor is the column's own height (400): the column stays
+  // visible while the slot is open. The hosted width is unchanged; the ceiling
+  // follows the standalone surface's 720px band.
+  var PANEL_MIN_HEIGHT = 400;
   var PANEL_MAX_HEIGHT = 720;
   var panel = null;
   var pendingPanel = "";
@@ -846,35 +623,17 @@ body { position: relative; }
 
   var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-  // HUD chrome the factory does not translate. The running indicator is drawn
-  // here, so its word lives here too — keyed off the same `lang` the list uses,
-  // which means no extra payload key and no i18n import. The REVIEW row has no
-  // factory label either, so its word lives here for the same reason.
+  // HUD chrome the factory does not translate. The shelf labels live here,
+  // keyed off the same `lang` the list uses, so there is no extra payload key
+  // and no i18n import.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", plugins: "Plugins", library: "Library", market: "Skill Market" },
-    zh: { running: "运行中", plugins: "插件中心", library: "资料库", market: "技能市场" },
-    ko: { running: "실행 중", plugins: "플러그인", library: "자료실", market: "스킬 마켓" }
+    en: { plugins: "Plugins", library: "Library", market: "Skills" },
+    zh: { plugins: "插件中心", library: "资料库", market: "技能" },
+    ko: { plugins: "플러그인", library: "자료실", market: "스킬" }
   };
-  var CPU_ACCENT = "#3fe0c8";
-  var MEM_ACCENT = "#58a6ff";
-  var HOT_ACCENT = "#f0b429";
-  var HOT_PERCENT = 85;
 
   function isLight() {
     return document.documentElement.dataset.mode === "light";
-  }
-
-  // One reading colour for both gauges. They used to be cyan and blue — a
-  // distinction that carried no meaning (CPU vs MEM), and on a light panel it
-  // read as two widgets that happened to share a plate. The menu's interaction
-  // colour is amber, so the gauges stay a neutral instrument ink: deepened on
-  // white glass, where the neon would sit at ~1.4:1.
-  function gaugeAccent() {
-    return isLight() ? "#0b7c74" : CPU_ACCENT;
-  }
-
-  function hotAccent() {
-    return isLight() ? "#8a5b00" : HOT_ACCENT;
   }
 
   function inlineLabel(key, fallback) {
@@ -891,8 +650,8 @@ body { position: relative; }
     // Two upright books and a leaning one: History, Memory and Archive as one
     // shelf. The first-level Library circle uses this mark.
     library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 5.2h3.4v13.6H4.4zM9.4 5.2h3.4v13.6H9.4z"/><path d="M14.6 6.4l3.2-.8 2.6 12.6-3.2.8z"/><path d="M3.4 20.4h17.2"/></svg>',
-    // A storefront: Skills, Workflows and Experts offered on one shelf.
-    market: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2 5.4 4.6h13.2L20 9.2"/><path d="M4 9.2a2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.2 0 2.7 2.7 0 0 0 5.4 0"/><path d="M5.6 11.6v8.2h12.8v-8.2"/><path d="M9.6 19.8v-4.6h4.8v4.6"/></svg>',
+    // An anvil under a spark: the equipment screen's mark, not a shopfront.
+    market: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 8.4h15.6l-1.6 4.2h-4.4v2.4h3.4l1.4 4.4H5.4l1.4-4.4h3.4v-2.4H5.8z"/><path d="M12 2.8v2.2M9.6 3.8l1.5 1.5M14.4 3.8l-1.5 1.5"/></svg>',
     // A puzzle piece slotted into its neighbour: an installed plugin is a
     // capability that was added to the app, not one of its own pages.
     plugins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.4h4v2.2a2.1 2.1 0 0 0 4.2 0V4.4h1.4v5h-2.2a2.1 2.1 0 0 0 0 4.2h2.2v5h-5v-2.2a2.1 2.1 0 0 0-4.2 0v2.2h-5v-5h2.2a2.1 2.1 0 0 0 0-4.2H4.4v-5h5z"/></svg>',
@@ -901,16 +660,16 @@ body { position: relative; }
   // Fixed order = fixed shortcut numbers. The column stacks them top to bottom
   // in this order; there are no angles any more.
   // The first level is the work loop and the shelves: the Task List, the
-  // Library, the Skill Market, the Plugin Center and Settings. New Task, Ask
-  // and Capture are reached from the pet-click chooser (Capture also keeps its
-  // global chord and tray row); the summon chord still opens chat directly.
+  // Library, Skills, the Plugin Center and Settings. New Task, Ask and Capture
+  // are reached from the pet-click chooser (Capture also keeps its global
+  // chord and tray row); the summon chord still opens chat directly.
   var PETALS = [
     { action: "tasks", key: "1", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
     // Library: History, Memory and Archive as one window with three tabs.
     { action: "library", key: "2", label: "library", available: null, accent: "#f3af12", glyph: "library", fallback: "Library" },
-    // The Skill Market: Skills, Workflows and Experts as one window with three
-    // tabs.
-    { action: "market", key: "3", label: "market", available: null, accent: "#f3af12", glyph: "market", fallback: "Skill Market" },
+    // Skills: the equipment screen, Workflows and Experts as one window with
+    // three tabs.
+    { action: "market", key: "3", label: "market", available: null, accent: "#f3af12", glyph: "market", fallback: "Skills" },
     // The Plugin Center: the installed add-ons and the one built-in page that
     // sits with them. It is a surface of its own and is always offered (there
     // is no app callback to gate).
@@ -925,20 +684,6 @@ body { position: relative; }
   var view = "outer";
   var ready = false;
   var closing = false;
-  // Instant (epoch ms) the current silence lifts, 0 when there is none. The
-  // hint line is rebuilt on every level step, so it reads from here rather
-  // than from the payload the outer level was built with.
-  var quietUntil = 0;
-  // `{ id, label }` of the conversation the running turn belongs to, or null.
-  var runningSession = null;
-  // Whether STOP is live, kept so a late label can repaint the same state.
-  var canStopNow = false;
-  // The running line's name is fetched lazily: listing conversations costs a
-  // walk of the session store in the main process, and that walk must not sit
-  // inside the menu's reveal budget.
-  var sessionsPending = false;
-  // The summon chord main actually claimed, display-ready; "" names none.
-  var shortcut = "";
 
   /**
    * Point the hosted panel's connector at the panel, not at an icon row. A
@@ -1038,7 +783,6 @@ body { position: relative; }
         view = "outer";
         setLevel(panelLayer, false);
         setLevel(outerLayer, true);
-        hint.textContent = closeHint();
         if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
       }
       return false;
@@ -1046,16 +790,11 @@ body { position: relative; }
     panel.controller = controller;
 
     view = "panel";
-    // The slot now starts at the list edge, so it runs over the band the
-    // column footer used to occupy. The panel brings its own foot; the
-    // instrument reads as one surface only if the two foots never overlap.
-    document.documentElement.classList.add("is-hosting");
     // The icon column lives in the outer layer; it must stay active. Only the
     // panel connector steps aside.
     setLevel(outerLayer, true);
     setLevel(panelLayer, true);
     layoutPanelConnector();
-    hint.textContent = backHint();
     // Widen immediately, before the panel's first measurement: the slot starts
     // at 272px and would otherwise be outside the window for a frame.
     if (api && api.setHosted) api.setHosted(true, PANEL_MIN_HEIGHT);
@@ -1074,11 +813,9 @@ body { position: relative; }
       try { current.controller.destroy(); } catch (err) { /* already gone */ }
     }
     panelSlot.textContent = "";
-    document.documentElement.classList.remove("is-hosting");
     setLevel(panelLayer, false);
     setLevel(outerLayer, true);
     view = "outer";
-    hint.textContent = closeHint();
     if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
     if (restoreFocus) focusRing();
   }
@@ -1135,19 +872,6 @@ body { position: relative; }
     return btn;
   }
 
-  /**
-   * Ask main for the conversation list only to name the running turn. The
-   * list itself has no UI here any more: the Library's Conversations tab is
-   * where conversations live. The request stays lazy because the walk costs
-   * the reveal budget.
-   */
-  function requestSessions() {
-    if (sessionsPending) return;
-    if (!api || typeof api.requestSessions !== "function") return;
-    sessionsPending = true;
-    api.requestSessions();
-  }
-
   function setLevel(el, active) {
     el.classList.toggle("is-active", active);
     el.setAttribute("aria-hidden", active ? "false" : "true");
@@ -1156,74 +880,18 @@ body { position: relative; }
     try { el.inert = !active; } catch (err) { /* pointer-events still covers the pointer path */ }
   }
 
-  // A silenced pet still closes on Escape; the hint just spends its width on
-  // the one fact the user came to the menu for — when the quiet ends.
-  function closeHint() {
-    var line = quietUntil
-      ? (labels.silencedUntil || "Silenced until {time}")
-          .replace("{time}", formatClock(quietUntil)) + "  ·  ESC"
-      : (labels.close || "Close") + "  ·  ESC";
-    // The chord that actually opened this menu. Empty when every candidate was
-    // taken, in which case naming one would be a lie.
-    return shortcut ? line + "  ·  " + shortcut : line;
-  }
-
-  // 24-hour local time, padded by hand: toLocaleTimeString follows the OS
-  // locale and can produce "9:40 PM" inside an otherwise numeric HUD line.
-  function formatClock(ms) {
-    var date = new Date(ms);
-    var hh = date.getHours();
-    var mm = date.getMinutes();
-    return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
-  }
-
-  /**
-   * One gauge. `ratio` is 0–1 from the main process, or null/absent when the
-   * sample failed or came from a payload older than this renderer. A missing
-   * reading hides the bar by visibility so its fixed box stays put.
-   */
-  function paintTelemetryBar(bar, valueEl, ratio, accent) {
-    if (typeof ratio !== "number" || !isFinite(ratio)) {
-      bar.setAttribute("data-empty", "true");
-      return;
-    }
-    var clamped = Math.max(0, Math.min(1, ratio));
-    var pct = Math.round(clamped * 100);
-    bar.setAttribute("data-empty", "false");
-    bar.style.setProperty("--bar-color", pct > HOT_PERCENT ? hotAccent() : gaugeAccent(accent));
-    bar.style.setProperty("--bar-fill", String(clamped));
-    valueEl.textContent = pct + "%";
-  }
-
-  /** `{ cpu, mem }` as fractions, either key possibly null. Entirely optional. */
-  function paintTelemetry(telemetry) {
-    var data = telemetry && typeof telemetry === "object" ? telemetry : {};
-    paintTelemetryBar(telemetryCpu, cpuValue, data.cpu, CPU_ACCENT);
-    paintTelemetryBar(telemetryMem, memValue, data.mem, MEM_ACCENT);
-  }
-
-  function backHint() {
-    return (labels.back || "Back") + "  ·  ESC";
-  }
-
-
   function build(payload) {
     var data = payload || {};
     // The menu is recreated for every open, so the theme arrives with the
     // payload. Anything but an explicit "light" keeps the dark skin.
     document.documentElement.dataset.mode = data.mode === "light" ? "light" : "dark";
     labels = data.labels || {};
-    shortcut = typeof data.shortcut === "string" ? data.shortcut : "";
     // The brief's own summon chord, when the factory knows it. The hosted
-    // brief has no window of its own to be told; this keeps its footer hint
-    // naming a chord that works.
+    // brief has no window of its own to be told; this lets its own footer
+    // name a chord that works.
     briefShortcut = typeof data.briefShortcut === "string" ? data.briefShortcut : "";
-    var state = data.state || {};
-    // `available` lives at the top level; the older spot under `state` is still
-    // honoured so a payload from a half-updated factory cannot hide the menu.
-    var available = data.available || state.available || {};
+    var available = data.available || {};
     document.documentElement.lang = data.lang || "en";
-    runningText.textContent = inlineLabel("running", "RUNNING");
 
     layer.textContent = "";
     petals = [];
@@ -1239,17 +907,6 @@ body { position: relative; }
       petals.push(btn);
     }
 
-    sessionsPending = false;
-
-    applyState(state);
-    // The RUNNING line knows which conversation but not yet its name: naming it
-    // walks the session store, which this reveal must not wait on.
-    if (runningSession && runningSession.id && !runningSession.label && !sessionsPending) {
-      requestSessions();
-    }
-    // Absent on an older factory: both bars read as "no telemetry" and hide.
-    paintTelemetry(data.telemetry);
-
     view = "outer";
     // A build is a fresh menu. Any panel from a previous render is gone; its
     // clocks and observers must go with it.
@@ -1263,7 +920,6 @@ body { position: relative; }
     panelSlot.textContent = "";
     setLevel(outerLayer, true);
     setLevel(panelLayer, false);
-    hint.textContent = closeHint();
 
     // A chord that opens "the menu with the brief" asks for the panel as part
     // of the same reveal. It is mounted before the ready handshake, so main
@@ -1296,96 +952,6 @@ body { position: relative; }
       if (api) api.ready();
       focusRing();
     }, 0);
-  }
-
-  /**
-   * The line under the column. It says "a turn is running" only while STOP is
-   * live — otherwise it would claim work the user cannot stop. When the main
-   * process also named the conversation, the line becomes a click-through.
-   */
-  function paintRunning(canStop) {
-    running.hidden = !canStop;
-    var session = canStop ? runningSession : null;
-    var clickable = !!(session && session.id);
-    running.classList.toggle("is-session", clickable);
-    // The action carries the id; the factory opens exactly this conversation.
-    running.dataset.action = clickable ? "running-session:" + session.id : "";
-    // A focusable button behind aria-hidden is an accessibility trap. The
-    // status-only state is therefore removed from the tab order as well.
-    running.tabIndex = clickable ? 0 : -1;
-    running.setAttribute("aria-hidden", clickable ? "false" : "true");
-    runningText.textContent = inlineLabel("running", "RUNNING");
-    if (!clickable) {
-      runningLabel.hidden = true;
-      runningLabel.textContent = "";
-      running.removeAttribute("title");
-      running.removeAttribute("aria-label");
-      return;
-    }
-    if (session.label) {
-      runningLabel.textContent = session.label;
-      runningLabel.hidden = false;
-      // The full name is the tooltip: the CSS ellipsis is visual only.
-      running.title = (labels.runningIn || "Running in this conversation") + " · " + session.label;
-    } else {
-      // The conversation is known, its name is still on its way (see
-      // `adoptRunningLabel`). The line is already the click-through; only the
-      // word after it waits.
-      runningLabel.hidden = true;
-      runningLabel.textContent = "";
-      running.title = labels.runningIn || "Running in this conversation";
-    }
-    running.setAttribute("aria-label", running.title);
-  }
-
-  /**
-   * Fill the RUNNING line's name from the listing the RECENT list asks for.
-   * Only the label is taken: the id was fixed when the menu opened, so a turn
-   * that ended meanwhile cannot redirect the line to a different conversation.
-   */
-  function adoptRunningLabel(list) {
-    if (!runningSession || runningSession.label || !runningSession.id) return;
-    if (!Array.isArray(list)) return;
-    for (var i = 0; i < list.length; i++) {
-      var item = list[i];
-      if (item && item.id === runningSession.id && typeof item.label === "string" && item.label) {
-        runningSession.label = item.label;
-        paintRunning(canStopNow);
-        return;
-      }
-    }
-  }
-
-  function applyState(state) {
-    var data = state || {};
-    var quiet = !!data.quiet;
-    var canStop = !!data.canStop;
-    canStopNow = canStop;
-    // A payload from an older factory has no `quietUntil` at all. Anything that
-    // is not a usable instant reads as "unknown", so the icon falls back to
-    // exactly what it rendered before the countdown existed.
-    var until = typeof data.quietUntil === "number" && isFinite(data.quietUntil) && data.quietUntil > 0
-      ? data.quietUntil
-      : 0;
-    var left = 0;
-    if (quiet && until) {
-      var now = Date.now();
-      left = until > now ? until - now : 0;
-    }
-    quietUntil = left > 0 ? until : 0;
-    // The conversation name arrives with the state. Sanitized here too: the
-    // payload is another process's data and the line writes it into the DOM.
-    var named = data.runningSession;
-    runningSession = named && typeof named === "object"
-      && typeof named.id === "string" && named.id
-      ? {
-          id: named.id,
-          label: typeof named.label === "string" ? named.label : "",
-        }
-      : null;
-    // The dot says "a turn is running" only while STOP is live; otherwise it
-    // would claim work the user cannot stop.
-    paintRunning(canStop);
   }
 
   function focusRing() {
@@ -1443,34 +1009,13 @@ body { position: relative; }
     });
   }
 
-  /**
-   * The RUNNING line is outside the levels (it has no row and no number), but
-   * it is as selectable as any icon when it names a conversation. Arrow
-   * navigation walks it last on the outer level; Tab keeps reaching it through
-   * the normal focus order either way. It carries no `data-key`, so the number
-   * keys ignore it and keep their old meaning.
-   */
-  function focusableRunning() {
-    if (running.hidden || closing) return null;
-    if (!running.classList.contains("is-session")) return null;
-    if (running.tabIndex < 0) return null;
-    return running;
-  }
-
-  function activePetals() {
-    var list = petals.slice();
-    var runningChip = focusableRunning();
-    if (runningChip) list.push(runningChip);
-    return list;
-  }
-
   /** Escape / 0 move exactly one level back. */
   function stepBackOne() {
     if (view === "panel") closePanel(true);
   }
 
   function focusStep(direction) {
-    var list = enabledPetals(activePetals());
+    var list = enabledPetals(petals);
     if (!list.length) return;
     var index = list.indexOf(document.activeElement);
     index = index < 0 ? 0 : (index + direction + list.length) % list.length;
@@ -1524,7 +1069,7 @@ body { position: relative; }
       // The modified digits are the brief's own row chords (Shift start, Alt
       // done), so the menu leaves those to the panel.
       if (view === "panel" && (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey)) return;
-      var list = activePetals();
+      var list = petals;
       for (var i = 0; i < list.length; i++) {
         if (list[i].dataset.key === event.key) {
           event.preventDefault();
@@ -1545,29 +1090,18 @@ body { position: relative; }
   });
 
   // Click-away inside the window: the ring occupies the whole transparent
-  // surface, so anything that is not an icon, the running line or the hosted
-  // slot means "close".
+  // surface, so anything that is not an icon or the hosted slot means "close".
   document.addEventListener("pointerdown", function (event) {
     if (event.button !== 0 || !ready) return;
     var target = event.target;
     if (target && target.closest && (
       target.closest(".petal") ||
-      target.closest(".running") ||
       target.closest("#panelSlot")
     )) return;
     dismiss(null);
   });
 
   document.addEventListener("contextmenu", function (event) { event.preventDefault(); });
-
-  // The RUNNING line is a click-through, not a level: close the menu and let
-  // the factory open the conversation it named. `dataset.action` is empty in
-  // the status-only state, which the pointer-events rule already makes inert.
-  running.addEventListener("click", function (event) {
-    event.preventDefault();
-    if (closing || !running.dataset.action) return;
-    dismiss(running.dataset.action);
-  });
 
   window.addEventListener("focus", function () {
     if (!ready || closing) return;
@@ -1579,16 +1113,6 @@ body { position: relative; }
   window.addEventListener("resize", function () {
     if (view === "panel") layoutPanelConnector();
   });
-
-  // Main pushes a refreshed reading after the menu has been up a few seconds.
-  // Its own channel rather than a second `pet-menu-show`: a full payload would
-  // make the menu rebuild and drop back to the outer level mid-use.
-  if (api && api.onTelemetry) {
-    api.onTelemetry(function (telemetry) {
-      if (!ready || closing) return;
-      paintTelemetry(telemetry);
-    });
-  }
 
   // The brief's summon chord while this menu is already up means "brief", not
   // "open a second menu". Main asks for the panel on the menu it already owns.
@@ -1611,19 +1135,6 @@ body { position: relative; }
     });
   }
 
-  if (api && api.onSessions) {
-    api.onSessions(function (reply) {
-      if (closing) return;
-      sessionsPending = false;
-      // The only use of this list now is naming the RUNNING line. A failed or
-      // empty read simply leaves the line on its plain word.
-      var list = Array.isArray(reply)
-        ? reply
-        : (reply && typeof reply === "object" && Array.isArray(reply.list) ? reply.list : []);
-      adoptRunningLabel(list);
-    });
-  }
-
   if (api && api.onShow) {
     api.onShow(build);
   } else {
@@ -1633,12 +1144,9 @@ body { position: relative; }
       lang: "en",
       labels: {
         taskList: "Task List", settings: "Settings", back: "Back",
-        close: "Close", nothingRunning: "No turn running",
+        close: "Close",
       },
-      state: { canStop: false, quiet: false },
       available: {},
-      // Fixed readings so the gauges are inspectable outside Electron too.
-      telemetry: { cpu: 0.23, mem: 0.61 },
     });
   }
 })();</script>

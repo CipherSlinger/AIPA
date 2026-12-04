@@ -132,24 +132,31 @@ function scanSkillsDir(dir: string, source: 'personal' | 'project'): SkillInfo[]
  */
 const getSkillsRoots = resolveSkillRoots
 
-export function registerSkillsHandlers(): void {
-  ipcMain.handle('skills:list', (_e, workingDir?: string) => {
-    // getSkillsRoots drops any workingDir outside the allowed FS roots.
-    const roots = getSkillsRoots(workingDir)
-    const scanned: SkillInfo[] = [
-      ...scanSkillsDir(roots[0], 'personal'),
-      ...roots.slice(1).flatMap(d => scanSkillsDir(d, 'project')),
-    ]
-    // A project root nested inside another can still surface the same skill
-    // directory twice; keep the first hit so the personal label wins.
-    const seen = new Set<string>()
-    return scanned.filter(s => {
-      const key = canonicalSkillPath(s.dirPath)
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
+/**
+ * The live skill catalogue. Exported because the Skills equipment surface
+ * validates a stored loadout against the same rows the picker paints — a
+ * second scan would let the two disagree about which ids exist.
+ */
+export function listSkills(workingDir?: string): SkillInfo[] {
+  // getSkillsRoots drops any workingDir outside the allowed FS roots.
+  const roots = getSkillsRoots(workingDir)
+  const scanned: SkillInfo[] = [
+    ...scanSkillsDir(roots[0], 'personal'),
+    ...roots.slice(1).flatMap(d => scanSkillsDir(d, 'project')),
+  ]
+  // A project root nested inside another can still surface the same skill
+  // directory twice; keep the first hit so the personal label wins.
+  const seen = new Set<string>()
+  return scanned.filter(s => {
+    const key = canonicalSkillPath(s.dirPath)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
   })
+}
+
+export function registerSkillsHandlers(): void {
+  ipcMain.handle('skills:list', (_e, workingDir?: string) => listSkills(workingDir))
 
   /**
    * Read a SKILL.md and hand back the token the editor sends with the update.

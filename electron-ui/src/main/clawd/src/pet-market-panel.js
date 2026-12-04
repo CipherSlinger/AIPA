@@ -1,5 +1,5 @@
 /**
- * pet-market-panel.js — Skill Market: one surface, three tabs.
+ * pet-market-panel.js — Skills: one surface, three tabs.
  *
  * Skills, Workflows and Experts used to be three rows in the pet menu's former
  * page ring.
@@ -33,17 +33,17 @@
   // not a panel string table, and the shell never imports i18n.js.
   var STRINGS = {
     en: {
-      list: "Skill Market sections",
+      list: "Skills sections",
       tabs: ["Skills", "Workflows", "Experts"],
       unavailable: "This section is unavailable.",
     },
     zh: {
-      list: "技能市场分区",
+      list: "技能分区",
       tabs: ["技能", "工作流", "专家"],
       unavailable: "此分区不可用。",
     },
     ko: {
-      list: "스킬 마켓 섹션",
+      list: "스킬 섹션",
       tabs: ["스킬", "워크플로", "전문가"],
       unavailable: "이 섹션을 사용할 수 없습니다.",
     },
@@ -286,7 +286,7 @@
         try {
           controller = module.mount(pane, subOptions);
         } catch (err) {
-          console.warn("Clawd: Skill Market tab failed to mount:", meta.id, err && err.message);
+          console.warn("Clawd: Skills tab failed to mount:", meta.id, err && err.message);
           controller = null;
         }
         mounted.push(controller || null);

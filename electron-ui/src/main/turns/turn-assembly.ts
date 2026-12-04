@@ -135,6 +135,12 @@ export interface ComposeTurnInput {
    * sends the prompt without memory; the turn still runs.
    */
   memoryFailure?: string
+  /**
+   * The equipped skills' instructions, already wrapped by the caller. Absent
+   * for the renderer path and for a loadout with no skills, which keeps the
+   * renderer/main parity proof byte-identical for that case.
+   */
+  skillInstructions?: string
   /** Injected for deterministic harness output. */
   now?: Date
   /**
@@ -282,6 +288,7 @@ export interface ComposeSystemPromptInput {
   prefs: TurnPrefsLike
   persona: PersonaTurnSettings
   memoryContext: string
+  skillInstructions?: string
   departmentHandbook?: string
   cwd: string
   appendSystemPrompt?: string | null
@@ -294,7 +301,7 @@ export interface ComposeSystemPromptInput {
  * appended prompt. Byte-identical to the renderer's `composeSystemPromptParts`.
  */
 export function composeSystemPromptParts(input: ComposeSystemPromptInput): string[] {
-  const { prefs, persona, memoryContext, departmentHandbook, cwd, appendSystemPrompt } = input
+  const { prefs, persona, memoryContext, skillInstructions, departmentHandbook, cwd, appendSystemPrompt } = input
   const parts: string[] = []
 
   if (prefs.systemPresence !== false) {
@@ -332,6 +339,13 @@ export function composeSystemPromptParts(input: ComposeSystemPromptInput): strin
 
   if (memoryContext.trim()) {
     parts.push(memoryContext.trim())
+  }
+
+  // Equipped skills are capability instructions, not memory: they sit after
+  // the memory block and before the department handbook, and only the main
+  // turn assembly supplies them (see turn-context.ts).
+  if (skillInstructions?.trim()) {
+    parts.push(skillInstructions.trim())
   }
 
   if (departmentHandbook?.trim()) {
@@ -494,6 +508,7 @@ export function composeTurnAssembly(input: ComposeTurnInput): TurnAssembly {
     prefs: input.prefs,
     persona,
     memoryContext: memory.text,
+    skillInstructions: input.skillInstructions,
     cwd: earlyCwd,
     appendSystemPrompt: overrides.tempSystemPrompt || text(input.prefs.appendSystemPrompt),
     now: input.now,

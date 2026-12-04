@@ -21,15 +21,14 @@
 const { BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
 
-// The SAO menu is a narrow portrait surface: a 54px icon column on the left,
-// a 130px list sliding out beside it, and the footer rows under the column.
-// The window is sized to that content rather than to the old ring's square.
-// The first level is five circles (Task List, Library, the Skill Market, the
-// Library, Skill Market, Plugins and Settings): five discs at the 64px pitch
-// run from y20 to y364, and a 480px window leaves a clear gap before the foot.
-// The hosted window uses the same floor; its width (664) is unchanged.
+// The SAO menu is a narrow portrait surface: a 64px icon column on the left
+// and a 130px list sliding out beside it. The window is sized to the circle
+// column, not to the old ring's square. The first level is five circles (Task
+// List, Library, Skills, Plugins and Settings): five discs at the 70px pitch
+// run from y20 to y364, and a 400px window leaves a clear 36px below the last
+// disc. The hosted window uses the same floor; its width (664) is unchanged.
 const MENU_WIDTH = 272;
-const MENU_HEIGHT = 480;
+const MENU_HEIGHT = 400;
 // A hosted panel takes the list lane: the panel starts at the list edge (x106)
 // and runs to the window edge. The column-only 272px is therefore also the
 // hosted window's floor, and the extra width is the panel itself. The page's
@@ -93,10 +92,10 @@ module.exports = function initPetMenu(ctx) {
    * column's centre is 52px from the window's left edge (20 + 64/2). Five
    * discs on a 70px pitch start at y20, so their middle is
    * COLUMN_CENTRE_Y = 192; that is the sprite's centre line. The window is
-   * 480px tall, so it extends 192px above and 288px below that line, keeping
-   * the five circles and the bottom-anchored foot together. Keep these two
-   * numbers in step with pet-menu.html's --col-x/--col-w/--icons-top and with
-   * the geometry assertions in the menu harness (272x480).
+   * 400px tall, so it extends 192px above and 208px below that line, keeping
+   * the five circles centred on the sprite. Keep these two numbers in step
+   * with pet-menu.html's --col-x/--col-w/--icons-top and with the geometry
+   * assertions in the menu harness (272x400).
    */
   const COLUMN_CENTRE_X = 52;
   const COLUMN_CENTRE_Y = 192;
@@ -519,48 +518,9 @@ module.exports = function initPetMenu(ctx) {
     }
     close(false);
   };
-  /**
-   * The RECENT ring asks for the conversation list on demand. Building it into
-   * every payload would put a session-store walk between the page loading and
-   * the menu appearing, inside the reveal budget. A reply that arrives after
-   * the menu closed is simply never sent.
-   */
-  const handleSessions = (event) => {
-    if (!isSender(event)) return;
-    // An envelope: `ok:false` lets the page say the load failed and offer
-    // Retry, instead of showing the same empty ring as "no conversations".
-    // `total` is the full store count behind the five chips the ring can hold.
-    let reply = { ok: false, list: [], total: 0 };
-    try {
-      const value = typeof ctx.getSessions === "function" ? ctx.getSessions() : null;
-      if (Array.isArray(value)) {
-        // Tolerate an older factory that still sends a bare list.
-        reply = { ok: true, list: value, total: value.length };
-      } else if (value && typeof value === "object" && Array.isArray(value.list)) {
-        reply = {
-          ok: value.ok !== false,
-          list: value.list,
-          total: typeof value.total === "number" && value.total >= value.list.length
-            ? value.total
-            : value.list.length,
-        };
-      }
-    } catch (err) {
-      console.warn("Clawd: pet menu session list failed:", err.message);
-      reply = { ok: false, list: [], total: 0 };
-    }
-    if (!menuWin || menuWin.isDestroyed()) return;
-    try {
-      menuWin.webContents.send("pet-menu-sessions", reply);
-    } catch {
-      // The window went away between the guard and the send.
-    }
-  };
-
   ipcMain.on("pet-menu-ready", handleReady);
   ipcMain.on("pet-menu-action", handleAction);
   ipcMain.on("pet-menu-close", handleClose);
-  ipcMain.on("pet-menu-sessions", handleSessions);
   ipcMain.on("pet-menu-hosted", handleHosted);
   ipcMain.on("pet-menu-panel-height", handlePanelHeight);
   ipcMain.on("pet-menu-open-surface", handleOpenSurface);
@@ -570,7 +530,6 @@ module.exports = function initPetMenu(ctx) {
     ipcMain.removeListener("pet-menu-ready", handleReady);
     ipcMain.removeListener("pet-menu-action", handleAction);
     ipcMain.removeListener("pet-menu-close", handleClose);
-    ipcMain.removeListener("pet-menu-sessions", handleSessions);
     ipcMain.removeListener("pet-menu-hosted", handleHosted);
     ipcMain.removeListener("pet-menu-panel-height", handlePanelHeight);
     ipcMain.removeListener("pet-menu-open-surface", handleOpenSurface);

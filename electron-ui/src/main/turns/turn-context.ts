@@ -21,6 +21,8 @@ import { assembleMemoryContext, type PersonalMemoryLike } from '../sessions/memo
 import { codexSessionCwd } from '../codex/codex-session-reader'
 import { claudeSessionCwd } from '../sessions/session-reader'
 import { loadLocale } from '../automation/workflow-plan'
+import { readSkillPrompt } from '../automation/skill-action'
+import { parseSkillId, readSkillLoadout } from '../skills/skill-loadout'
 import {
   composeTurnAssembly,
   resolveUiLocale,
@@ -106,6 +108,34 @@ function personalMemories(prefs: TurnPrefsLike): PersonalMemoryLike[] {
 }
 
 /**
+ * The instructions of the skills equipped on the Skills equipment screen.
+ *
+ * The loadout is durable state, not a renderer preference, so it is read here
+ * on every turn. Each id is resolved against the same roots `skills:list`
+ * paints; a skill that has been removed since the surface drew its card is
+ * skipped (the load handler prunes it on the next open). A read failure must
+ * never block the user's turn: `readSkillPrompt` answers a refusal, and this
+ * function returns no block.
+ */
+function equippedSkillInstructions(): string {
+  try {
+    const loadout = readSkillLoadout()
+    const blocks: string[] = []
+    for (const id of loadout.skills) {
+      if (typeof id !== 'string') continue
+      const parts = parseSkillId(id)
+      if (!parts) continue
+      const read = readSkillPrompt(parts, undefined)
+      if (read.ok && read.prompt.trim()) blocks.push(read.prompt.trim())
+    }
+    if (blocks.length === 0) return ''
+    return `<equipped_skills>\n${blocks.join('\n\n')}\n</equipped_skills>`
+  } catch {
+    return ''
+  }
+}
+
+/**
  * Assemble one user-facing turn: the same system prefix, memory block,
  * folder, model and effort a renderer send for that conversation would use.
  */
@@ -143,6 +173,7 @@ export async function assembleTurnForSend(request: AssembleTurnRequest): Promise
     overrides: request.overrides,
     locale,
     memory,
+    skillInstructions: equippedSkillInstructions(),
     now: request.now,
     resolvePresetPrompt: makePresetPromptResolver(locale),
   })

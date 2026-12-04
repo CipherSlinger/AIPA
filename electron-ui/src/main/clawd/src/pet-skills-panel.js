@@ -1,31 +1,44 @@
 /**
- * pet-skills-panel.js — the read-only Skills page, hosted in the pet menu.
+ * pet-skills-panel.js — the Skills equipment screen.
  *
- * The Skills tab of the Skill Market. It paints the same list AIPA's own
- * Skills page paints (`skills:list`) and shows one skill's body through
- * `skills:read`. Both are pure reads: this module and its preload surface have
- * no way to create, change, move or remove a skill — there is no editor and no
- * hand-off to a retired main window.
+ * The tab used to be a read-only catalogue. It is a paper-doll now: an engine
+ * slot, a model slot and four skill slots around a character plate, with an
+ * inventory of every installed skill plus the engine/model cards this build
+ * can actually equip.
  *
- * It follows the other guests: a shadow tree, the menu's tokens, `data-mode`
- * for light/dark, `hostOptions.reportHeight` for the window, and
- * `hostOptions.close` (Escape / the back door) to return to its ring.
+ * Interaction contract:
+ *   - drag a card to a matching slot (pointer or HTML5 drag);
+ *   - double-click a card to equip/unequip, double-click a slot to unequip;
+ *   - focus a card and press Enter to equip, Delete/Backspace to unequip;
+ *   - arrow keys move geometrically between inventory cards and slots.
+ *
+ * The loadout is durable main-process state (`userData/skill-loadout.json`,
+ * `skills:loadout:load` / `skills:loadout:save`). Equipping a model also applies
+ * it through the existing `model` preference, so the next turn uses it.
+ * Equipping an engine is fixed to Codex: this build has no writable engine
+ * preference, so Claude Code is shown as a labelled legacy card that cannot be
+ * equipped rather than a control that does nothing.
+ *
+ * Everything here is inline en/zh/ko. The panel never imports i18n.js or a
+ * locale JSON file, and it uses no external assets or fonts.
  */
 (function () {
   "use strict";
+
+  var SLOT_COUNT = 4;
 
   var TEMPLATE = `
   <div class="panel" id="panel" role="dialog" tabindex="-1" aria-label="Skills">
     <header class="head">
       <span class="eyebrow" id="eyebrow">SKILLS</span>
-      <span class="count" id="count" data-zero="true" aria-live="polite">0</span>
+      <span class="count" id="count" data-zero="true" aria-live="polite">0/6</span>
       <span class="spacer"></span>
-      <span class="scope" id="scope"></span>
+      <span class="scope" id="scope">LOADOUT</span>
     </header>
     <div class="tools">
       <div class="filter" id="filter" role="search">
         <span class="filter-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.4" cy="10.4" r="6.4"/><path d="m15.4 15.4 5.1 5.1"/></svg></span>
-        <input class="filter-input" id="searchInput" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Search skills" placeholder="Search skills" title="Search skills" />
+        <input class="filter-input" id="searchInput" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Search inventory" placeholder="Search inventory" title="Search inventory" />
         <button class="filter-clear" id="searchClear" type="button" aria-label="Clear search" title="Clear search">×</button>
         <span class="filter-hint" aria-hidden="true">/</span>
       </div>
@@ -36,9 +49,38 @@
       </div>
     </div>
     <div class="body" id="body">
-      <div class="list" id="list"></div>
-      <div class="empty" id="empty" hidden></div>
-      <div class="detail" id="detail" hidden></div>
+      <section class="doll-wrap" id="dollWrap">
+        <div class="doll" id="doll" aria-label="Equipment slots">
+          <div class="figure" aria-hidden="true">
+            <span class="figure-grid"></span>
+            <svg class="figure-mark" viewBox="0 0 96 240" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="48" cy="28" r="14"/>
+              <path d="M48 46v72"/>
+              <path d="M48 58 22 82M48 58l26 24"/>
+              <path d="M33 118h30l-4 78H37z"/>
+              <path d="M40 196v30M56 196v30"/>
+              <path d="M28 96h40" opacity=".55"/>
+            </svg>
+            <span class="figure-caption" id="figureCaption">AIPA</span>
+          </div>
+          <button class="slot slot-engine" id="slotEngine" type="button" data-slot="engine" data-focus-key="slot:engine" data-accept="engine"></button>
+          <button class="slot slot-model" id="slotModel" type="button" data-slot="model" data-focus-key="slot:model" data-accept="model"></button>
+          <button class="slot slot-skill" id="slotSkill0" type="button" data-slot="skill" data-index="0" data-focus-key="slot:skill:0" data-accept="skill"></button>
+          <button class="slot slot-skill" id="slotSkill1" type="button" data-slot="skill" data-index="1" data-focus-key="slot:skill:1" data-accept="skill"></button>
+          <button class="slot slot-skill" id="slotSkill2" type="button" data-slot="skill" data-index="2" data-focus-key="slot:skill:2" data-accept="skill"></button>
+          <button class="slot slot-skill" id="slotSkill3" type="button" data-slot="skill" data-index="3" data-focus-key="slot:skill:3" data-accept="skill"></button>
+        </div>
+        <div class="stat" id="stat" aria-live="polite"></div>
+      </section>
+      <section class="inventory" id="inventory">
+        <div class="inv-head">
+          <span class="inv-title" id="invTitle">INVENTORY</span>
+          <span class="inv-count" id="invCount"></span>
+        </div>
+        <div class="inv-group" id="engineGroup"></div>
+        <div class="inv-group" id="modelGroup"></div>
+        <div class="inv-group" id="skillGroup"></div>
+      </section>
     </div>
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
@@ -48,80 +90,336 @@
   var STRINGS = {
     en: {
       eyebrow: "SKILLS",
-      scope: "SKILLS",
-      scopeGroup: "Scope",
-      searchPlaceholder: "Search skills",
-      searchLabel: "Search skills",
+      scope: "LOADOUT",
+      inventory: "INVENTORY",
+      engines: "ENGINES",
+      models: "MODELS",
+      skills: "SKILLS",
+      searchPlaceholder: "Search inventory",
+      searchLabel: "Search inventory",
       clearSearch: "Clear search",
+      filterGroup: "Scope",
       filterAll: "All",
       filterPersonal: "Personal",
       filterProject: "Project",
-      readOnly: "Read-only",
+      engine: "ENGINE",
+      model: "MODEL",
+      skill: "SKILL",
+      slotEmpty: "EMPTY",
+      engineCodex: "Codex",
+      engineCodexDesc: "Primary engine. Runs each turn through the Codex app-server.",
+      engineClaude: "Claude Code",
+      engineClaudeDesc: "Legacy fallback engine. This build cannot equip it.",
+      legacy: "LEGACY",
+      fixed: "FIXED",
+      modelDesc: "Runs the next turn on this model.",
+      noDescription: "No description.",
+      rarityCommon: "COMMON",
+      rarityUncommon: "UNCOMMON",
+      rarityRare: "RARE",
+      rarityEpic: "EPIC",
+      rarityLegendary: "LEGENDARY",
+      hint: "Drag to a slot · double-click to equip · Enter equips · Delete unequips",
+      inspectHint: "Hover or focus a card to inspect it.",
+      source: "SOURCE",
+      skillId: "SKILL ID",
+      modelId: "MODEL ID",
+      engineId: "ENGINE ID",
+      status: "STATUS",
+      equipped: "Equipped",
+      notEquipped: "Not equipped",
       personal: "PERSONAL",
       project: "PROJECT",
-      emptyTitle: "No skills yet",
-      emptySub: "Skills kept in AIPA appear here.",
-      noMatches: "No matching skills",
-      noMatchesSub: "Try a shorter search or another scope.",
-      back: "Back",
-      bodyTitle: "SKILL BODY",
-      fromTitle: "From {title}",
-      fromConversation: "From conversation {id}",
-      emptyBody: "This skill has no body.",
-      reading: "Reading…",
-      readFailed: "Could not read this skill. Try again.",
+      unequipHint: "Double-click or press Delete to unequip.",
+      emptySlotTitle: "Empty slot",
+      emptySlotBody: "Drag a matching card here, or focus a card and press Enter.",
+      wrongCategory: "That card does not fit this slot.",
+      allSlotsFull: "All four skill slots are full.",
+      legacyHint: "Claude Code is a legacy engine; this build cannot equip it.",
+      engineFixed: "Codex is the fixed engine in this build.",
+      alreadyEquipped: "Already equipped.",
+      equippedStatus: "Equipped: {name}",
+      unequippedStatus: "Removed from loadout.",
+      saved: "Loadout saved.",
+      saveFailed: "Could not save the loadout.",
+      noModels: "No models available.",
+      noSkills: "No skills installed yet.",
+      noMatches: "No matching cards.",
+      countLabel: "slots filled",
     },
     zh: {
       eyebrow: "技能",
-      scope: "技能",
-      scopeGroup: "范围",
-      searchPlaceholder: "搜索技能",
-      searchLabel: "搜索技能",
+      scope: "装备",
+      inventory: "背包",
+      engines: "引擎",
+      models: "模型",
+      skills: "技能",
+      searchPlaceholder: "搜索背包",
+      searchLabel: "搜索背包",
       clearSearch: "清除搜索",
+      filterGroup: "范围",
       filterAll: "全部",
       filterPersonal: "个人",
       filterProject: "项目",
-      readOnly: "只读",
+      engine: "引擎",
+      model: "模型",
+      skill: "技能",
+      slotEmpty: "空",
+      engineCodex: "Codex",
+      engineCodexDesc: "主引擎，每一轮通过 Codex app-server 运行。",
+      engineClaude: "Claude Code",
+      engineClaudeDesc: "旧版后备引擎，此版本无法装备。",
+      legacy: "旧版",
+      fixed: "固定",
+      modelDesc: "下一轮使用此模型运行。",
+      noDescription: "没有描述。",
+      rarityCommon: "普通",
+      rarityUncommon: "精良",
+      rarityRare: "稀有",
+      rarityEpic: "史诗",
+      rarityLegendary: "传说",
+      hint: "拖到槽位 · 双击装备 · Enter 装备 · Delete 卸下",
+      inspectHint: "将鼠标移到卡片上或聚焦卡片查看。",
+      source: "来源",
+      skillId: "技能 ID",
+      modelId: "模型 ID",
+      engineId: "引擎 ID",
+      status: "状态",
+      equipped: "已装备",
+      notEquipped: "未装备",
       personal: "个人",
       project: "项目",
-      emptyTitle: "还没有技能",
-      emptySub: "保存在 AIPA 中的技能会出现在这里。",
-      noMatches: "没有匹配的技能",
-      noMatchesSub: "换个更短的词或范围试试。",
-      back: "返回",
-      bodyTitle: "技能正文",
-      fromTitle: "来自「{title}」",
-      fromConversation: "来自会话 {id}",
-      emptyBody: "这个技能没有正文。",
-      reading: "读取中…",
-      readFailed: "无法读取技能，请重试。",
+      unequipHint: "双击或按 Delete 卸下。",
+      emptySlotTitle: "空槽位",
+      emptySlotBody: "把对应类别的卡片拖到这里，或聚焦卡片后按 Enter。",
+      wrongCategory: "这张卡片不能放进这个槽位。",
+      allSlotsFull: "四个技能槽位都已装满。",
+      legacyHint: "Claude Code 是旧版引擎，此版本无法装备。",
+      engineFixed: "此版本固定使用 Codex 引擎。",
+      alreadyEquipped: "已经装备。",
+      equippedStatus: "已装备：{name}",
+      unequippedStatus: "已从装备中卸下。",
+      saved: "装备已保存。",
+      saveFailed: "无法保存装备。",
+      noModels: "没有可用模型。",
+      noSkills: "还没有安装技能。",
+      noMatches: "没有匹配的卡片。",
+      countLabel: "个槽位已装备",
     },
     ko: {
       eyebrow: "스킬",
-      scope: "스킬",
-      scopeGroup: "범위",
-      searchPlaceholder: "스킬 검색",
-      searchLabel: "스킬 검색",
+      scope: "장비",
+      inventory: "인벤토리",
+      engines: "엔진",
+      models: "모델",
+      skills: "스킬",
+      searchPlaceholder: "인벤토리 검색",
+      searchLabel: "인벤토리 검색",
       clearSearch: "검색 지우기",
+      filterGroup: "범위",
       filterAll: "전체",
       filterPersonal: "개인",
       filterProject: "프로젝트",
-      readOnly: "읽기 전용",
+      engine: "엔진",
+      model: "모델",
+      skill: "스킬",
+      slotEmpty: "비어 있음",
+      engineCodex: "Codex",
+      engineCodexDesc: "기본 엔진입니다. 각 턴을 Codex app-server로 실행합니다.",
+      engineClaude: "Claude Code",
+      engineClaudeDesc: "레거시 대체 엔진입니다. 이 빌드에서는 장착할 수 없습니다.",
+      legacy: "레거시",
+      fixed: "고정",
+      modelDesc: "다음 턴을 이 모델로 실행합니다.",
+      noDescription: "설명이 없습니다.",
+      rarityCommon: "일반",
+      rarityUncommon: "고급",
+      rarityRare: "희귀",
+      rarityEpic: "영웅",
+      rarityLegendary: "전설",
+      hint: "슬롯으로 끌기 · 더블클릭 장착 · Enter 장착 · Delete 해제",
+      inspectHint: "카드에 마우스를 올리거나 포커스해 확인하세요.",
+      source: "출처",
+      skillId: "스킬 ID",
+      modelId: "모델 ID",
+      engineId: "엔진 ID",
+      status: "상태",
+      equipped: "장착됨",
+      notEquipped: "장착 안 됨",
       personal: "개인",
       project: "프로젝트",
-      emptyTitle: "아직 스킬이 없습니다",
-      emptySub: "AIPA에 보관된 스킬이 여기에 표시됩니다.",
-      noMatches: "일치하는 스킬이 없습니다",
-      noMatchesSub: "더 짧은 검색어나 다른 범위를 시도하세요.",
-      back: "뒤로",
-      bodyTitle: "스킬 본문",
-      fromTitle: "{title}에서",
-      fromConversation: "대화 {id}에서",
-      emptyBody: "이 스킬에는 본문이 없습니다.",
-      reading: "읽는 중…",
-      readFailed: "스킬을 읽지 못했습니다. 다시 시도하세요.",
+      unequipHint: "더블클릭하거나 Delete로 해제하세요.",
+      emptySlotTitle: "빈 슬롯",
+      emptySlotBody: "맞는 카드를 여기로 끌거나 카드에 포커스한 뒤 Enter를 누르세요.",
+      wrongCategory: "이 카드는 이 슬롯에 맞지 않습니다.",
+      allSlotsFull: "네 개의 스킬 슬롯이 모두 찼습니다.",
+      legacyHint: "Claude Code는 레거시 엔진이라 이 빌드에서는 장착할 수 없습니다.",
+      engineFixed: "이 빌드는 Codex 엔진을 고정으로 사용합니다.",
+      alreadyEquipped: "이미 장착되어 있습니다.",
+      equippedStatus: "장착: {name}",
+      unequippedStatus: "장비에서 해제했습니다.",
+      saved: "장비를 저장했습니다.",
+      saveFailed: "장비를 저장하지 못했습니다.",
+      noModels: "사용 가능한 모델이 없습니다.",
+      noSkills: "아직 설치된 스킬이 없습니다.",
+      noMatches: "일치하는 카드가 없습니다.",
+      countLabel: "슬롯 장착됨",
     },
   };
+
+  var RARITY_LABEL = {
+    common: "rarityCommon",
+    uncommon: "rarityUncommon",
+    rare: "rarityRare",
+    epic: "rarityEpic",
+    legendary: "rarityLegendary",
+  };
+
+  // Stroke-only marks. The panel never loads an asset; a skill's mark is
+  // picked by the same hash that picks its rarity, so the same id always looks
+  // the same and no icon field is required from `skills:list`.
+  var SKILL_RUNES = [
+    '<path d="M12 3.4 20.6 12 12 20.6 3.4 12z"/><path d="M12 7.2v9.6M7.2 12h9.6"/>',
+    '<path d="M12 3.2v17.6M4.4 7.4l15.2 9.2M19.6 7.4 4.4 16.6"/>',
+    '<path d="M12 3.2 14.2 9.8 20.8 12l-6.6 2.2L12 20.8 9.8 14.2 3.2 12l6.6-2.2z"/>',
+    '<path d="M5.2 19.2 12 4.4l6.8 14.8z"/><path d="M8.4 14.2h7.2"/>',
+    '<path d="M4.4 12a7.6 7.6 0 1 0 15.2 0 7.6 7.6 0 0 0-15.2 0z"/><path d="M12 7.4v9.2M7.4 12h9.2"/>',
+    '<path d="M12 3.4 5.4 6.2v5.1c0 4 2.7 7 6.6 9.1 3.9-2.1 6.6-5.1 6.6-9.1V6.2z"/><path d="M9 9.3l6 5.4M15 9.3l-6 5.4"/>',
+  ];
+
+  var ANVIL_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 8.4h15.6l-1.6 4.2h-4.4v2.4h3.4l1.4 4.4H5.4l1.4-4.4h3.4v-2.4H5.8z"/><path d="M12 2.8v2.2M9.6 3.8l1.5 1.5M14.4 3.8l-1.5 1.5"/></svg>';
+  var MODEL_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="1.2"/><path d="M9.4 9.4h5.2v5.2H9.4z"/><path d="M9 3.4v2.8M15 3.4v2.8M9 17.8v2.8M15 17.8v2.8M3.4 9h2.8M17.8 9h2.8M3.4 15h2.8M17.8 15h2.8"/></svg>';
+  var CLAUDE_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.8" y="4.6" width="16.4" height="14.8" rx="1.4"/><path d="M7.4 9.2l3 2.8-3 2.8M12.6 14.8h4"/></svg>';
+
+  function langOf() {
+    var code = (document.documentElement.lang || "en").toLowerCase();
+    if (code.indexOf("zh") === 0) return "zh";
+    if (code.indexOf("ko") === 0) return "ko";
+    return "en";
+  }
+
+  function fold(value) {
+    return String(value == null ? "" : value).toLowerCase();
+  }
+
+  function hashId(value) {
+    var hash = 0x811c9dc5;
+    var text = String(value == null ? "" : value);
+    for (var i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return hash >>> 0;
+  }
+
+  function rarityOf(seed) {
+    var bucket = hashId(seed) % 100;
+    if (bucket < 50) return "common";
+    if (bucket < 75) return "uncommon";
+    if (bucket < 90) return "rare";
+    if (bucket < 97) return "epic";
+    return "legendary";
+  }
+
+  function baseName(value) {
+    var text = typeof value === "string" ? value : "";
+    var parts = text.split(/[\\/]/);
+    return parts.length ? parts[parts.length - 1] : "";
+  }
+
+  function skillIdOf(row) {
+    return row.source + ":" + row.skillDir;
+  }
+
+  function normalizeSkillRow(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var dirPath = typeof raw.dirPath === "string" ? raw.dirPath : "";
+    if (!dirPath) return null;
+    var fileName = typeof raw.fileName === "string" && raw.fileName
+      ? raw.fileName
+      : baseName(dirPath);
+    var name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : fileName;
+    if (!name) return null;
+    var source = raw.source === "project" ? "project" : "personal";
+    var skillDir = typeof raw.skillDir === "string" ? raw.skillDir : fileName;
+    return {
+      kind: "skill",
+      id: source + ":" + skillDir,
+      name: name,
+      description: typeof raw.description === "string" ? raw.description.trim() : "",
+      source: source,
+      dirPath: dirPath,
+      fileName: fileName,
+      skillDir: skillDir,
+      sourceConversation: typeof raw.sourceConversation === "string" ? raw.sourceConversation : "",
+      sourceTitle: typeof raw.sourceTitle === "string" ? raw.sourceTitle : "",
+      selectable: true,
+    };
+  }
+
+  function normalizeModelCard(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var id = typeof raw.id === "string" ? raw.id.trim().slice(0, 200) : "";
+    if (!id) return null;
+    return {
+      kind: "model",
+      id: id,
+      name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : id,
+      selectable: true,
+    };
+  }
+
+  function emptyLoadout() {
+    return { engine: "codex", model: null, skills: [null, null, null, null] };
+  }
+
+  function normalizeLoadout(raw) {
+    var out = emptyLoadout();
+    if (!raw || typeof raw !== "object") return out;
+    if (raw.engine === "codex") out.engine = "codex";
+    if (typeof raw.model === "string" && raw.model) out.model = raw.model;
+    var seen = Object.create(null);
+    if (Array.isArray(raw.skills)) {
+      for (var i = 0; i < SLOT_COUNT; i += 1) {
+        var id = raw.skills[i];
+        if (typeof id === "string" && id && !seen[id]) {
+          out.skills[i] = id;
+          seen[id] = true;
+        }
+      }
+    }
+    return out;
+  }
+
+  function sameLoadout(a, b) {
+    return a.engine === b.engine && a.model === b.model &&
+      a.skills.join("\u0000") === b.skills.join("\u0000");
+  }
+
+  function clampSlot(index) {
+    var value = Number(index);
+    return isFinite(value) && value >= 0 && value < SLOT_COUNT ? Math.floor(value) : -1;
+  }
+
+  function markFor(kind, id) {
+    if (kind === "engine") return id === "claude" ? CLAUDE_MARK : ANVIL_MARK;
+    if (kind === "model") return MODEL_MARK;
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+      SKILL_RUNES[hashId(id) % SKILL_RUNES.length] + "</svg>";
+  }
+
+  function categoryGlyph(kind) {
+    if (kind === "engine") {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.6h14l-1.4 3.8h-4v2.2h3l1.2 4H6.2l1.2-4h3v-2.2h-4z"/></svg>';
+    }
+    if (kind === "model") {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.6" y="6.6" width="10.8" height="10.8" rx="1"/><path d="M9.6 9.6h4.8v4.8H9.6z"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l2 6.4 6.4 2-6.4 2-2 6.4-2-6.4-6.4-2 6.4-2z"/></svg>';
+  }
 
   function mount(host, options) {
     var hostOptions = options || {};
@@ -140,37 +438,50 @@
     var searchClear = sh.getElementById("searchClear");
     var scopeFilter = sh.getElementById("scopeFilter");
     var scopeButtons = Array.prototype.slice.call(sh.querySelectorAll(".seg"));
-    var listEl = sh.getElementById("list");
-    var emptyEl = sh.getElementById("empty");
-    var detailEl = sh.getElementById("detail");
+    var bodyEl = sh.getElementById("body");
+    var dollEl = sh.getElementById("doll");
+    var figureCaption = sh.getElementById("figureCaption");
+    var statEl = sh.getElementById("stat");
+    var inventoryEl = sh.getElementById("inventory");
+    var invTitleEl = sh.getElementById("invTitle");
+    var invCountEl = sh.getElementById("invCount");
+    var engineGroup = sh.getElementById("engineGroup");
+    var modelGroup = sh.getElementById("modelGroup");
+    var skillGroup = sh.getElementById("skillGroup");
     var footNoteEl = sh.getElementById("footNote");
+    var slotEls = [
+      sh.getElementById("slotEngine"),
+      sh.getElementById("slotModel"),
+      sh.getElementById("slotSkill0"),
+      sh.getElementById("slotSkill1"),
+      sh.getElementById("slotSkill2"),
+      sh.getElementById("slotSkill3"),
+    ];
 
     var state = {
       rows: [],
+      models: [],
+      loadout: emptyLoadout(),
       query: "",
       scope: "all",
-      selectedPath: "",
-      bodyText: "",
-      bodyError: "",
-      reading: false,
-      readSeq: 0,
-      booted: false,
+      inspect: null,
+      drag: null,
+      seal: null,
+      pendingFocus: "",
+      saveSeq: 0,
+      saveChain: Promise.resolve(),
       closing: false,
-      loading: false,
+      booted: false,
       heightFrame: null,
       statusTimer: null,
       statusText: "",
       statusError: false,
+      sealTimer: null,
     };
     var observer = null;
 
-    function lang() {
-      var code = (document.documentElement.lang || "en").toLowerCase();
-      if (code.indexOf("zh") === 0) return "zh";
-      if (code.indexOf("ko") === 0) return "ko";
-      return "en";
-    }
-    function t() { return STRINGS[lang()] || STRINGS.en; }
+    function t() { return STRINGS[langOf()] || STRINGS.en; }
+
     function fmt(template, values) {
       var out = String(template || "");
       for (var key in values) {
@@ -180,427 +491,149 @@
       }
       return out;
     }
-    function asArray(value) { return Array.isArray(value) ? value : []; }
 
-    // ── Normalization ────────────────────────────────────────────────────────
-    // `skills:list` is another process's data; every field is held to the
-    // shape the list is allowed to paint. The body is never read here.
-    function baseName(value) {
-      var text = typeof value === "string" ? value : "";
-      var parts = text.split(/[\\/]/);
-      return parts.length ? parts[parts.length - 1] : "";
+    function rarityText(rarity) {
+      return t()[RARITY_LABEL[rarity] || "rarityCommon"];
     }
-    function normalizeRow(raw) {
-      if (!raw || typeof raw !== "object") return null;
-      var dirPath = typeof raw.dirPath === "string" ? raw.dirPath : "";
-      if (!dirPath) return null;
-      var fileName = typeof raw.fileName === "string" && raw.fileName
-        ? raw.fileName
-        : baseName(dirPath);
-      var name = typeof raw.name === "string" && raw.name.trim()
-        ? raw.name.trim()
-        : fileName;
-      if (!name) return null;
-      return {
-        name: name,
-        description: typeof raw.description === "string" ? raw.description.trim() : "",
-        source: raw.source === "project" ? "project" : "personal",
-        dirPath: dirPath,
-        fileName: fileName,
-        skillDir: typeof raw.skillDir === "string" ? raw.skillDir : "",
-        sourceConversation: typeof raw.sourceConversation === "string" ? raw.sourceConversation : "",
-        sourceTitle: typeof raw.sourceTitle === "string" ? raw.sourceTitle : "",
-        createdAt: typeof raw.createdAt === "string" ? raw.createdAt : "",
-      };
+
+    function engineCards() {
+      var copy = t();
+      return [
+        {
+          kind: "engine",
+          id: "codex",
+          name: copy.engineCodex,
+          description: copy.engineCodexDesc,
+          selectable: true,
+          fixed: true,
+          rarity: "legendary",
+        },
+        {
+          kind: "engine",
+          id: "claude",
+          name: copy.engineClaude,
+          description: copy.engineClaudeDesc,
+          selectable: false,
+          legacy: true,
+          rarity: "common",
+        },
+      ];
     }
-    function adopt(rows) {
-      state.rows = asArray(rows).map(normalizeRow).filter(function (row) { return row !== null; })
-        .sort(function (a, b) {
-          if (a.source !== b.source) return a.source === "personal" ? -1 : 1;
-          var byName = a.name.localeCompare(b.name);
-          if (byName !== 0) return byName;
-          return a.dirPath.localeCompare(b.dirPath);
-        });
+
+    function skillCards() {
+      return state.rows.map(function (row) {
+        var card = {
+          kind: "skill",
+          id: row.id,
+          name: row.name,
+          description: row.description || t().noDescription,
+          selectable: true,
+          rarity: rarityOf("skill:" + row.id),
+          row: row,
+        };
+        return card;
+      });
     }
-    function rowByPath(dirPath) {
-      for (var i = 0; i < state.rows.length; i++) {
-        if (state.rows[i].dirPath === dirPath) return state.rows[i];
+
+    function modelCards() {
+      return state.models.map(function (model) {
+        return {
+          kind: "model",
+          id: model.id,
+          name: model.name,
+          description: t().modelDesc,
+          selectable: true,
+          rarity: rarityOf("model:" + model.id),
+        };
+      });
+    }
+
+    function allCards() {
+      return engineCards().concat(modelCards(), skillCards());
+    }
+
+    function cardByKey(kind, id) {
+      var cards = allCards();
+      for (var i = 0; i < cards.length; i += 1) {
+        if (cards[i].kind === kind && cards[i].id === id) return cards[i];
       }
       return null;
     }
 
-    // ── Formatting ───────────────────────────────────────────────────────────
-    function scopeText(scope) {
-      return scope === "project" ? t().project : t().personal;
-    }
-    function provenanceText(row) {
-      if (row.sourceTitle) return fmt(t().fromTitle, { title: row.sourceTitle });
-      if (row.sourceConversation) return fmt(t().fromConversation, { id: row.sourceConversation });
-      return "";
-    }
-    // The body is what the assistant follows, not the YAML that labels it.
-    // This mirrors the app's own reader: a leading frontmatter block is
-    // removed; a hand-written file with none is shown whole.
-    function extractBody(raw) {
-      var text = String(raw == null ? "" : raw).replace(/\r\n?/g, "\n");
-      var match = /^---\s*\n([\s\S]*?)\n---\s*\n([\s\S]*)$/.exec(text);
-      var body = match ? match[2] : text;
-      return body.replace(/^\s+|\s+$/g, "");
+    function equippedSlotFor(kind, id) {
+      if (kind === "engine") return state.loadout.engine === id ? "engine" : "";
+      if (kind === "model") return state.loadout.model === id ? "model" : "";
+      var index = state.loadout.skills.indexOf(id);
+      return index >= 0 ? "skill:" + index : "";
     }
 
-    // ── Filtering ────────────────────────────────────────────────────────────
-    function rowMatches(row, query, scope) {
-      if (scope === "personal" || scope === "project") {
-        if (row.source !== scope) return false;
-      }
-      if (!query) return true;
-      var q = query.toLowerCase();
-      if (row.name.toLowerCase().indexOf(q) !== -1) return true;
-      return row.description.toLowerCase().indexOf(q) !== -1;
+    function isEquipped(card) {
+      return equippedSlotFor(card.kind, card.id) !== "";
     }
-    function visibleRows() {
-      return state.rows.filter(function (row) {
-        return rowMatches(row, state.query, state.scope);
+
+    function equippedCount() {
+      var count = state.loadout.engine ? 1 : 0;
+      if (state.loadout.model) count += 1;
+      for (var i = 0; i < SLOT_COUNT; i += 1) {
+        if (state.loadout.skills[i]) count += 1;
+      }
+      return count;
+    }
+
+    function matchedSkills() {
+      var query = fold(state.query);
+      return skillCards().filter(function (card) {
+        var row = card.row;
+        if (state.scope === "personal" || state.scope === "project") {
+          if (row.source !== state.scope) return false;
+        }
+        if (!query) return true;
+        return fold(card.name).indexOf(query) !== -1 ||
+          fold(card.description).indexOf(query) !== -1;
       });
     }
 
-    // ── Rendering ────────────────────────────────────────────────────────────
-    function clearStatus() {
+    function matchedModels() {
+      var query = fold(state.query);
+      if (!query) return modelCards();
+      return modelCards().filter(function (card) {
+        return fold(card.name).indexOf(query) !== -1 || fold(card.id).indexOf(query) !== -1;
+      });
+    }
+
+    function matchedEngines() {
+      var query = fold(state.query);
+      if (!query) return engineCards();
+      return engineCards().filter(function (card) {
+        return fold(card.name).indexOf(query) !== -1 ||
+          fold(card.description).indexOf(query) !== -1;
+      });
+    }
+
+    // ── Status / height ────────────────────────────────────────────────────
+    function clearStatusTimer() {
       if (state.statusTimer) {
         clearTimeout(state.statusTimer);
         state.statusTimer = null;
       }
-      state.statusText = "";
-      state.statusError = false;
     }
+
     function showStatus(text, isError) {
-      state.statusText = text;
+      clearStatusTimer();
+      state.statusText = text || "";
       state.statusError = isError === true;
-      if (state.statusTimer) clearTimeout(state.statusTimer);
+      paintFoot();
       state.statusTimer = setTimeout(function () {
         state.statusTimer = null;
         state.statusText = "";
         state.statusError = false;
-        reportHeight();
-      }, 5000);
-      reportHeight();
+        paintFoot();
+      }, 3200);
     }
 
-    function paintChrome(rows) {
-      var copy = t();
-      eyebrowEl.textContent = copy.eyebrow;
-      panel.setAttribute("aria-label", copy.eyebrow);
-      scopeEl.textContent = copy.scope;
-      countEl.textContent = String(rows.length);
-      countEl.setAttribute("data-zero", rows.length === 0 ? "true" : "false");
-      searchInput.placeholder = copy.searchPlaceholder;
-      searchInput.setAttribute("aria-label", copy.searchLabel);
-      searchClear.setAttribute("aria-label", copy.clearSearch);
-      searchClear.title = copy.clearSearch;
-      scopeFilter.setAttribute("aria-label", copy.scopeGroup);
-      for (var i = 0; i < scopeButtons.length; i++) {
-        var btn = scopeButtons[i];
-        var scope = btn.dataset.scope;
-        btn.textContent = scope === "personal" ? copy.filterPersonal
-          : scope === "project" ? copy.filterProject : copy.filterAll;
-        var active = scope === state.scope;
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-pressed", active ? "true" : "false");
-      }
-      footNoteEl.textContent = state.statusText || copy.readOnly;
+    function paintFoot() {
+      footNoteEl.textContent = state.statusText || t().hint;
       footNoteEl.classList.toggle("is-error", state.statusError);
-      filterEl.classList.toggle("has-query", state.query.length > 0);
-      if (searchInput.value !== state.query) searchInput.value = state.query;
-    }
-
-    function makeEmpty(kind) {
-      var copy = t();
-      var wrap = document.createElement("div");
-      wrap.className = "empty-box";
-      var title = document.createElement("span");
-      title.className = "empty-title";
-      var sub = document.createElement("span");
-      sub.className = "empty-sub";
-      if (kind === "search") {
-        title.textContent = copy.noMatches;
-        sub.textContent = copy.noMatchesSub;
-      } else {
-        title.textContent = copy.emptyTitle;
-        sub.textContent = copy.emptySub;
-      }
-      wrap.appendChild(title);
-      wrap.appendChild(sub);
-      return wrap;
-    }
-
-    function makeRow(row) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "row";
-      btn.dataset.path = row.dirPath;
-      btn.setAttribute("aria-label", row.name);
-
-      var body = document.createElement("span");
-      body.className = "row-body";
-
-      var titleLine = document.createElement("span");
-      titleLine.className = "title-line";
-      var title = document.createElement("span");
-      title.className = "title";
-      title.textContent = row.name;
-      titleLine.appendChild(title);
-      var badge = document.createElement("span");
-      badge.className = "scope-badge";
-      badge.dataset.scope = row.source;
-      badge.textContent = scopeText(row.source);
-      titleLine.appendChild(badge);
-      body.appendChild(titleLine);
-
-      var provenance = provenanceText(row);
-      if (row.description || provenance) {
-        var meta = document.createElement("span");
-        meta.className = "meta";
-        if (row.description) {
-          var description = document.createElement("span");
-          description.className = "description";
-          description.textContent = row.description;
-          meta.appendChild(description);
-        }
-        if (provenance) {
-          if (row.description) appendSep(meta);
-          var from = document.createElement("span");
-          from.className = "provenance";
-          from.textContent = provenance;
-          if (row.sourceConversation) from.title = row.sourceConversation;
-          meta.appendChild(from);
-        }
-        body.appendChild(meta);
-      }
-      btn.appendChild(body);
-
-      btn.addEventListener("click", function (event) {
-        event.preventDefault();
-        selectRow(row.dirPath);
-      });
-      return btn;
-    }
-
-    function appendSep(parent) {
-      var sep = document.createElement("span");
-      sep.className = "sep";
-      sep.textContent = "·";
-      parent.appendChild(sep);
-    }
-
-    function paintList() {
-      var rows = visibleRows();
-      listEl.textContent = "";
-      emptyEl.textContent = "";
-      listEl.hidden = false;
-      emptyEl.hidden = true;
-      detailEl.hidden = true;
-      detailEl.textContent = "";
-      paintChrome(rows);
-
-      if (!rows.length) {
-        listEl.hidden = true;
-        emptyEl.hidden = false;
-        emptyEl.appendChild(makeEmpty(state.query || state.scope !== "all" ? "search" : "empty"));
-        reportHeight();
-        return;
-      }
-      for (var i = 0; i < rows.length; i++) listEl.appendChild(makeRow(rows[i]));
-      reportHeight();
-    }
-
-    function paintDetail(row) {
-      var copy = t();
-      listEl.hidden = true;
-      listEl.textContent = "";
-      emptyEl.hidden = true;
-      emptyEl.textContent = "";
-      detailEl.hidden = false;
-      detailEl.textContent = "";
-      paintChrome(visibleRows());
-
-      var head = document.createElement("div");
-      head.className = "detail-head";
-      var back = document.createElement("button");
-      back.type = "button";
-      back.className = "back-btn";
-      back.id = "backBtn";
-      back.textContent = "‹ " + copy.back;
-      back.addEventListener("click", function (event) {
-        event.preventDefault();
-        goBackToList();
-      });
-      var badge = document.createElement("span");
-      badge.className = "detail-badge";
-      badge.textContent = scopeText(row.source);
-      head.appendChild(back);
-      head.appendChild(badge);
-      detailEl.appendChild(head);
-
-      var title = document.createElement("h2");
-      title.className = "detail-title";
-      title.textContent = row.name;
-      detailEl.appendChild(title);
-
-      if (row.description) {
-        var description = document.createElement("div");
-        description.className = "detail-meta";
-        description.textContent = row.description;
-        detailEl.appendChild(description);
-      }
-
-      // The file's identity sits quietly at the top: what it is and where it
-      // lives, without competing with the body.
-      var file = document.createElement("div");
-      file.className = "detail-file";
-      var fileName = document.createElement("span");
-      fileName.className = "detail-file-name";
-      fileName.textContent = row.fileName;
-      file.appendChild(fileName);
-      var dir = document.createElement("span");
-      dir.className = "detail-file-dir";
-      dir.textContent = row.dirPath;
-      file.appendChild(dir);
-      detailEl.appendChild(file);
-
-      var provenance = provenanceText(row);
-      if (provenance) {
-        var from = document.createElement("div");
-        from.className = "detail-provenance";
-        from.textContent = provenance;
-        if (row.sourceConversation) from.title = row.sourceConversation;
-        detailEl.appendChild(from);
-      }
-
-      var section = document.createElement("section");
-      section.className = "section";
-      var sectionTitle = document.createElement("h3");
-      sectionTitle.className = "section-title";
-      sectionTitle.textContent = copy.bodyTitle;
-      section.appendChild(sectionTitle);
-
-      var body = document.createElement("pre");
-      if (state.reading) {
-        body.className = "skill-body is-empty";
-        body.textContent = copy.reading;
-      } else if (state.bodyError) {
-        body.className = "skill-body is-empty is-error";
-        body.textContent = state.bodyError;
-      } else if (!state.bodyText) {
-        body.className = "skill-body is-empty";
-        body.textContent = copy.emptyBody;
-      } else {
-        body.className = "skill-body";
-        body.textContent = state.bodyText;
-      }
-      section.appendChild(body);
-      detailEl.appendChild(section);
-      reportHeight();
-    }
-
-    function render() {
-      var selected = state.selectedPath ? rowByPath(state.selectedPath) : null;
-      if (state.selectedPath && !selected) state.selectedPath = "";
-      if (selected) paintDetail(selected);
-      else paintList();
-      if (!state.booted) {
-        state.booted = true;
-        panel.classList.add("visible");
-        requestAnimationFrame(focusPanel);
-      }
-    }
-
-    function focusBack() {
-      var back = detailEl.querySelector("#backBtn");
-      if (back) {
-        try { back.focus({ preventScroll: true }); return true; } catch (err) { /* fall through */ }
-        try { back.focus(); return true; } catch (err2) { /* gone */ }
-      }
-      return false;
-    }
-
-    function goBackToList() {
-      var keep = state.selectedPath;
-      state.selectedPath = "";
-      state.readSeq += 1;
-      state.bodyText = "";
-      state.bodyError = "";
-      state.reading = false;
-      render();
-      var row = keep ? listEl.querySelector('.row[data-path="' + cssEscape(keep) + '"]') : null;
-      if (row) {
-        try { row.focus(); } catch (err) { focusPanel(); }
-      } else {
-        focusPanel();
-      }
-    }
-
-    function selectRow(dirPath) {
-      if (!dirPath) return;
-      state.selectedPath = dirPath;
-      state.bodyText = "";
-      state.bodyError = "";
-      state.reading = true;
-      state.readSeq += 1;
-      var seq = state.readSeq;
-      clearStatus();
-      render();
-      focusBack();
-
-      if (!api || typeof api.read !== "function") {
-        state.reading = false;
-        state.bodyError = t().readFailed;
-        render();
-        focusBack();
-        return;
-      }
-      Promise.resolve(api.read(dirPath)).then(function (result) {
-        if (state.closing || state.readSeq !== seq || state.selectedPath !== dirPath) return;
-        state.reading = false;
-        if (result && result.ok === true && typeof result.content === "string") {
-          state.bodyText = extractBody(result.content);
-        } else {
-          state.bodyError = t().readFailed;
-        }
-        render();
-        focusBack();
-      }).catch(function () {
-        if (state.closing || state.readSeq !== seq || state.selectedPath !== dirPath) return;
-        state.reading = false;
-        state.bodyError = t().readFailed;
-        render();
-        focusBack();
-      });
-    }
-
-    function cssEscape(value) {
-      if (typeof CSS !== "undefined" && typeof CSS.escape === "function") return CSS.escape(value);
-      return String(value).replace(/["\\]/g, "\\$&");
-    }
-
-    // ── Loading ──────────────────────────────────────────────────────────────
-    function reload() {
-      if (state.closing || !api || typeof api.list !== "function") {
-        adopt([]);
-        render();
-        return;
-      }
-      state.loading = true;
-      Promise.resolve(api.list()).then(function (rows) {
-        if (state.closing) return;
-        state.loading = false;
-        adopt(rows);
-        render();
-      }).catch(function () {
-        if (state.closing) return;
-        state.loading = false;
-        adopt([]);
-        render();
-      });
     }
 
     function reportHeight() {
@@ -610,11 +643,654 @@
         state.heightFrame = null;
         if (typeof hostOptions.reportHeight !== "function") return;
         var rect = panel.getBoundingClientRect();
-        var scroller = !listEl.hidden ? listEl : (!detailEl.hidden ? detailEl : null);
-        var hiddenByScroll = scroller
-          ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-          : 0;
+        var hiddenByScroll = Math.max(0, bodyEl.scrollHeight - bodyEl.clientHeight);
         hostOptions.reportHeight(Math.ceil(rect.height + hiddenByScroll));
+      });
+    }
+
+    // ── Chrome ─────────────────────────────────────────────────────────────
+    function paintChrome() {
+      var copy = t();
+      eyebrowEl.textContent = copy.eyebrow;
+      panel.setAttribute("aria-label", copy.eyebrow);
+      scopeEl.textContent = copy.scope;
+      countEl.textContent = String(equippedCount()) + "/6";
+      countEl.setAttribute("data-zero", equippedCount() === 0 ? "true" : "false");
+      searchInput.placeholder = copy.searchPlaceholder;
+      searchInput.setAttribute("aria-label", copy.searchLabel);
+      searchClear.setAttribute("aria-label", copy.clearSearch);
+      searchClear.title = copy.clearSearch;
+      scopeFilter.setAttribute("aria-label", copy.filterGroup);
+      for (var i = 0; i < scopeButtons.length; i += 1) {
+        var btn = scopeButtons[i];
+        var scope = btn.dataset.scope;
+        btn.textContent = scope === "personal" ? copy.filterPersonal
+          : scope === "project" ? copy.filterProject : copy.filterAll;
+        var active = scope === state.scope;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      }
+      filterEl.classList.toggle("has-query", state.query.length > 0);
+      if (searchInput.value !== state.query) searchInput.value = state.query;
+      invTitleEl.textContent = copy.inventory;
+      figureCaption.textContent = copy.eyebrow;
+      paintFoot();
+    }
+
+    // ── Doll and slots ────────────────────────────────────────────────────
+    function slotKind(el) {
+      var kind = el.dataset.slot;
+      return kind === "engine" || kind === "model" ? kind : "skill";
+    }
+
+    function slotIndex(el) {
+      return slotKind(el) === "skill" ? clampSlot(el.dataset.index) : -1;
+    }
+
+    function slotId(el) {
+      var kind = slotKind(el);
+      if (kind === "engine") return state.loadout.engine;
+      if (kind === "model") return state.loadout.model;
+      var index = slotIndex(el);
+      return index >= 0 ? state.loadout.skills[index] : null;
+    }
+
+    function slotLabel(el) {
+      var kind = slotKind(el);
+      if (kind === "skill") return t().skill + " " + (slotIndex(el) + 1);
+      return kind === "engine" ? t().engine : t().model;
+    }
+
+    function paintSlots() {
+      for (var i = 0; i < slotEls.length; i += 1) {
+        var el = slotEls[i];
+        var kind = slotKind(el);
+        var id = slotId(el);
+        var card = id ? cardByKey(kind, id) : null;
+        var label = slotLabel(el);
+        el.textContent = "";
+        el.classList.remove("is-sealing", "is-drop-ok", "is-drop-bad");
+        el.setAttribute("aria-label", card
+          ? label + ": " + card.name + ". " + t().unequipHint
+          : t().emptySlotTitle + " — " + label);
+        if (card) {
+          el.dataset.occupied = "true";
+          el.dataset.rarity = card.rarity;
+          var mark = document.createElement("span");
+          mark.className = "slot-mark";
+          mark.innerHTML = markFor(card.kind, card.id);
+          var body = document.createElement("span");
+          body.className = "slot-body";
+          var name = document.createElement("span");
+          name.className = "slot-name";
+          name.textContent = card.name;
+          var meta = document.createElement("span");
+          meta.className = "slot-meta";
+          meta.textContent = card.kind === "skill" && card.row.source === "project"
+            ? t().project : rarityText(card.rarity);
+          body.appendChild(name);
+          body.appendChild(meta);
+          el.appendChild(mark);
+          el.appendChild(body);
+          if (state.seal && state.seal.kind === kind &&
+              (kind !== "skill" || state.seal.index === slotIndex(el))) {
+            el.classList.add("is-sealing");
+          }
+        } else {
+          el.dataset.occupied = "false";
+          delete el.dataset.rarity;
+          var glyph = document.createElement("span");
+          glyph.className = "slot-empty-glyph";
+          glyph.innerHTML = categoryGlyph(kind);
+          var emptyLabel = document.createElement("span");
+          emptyLabel.className = "slot-empty-label";
+          emptyLabel.textContent = kind === "skill"
+            ? label : t().slotEmpty;
+          el.appendChild(glyph);
+          el.appendChild(emptyLabel);
+        }
+      }
+    }
+
+    function scheduleSealClear() {
+      if (state.sealTimer) clearTimeout(state.sealTimer);
+      state.sealTimer = setTimeout(function () {
+        state.sealTimer = null;
+        state.seal = null;
+        for (var i = 0; i < slotEls.length; i += 1) slotEls[i].classList.remove("is-sealing");
+      }, 680);
+    }
+
+    // ── Stat panel ────────────────────────────────────────────────────────
+    function statRow(label, value) {
+      var row = document.createElement("div");
+      row.className = "stat-row";
+      var key = document.createElement("span");
+      key.className = "stat-key";
+      key.textContent = label;
+      var val = document.createElement("span");
+      val.className = "stat-value";
+      val.textContent = value;
+      row.appendChild(key);
+      row.appendChild(val);
+      return row;
+    }
+
+    function paintStatForCard(card) {
+      statEl.textContent = "";
+      if (!card) {
+        statEl.classList.add("is-empty");
+        statEl.textContent = t().inspectHint;
+        return;
+      }
+      statEl.classList.remove("is-empty");
+      var head = document.createElement("div");
+      head.className = "stat-head";
+      var mark = document.createElement("span");
+      mark.className = "stat-mark";
+      mark.innerHTML = markFor(card.kind, card.id);
+      var titleWrap = document.createElement("span");
+      titleWrap.className = "stat-title-wrap";
+      var title = document.createElement("span");
+      title.className = "stat-title";
+      title.textContent = card.name;
+      var rarity = document.createElement("span");
+      rarity.className = "stat-rarity";
+      rarity.dataset.rarity = card.rarity;
+      rarity.textContent = rarityText(card.rarity);
+      titleWrap.appendChild(title);
+      titleWrap.appendChild(rarity);
+      head.appendChild(mark);
+      head.appendChild(titleWrap);
+      statEl.appendChild(head);
+
+      var desc = document.createElement("div");
+      desc.className = "stat-desc";
+      desc.textContent = card.description;
+      statEl.appendChild(desc);
+
+      var meta = document.createElement("div");
+      meta.className = "stat-meta";
+      if (card.kind === "skill") {
+        meta.appendChild(statRow(t().source,
+          card.row.source === "project" ? t().project : t().personal));
+        meta.appendChild(statRow(t().skillId, card.id));
+      } else if (card.kind === "model") {
+        meta.appendChild(statRow(t().modelId, card.id));
+      } else {
+        meta.appendChild(statRow(t().engineId, card.id));
+      }
+      meta.appendChild(statRow(t().status, isEquipped(card) ? t().equipped : t().notEquipped));
+      statEl.appendChild(meta);
+    }
+
+    function paintStatForSlot(el) {
+      statEl.textContent = "";
+      var kind = slotKind(el);
+      var id = slotId(el);
+      if (id) {
+        var card = cardByKey(kind, id);
+        if (card) {
+          paintStatForCard(card);
+          return;
+        }
+      }
+      statEl.classList.add("is-empty");
+      var head = document.createElement("div");
+      head.className = "stat-head is-empty";
+      var title = document.createElement("span");
+      title.className = "stat-title";
+      title.textContent = t().emptySlotTitle;
+      head.appendChild(title);
+      var label = document.createElement("span");
+      label.className = "stat-rarity";
+      label.textContent = slotLabel(el);
+      head.appendChild(label);
+      statEl.appendChild(head);
+      var body = document.createElement("div");
+      body.className = "stat-desc";
+      body.textContent = t().emptySlotBody;
+      statEl.appendChild(body);
+    }
+
+    function paintInspect() {
+      if (state.inspect && state.inspect.card) {
+        paintStatForCard(cardByKey(state.inspect.card.kind, state.inspect.card.id));
+        return;
+      }
+      if (state.inspect && state.inspect.slot) {
+        paintStatForSlot(state.inspect.slot);
+        return;
+      }
+      paintStatForCard(null);
+    }
+
+    // ── Inventory ──────────────────────────────────────────────────────────
+    function makeCardElement(card) {
+      var el = document.createElement(card.selectable ? "button" : "div");
+      if (card.selectable) el.type = "button";
+      el.className = "card";
+      el.dataset.kind = card.kind;
+      el.dataset.id = card.id;
+      el.dataset.rarity = card.rarity;
+      el.dataset.focusKey = "card:" + card.kind + ":" + card.id;
+      el.dataset.equipped = isEquipped(card) ? "true" : "false";
+      if (!card.selectable) {
+        el.classList.add("is-legacy");
+        el.setAttribute("aria-disabled", "true");
+        el.tabIndex = -1;
+      } else {
+        el.draggable = true;
+        el.setAttribute("aria-label",
+          card.kind + " " + card.name + ". " + (isEquipped(card) ? t().equipped : t().notEquipped));
+      }
+
+      var mark = document.createElement("span");
+      mark.className = "card-mark";
+      mark.innerHTML = markFor(card.kind, card.id);
+      var body = document.createElement("span");
+      body.className = "card-body";
+      var titleLine = document.createElement("span");
+      titleLine.className = "card-title-line";
+      var title = document.createElement("span");
+      title.className = "card-name";
+      title.textContent = card.name;
+      titleLine.appendChild(title);
+      var tag = document.createElement("span");
+      tag.className = "card-tag" + (card.legacy ? " is-legacy-tag" : "");
+      tag.textContent = card.legacy
+        ? t().legacy
+        : card.fixed ? t().fixed : (t()[card.kind] || card.kind);
+      titleLine.appendChild(tag);
+      var desc = document.createElement("span");
+      desc.className = "card-desc";
+      desc.textContent = card.description;
+      var meta = document.createElement("span");
+      meta.className = "card-meta";
+      meta.textContent = rarityText(card.rarity);
+      body.appendChild(titleLine);
+      body.appendChild(desc);
+      body.appendChild(meta);
+      el.appendChild(mark);
+      el.appendChild(body);
+
+      if (card.selectable) {
+        el.addEventListener("click", function (event) {
+          event.preventDefault();
+          state.inspect = { card: { kind: card.kind, id: card.id } };
+          paintInspect();
+        });
+        el.addEventListener("focus", function () {
+          state.inspect = { card: { kind: card.kind, id: card.id } };
+          paintInspect();
+        });
+        el.addEventListener("mouseenter", function () {
+          state.inspect = { card: { kind: card.kind, id: card.id } };
+          paintInspect();
+        });
+        el.addEventListener("dblclick", function (event) {
+          event.preventDefault();
+          toggleCard(card);
+        });
+        el.addEventListener("dragstart", function (event) {
+          state.drag = { kind: card.kind, id: card.id };
+          state.inspect = { card: { kind: card.kind, id: card.id } };
+          paintInspect();
+          el.classList.add("is-dragging");
+          if (event.dataTransfer) {
+            try {
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("text/plain", card.kind + ":" + card.id);
+            } catch (err) { /* a synthetic drag may have no store */ }
+          }
+        });
+        el.addEventListener("dragend", function () {
+          state.drag = null;
+          el.classList.remove("is-dragging");
+          clearDropClasses();
+        });
+      } else {
+        el.addEventListener("mouseenter", function () {
+          state.inspect = { card: { kind: card.kind, id: card.id } };
+          paintInspect();
+        });
+      }
+      return el;
+    }
+
+    function makeGroup(title, cards, emptyText, groupEl) {
+      groupEl.textContent = "";
+      var head = document.createElement("div");
+      head.className = "group-head";
+      var label = document.createElement("span");
+      label.className = "group-title";
+      label.textContent = title;
+      var count = document.createElement("span");
+      count.className = "group-count";
+      count.textContent = String(cards.length);
+      head.appendChild(label);
+      head.appendChild(count);
+      groupEl.appendChild(head);
+      if (!cards.length) {
+        var empty = document.createElement("div");
+        empty.className = "group-empty";
+        empty.textContent = emptyText;
+        groupEl.appendChild(empty);
+        return;
+      }
+      var grid = document.createElement("div");
+      grid.className = "cards";
+      for (var i = 0; i < cards.length; i += 1) grid.appendChild(makeCardElement(cards[i]));
+      groupEl.appendChild(grid);
+    }
+
+    function paintInventory() {
+      var engines = matchedEngines();
+      var models = matchedModels();
+      var skills = matchedSkills();
+      makeGroup(t().engines, engines, t().noMatches, engineGroup);
+      makeGroup(t().models, models, state.models.length ? t().noMatches : t().noModels, modelGroup);
+      makeGroup(t().skills, skills, state.rows.length ? t().noMatches : t().noSkills, skillGroup);
+
+      invCountEl.textContent = String(engines.length + models.length + skills.length);
+      inventoryEl.classList.toggle("has-no-matches",
+        engines.length + models.length + skills.length === 0);
+    }
+
+    // ── Loadout mutations ──────────────────────────────────────────────────
+    function persist() {
+      if (!api || typeof api.saveLoadout !== "function") return;
+      state.saveSeq += 1;
+      var seq = state.saveSeq;
+      var payload = {
+        engine: state.loadout.engine,
+        model: state.loadout.model,
+        skills: state.loadout.skills.slice(),
+      };
+      state.saveChain = state.saveChain.catch(function () {}).then(function () {
+        return api.saveLoadout(payload);
+      }).then(function (result) {
+        if (state.closing) return;
+        if (!result || result.ok !== true) {
+          showStatus(t().saveFailed + (result && result.code ? " (" + result.code + ")" : ""), true);
+          return;
+        }
+        var canonical = normalizeLoadout(result.loadout);
+        if (!sameLoadout(canonical, state.loadout)) {
+          state.loadout = canonical;
+          render();
+        }
+        showStatus(t().saved, false);
+      }).catch(function () {
+        if (!state.closing) showStatus(t().saveFailed, true);
+      });
+    }
+
+    function sealSlot(kind, index) {
+      state.seal = { kind: kind, index: typeof index === "number" ? index : 0 };
+      scheduleSealClear();
+    }
+
+    function equip(kind, id, slotIndex) {
+      var card = cardByKey(kind, id);
+      if (!card) return;
+      if (!card.selectable) {
+        showStatus(t().legacyHint, true);
+        return;
+      }
+      var changed = false;
+      if (kind === "engine") {
+        if (state.loadout.engine === id) {
+          showStatus(t().engineFixed, false);
+          return;
+        }
+        state.loadout.engine = "codex";
+        state.pendingFocus = "slot:engine";
+        sealSlot("engine", 0);
+        changed = true;
+      } else if (kind === "model") {
+        if (state.loadout.model === id) {
+          showStatus(t().alreadyEquipped, false);
+          return;
+        }
+        state.loadout.model = id;
+        state.pendingFocus = "slot:model";
+        sealSlot("model", 0);
+        changed = true;
+      } else {
+        var target = clampSlot(slotIndex);
+        var existing = state.loadout.skills.indexOf(id);
+        if (target < 0) {
+          if (existing >= 0) {
+            showStatus(t().alreadyEquipped, false);
+            return;
+          }
+          target = state.loadout.skills.indexOf(null);
+          if (target < 0) {
+            showStatus(t().allSlotsFull, true);
+            return;
+          }
+        }
+        if (existing === target) {
+          showStatus(t().alreadyEquipped, false);
+          return;
+        }
+        var displaced = state.loadout.skills[target];
+        if (existing >= 0) state.loadout.skills[existing] = displaced || null;
+        state.loadout.skills[target] = id;
+        state.pendingFocus = "slot:skill:" + target;
+        sealSlot("skill", target);
+        changed = true;
+      }
+      if (!changed) return;
+      render();
+      persist();
+      showStatus(fmt(t().equippedStatus, { name: card.name }), false);
+    }
+
+    function unequip(kind, index) {
+      if (kind === "engine") {
+        showStatus(t().engineFixed, true);
+        return;
+      }
+      var removedId = "";
+      if (kind === "model") {
+        if (!state.loadout.model) return;
+        removedId = state.loadout.model;
+        state.loadout.model = null;
+        state.pendingFocus = "card:model:" + removedId;
+      } else {
+        var slot = clampSlot(index);
+        if (slot < 0 || !state.loadout.skills[slot]) return;
+        removedId = state.loadout.skills[slot];
+        state.loadout.skills[slot] = null;
+        state.pendingFocus = "card:skill:" + removedId;
+      }
+      render();
+      persist();
+      showStatus(t().unequippedStatus, false);
+    }
+
+    function toggleCard(card) {
+      if (!card || !card.selectable) {
+        showStatus(t().legacyHint, true);
+        return;
+      }
+      if (card.kind === "skill") {
+        var index = state.loadout.skills.indexOf(card.id);
+        if (index >= 0) unequip("skill", index);
+        else equip("skill", card.id);
+        return;
+      }
+      if (card.kind === "model") {
+        if (state.loadout.model === card.id) unequip("model");
+        else equip("model", card.id);
+        return;
+      }
+      if (state.loadout.engine === card.id) showStatus(t().engineFixed, false);
+      else equip("engine", card.id);
+    }
+
+    // ── Drag and drop ────────────────────────────────────────────────────────
+    function clearDropClasses() {
+      for (var i = 0; i < slotEls.length; i += 1) {
+        slotEls[i].classList.remove("is-drop-ok", "is-drop-bad");
+      }
+    }
+
+    function dragoverKind(event) {
+      if (state.drag && state.drag.kind) return state.drag.kind;
+      try {
+        var text = event.dataTransfer && event.dataTransfer.getData("text/plain");
+        if (typeof text === "string" && text.indexOf(":") > 0) return text.slice(0, text.indexOf(":"));
+      } catch (err) { /* no data store */ }
+      return "";
+    }
+
+    function onSlotDragover(event, el) {
+      var kind = dragoverKind(event);
+      if (!kind) return;
+      event.preventDefault();
+      if (event.dataTransfer) {
+        try { event.dataTransfer.dropEffect = kind === slotKind(el) ? "move" : "none"; } catch (err) { /* ignore */ }
+      }
+      el.classList.toggle("is-drop-ok", kind === slotKind(el));
+      el.classList.toggle("is-drop-bad", kind !== slotKind(el));
+    }
+
+    function onSlotDrop(event, el) {
+      event.preventDefault();
+      var kind = dragoverKind(event);
+      var id = state.drag && state.drag.id ? state.drag.id : "";
+      clearDropClasses();
+      if (!kind || !id) return;
+      if (kind !== slotKind(el)) {
+        showStatus(t().wrongCategory, true);
+        el.classList.add("is-drop-bad");
+        setTimeout(function () { el.classList.remove("is-drop-bad"); }, 420);
+        return;
+      }
+      equip(kind, id, slotKind(el) === "skill" ? slotIndex(el) : undefined);
+    }
+
+    function wireSlot(el) {
+      el.addEventListener("focus", function () {
+        state.inspect = { slot: el };
+        paintStatForSlot(el);
+      });
+      el.addEventListener("click", function (event) {
+        event.preventDefault();
+        state.inspect = { slot: el };
+        paintStatForSlot(el);
+      });
+      el.addEventListener("mouseenter", function () {
+        state.inspect = { slot: el };
+        paintStatForSlot(el);
+      });
+      el.addEventListener("dblclick", function (event) {
+        event.preventDefault();
+        var kind = slotKind(el);
+        if (kind === "engine") {
+          showStatus(t().engineFixed, true);
+          return;
+        }
+        if (kind === "model") {
+          if (state.loadout.model) unequip("model");
+          return;
+        }
+        var index = slotIndex(el);
+        if (state.loadout.skills[index]) unequip("skill", index);
+      });
+      el.addEventListener("dragover", function (event) { onSlotDragover(event, el); });
+      el.addEventListener("dragleave", function () {
+        el.classList.remove("is-drop-ok", "is-drop-bad");
+      });
+      el.addEventListener("drop", function (event) { onSlotDrop(event, el); });
+    }
+
+    for (var s = 0; s < slotEls.length; s += 1) wireSlot(slotEls[s]);
+
+    // ── Focus / keyboard ──────────────────────────────────────────────────
+    function focusables() {
+      var nodes = [];
+      var cards = sh.querySelectorAll(".card:not([aria-disabled='true'])");
+      for (var i = 0; i < cards.length; i += 1) nodes.push(cards[i]);
+      for (var j = 0; j < slotEls.length; j += 1) nodes.push(slotEls[j]);
+      return nodes;
+    }
+
+    function centerOf(el) {
+      var rect = el.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+
+    function navigateSpatial(from, key) {
+      var horizontal = key === "ArrowLeft" || key === "ArrowRight";
+      var sign = (key === "ArrowLeft" || key === "ArrowUp") ? -1 : 1;
+      var origin = centerOf(from);
+      var nodes = focusables();
+      var best = null;
+      var bestScore = Infinity;
+      for (var i = 0; i < nodes.length; i += 1) {
+        var node = nodes[i];
+        if (node === from) continue;
+        var point = centerOf(node);
+        var primary = horizontal ? (point.x - origin.x) * sign : (point.y - origin.y) * sign;
+        if (primary <= 2) continue;
+        var secondary = horizontal ? Math.abs(point.y - origin.y) : Math.abs(point.x - origin.x);
+        // Prefer the same row/column, but allow a diagonal step when the grid
+        // and the doll are not aligned (the inventory sits under the plate).
+        var score = primary + secondary * 1.7;
+        if (score < bestScore) {
+          bestScore = score;
+          best = node;
+        }
+      }
+      if (best) {
+        try { best.focus({ preventScroll: true }); } catch (err) { try { best.focus(); } catch (err2) { /* gone */ } }
+        if (best.classList.contains("slot")) {
+          state.inspect = { slot: best };
+          paintStatForSlot(best);
+        } else {
+          state.inspect = {
+            card: { kind: best.dataset.kind, id: best.dataset.id },
+          };
+          paintInspect();
+        }
+      }
+    }
+
+    function activeCard(el) {
+      if (!el || !el.classList || !el.classList.contains("card")) return null;
+      if (el.getAttribute("aria-disabled") === "true") return null;
+      return cardByKey(el.dataset.kind, el.dataset.id);
+    }
+
+    function activeSlot(el) {
+      if (!el || !el.classList || !el.classList.contains("slot")) return null;
+      return el;
+    }
+
+    function focusByKey(key) {
+      if (!key) return false;
+      var nodes = sh.querySelectorAll("[data-focus-key]");
+      for (var i = 0; i < nodes.length; i += 1) {
+        if (nodes[i].dataset.focusKey === key) {
+          try { nodes[i].focus({ preventScroll: true }); return true; } catch (err) {
+            try { nodes[i].focus(); return true; } catch (err2) { /* gone */ }
+          }
+        }
+      }
+      return false;
+    }
+
+    function applyPendingFocus() {
+      var key = state.pendingFocus;
+      if (!key) return;
+      state.pendingFocus = "";
+      requestAnimationFrame(function () {
+        if (state.closing) return;
+        if (!focusByKey(key)) focusPanel();
       });
     }
 
@@ -623,12 +1299,14 @@
         try { panel.focus(); } catch (err2) { /* gone */ }
       }
     }
+
     function focusSearch(selectAll) {
       try {
         searchInput.focus({ preventScroll: true });
         if (selectAll) searchInput.select();
       } catch (err) { /* gone */ }
     }
+
     function isEditable(target) {
       var el = target;
       while (el) {
@@ -639,55 +1317,6 @@
       }
       return false;
     }
-    function selectFromSearch(query) {
-      state.query = query;
-      state.selectedPath = "";
-      state.readSeq += 1;
-      state.bodyText = "";
-      state.bodyError = "";
-      state.reading = false;
-      render();
-    }
-    function setScope(scope) {
-      if (scope !== "all" && scope !== "personal" && scope !== "project") return;
-      if (scope === state.scope) return;
-      state.scope = scope;
-      state.selectedPath = "";
-      state.readSeq += 1;
-      state.bodyText = "";
-      state.bodyError = "";
-      state.reading = false;
-      render();
-    }
-
-    // ── Events ───────────────────────────────────────────────────────────────
-    searchInput.addEventListener("input", function () {
-      selectFromSearch(searchInput.value);
-    });
-    searchInput.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && state.query) {
-        event.preventDefault();
-        event.stopPropagation();
-        searchInput.value = "";
-        selectFromSearch("");
-      }
-    });
-    searchClear.addEventListener("click", function (event) {
-      event.preventDefault();
-      searchInput.value = "";
-      selectFromSearch("");
-      focusSearch(false);
-    });
-    for (var s = 0; s < scopeButtons.length; s++) {
-      (function (btn) {
-        btn.addEventListener("click", function (event) {
-          event.preventDefault();
-          setScope(btn.dataset.scope);
-        });
-      })(scopeButtons[s]);
-    }
-    listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
-    detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
 
     sh.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
@@ -715,40 +1344,196 @@
         return;
       }
 
-      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!listEl.hidden) {
-          var rows = Array.prototype.slice.call(listEl.querySelectorAll(".row"));
-          if (!rows.length) return;
-          var index = rows.indexOf(document.activeElement);
-          index = index < 0 ? 0 : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
-          try { rows[index].focus(); } catch (err) { /* gone */ }
-        } else if (!detailEl.hidden) {
-          detailEl.scrollTop += event.key === "ArrowDown" ? 48 : -48;
-        }
-        return;
+      // `event.target` is the focused card in the normal path. A synthetic
+      // key event (a harness, a screen reader proxy) can arrive with the
+      // shadow root as its target, so the focused element is the fallback.
+      var focusNode = event.target;
+      if (!focusNode || !focusNode.classList ||
+          (!focusNode.classList.contains("card") && !focusNode.classList.contains("slot"))) {
+        focusNode = sh.activeElement;
       }
+      var cardEl = activeCard(focusNode);
+      var slotEl = activeSlot(focusNode);
 
-      // Left/Right never escape the panel either; the menu's column is one
-      // deliberate Escape away.
-      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-
-      if ((event.key === "Enter" || event.key === " ") && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        var active = document.activeElement;
-        if (active && active.classList && active.classList.contains("row")) {
+      if (event.key === "Enter" || event.key === " ") {
+        if (cardEl) {
           event.preventDefault();
           event.stopPropagation();
-          selectRow(active.dataset.path);
+          if (isEquipped(cardEl)) showStatus(t().alreadyEquipped, false);
+          else equip(cardEl.kind, cardEl.id);
+          return;
         }
+        if (slotEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          var kind = slotKind(slotEl);
+          if (kind === "engine") showStatus(t().engineFixed, true);
+          else if (kind === "model" && state.loadout.model) unequip("model");
+          else if (kind === "skill" && state.loadout.skills[slotIndex(slotEl)]) {
+            unequip("skill", slotIndex(slotEl));
+          }
+          return;
+        }
+      }
+
+      if (event.key === "Delete" || event.key === "Backspace") {
+        if (cardEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          var at = cardEl.kind === "skill" ? state.loadout.skills.indexOf(cardEl.id)
+            : cardEl.kind === "model" && state.loadout.model === cardEl.id ? 0 : -1;
+          if (cardEl.kind === "skill" && at >= 0) unequip("skill", at);
+          else if (cardEl.kind === "model" && at >= 0) unequip("model");
+          else if (cardEl.kind === "engine") showStatus(t().engineFixed, true);
+          return;
+        }
+        if (slotEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          var slotKindValue = slotKind(slotEl);
+          if (slotKindValue === "engine") showStatus(t().engineFixed, true);
+          else if (slotKindValue === "model" && state.loadout.model) unequip("model");
+          else if (slotKindValue === "skill" && state.loadout.skills[slotIndex(slotEl)]) {
+            unequip("skill", slotIndex(slotEl));
+          }
+          return;
+        }
+      }
+
+      if (event.key === "ArrowUp" || event.key === "ArrowDown" ||
+          event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        if (cardEl || slotEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          navigateSpatial(focusNode, event.key);
+          return;
+        }
+        // The shell's column is one deliberate Escape away; arrows never
+        // escape the panel from a non-card target.
+        event.preventDefault();
+        event.stopPropagation();
       }
     });
 
-    // ── Boot ─────────────────────────────────────────────────────────────────
+    // ── Search / scope ─────────────────────────────────────────────────────
+    searchInput.addEventListener("input", function () {
+      state.query = searchInput.value;
+      paintChrome();
+      paintInventory();
+      reportHeight();
+    });
+    searchInput.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && state.query) {
+        event.preventDefault();
+        event.stopPropagation();
+        searchInput.value = "";
+        state.query = "";
+        paintChrome();
+        paintInventory();
+        reportHeight();
+      }
+    });
+    searchClear.addEventListener("click", function (event) {
+      event.preventDefault();
+      searchInput.value = "";
+      state.query = "";
+      paintChrome();
+      paintInventory();
+      reportHeight();
+      focusSearch(false);
+    });
+    for (var b = 0; b < scopeButtons.length; b += 1) {
+      (function (btn) {
+        btn.addEventListener("click", function (event) {
+          event.preventDefault();
+          state.scope = btn.dataset.scope;
+          paintChrome();
+          paintInventory();
+          reportHeight();
+        });
+      })(scopeButtons[b]);
+    }
+
+    bodyEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
+
+    // ── Render ─────────────────────────────────────────────────────────────
+    function render() {
+      paintChrome();
+      paintSlots();
+      paintInventory();
+      paintInspect();
+      reportHeight();
+      applyPendingFocus();
+      if (!state.booted) {
+        state.booted = true;
+        panel.classList.add("visible");
+      }
+    }
+
+    // ── Loading ────────────────────────────────────────────────────────────
+    function adoptSkills(rows) {
+      var out = [];
+      var seen = Object.create(null);
+      var list = Array.isArray(rows) ? rows : [];
+      for (var i = 0; i < list.length; i += 1) {
+        var row = normalizeSkillRow(list[i]);
+        if (!row || seen[row.id]) continue;
+        seen[row.id] = true;
+        out.push(row);
+      }
+      out.sort(function (a, b) {
+        if (a.source !== b.source) return a.source === "personal" ? -1 : 1;
+        var byName = a.name.localeCompare(b.name);
+        return byName !== 0 ? byName : a.dirPath.localeCompare(b.dirPath);
+      });
+      state.rows = out;
+    }
+
+    function adoptModels(rows) {
+      var out = [];
+      var seen = Object.create(null);
+      var list = Array.isArray(rows) ? rows : [];
+      for (var i = 0; i < list.length; i += 1) {
+        var card = normalizeModelCard(list[i]);
+        if (!card || seen[card.id]) continue;
+        seen[card.id] = true;
+        out.push(card);
+      }
+      state.models = out;
+    }
+
+    function reload() {
+      if (state.closing) return;
+      var skillsPromise = api && typeof api.list === "function"
+        ? Promise.resolve(api.list()).catch(function () { return []; })
+        : Promise.resolve([]);
+      var loadoutPromise = api && typeof api.loadLoadout === "function"
+        ? Promise.resolve(api.loadLoadout()).catch(function () { return null; })
+        : Promise.resolve(null);
+      Promise.all([skillsPromise, loadoutPromise]).then(function (pair) {
+        if (state.closing) return;
+        adoptSkills(pair[0]);
+        var answer = pair[1];
+        if (answer && answer.ok === true) {
+          adoptModels(answer.models);
+          state.loadout = normalizeLoadout(answer.loadout);
+        } else {
+          adoptModels([]);
+          state.loadout = emptyLoadout();
+        }
+        render();
+        focusPanel();
+      }).catch(function () {
+        if (state.closing) return;
+        adoptSkills([]);
+        adoptModels([]);
+        state.loadout = emptyLoadout();
+        render();
+        focusPanel();
+      });
+    }
+
+    // ── Boot / teardown ─────────────────────────────────────────────────────
     if (typeof ResizeObserver === "function") {
       observer = new ResizeObserver(function () { reportHeight(); });
       observer.observe(panel);
@@ -761,9 +1546,10 @@
         cancelAnimationFrame(state.heightFrame);
         state.heightFrame = null;
       }
-      if (state.statusTimer) {
-        clearTimeout(state.statusTimer);
-        state.statusTimer = null;
+      clearStatusTimer();
+      if (state.sealTimer) {
+        clearTimeout(state.sealTimer);
+        state.sealTimer = null;
       }
       if (observer) {
         try { observer.disconnect(); } catch (err) { /* gone */ }
