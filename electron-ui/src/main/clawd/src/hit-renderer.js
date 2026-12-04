@@ -40,6 +40,7 @@ window.hitAPI.onStateSync((data) => {
   // DND and mini mode hide the badge (not queue it): the page owns those two
   // gates because main already owns "pref off", "silenced" and "pet hidden".
   renderNeedsYouBadge();
+  renderNoticeLamp();
 });
 
 // ── Needs-you badge ─────────────────────────────────────────────────────────
@@ -114,6 +115,67 @@ if (window.hitAPI && window.hitAPI.onBadgeSync) {
   });
 }
 
+// ── Notice lamp ─────────────────────────────────────────────────────────────
+// Unread notices in the pet's history. The lamp sits above the needs-you
+// badge in the same top-right stack so the two never overlap. The same page
+// gates apply as for the badge — DND and mini mode hide it rather than queue
+// it — while hiding the pet hides this whole hit window, lamp included.
+const lampEl = document.getElementById("notice-lamp");
+let noticeCount = 0;
+let noticeLabel = "";
+let lampPress = false;
+let lampBumpTimer = null;
+
+function renderNoticeLamp(animate) {
+  if (!lampEl) return;
+  const visible = noticeCount > 0 && !dndEnabled && !miniMode;
+  lampEl.hidden = !visible;
+  lampEl.classList.toggle("lit", visible);
+  lampEl.setAttribute("aria-hidden", visible ? "false" : "true");
+  lampEl.tabIndex = visible ? 0 : -1;
+  if (noticeLabel) {
+    lampEl.title = noticeLabel;
+    lampEl.setAttribute("aria-label", noticeLabel);
+  } else {
+    lampEl.removeAttribute("title");
+    lampEl.removeAttribute("aria-label");
+  }
+
+  if (!visible || !animate) return;
+  lampEl.classList.remove("bump");
+  void lampEl.offsetWidth;
+  lampEl.classList.add("bump");
+  if (lampBumpTimer) clearTimeout(lampBumpTimer);
+  lampBumpTimer = setTimeout(function () {
+    lampBumpTimer = null;
+    lampEl.classList.remove("bump");
+  }, 260);
+}
+
+if (window.hitAPI && window.hitAPI.onNoticeLampSync) {
+  window.hitAPI.onNoticeLampSync((data) => {
+    const raw = data && typeof data.count === "number" && isFinite(data.count)
+      ? Math.max(0, Math.round(data.count))
+      : 0;
+    const changed = raw !== noticeCount;
+    noticeCount = raw;
+    if (data && typeof data.label === "string") noticeLabel = data.label;
+    renderNoticeLamp(changed);
+  });
+}
+
+// Same reason as the badge: a press on the lamp is still a press on the pet,
+// so a drag that starts there moves the pet. Only a press with no movement
+// opens the notice log.
+if (lampEl) {
+  lampEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      window.hitAPI.openNotices();
+    }
+  });
+}
+
 // --- Drag state ---
 let isDragging = false;
 let didDrag = false;
@@ -136,10 +198,12 @@ window.hitAPI.onCancelReaction(() => {
 // --- Pointer handlers ---
 area.addEventListener("pointerdown", (e) => {
   if (e.button === 0) {
-    // A press that lands on the badge is still a press on the pet: the drag
-    // path below runs unchanged, and pointerup decides between the two.
+    // A press that lands on the badge (or the lamp) is still a press on the
+    // pet: the drag path below runs unchanged, and pointerup decides between
+    // the two. A press in the gap between them falls through to the pet.
     badgePress = !!(badgeEl && !badgeEl.hidden && badgeEl.contains(e.target));
-    if (miniMode) { didDrag = false; badgePress = false; return; }
+    lampPress = !!(lampEl && !lampEl.hidden && lampEl.contains(e.target));
+    if (miniMode) { didDrag = false; badgePress = false; lampPress = false; return; }
     area.setPointerCapture(e.pointerId);
     isDragging = true;
     didDrag = false;
@@ -182,9 +246,10 @@ document.addEventListener("pointermove", (e) => {
 });
 
 function stopDrag() {
-  if (!isDragging) { badgePress = false; return; }
+  if (!isDragging) { badgePress = false; lampPress = false; return; }
   isDragging = false;
   badgePress = false;
+  lampPress = false;
   // Flush the final pointer position before releasing the lock, so the window
   // lands exactly where the cursor stopped rather than one message behind.
   if (dragRAF) { clearTimeout(dragRAF); dragRAF = null; }
@@ -200,12 +265,15 @@ function stopDrag() {
 document.addEventListener("pointerup", (e) => {
   if (e.button === 0) {
     const wasDrag = didDrag;
-    // Badge press + no movement = open the brief. Any movement above the drag
-    // threshold was a drag, so it must not also open a card.
+    // Badge/lamp press + no movement = open its surface. Any movement above
+    // the drag threshold was a drag, so it must not also open a surface.
     const wasBadge = badgePress && !wasDrag;
+    const wasLamp = lampPress && !wasDrag;
     stopDrag();
     if (!wasDrag) {
-      if (wasBadge) {
+      if (wasLamp) {
+        window.hitAPI.openNotices();
+      } else if (wasBadge) {
         window.hitAPI.openTaskBrief();
       } else if (e.ctrlKey || e.metaKey) {
         window.hitAPI.showSessionMenu();

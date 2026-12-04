@@ -355,6 +355,9 @@ let _petMenuChord = null;
 // The quiet "needs you" count the AIPA side pushes in (0 = hide). Kept here so
 // a hit-window reload can restore the badge without waiting for the next push.
 let needsYouBadgeCount = 0;
+// Unread notice-log count for the lamp above the pet. Same contract: AIPA
+// pushes, 0 hides, and the value is kept so a hit-window reload can restore it.
+let noticeLampCount = 0;
 let tray = null;
 let contextMenuOwner = null;
 let currentSize = _settingsController.get("size");
@@ -701,10 +704,21 @@ function sendNeedsYouBadge() {
   sendToHitWin("pet-badge-sync", { count: needsYouBadgeCount, label });
 }
 
+function sendNoticeLamp() {
+  // The lamp carries no numeral; its accessible name says what a click does
+  // and how many are waiting. Built from the existing menu string rather than
+  // a new key: digits are locale-independent in this label.
+  const t = createTranslator(() => lang);
+  const name = t("petMenuNotices");
+  const label = noticeLampCount > 0 ? `${name} (${noticeLampCount})` : name;
+  sendToHitWin("pet-notice-lamp-sync", { count: noticeLampCount, label });
+}
+
 function syncHitStateAfterLoad() {
   // The hit page owns the badge's visibility; its count comes on its own
   // channel so a task change does not repaint the whole pointer state.
   sendNeedsYouBadge();
+  sendNoticeLamp();
   sendToHitWin("hit-state-sync", {
     currentSvg: _state.getCurrentSvg(),
     currentState: _state.getCurrentState(),
@@ -1505,12 +1519,6 @@ function getPetMenuTelemetry() {
 }
 
 function getPetMenuPayload() {
-  // The unread count is read once per open. The menu renders a static badge;
-  // a count that moves while the ring is up is not worth a repaint channel.
-  const unreadRaw = callPetMenuCallback("unreadNotices");
-  const unreadNotices = typeof unreadRaw === "number" && isFinite(unreadRaw) && unreadRaw > 0
-    ? Math.floor(unreadRaw)
-    : 0;
   // When the silence lifts (epoch ms). Anything that is not a usable instant —
   // a missing callback, a string, NaN, a clock already in the past — collapses
   // to 0, which the menu reads as "no countdown" and renders the plain petal.
@@ -1600,9 +1608,6 @@ function getPetMenuPayload() {
     // Optional for the renderer: an older pet-menu.html that does not know
     // this key simply draws no gauges. `cpu`/`mem` are 0–1 or null.
     telemetry: getPetMenuTelemetry(),
-    badges: {
-      notices: unreadNotices,
-    },
     // A petal whose AIPA callback is missing is not rendered at all; anything
     // else is an offer the user cannot take. `native` needs no callback — the
     // pet's own context menu is always there.
@@ -2111,8 +2116,9 @@ function wireSettingsSubscribers() {
   _settingsController.subscribe(({ changes }) => {
     if ("lang" in changes) {
       lang = changes.lang;
-      // The badge's accessible name is written in the pet's language.
+      // Both marks' accessible names are written in the pet's language.
       if (needsYouBadgeCount > 0) sendNeedsYouBadge();
+      if (noticeLampCount > 0) sendNoticeLamp();
     }
     if ("size" in changes) currentSize = changes.size;
     if ("showTray" in changes) {
@@ -2825,6 +2831,20 @@ function createWindow() {
     callPetMenuCallback("openTaskBrief", _taskBriefChord || "");
   });
 
+  // The notice lamp's click. Same contract as the badge: drawn inside the hit
+  // window, so this is a hit-window gesture main routes like the NOTICES petal
+  // did. Opening marks nothing read; the log's own marking close does that.
+  ipcMain.on("pet-lamp-open-notices", () => {
+    if (isQuitting || petHidden || !win || win.isDestroyed()) return;
+    if (PANELS_IN_MENU) {
+      if (openPetMenu("notices")) return;
+      console.warn("Clawd: notice panel could not open from the lamp");
+      return;
+    }
+    closePetMenu();
+    callPetMenuCallback("openNotices");
+  });
+
   ipcMain.on("focus-terminal", () => {
     let best = null, bestTime = 0, bestPriority = -1;
     for (const [, s] of sessions) {
@@ -3311,6 +3331,19 @@ module.exports = function createClawdIntegration(aipaContext) {
       if (next === needsYouBadgeCount) return;
       needsYouBadgeCount = next;
       sendNeedsYouBadge();
+    },
+    /**
+     * Set the unread notice count drawn as the lamp above the pet (0 hides
+     * it). The caller has already applied "pet hidden" and quiet/DND gates the
+     * same way it does for `setNeedsYouBadge`; this only stores and pushes.
+     */
+    setNoticeLamp: (count) => {
+      const next = typeof count === "number" && Number.isFinite(count)
+        ? Math.max(0, Math.round(count))
+        : 0;
+      if (next === noticeLampCount) return;
+      noticeLampCount = next;
+      sendNoticeLamp();
     },
     /**
      * Local day (YYYY-MM-DD) the morning brief was last shown, from the pet's

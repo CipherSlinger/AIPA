@@ -38,6 +38,31 @@ const MAX_MESSAGE_TEXT = 20_000
 const DEDUPE_WINDOW_MS = 3_000
 
 /**
+ * Change listeners. The pet's notice lamp is drawn from this file, but it
+ * lives in another module; this is the one signal every mutation (a notice
+ * recorded, marked read, removed, cleared or restored) reaches, so the lamp
+ * never has to re-derive the unread count from a list of callers.
+ */
+type ClawdNoticesListener = () => void
+const noticesListeners = new Set<ClawdNoticesListener>()
+
+export function onClawdNoticesChanged(listener: ClawdNoticesListener): () => void {
+  if (typeof listener !== 'function') return () => {}
+  noticesListeners.add(listener)
+  return () => { noticesListeners.delete(listener) }
+}
+
+function notifyNoticesChanged(): void {
+  for (const listener of noticesListeners) {
+    try { listener() } catch (err) {
+      // A listener is a convenience (the lamp); a bad one must not fail the
+      // write that the history actually needed.
+      log.warn('notice change listener failed:', err)
+    }
+  }
+}
+
+/**
  * One thing the pet announced. `kind` mirrors the bubble kind vocabulary —
  * what the card looked like. `sourceKind` remembers which attention kind
  * raised it, because several surfaces can share one bubble kind (the weekly
@@ -214,6 +239,7 @@ export function recordClawdNotice(input: ClawdNoticeInput): ClawdNoticeRecord | 
     if (spoken === false) newest.spoken = false
     else delete newest.spoken
     writeStore(store, file)
+    notifyNoticesChanged()
     return newest
   }
 
@@ -234,6 +260,7 @@ export function recordClawdNotice(input: ClawdNoticeInput): ClawdNoticeRecord | 
   }
   store.notices = [record, ...store.notices].slice(0, MAX_CLAWD_NOTICES)
   writeStore(store, file)
+  notifyNoticesChanged()
   return record
 }
 
@@ -266,7 +293,10 @@ export function markClawdNoticesRead(ids?: string[]): void {
     notice.readAt = now
     changed = true
   }
-  if (changed) writeStore(store, file)
+  if (changed) {
+    writeStore(store, file)
+    notifyNoticesChanged()
+  }
 }
 
 /**
@@ -320,6 +350,7 @@ export function removeClawdNotice(id: string): boolean {
   const notices = store.notices.filter(notice => notice.id !== target)
   if (notices.length === store.notices.length) return false
   writeStore({ version: STORE_VERSION, notices }, file)
+  notifyNoticesChanged()
   return true
 }
 
@@ -329,6 +360,7 @@ export function clearClawdNotices(file?: string): void {
   const target = file ?? storePath()
   if (!target) return
   writeStore({ version: STORE_VERSION, notices: [] }, target)
+  notifyNoticesChanged()
 }
 
 export interface ClawdNoticeRestoreResult {
@@ -364,5 +396,6 @@ export function restoreClawdNotices(records: ClawdNoticeRecord[]): ClawdNoticeRe
     .sort((a, b) => b.at - a.at)
     .slice(0, MAX_CLAWD_NOTICES)
   const ok = writeStore({ version: STORE_VERSION, notices: merged }, file)
+  if (ok) notifyNoticesChanged()
   return { ok, restored: ok ? restored.length : 0 }
 }

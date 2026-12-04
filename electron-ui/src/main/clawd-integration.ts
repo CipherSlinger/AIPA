@@ -13,9 +13,15 @@ import {
   clearClawdNotices,
   listClawdNotices,
   markClawdNoticesSpoken,
+  onClawdNoticesChanged,
   recordClawdNotice,
   type ClawdNoticeRecord,
 } from './clawd-notifications'
+import {
+  refreshClawdNoticeLamp,
+  startClawdNoticeLamp,
+  stopClawdNoticeLamp,
+} from './clawd-notice-lamp'
 import {
   refreshClawdTaskBadge,
   startClawdTaskBadge,
@@ -248,6 +254,8 @@ interface ClawdInstance {
   setAppTheme: (theme: string) => void
   /** Count of tasks waiting on the user; 0 hides the badge. */
   setNeedsYouBadge: (count: number) => void
+  /** Unread notices in the pet's log; the lamp is hidden at 0. */
+  setNoticeLamp: (count: number) => void
   /** Local day the morning brief was last shown, stored in the pet's prefs. */
   getMorningBriefDate: () => string
   setMorningBriefDate: (day: string) => void
@@ -275,6 +283,8 @@ const petT = createTranslator(() => getClawdLanguage())
 let clawdInstance: ClawdInstance | null = null
 let clawdInitError: string | null = null
 let mainWindowRef: BrowserWindow | null = null
+/** Removes the notice-store listener that keeps the lamp in step. */
+let unsubscribeNoticeLamp: (() => void) | null = null
 
 /**
  * Called when the user clicks the pet or its attention bubble. The attention
@@ -830,17 +840,6 @@ const petMenuCallbacks = {
   toggleHidden: (): void => {
     try { clawdInstance?.toggleVisibility() } catch { /* pet already gone */ }
   },
-  /** Badge count for the NOTICES petal and for MORE in the outer ring. */
-  unreadNotices: (): number => {
-    try {
-      const { getUnreadClawdNoticeCount } = require('./clawd-notice-center') as {
-        getUnreadClawdNoticeCount: () => number
-      }
-      return getUnreadClawdNoticeCount() || 0
-    } catch {
-      return 0
-    }
-  },
   /**
    * The five Codex sessions the user touched most recently, for the RECENT
    * ring. Loaded at call time: the reader walks the Codex store, which is real
@@ -996,6 +995,20 @@ export function initClawdIntegration(mainWindow: BrowserWindow | null = mainWind
       push: count => clawdInstance?.setNeedsYouBadge(count),
       canShow: () => getPref('petNeedsYouBadge' as any) !== false && !isClawdQuietActive(),
     })
+
+    // The notice lamp has the same shape, but its count comes from the notice
+    // history rather than tasks. The store listener turns every mutation
+    // (record, mark-read, remove, clear, restore) into one push; the module's
+    // slow poll catches a timed silence expiring with no other change. DND and
+    // mini mode remain page-local gates, exactly as they are for the badge;
+    // hiding the pet hides the hit window itself, so no count gate is needed.
+    unsubscribeNoticeLamp?.()
+    unsubscribeNoticeLamp = onClawdNoticesChanged(refreshClawdNoticeLamp)
+    startClawdNoticeLamp({
+      push: count => clawdInstance?.setNoticeLamp(count),
+      canShow: () => !isClawdQuietActive(),
+    })
+
     startClawdMorningBrief({
       enabled: () => getPref('petMorningBrief' as any) === true,
       suppressed: () => isClawdQuietActive() || isClawdDoNotDisturb() || isClawdPetHidden(),
@@ -1116,9 +1129,10 @@ export function isClawdQuietActive(): boolean {
 /** Arm (or with 0, cancel) the timed silence. */
 export function setClawdQuietMinutes(minutes: number): void {
   setPref('petQuietUntil' as any, minutes > 0 ? Date.now() + minutes * 60_000 : 0)
-  // Silence hides the badge; ending it brings the count back without waiting
-  // for the safety-net poll. The expiry itself is picked up by that poll.
+  // Silence hides both marks; ending it brings them back without waiting for
+  // the safety-net polls. Their expiry is picked up by those polls.
   refreshClawdTaskBadge()
+  refreshClawdNoticeLamp()
 }
 
 /** Whether the user put the pet to sleep (its own "Do Not Disturb"). */
@@ -1281,6 +1295,7 @@ export function applyClawdPetPref(key: string, value: unknown): void {
       // only has to resolve "pref off" and a timed silence.
       case 'needsYouBadge':
         refreshClawdTaskBadge()
+        refreshClawdNoticeLamp()
         break
       case 'morningBrief':
         refreshClawdMorningBrief()
@@ -2091,6 +2106,9 @@ export function shutdownClawdIntegration(): void {
   // Both task watchers outlive the windows they serve unless stopped here; a
   // relaunch would otherwise inherit a poll and a pending morning brief.
   stopClawdTaskBadge()
+  stopClawdNoticeLamp()
+  unsubscribeNoticeLamp?.()
+  unsubscribeNoticeLamp = null
   stopClawdMorningBrief()
   releaseActivityCard()
   // Notice and boot timers outlive the instance. Left armed, they fire into

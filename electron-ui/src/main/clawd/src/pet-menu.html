@@ -373,9 +373,8 @@ body { position: relative; }
 .petal .glyph svg { display: block; width: 100%; height: 100%; }
 
 /* The shortcut numeral rides the circle's top-right, quiet until the icon is
-   live; the count badge is the one filled mark on the column. It is a numeral,
-   i.e. text, so it uses the muted ink and clears 4.5:1: the faint grey sat at
-   3.9:1 on the disc and 3.6:1 on the rows. */
+   live. It is a numeral, i.e. text, so it uses the muted ink and clears 4.5:1:
+   the faint grey sat at 3.9:1 on the disc and 3.6:1 on the rows. */
 .petal .key {
   position: absolute;
   bottom: 5px;
@@ -388,32 +387,6 @@ body { position: relative; }
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-.petal .pill {
-  position: absolute;
-  top: 0;
-  right: 0;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 2px;
-  background: var(--amber);
-  color: var(--ink);
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-/* On a circle the badge sits on the ring's upper-right arc instead of
-   hovering in the transparent corner of its box. */
-.petal:not(.petal--nested):not(.petal--session) .pill {
-  top: 2px;
-  right: 2px;
-}
-.petal .pill[hidden] { display: none; }
 
 /* The flyout label: SAO's icons are icon-only, so the word appears beside the
    circle only while the pointer or the keyboard is on it. */
@@ -1657,8 +1630,7 @@ body { position: relative; }
         '<span class="label"></span>' +
         '<span class="key"></span>' +
         (meta.arc ? '<span class="arc" aria-hidden="true"></span>' : '') +
-      '</span>' +
-      '<span class="pill" aria-hidden="true" hidden></span>';
+      '</span>';
     // The factory's label table first; then the page's own HUD words (the
     // review row has no factory label), then the static fallback.
     var labelText = labels[meta.label] || inlineLabel(meta.label, meta.fallback) || meta.action;
@@ -1671,21 +1643,6 @@ body { position: relative; }
       choose(btn);
     });
     return btn;
-  }
-
-  // A count is only ever a count: capping the pill keeps the icon readable and
-  // says "more than nine" just as clearly as the real number would.
-  function setBadge(btn, count) {
-    if (!btn) return;
-    var pill = btn.querySelector(".pill");
-    if (!pill) return;
-    if (count > 0) {
-      pill.textContent = count > 9 ? "9+" : String(count);
-      pill.hidden = false;
-    } else {
-      pill.hidden = true;
-      pill.textContent = "";
-    }
   }
 
   /**
@@ -1959,10 +1916,6 @@ body { position: relative; }
     // `available` lives at the top level; the older spot under `state` is still
     // honoured so a payload from a half-updated factory cannot hide the menu.
     var available = data.available || state.available || {};
-    var badges = data.badges || {};
-    var unread = typeof badges.notices === "number" && badges.notices > 0
-      ? Math.floor(badges.notices)
-      : 0;
     document.documentElement.lang = data.lang || "en";
     runningText.textContent = inlineLabel("running", "RUNNING");
 
@@ -1982,7 +1935,6 @@ body { position: relative; }
       // throwing on click or offering an action that cannot run.
       if (meta.available && available[meta.available] === false) continue;
       var btn = makePetal(meta, order++, false);
-      if (meta.action === "more") setBadge(btn, unread);
       layer.appendChild(btn);
       petals.push(btn);
     }
@@ -1999,7 +1951,6 @@ body { position: relative; }
       // Contract U: off, the read-only Tasks panel is not offered at all.
       if (nested.action === "tasks-panel" && !hostTasks) continue;
       var nbtn = makePetal(nested, nestedOrder++, true);
-      if (nested.badge) setBadge(nbtn, unread);
       nestedLayerPetals.appendChild(nbtn);
       nestedPetals.push(nbtn);
     }
@@ -2724,7 +2675,6 @@ body { position: relative; }
         { id: "preview-3", label: "Polish notification centre", when: "3d" },
       ],
       state: { canStop: false, quiet: false },
-      badges: { notices: 3 },
       available: {},
       // Fixed readings so the gauges are inspectable outside Electron too.
       telemetry: { cpu: 0.23, mem: 0.61 },

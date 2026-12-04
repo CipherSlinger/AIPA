@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld("hitAPI", {
   showSessionMenu: () => ipcRenderer.send("show-session-menu"),
   openAttention: () => ipcRenderer.send("attention-open"),
   openTaskBrief: () => ipcRenderer.send("pet-badge-open-brief"),
+  // A click on the notice lamp. Same shape as the task-brief send: opening is
+  // main's decision (menu-hosted notice log vs. standalone window).
+  openNotices: () => ipcRenderer.send("pet-lamp-open-notices"),
   // Reaction triggers → main → renderWin
   startDragReaction: () => ipcRenderer.send("start-drag-reaction"),
   endDragReaction: () => ipcRenderer.send("end-drag-reaction"),
@@ -31,5 +34,8 @@ contextBridge.exposeInMainWorld("hitAPI", {
   // Needs-you badge: count pushed by AIPA, 0 hides it. Separate from the state
   // sync so a task change does not repaint the pointer state.
   onBadgeSync: (cb) => ipcRenderer.on("pet-badge-sync", (_, data) => cb(data)),
+  // Notice lamp: unread log count pushed by AIPA, 0 hides it. Its own channel
+  // so a new notice does not repaint the needs-you count (and vice versa).
+  onNoticeLampSync: (cb) => ipcRenderer.on("pet-notice-lamp-sync", (_, data) => cb(data)),
   onCancelReaction: (cb) => ipcRenderer.on("hit-cancel-reaction", () => cb()),
 });
