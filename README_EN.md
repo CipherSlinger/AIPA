@@ -99,7 +99,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 ```
 
 - **Pet-only boot.** `app.whenReady` starts the tray, registers global chords and brings up the pet. `CREATE_MAIN_WINDOW_AT_LAUNCH` is `false`; no product route creates the React window, which survives only as a debug rollback.
-- **Menu and windows.** The ring's column is New Task, Task List, Capture, Library, Skill Market, Plugins, More and AIPA Pages. Library and the Skill Market are grouped surfaces with three tabs each; AIPA Pages holds Automations, Terminal and Organisation. More holds Silence, Notices, Settings, Hide Pet, All Commands, Recent, Ask, Brief and Review.
+- **Menu and windows.** The ring's column is New Task, Task List, Capture, Library, Skill Market, Plugins, Settings and More. Library and the Skill Market are grouped surfaces with three tabs each. More holds Notices, Hide Pet, All Commands, Recent, Ask, Review and AIPA Pages; the pages level holds Automations, Terminal and Organisation. Silence lives in the tray's Desktop Pet submenu, and the task Brief keeps its chord and due-reminder path without a ring row.
 - **Surfaces.** Panel surfaces open in a 550px window centred on the work area; later panels peek 26px so a stack stays distinguishable. Terminal and plugin surfaces take the extra width they need. One window per surface: reopening focuses it.
 - **Engine.** Codex is the primary engine. The bridge spawns `codex app-server --stdio`, sends `initialize`, `thread/start` (or `thread/resume`) and `turn/start`, and reads newline-delimited JSON-RPC. The legacy Claude CLI remains a fallback.
 - **IPC.** Channels are grouped as `pty:*`, `cli:*`, `session:*`, `config:*`, `prefs:*`, `fs:*` and `menu:*`, alongside task, automation, memory, organisation and plugin channels.
@@ -112,7 +112,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 |---|---|---|
 | Chat | New Task, summon | Streams a turn; answers permission, question and plan cards |
 | Tasks | Ring | The grouped work desk |
-| Brief | More | Today's on-desk view with due and done in place |
+| Brief | Chord, reminders | Today's on-desk view with due and done in place |
 | Capture | Ring | One-line task capture |
 | Library | Ring | Conversations, Memory and Archive in one window with three tabs |
 | Skill Market | Ring | Skills, Workflows and Experts in one window with three tabs |
@@ -130,7 +130,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 | Terminal | AIPA Pages | A real PTY in a pet window |
 | Notices | More | Notification log and unread count |
 | Review | More | Weekly review and the desk left over |
-| Settings | More | App, pet and integration preferences |
+| Settings | Ring | App, pet and integration preferences |
 
 ### Chords
 

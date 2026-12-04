@@ -1327,11 +1327,11 @@ body { position: relative; }
     // sits with them. It is a surface of its own, like the pages ring, and is
     // always offered (there is no app callback to gate).
     { action: "plugins", key: "6", label: "plugins", available: null, accent: "#f3af12", glyph: "plugins", fallback: "Plugins" },
-    { action: "more", key: "7", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
-    // Contract AA: the last circle opens the ring of AIPA's own pages. It is
-    // always offered (there is no app callback to gate); the rows behind it
-    // are the three app surfaces that are not grouped above.
-    { action: "pages", key: "8", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
+    // Settings is frequent enough to stand on the first level.
+    { action: "settings", key: "7", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
+    // MORE is the controls drawer; the pages ring moved into it so the first
+    // level stays at eight discs.
+    { action: "more", key: "8", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
   ];
 
   // The AIPA Pages ring. Same row anatomy as every other level: glyph, label,
@@ -1362,24 +1362,21 @@ body { position: relative; }
   // Capture) live on the first level, so this list carries the pet controls,
   // the occasional pages and the app-wide commands.
   var NESTED_PETALS = [
-    { action: "silence", key: "1", label: "silence", available: "silence", accent: "#f3af12", glyph: "bellOff", fallback: "Silence", arc: true },
-    { action: "notices", key: "2", label: "notices", available: "notices", accent: "#f3af12", glyph: "bell", fallback: "Notices", badge: true },
-    { action: "settings", key: "3", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
-    { action: "hide", key: "4", label: "hidePet", available: "hide", accent: "#f3af12", glyph: "hide", fallback: "Hide Pet" },
+    { action: "notices", key: "1", label: "notices", available: "notices", accent: "#f3af12", glyph: "bell", fallback: "Notices", badge: true },
+    { action: "hide", key: "2", label: "hidePet", available: "hide", accent: "#f3af12", glyph: "hide", fallback: "Hide Pet" },
     // The old MORE: the pet's own context menu, still complete.
-    { action: "native", key: "5", label: "allCommands", available: "native", accent: "#f3af12", glyph: "more", fallback: "All Commands" },
+    { action: "native", key: "3", label: "allCommands", available: "native", accent: "#f3af12", glyph: "more", fallback: "All Commands" },
     // RECENT is navigation like MORE, so it opens the third level.
-    { action: "recent", key: "6", label: "recent", available: "recent", accent: "#f3af12", glyph: "history", fallback: "Recent" },
+    { action: "recent", key: "4", label: "recent", available: "recent", accent: "#f3af12", glyph: "history", fallback: "Recent" },
     // ASK opens the quick command bar: type a prompt, send it as a real Codex
     // turn, and read the answer as a pet notice.
-    { action: "ask", key: "7", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
-    // BRIEF is the on-desk view of the same task store the Tasks list shows.
-    // It stays reachable from its chord and the due reminders; this row is the
-    // in-ring door now that the first level is reserved for the work loop.
-    { action: "brief", key: "8", label: "brief", available: "brief", accent: "#f3af12", glyph: "brief", fallback: "Brief" },
-    // REVIEW is the week just ended. Hosted in place like the brief and the
-    // notice log; the standalone window remains the path for review notices.
-    { action: "review", key: "9", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
+    { action: "ask", key: "5", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
+    // REVIEW is the week just ended. Hosted in place like the notice log; the
+    // standalone window remains the path for review notices.
+    { action: "review", key: "6", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
+    // The pages ring is a level, not a leaf: choosing this row swaps MORE for
+    // the three app surfaces (Automations, Terminal, Organisation).
+    { action: "pages", key: "7", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
   ];
 
   var labels = {};
