@@ -1356,27 +1356,20 @@ body { position: relative; }
     { action: "org-panel", key: "3", label: "org", available: null, accent: "#f3af12", glyph: "org", fallback: "Organisation", requiresSurface: true },
   ];
 
-  // The list behind MORE. Same contents, same numbers, same order as the old
-  // second ring; the layout is now a column of rows sliding out to the right.
-  // MORE is the controls drawer now: the task-desk rows (Tasks, Brief,
-  // Capture) live on the first level, so this list carries the pet controls,
-  // the occasional pages and the app-wide commands.
+  // The list behind MORE: the app-wide commands that have no first-level
+  // circle. Notices moved out: an unread notice now shows as the lamp above
+  // the pet, and clicking it opens the notice log. Hide Pet, All
+  // Commands and Recent also left — the tray owns hiding, and Recent is the
+  // Library's conversation tab.
   var NESTED_PETALS = [
-    { action: "notices", key: "1", label: "notices", available: "notices", accent: "#f3af12", glyph: "bell", fallback: "Notices", badge: true },
-    { action: "hide", key: "2", label: "hidePet", available: "hide", accent: "#f3af12", glyph: "hide", fallback: "Hide Pet" },
-    // The old MORE: the pet's own context menu, still complete.
-    { action: "native", key: "3", label: "allCommands", available: "native", accent: "#f3af12", glyph: "more", fallback: "All Commands" },
-    // RECENT is navigation like MORE, so it opens the third level.
-    { action: "recent", key: "4", label: "recent", available: "recent", accent: "#f3af12", glyph: "history", fallback: "Recent" },
     // ASK opens the quick command bar: type a prompt, send it as a real Codex
     // turn, and read the answer as a pet notice.
-    { action: "ask", key: "5", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
-    // REVIEW is the week just ended. Hosted in place like the notice log; the
-    // standalone window remains the path for review notices.
-    { action: "review", key: "6", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
+    { action: "ask", key: "1", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
+    // REVIEW is the week just ended.
+    { action: "review", key: "2", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
     // The pages ring is a level, not a leaf: choosing this row swaps MORE for
     // the three app surfaces (Automations, Terminal, Organisation).
-    { action: "pages", key: "7", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
+    { action: "pages", key: "3", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
   ];
 
   var labels = {};

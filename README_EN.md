@@ -99,7 +99,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 ```
 
 - **Pet-only boot.** `app.whenReady` starts the tray, registers global chords and brings up the pet. `CREATE_MAIN_WINDOW_AT_LAUNCH` is `false`; no product route creates the React window, which survives only as a debug rollback.
-- **Menu and windows.** The ring's column is New Task, Task List, Capture, Library, Skill Market, Plugins, Settings and More. Library and the Skill Market are grouped surfaces with three tabs each. More holds Notices, Hide Pet, All Commands, Recent, Ask, Review and AIPA Pages; the pages level holds Automations, Terminal and Organisation. Silence lives in the tray's Desktop Pet submenu, and the task Brief keeps its chord and due-reminder path without a ring row.
+- **Menu and windows.** The ring's column is New Task, Task List, Capture, Library, Skill Market, Plugins, Settings and More. Library and the Skill Market are grouped surfaces with three tabs each. More holds Ask, Review and AIPA Pages; the pages level holds Automations, Terminal and Organisation. Notices moved onto the pet itself — an unread notice lights a lamp above the sprite and clicking it opens the log. Silence, Hide Pet and Recent live in the tray's Desktop Pet submenu or the Library, and the task Brief keeps its chord and due-reminder path without a ring row.
 - **Surfaces.** Panel surfaces open in a 550px window centred on the work area; later panels peek 26px so a stack stays distinguishable. Terminal and plugin surfaces take the extra width they need. One window per surface: reopening focuses it.
 - **Engine.** Codex is the primary engine. The bridge spawns `codex app-server --stdio`, sends `initialize`, `thread/start` (or `thread/resume`) and `turn/start`, and reads newline-delimited JSON-RPC. The legacy Claude CLI remains a fallback.
 - **IPC.** Channels are grouped as `pty:*`, `cli:*`, `session:*`, `config:*`, `prefs:*`, `fs:*` and `menu:*`, alongside task, automation, memory, organisation and plugin channels.
@@ -128,7 +128,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 | Plugins | Ring | Installed add-ons and built-in pages; pin a plugin to the desktop |
 | Work Calendar | Plugins | Plugin: month plan, reports and OKRs |
 | Terminal | AIPA Pages | A real PTY in a pet window |
-| Notices | More | Notification log and unread count |
+| Notices | Lamp above the pet | Notification log and unread count |
 | Review | More | Weekly review and the desk left over |
 | Settings | Ring | App, pet and integration preferences |
 
