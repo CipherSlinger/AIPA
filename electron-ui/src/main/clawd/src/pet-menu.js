@@ -91,16 +91,17 @@ module.exports = function initPetMenu(ctx) {
    * line, and its left edge is just past the sprite's right edge, so the menu
    * opens to the pet's right without covering it.
    *
-   * The page places the column at COLUMN_X = 20 with a 54px circle, so the
-   * column's centre is 47px from the window's left edge (20 + 54/2). The
-   * column spans 82..584, so its middle is COLUMN_CENTRE_Y = 333; that is the
-   * sprite's centre line. The window extends 339px below it and 333px above
-   * it, keeping the eight circles and the bottom-anchored foot together.
-   * Keep these two numbers in step with pet-menu.html's --col-x/--icons-top
-   * and with the geometry assertions in the menu harness (272x672).
+   * The page places the column at COLUMN_X = 20 with SAO's 64px disc, so the
+   * column's centre is 52px from the window's left edge (20 + 64/2). Eight
+   * discs on a 70px pitch span 20..574, so their middle is
+   * COLUMN_CENTRE_Y = 297; that is the sprite's centre line. The window
+   * extends 375px below it and 297px above it, keeping the eight circles and
+   * the bottom-anchored foot together. Keep these two numbers in step with
+   * pet-menu.html's --col-x/--col-w/--icons-top and with the geometry
+   * assertions in the menu harness (272x672).
    */
-  const COLUMN_CENTRE_X = 47;
-  const COLUMN_CENTRE_Y = 333;
+  const COLUMN_CENTRE_X = 52;
+  const COLUMN_CENTRE_Y = 297;
   function computeBounds(width = MENU_WIDTH, height = MENU_HEIGHT) {
     if (!ctx.win || ctx.win.isDestroyed()) return null;
     const bounds = ctx.win.getBounds();
