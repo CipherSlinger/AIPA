@@ -97,6 +97,7 @@
     <footer class="foot">
       <span class="foot-note" id="footNote"></span>
     </footer>
+    <div class="dialog-layer" id="dialogLayer" hidden></div>
   </div>`;
 
   var STRINGS = {
@@ -374,7 +375,8 @@
   function mount(host, options) {
     var hostOptions = options || {};
     var sh = host.attachShadow({ mode: "open" });
-    sh.innerHTML = '<link rel="stylesheet" href="pet-run-panel.css">' + TEMPLATE;
+    sh.innerHTML = '<link rel="stylesheet" href="pet-run-panel.css">' +
+      '<link rel="stylesheet" href="sao-dialog.css">' + TEMPLATE;
     if (hostOptions.mode) host.dataset.mode = hostOptions.mode;
 
     var api = window.runPanelAPI || null;
@@ -415,6 +417,7 @@
     var jobsEmptyEl = sh.getElementById("jobsEmpty");
     var editorWrapEl = sh.getElementById("editorWrap");
     var footNoteEl = sh.getElementById("footNote");
+    var dialogLayer = sh.getElementById("dialogLayer");
 
     var state = {
       view: "runs",
@@ -438,12 +441,12 @@
       statusText: "",
       statusError: false,
       busyId: "",
-      confirmingDeleteId: "",
+      confirmDialog: null,
       approvalBusy: "",
       editor: null,
       editorRefs: null,
       editorPreviewTimer: null,
-      trash: { open: false, entries: null, error: false, loading: false, confirmId: "" },
+      trash: { open: false, entries: null, error: false, loading: false },
       budget: { open: false, draft: null, busy: false, error: "" }
     };
     var observer = null;
@@ -1266,45 +1269,150 @@
           }
           row.appendChild(info);
           var actions = el("div", "trash-actions");
-          if (trash.confirmId === entry.id) {
-            actions.appendChild(el("span", "trash-confirm", copy.trashConfirm));
-            var yes = el("button", "mini is-danger", copy.confirm);
-            yes.type = "button";
-            yes.addEventListener("click", function (event) {
-              event.preventDefault();
-              trashRemove(entry.id);
+          var restore = el("button", "mini", copy.trashRestore);
+          restore.type = "button";
+          restore.addEventListener("click", function (event) {
+            event.preventDefault();
+            trashRestore(entry.id);
+          });
+          actions.appendChild(restore);
+          var remove = el("button", "mini is-danger", copy.trashRemove);
+          remove.type = "button";
+          remove.addEventListener("click", function (event) {
+            event.preventDefault();
+            openAutomationConfirm({
+              title: copy.trashRemove,
+              body: copy.trashConfirm,
+              confirm: copy.confirm,
+              cancel: copy.cancel,
+              onConfirm: function () { trashRemove(entry.id); },
             });
-            actions.appendChild(yes);
-            var no = el("button", "mini", copy.cancel);
-            no.type = "button";
-            no.addEventListener("click", function (event) {
-              event.preventDefault();
-              trash.confirmId = "";
-              paintTrash();
-            });
-            actions.appendChild(no);
-          } else {
-            var restore = el("button", "mini", copy.trashRestore);
-            restore.type = "button";
-            restore.addEventListener("click", function (event) {
-              event.preventDefault();
-              trashRestore(entry.id);
-            });
-            actions.appendChild(restore);
-            var remove = el("button", "mini is-danger", copy.trashRemove);
-            remove.type = "button";
-            remove.addEventListener("click", function (event) {
-              event.preventDefault();
-              trash.confirmId = entry.id;
-              paintTrash();
-            });
-            actions.appendChild(remove);
-          }
+          });
+          actions.appendChild(remove);
           row.appendChild(actions);
           trashBlockEl.appendChild(row);
         })(entries[i]);
       }
     }
+    // ── Destructive confirmation dialog ─────────────────────────────────────
+    var dialogCloseTimer = null;
+
+    function prefersReducedMotion() {
+      try {
+        return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function openAutomationConfirm(options) {
+      if (state.confirmDialog) closeAutomationDialog(false);
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      dialogLayer.classList.remove("is-closing");
+      var opener = sh.activeElement || document.activeElement;
+      state.confirmDialog = {
+        title: options.title || "",
+        body: options.body || "",
+        confirm: options.confirm || t().confirm,
+        cancel: options.cancel || t().cancel,
+        onConfirm: options.onConfirm,
+        opener: opener && opener !== sh ? opener : null,
+      };
+      paintAutomationDialog();
+    }
+
+    function paintAutomationDialog() {
+      var dialog = state.confirmDialog;
+      dialogLayer.textContent = "";
+      if (!dialog) {
+        dialogLayer.hidden = true;
+        return;
+      }
+      dialogLayer.hidden = false;
+      var box = el("div", "dialog sao-dialog is-confirm");
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-labelledby", "dialogTitle");
+      var titleBand = el("div", "sao-band sao-band-title");
+      var title = el("h2", "dialog-title sao-title");
+      title.id = "dialogTitle";
+      title.textContent = dialog.title;
+      titleBand.appendChild(title);
+      box.appendChild(titleBand);
+      var bodyBand = el("div", "sao-band sao-band-body");
+      var body = el("p", "dialog-body");
+      body.textContent = dialog.body;
+      bodyBand.appendChild(body);
+      box.appendChild(bodyBand);
+      var actions = el("div", "sao-band sao-band-actions dialog-actions");
+      var cancel = el("button", "sao-circle sao-circle--cancel");
+      cancel.type = "button";
+      cancel.id = "dialogCancel";
+      cancel.setAttribute("aria-label", dialog.cancel);
+      cancel.title = dialog.cancel;
+      cancel.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeAutomationDialog(true);
+      });
+      var confirm = el("button", "sao-circle sao-circle--ok");
+      confirm.type = "button";
+      confirm.id = "dialogConfirm";
+      confirm.setAttribute("aria-label", dialog.confirm);
+      confirm.title = dialog.confirm;
+      confirm.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        confirmAutomationDialog();
+      });
+      actions.appendChild(cancel);
+      actions.appendChild(confirm);
+      box.appendChild(actions);
+      dialogLayer.appendChild(box);
+      try { confirm.focus({ preventScroll: true }); } catch (err) { /* not focusable yet */ }
+    }
+
+    function confirmAutomationDialog() {
+      if (!state.confirmDialog) return;
+      var action = state.confirmDialog.onConfirm;
+      closeAutomationDialog(false);
+      if (typeof action === "function") action();
+    }
+
+    function closeAutomationDialog(restoreFocus) {
+      var dialog = state.confirmDialog;
+      if (!dialog) return;
+      state.confirmDialog = null;
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      var box = dialogLayer.querySelector(".sao-dialog");
+      if (!prefersReducedMotion() && box) {
+        box.classList.add("is-closing");
+        dialogLayer.classList.add("is-closing");
+        dialogCloseTimer = setTimeout(function () {
+          dialogCloseTimer = null;
+          dialogLayer.hidden = true;
+          dialogLayer.textContent = "";
+          dialogLayer.classList.remove("is-closing");
+        }, 180);
+      } else {
+        dialogLayer.hidden = true;
+        dialogLayer.textContent = "";
+        dialogLayer.classList.remove("is-closing");
+      }
+      if (restoreFocus && dialog.opener && dialog.opener.isConnected &&
+        typeof dialog.opener.focus === "function") {
+        try { dialog.opener.focus({ preventScroll: true }); } catch (err) { focusPanel(); }
+      } else if (restoreFocus) {
+        focusPanel();
+      }
+    }
+
     function trashRestore(id) {
       if (!api || typeof api.restoreTrash !== "function" || state.busyId) return;
       state.busyId = "trash:" + id;
@@ -1323,7 +1431,6 @@
     }
     function trashRemove(id) {
       if (!api || typeof api.removeTrash !== "function" || state.busyId) return;
-      state.trash.confirmId = "";
       state.busyId = "trash:" + id;
       Promise.resolve(api.removeTrash(id))
         .then(function (result) {
@@ -1339,7 +1446,6 @@
     }
     function toggleTrash() {
       state.trash.open = !state.trash.open;
-      state.trash.confirmId = "";
       if (state.trash.open && state.trash.entries === null) loadTrash();
       paintJobs();
     }
@@ -1401,53 +1507,37 @@
       row.appendChild(top);
 
       var actions = el("div", "job-actions");
-      if (state.confirmingDeleteId === job.id) {
-        actions.appendChild(el("span", "job-confirm", copy.trashConfirm));
-        var yes = el("button", "mini is-danger", copy.confirm);
-        yes.type = "button";
-        yes.addEventListener("click", function (event) {
-          event.preventDefault();
-          deleteJob(job);
+      var busy = state.busyId === job.id;
+      var run = el("button", "mini", copy.runNowLabel);
+      run.type = "button";
+      run.disabled = busy || job.running;
+      run.addEventListener("click", function (event) {
+        event.preventDefault();
+        runJob(job);
+      });
+      actions.appendChild(run);
+      var dup = el("button", "mini", copy.duplicateLabel);
+      dup.type = "button";
+      dup.disabled = busy;
+      dup.addEventListener("click", function (event) {
+        event.preventDefault();
+        cloneJob(job);
+      });
+      actions.appendChild(dup);
+      var del = el("button", "mini is-danger", copy.deleteLabel);
+      del.type = "button";
+      del.disabled = busy;
+      del.addEventListener("click", function (event) {
+        event.preventDefault();
+        openAutomationConfirm({
+          title: copy.deleteLabel,
+          body: copy.trashConfirm,
+          confirm: copy.confirm,
+          cancel: copy.cancel,
+          onConfirm: function () { deleteJob(job); },
         });
-        actions.appendChild(yes);
-        var no = el("button", "mini", copy.cancel);
-        no.type = "button";
-        no.addEventListener("click", function (event) {
-          event.preventDefault();
-          state.confirmingDeleteId = "";
-          paintJobs();
-          focusJobMain(job.id);
-        });
-        actions.appendChild(no);
-      } else {
-        var busy = state.busyId === job.id;
-        var run = el("button", "mini", copy.runNowLabel);
-        run.type = "button";
-        run.disabled = busy || job.running;
-        run.addEventListener("click", function (event) {
-          event.preventDefault();
-          runJob(job);
-        });
-        actions.appendChild(run);
-        var dup = el("button", "mini", copy.duplicateLabel);
-        dup.type = "button";
-        dup.disabled = busy;
-        dup.addEventListener("click", function (event) {
-          event.preventDefault();
-          cloneJob(job);
-        });
-        actions.appendChild(dup);
-        var del = el("button", "mini is-danger", copy.deleteLabel);
-        del.type = "button";
-        del.disabled = busy;
-        del.addEventListener("click", function (event) {
-          event.preventDefault();
-          state.confirmingDeleteId = job.id;
-          paintJobs();
-          focusConfirm(job.id);
-        });
-        actions.appendChild(del);
-      }
+      });
+      actions.appendChild(del);
       row.appendChild(actions);
       return row;
     }
@@ -1456,13 +1546,6 @@
       if (node) { try { node.focus(); } catch (err) { focusPanel(); } return; }
       focusPanel();
     }
-    function focusConfirm(id) {
-      var row = jobsListEl.querySelector('.job-row[data-id="' + cssEscape(id) + '"]');
-      var node = row ? row.querySelector(".job-actions .is-danger") : null;
-      if (node) { try { node.focus(); } catch (err) { focusPanel(); } return; }
-      focusPanel();
-    }
-
     function toggleJob(job) {
       if (!api || typeof api.setEnabled !== "function" || state.busyId) return;
       state.busyId = job.id;
@@ -1522,7 +1605,6 @@
     }
     function deleteJob(job) {
       if (!api || typeof api.deleteJob !== "function" || state.busyId) return;
-      state.confirmingDeleteId = "";
       state.busyId = job.id;
       paintJobs();
       Promise.resolve(api.deleteJob(job.id))
@@ -1670,7 +1752,6 @@
     }
     function openEditor(job) {
       if (state.editor) return;
-      state.confirmingDeleteId = "";
       var ed = buildEditorState(job);
       state.editor = ed;
       buildEditorDom();
@@ -2399,7 +2480,6 @@
       if (state.editor) closeEditor(false);
       state.view = next;
       state.selectedKey = "";
-      state.confirmingDeleteId = "";
       render();
       var target = next === "jobs" ? viewJobsBtn : viewRunsBtn;
       try { target.focus(); } catch (err) { focusPanel(); }
@@ -2571,9 +2651,37 @@
     jobsListEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     approvalsListEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     editorWrapEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
+    dialogLayer.addEventListener("click", function (event) {
+      if (event.target === dialogLayer) closeAutomationDialog(true);
+    });
 
     sh.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
+
+      if (state.confirmDialog) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeAutomationDialog(true);
+          return;
+        }
+        if (event.key === "Tab") {
+          var focusables = Array.prototype.slice.call(
+            dialogLayer.querySelectorAll("button:not([disabled])"),
+          );
+          if (focusables.length) {
+            var at = focusables.indexOf(sh.activeElement);
+            var nextFocus = event.shiftKey
+              ? (at <= 0 ? focusables.length - 1 : at - 1)
+              : (at < 0 || at >= focusables.length - 1 ? 0 : at + 1);
+            event.preventDefault();
+            event.stopPropagation();
+            try { focusables[nextFocus].focus(); } catch (err) { /* gone */ }
+          }
+          return;
+        }
+        return;
+      }
 
       if (isEditable(event.target) && (event.key === "Backspace" || event.key === "0")) {
         event.stopPropagation();
@@ -2584,16 +2692,6 @@
         event.preventDefault();
         event.stopPropagation();
         if (state.editor) { closeEditor(true); return; }
-        if (state.confirmingDeleteId) {
-          state.confirmingDeleteId = "";
-          paintJobs();
-          return;
-        }
-        if (state.trash.confirmId) {
-          state.trash.confirmId = "";
-          paintTrash();
-          return;
-        }
         if (typeof hostOptions.close === "function") hostOptions.close();
         return;
       }

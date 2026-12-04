@@ -854,6 +854,7 @@ select.control option {
   background: color-mix(in srgb, var(--row-bg) 72%, transparent);
   backdrop-filter: blur(2px);
 }
+.scrim.is-closing { pointer-events: none; }
 .dialog {
   display: flex;
   flex-direction: column;

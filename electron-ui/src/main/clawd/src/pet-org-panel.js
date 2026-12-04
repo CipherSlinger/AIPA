@@ -65,12 +65,16 @@
       <button class="ghost" id="addBtn" type="button"></button>
     </footer>
     <div class="scrim" id="scrim" hidden>
-      <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
-        <div class="dialog-head">
-          <span class="dialog-title" id="dialogTitle"></span>
+      <div class="dialog sao-dialog" id="dialog" role="dialog" aria-modal="true"
+           aria-labelledby="dialogTitle" tabindex="-1">
+        <div class="sao-band sao-band-title dialog-head">
+          <span class="dialog-title sao-title" id="dialogTitle"></span>
           <button class="dialog-x" id="dialogX" type="button">×</button>
         </div>
-        <form class="dialog-form" id="dialogForm" novalidate></form>
+        <form class="dialog-form sao-form" id="dialogForm" novalidate>
+          <div class="sao-band sao-band-body" id="dialogBody"></div>
+          <div class="sao-band sao-band-actions dialog-actions" id="dialogActions"></div>
+        </form>
       </div>
     </div>
   </div>`;
@@ -360,7 +364,8 @@
   function mount(host, options) {
     var hostOptions = options || {};
     var sh = host.attachShadow({ mode: "open" });
-    sh.innerHTML = '<link rel="stylesheet" href="pet-org-panel.css">' + TEMPLATE;
+    sh.innerHTML = '<link rel="stylesheet" href="pet-org-panel.css">' +
+      '<link rel="stylesheet" href="sao-dialog.css">' + TEMPLATE;
     if (hostOptions.mode) host.dataset.mode = hostOptions.mode;
 
     var api = window.orgPanelAPI || null;
@@ -382,6 +387,8 @@
     var dialogEl = sh.getElementById("dialog");
     var dialogTitle = sh.getElementById("dialogTitle");
     var dialogForm = sh.getElementById("dialogForm");
+    var dialogBody = sh.getElementById("dialogBody");
+    var dialogActions = sh.getElementById("dialogActions");
     var dialogX = sh.getElementById("dialogX");
 
     var state = {
@@ -418,6 +425,15 @@
       returnEl: null,
       errorEl: null,
     };
+    var dialogCloseTimer = null;
+
+    function prefersReducedMotion() {
+      try {
+        return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      } catch (err) {
+        return false;
+      }
+    }
 
     var observer = null;
 
@@ -1551,7 +1567,11 @@
         'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
       );
       var out = [];
-      for (var i = 0; i < list.length; i++) out.push(list[i]);
+      for (var i = 0; i < list.length; i++) {
+        var item = list[i];
+        if (item.hidden || item.getClientRects().length === 0) continue;
+        out.push(item);
+      }
       return out;
     }
 
@@ -1559,7 +1579,7 @@
       var p = document.createElement("p");
       p.className = className;
       p.textContent = value;
-      dialogForm.appendChild(p);
+      dialogBody.appendChild(p);
       return p;
     }
 
@@ -1594,7 +1614,7 @@
       control.value = spec.value == null ? "" : String(spec.value);
       wrap.appendChild(label);
       wrap.appendChild(control);
-      dialogForm.appendChild(wrap);
+      dialogBody.appendChild(wrap);
       return control;
     }
 
@@ -1605,11 +1625,21 @@
 
     function openDialog(spec) {
       if (dialog.spec) closeDialog(null);
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      scrim.classList.remove("is-closing");
+      dialogEl.classList.remove("is-closing");
       dialog.spec = spec;
       dialog.returnEl = sh.activeElement || null;
+      var simple = spec.fields.length === 0;
+      dialogEl.classList.toggle("is-confirm", simple);
+      dialogX.hidden = simple;
       scrim.hidden = false;
       dialogTitle.textContent = spec.title;
-      dialogForm.textContent = "";
+      dialogBody.textContent = "";
+      dialogActions.textContent = "";
       if (spec.message) appendParagraph("dialog-message", spec.message);
       if (spec.note) appendParagraph("dialog-note", spec.note);
 
@@ -1622,36 +1652,44 @@
       var error = document.createElement("div");
       error.className = "dialog-error";
       error.setAttribute("role", "alert");
-      dialogForm.appendChild(error);
+      dialogBody.appendChild(error);
       dialog.errorEl = error;
-      if (spec.fields.length === 0) error.style.marginTop = "0";
 
-      var actions = document.createElement("div");
-      actions.className = "dialog-actions";
       var cancel = document.createElement("button");
       cancel.type = "button";
-      cancel.className = "btn ghost";
       cancel.id = "dialogCancel";
-      cancel.textContent = t().cancel;
       cancel.addEventListener("click", function (event) {
         event.preventDefault();
         closeDialog(null);
       });
-      actions.appendChild(cancel);
+      dialogActions.appendChild(cancel);
 
       var submit = document.createElement("button");
       submit.type = "submit";
-      submit.className = "btn " + (spec.danger ? "danger" : "primary");
       submit.id = "dialogSubmit";
-      submit.textContent = spec.submitLabel || t().save;
-      actions.appendChild(submit);
-      dialogForm.appendChild(actions);
+      dialogActions.appendChild(submit);
+
+      var cancelLabel = t().cancel;
+      var submitLabel = spec.submitLabel || t().save;
+      if (simple) {
+        cancel.className = "sao-circle sao-circle--cancel";
+        cancel.setAttribute("aria-label", cancelLabel);
+        cancel.title = cancelLabel;
+        submit.className = "sao-circle sao-circle--ok";
+        submit.setAttribute("aria-label", submitLabel);
+        submit.title = submitLabel;
+      } else {
+        cancel.className = "btn ghost";
+        cancel.textContent = cancelLabel;
+        submit.className = "btn " + (spec.danger ? "danger" : "primary");
+        submit.textContent = submitLabel;
+      }
 
       var focusTarget = spec.initialFocus === "submit"
         ? submit
         : (firstControl || submit);
       setTimeout(function () {
-        if (scrim.hidden) return;
+        if (scrim.hidden || dialog.spec !== spec) return;
         try { focusTarget.focus({ preventScroll: true }); } catch (err) { /* gone */ }
         if (focusTarget.select && spec.selectText === true) {
           try { focusTarget.select(); } catch (err2) { /* not a text field */ }
@@ -1691,16 +1729,35 @@
       closeDialog(result && typeof result === "object" ? result : null);
     }
 
+    function finishDialogClose() {
+      dialogCloseTimer = null;
+      scrim.hidden = true;
+      scrim.classList.remove("is-closing");
+      dialogEl.classList.remove("is-closing");
+      dialogBody.textContent = "";
+      dialogActions.textContent = "";
+      dialogTitle.textContent = "";
+      dialog.errorEl = null;
+      reportHeight();
+    }
+
     function closeDialog(hint) {
       if (!dialog.spec) return;
       var returnEl = dialog.returnEl;
       dialog.spec = null;
       dialog.returnEl = null;
       dialog.errorEl = null;
-      scrim.hidden = true;
-      dialogForm.textContent = "";
-      dialogTitle.textContent = "";
-      reportHeight();
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      if (prefersReducedMotion()) {
+        finishDialogClose();
+      } else {
+        scrim.classList.add("is-closing");
+        dialogEl.classList.add("is-closing");
+        dialogCloseTimer = setTimeout(finishDialogClose, 180);
+      }
 
       if (hint && hint.actionId && focusById(hint.actionId)) return;
       if (hint && hint.rowId && focusRowById(hint.rowId)) return;

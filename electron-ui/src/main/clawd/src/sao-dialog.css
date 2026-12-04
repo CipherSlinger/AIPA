@@ -1,0 +1,474 @@
+/* sao-dialog.css — the shared dialog language for the pet surfaces.
+ *
+ * One plate cut into three stacked bands: a title band, an expanding body and
+ * an action band. The title band throws its shadow down, the action band throws
+ * its shadow up, and a single amber hairline sits between each pair. The plate
+ * opens from the centre seam and closes back into it; the title reveals across
+ * the seam, the body down it.
+ *
+ * The panels load this file after their own stylesheet inside the same shadow
+ * root, so `.sao-dialog` is the authoritative plate and each panel only keeps
+ * the rules its own DOM still needs. Tokens come from the panel host
+ * (`--accent`, `--accent-ink`, `--text`, `--muted`, `--row-bg`, `--head-bg`);
+ * `:host([data-mode="light"])` mirrors the glass in white and deepens the ink.
+ *
+ * Square corners, no radius on the plate. Circular actions are 32px with an
+ * ASCII-drawn check/cross (pseudo-elements, no icon dependency); every circle
+ * must carry an aria-label from the dialog's own strings. Form dialogs keep
+ * labelled buttons in the same action band.
+ */
+
+.sao-dialog {
+  --sao-amber: var(--accent, #f3af12);
+  --sao-amber-ink: var(--accent-ink, #f3af12);
+  --sao-fill: var(--accent, #f3af12);
+  --sao-ink: var(--ink, #241a05);
+  --sao-text: var(--text, #e9eef0);
+  --sao-muted: var(--muted, #8d9b9e);
+  --sao-danger: #e05a62;
+  --sao-danger-deep: #8e232b;
+  --sao-paper: rgba(12, 24, 28, 0.95);
+  --sao-paper-lift: rgba(21, 36, 40, 0.97);
+  --sao-well: rgba(7, 15, 18, 0.97);
+  --sao-line: color-mix(in srgb, var(--sao-amber) 36%, transparent);
+  --sao-line-soft: color-mix(in srgb, var(--sao-amber) 18%, transparent);
+  --sao-title-shadow: 0 16px 20px -12px rgba(0, 0, 0, 0.72);
+  --sao-action-shadow: 0 -16px 20px -12px rgba(0, 0, 0, 0.66);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100%;
+  max-width: 430px;
+  max-height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--sao-line);
+  border-radius: 0;
+  background: var(--sao-paper);
+  color: var(--sao-text);
+  outline: none;
+  box-shadow:
+    0 26px 64px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(0, 0, 0, 0.34),
+    0 0 42px color-mix(in srgb, var(--sao-amber) 11%, transparent);
+  font-family: var(--ui-font, "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif);
+  transform-origin: center center;
+  animation: sao-plate-open 340ms cubic-bezier(0.18, 0.82, 0.24, 1) both;
+}
+
+:host([data-mode="light"]) .sao-dialog {
+  --sao-amber: #b77900;
+  --sao-amber-ink: #7a5000;
+  --sao-fill: #f3af12;
+  --sao-ink: #241a05;
+  --sao-text: #241a05;
+  --sao-muted: #5c5547;
+  --sao-danger: #a12f26;
+  --sao-danger-deep: #a12f26;
+  --sao-paper: rgba(255, 255, 255, 0.97);
+  --sao-paper-lift: rgba(255, 252, 245, 0.99);
+  --sao-well: rgba(250, 246, 236, 0.99);
+  --sao-line: color-mix(in srgb, #8a5b00 42%, transparent);
+  --sao-line-soft: color-mix(in srgb, #8a5b00 22%, transparent);
+  --sao-title-shadow: 0 16px 20px -12px rgba(36, 26, 5, 0.24);
+  --sao-action-shadow: 0 -16px 20px -12px rgba(36, 26, 5, 0.2);
+  color-scheme: light;
+  box-shadow:
+    0 24px 58px rgba(36, 26, 5, 0.22),
+    0 0 0 1px rgba(138, 91, 0, 0.16),
+    0 0 36px rgba(183, 121, 0, 0.08);
+}
+
+/* The plate may be a form wrapper in the org panel; keep submit semantics but
+   let the bands sit in the plate's flex flow as if the form were not there. */
+.sao-form { display: contents; }
+
+.sao-band { position: relative; min-width: 0; }
+
+.sao-band-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  min-height: 68px;
+  margin: 0;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--sao-line);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--sao-amber) 5%, transparent), transparent 72%),
+    var(--sao-paper-lift);
+  box-shadow: var(--sao-title-shadow);
+  z-index: 3;
+}
+
+.sao-band-body {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 16px 18px 18px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--sao-amber) 3%, transparent), transparent 42%),
+    var(--sao-well);
+  color: var(--sao-text);
+  font-size: 10.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  z-index: 1;
+}
+
+.sao-band-body::-webkit-scrollbar { width: 6px; }
+.sao-band-body::-webkit-scrollbar-track { background: transparent; }
+.sao-band-body::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--sao-amber) 38%, transparent);
+}
+
+.sao-band-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex: none;
+  min-height: 83px;
+  margin: 0;
+  padding: 0 18px;
+  border-top: 1px solid var(--sao-line);
+  background:
+    linear-gradient(0deg, color-mix(in srgb, var(--sao-amber) 4%, transparent), transparent 70%),
+    var(--sao-paper-lift);
+  box-shadow: var(--sao-action-shadow);
+  z-index: 3;
+}
+
+/* ── Title ──────────────────────────────────────────────────────────────── */
+.sao-dialog .sao-title,
+.sao-dialog .dialog-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  color: var(--sao-amber-ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  animation: sao-reveal-h 260ms 150ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The org panel keeps its own head row; strip the old in-flow margin and let
+   the band supply the spacing. */
+.sao-dialog .dialog-head { margin: 0; }
+.sao-dialog .dialog-head .sao-title,
+.sao-dialog .dialog-head .dialog-title { padding: 0; }
+
+/* ── Body copy ──────────────────────────────────────────────────────────── */
+.sao-band-body > * {
+  animation: sao-reveal-v 300ms 210ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sao-band-body > *:nth-child(2) { animation-delay: 250ms; }
+.sao-band-body > *:nth-child(3) { animation-delay: 290ms; }
+.sao-band-body > *:nth-child(4) { animation-delay: 330ms; }
+.sao-band-body .dialog-body,
+.sao-band-body .dialog-message,
+.sao-band-body .dialog-note {
+  margin: 0;
+  color: var(--sao-text);
+  overflow-wrap: anywhere;
+}
+.sao-band-body .dialog-body + .dialog-body,
+.sao-band-body .dialog-message + .dialog-message { margin-top: 8px; }
+.sao-band-body .dialog-note { margin-top: 8px; color: var(--sao-muted); }
+.sao-band-body .dialog-fields { margin-top: 0; }
+.sao-band-body .dialog-field:first-child { margin-top: 0; }
+
+/* ── Form controls in the body ──────────────────────────────────────────── */
+.sao-dialog input,
+.sao-dialog select,
+.sao-dialog textarea {
+  max-width: 100%;
+  color: var(--sao-text);
+  font: inherit;
+}
+.sao-dialog input:focus-visible,
+.sao-dialog select:focus-visible,
+.sao-dialog textarea:focus-visible {
+  border-color: var(--sao-amber-ink);
+  outline: 1px solid var(--sao-amber-ink);
+  outline-offset: -1px;
+}
+.sao-dialog ::placeholder { color: var(--sao-muted); opacity: 0.82; }
+.sao-dialog .dialog-error,
+.sao-dialog .note.is-error {
+  margin-top: 9px;
+  color: var(--sao-danger);
+  font-size: 9px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sao-dialog .dialog-error:empty { display: none; }
+
+/* ── Labelled form actions ──────────────────────────────────────────────── */
+.sao-band-actions .btn,
+.sao-band-actions .action {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  height: 32px;
+  padding: 0 15px;
+  border: 1px solid color-mix(in srgb, var(--sao-muted) 58%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--sao-muted);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease, filter 140ms ease;
+}
+.sao-band-actions .btn:hover,
+.sao-band-actions .btn:focus-visible,
+.sao-band-actions .action:hover,
+.sao-band-actions .action:focus-visible {
+  color: var(--sao-amber-ink);
+  border-color: var(--sao-amber-ink);
+}
+.sao-band-actions .btn:focus-visible,
+.sao-band-actions .action:focus-visible {
+  outline: 2px solid var(--sao-amber-ink);
+  outline-offset: 2px;
+}
+.sao-band-actions .btn.primary,
+.sao-band-actions .action.is-primary {
+  background: var(--sao-fill);
+  border-color: var(--sao-fill);
+  color: var(--sao-ink);
+}
+.sao-band-actions .btn.primary:hover,
+.sao-band-actions .btn.primary:focus-visible,
+.sao-band-actions .action.is-primary:hover,
+.sao-band-actions .action.is-primary:focus-visible {
+  filter: brightness(1.08);
+  color: var(--sao-ink);
+  border-color: var(--sao-fill);
+}
+.sao-band-actions .btn.ghost { background: transparent; }
+.sao-band-actions .btn.danger,
+.sao-band-actions .action.is-danger {
+  color: var(--sao-danger);
+  border-color: color-mix(in srgb, var(--sao-danger) 58%, transparent);
+  background: transparent;
+}
+.sao-band-actions .btn.danger:hover,
+.sao-band-actions .btn.danger:focus-visible,
+.sao-band-actions .action.is-danger:hover,
+.sao-band-actions .action.is-danger:focus-visible {
+  background: var(--sao-danger);
+  border-color: var(--sao-danger);
+  color: #fff;
+}
+.sao-band-actions .btn:disabled,
+.sao-band-actions .btn:disabled:hover,
+.sao-band-actions .action:disabled,
+.sao-band-actions .action:disabled:hover {
+  opacity: 0.42;
+  cursor: default;
+  filter: none;
+  background: transparent;
+  color: var(--sao-muted);
+  border-color: var(--sao-line-soft);
+}
+
+/* ── Circular actions ───────────────────────────────────────────────────── */
+.sao-dialog .sao-circle {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  /* SAO's own controls are solid discs, not outlined rings: ok.png and
+     cancel.png are 40x40 solid fills (blue / red) with a white mark. */
+  background: #2f86d8;
+  color: #fff;
+  font: inherit;
+  font-size: 0;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+.sao-dialog .sao-circle:hover,
+.sao-dialog .sao-circle:focus-visible {
+  transform: scale(1.06);
+  filter: brightness(1.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sao-amber) 22%, transparent);
+}
+.sao-dialog .sao-circle:focus-visible {
+  outline: 2px solid var(--sao-amber-ink);
+  outline-offset: 3px;
+}
+.sao-dialog .sao-circle:disabled,
+.sao-dialog .sao-circle:disabled:hover {
+  opacity: 0.42;
+  cursor: default;
+  transform: none;
+  filter: none;
+  box-shadow: none;
+}
+.sao-dialog .sao-circle--cancel {
+  background: #d13d4f;
+}
+.sao-dialog .sao-circle--cancel:hover,
+.sao-dialog .sao-circle--cancel:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sao-danger) 22%, transparent);
+}
+.sao-dialog .sao-circle--cancel:focus-visible { outline-color: var(--sao-danger); }
+
+/* The discs keep SAO's blue/red in both skins; they are semantics, not theme. */
+
+/* Marks are drawn with pseudo-elements centred by `inset: 0; margin: auto`.
+   Margin-auto is geometry, not an eyeballed left/top pair, so a 35px circle
+   cannot drift when the plate scales. SAO's own OK is a ring rather than a
+   tick; a tick/cross reads clearer at 35px and matches its stroke weight. */
+.sao-dialog .sao-circle::before,
+.sao-dialog .sao-circle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background: #fff;
+  border-radius: 1px;
+  pointer-events: none;
+}
+.sao-dialog .sao-circle--ok::before {
+  width: 7px;
+  height: 13px;
+  background: none;
+  border-right: 2.5px solid #fff;
+  border-bottom: 2.5px solid #fff;
+  transform: rotate(45deg) translate(1px, -1px);
+}
+.sao-dialog .sao-circle--ok::after { display: none; }
+.sao-dialog .sao-circle--cancel::before {
+  width: 17px;
+  height: 2.5px;
+  transform: rotate(45deg);
+}
+.sao-dialog .sao-circle--cancel::after {
+  width: 17px;
+  height: 2.5px;
+  transform: rotate(-45deg);
+}
+
+/* Confirmations put the two circles in the middle of the band, as SAO does. */
+.sao-dialog.is-confirm .sao-band-actions {
+  justify-content: center;
+  gap: 30px;
+}
+.sao-dialog.is-confirm .sao-band-title .dialog-x { display: none; }
+
+/* ── Open / close ───────────────────────────────────────────────────────── */
+/* The width is the plate's; the bands reveal their text from the seam after
+   it has room. The close is deliberately short: it must not hold up the
+   action that has already been committed. */
+@keyframes sao-plate-open {
+  0% { width: 42%; opacity: 0.35; }
+  70% { opacity: 1; }
+  100% { width: 100%; opacity: 1; }
+}
+@keyframes sao-reveal-h {
+  0% { clip-path: inset(0 50% 0 50%); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+@keyframes sao-reveal-v {
+  0% { clip-path: inset(50% 0 50% 0); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+@keyframes sao-reveal-h-out {
+  0% { clip-path: inset(0 0 0 0); }
+  100% { clip-path: inset(0 50% 0 50%); }
+}
+@keyframes sao-reveal-v-out {
+  0% { clip-path: inset(0 0 0 0); }
+  100% { clip-path: inset(50% 0 50% 0); }
+}
+@keyframes sao-plate-close {
+  0% { width: 100%; opacity: 1; }
+  72% { width: 58%; opacity: 1; }
+  100% { width: 0; opacity: 0; }
+}
+@keyframes sao-actions-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.sao-band-actions { animation: sao-actions-in 200ms 300ms linear both; }
+
+.sao-dialog.is-closing {
+  pointer-events: none;
+  animation: sao-plate-close 180ms cubic-bezier(0.4, 0, 0.8, 0.3) both;
+}
+.sao-dialog.is-closing .sao-title,
+.sao-dialog.is-closing .dialog-title,
+.sao-dialog.is-closing .sao-band-title > * {
+  animation: sao-reveal-h-out 130ms ease-in both;
+}
+.sao-dialog.is-closing .sao-band-body > * {
+  animation: sao-reveal-v-out 130ms ease-in both;
+}
+.sao-dialog.is-closing .sao-band-actions {
+  animation: sao-actions-in 120ms ease-in reverse both;
+}
+.sao-dialog.is-closing .sao-circle { pointer-events: none; }
+
+/* ── Light skin edges ───────────────────────────────────────────────────── */
+:host([data-mode="light"]) .sao-dialog .sao-band-title,
+:host([data-mode="light"]) .sao-dialog .sao-band-actions {
+  background:
+    linear-gradient(180deg, rgba(183, 121, 0, 0.06), transparent 74%),
+    var(--sao-paper-lift);
+}
+:host([data-mode="light"]) .sao-dialog .sao-band-body {
+  background:
+    linear-gradient(180deg, rgba(183, 121, 0, 0.04), transparent 42%),
+    var(--sao-well);
+}
+
+/* ── Motion floor ───────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .sao-dialog,
+  .sao-dialog.is-closing,
+  .sao-dialog .sao-title,
+  .sao-dialog .dialog-title,
+  .sao-band-body > *,
+  .sao-band-actions,
+  .sao-dialog.is-closing .sao-band-body > * {
+    animation: none !important;
+  }
+  .sao-dialog { width: 100%; }
+}

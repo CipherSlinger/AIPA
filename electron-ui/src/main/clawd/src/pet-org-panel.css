@@ -840,6 +840,7 @@
   overflow-y: auto;
   background: rgba(0, 0, 0, 0.48);
 }
+.scrim.is-closing { pointer-events: none; }
 :host([data-mode="light"]) .scrim { background: rgba(38, 42, 46, 0.34); }
 
 .dialog {

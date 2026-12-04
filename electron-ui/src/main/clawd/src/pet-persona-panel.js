@@ -323,7 +323,8 @@
   function mount(host, options) {
     var hostOptions = options || {};
     var sh = host.attachShadow({ mode: "open" });
-    sh.innerHTML = '<link rel="stylesheet" href="pet-persona-panel.css">' + TEMPLATE;
+    sh.innerHTML = '<link rel="stylesheet" href="pet-persona-panel.css">' +
+      '<link rel="stylesheet" href="sao-dialog.css">' + TEMPLATE;
     if (hostOptions.mode) host.dataset.mode = hostOptions.mode;
 
     var api = window.personaPanelAPI || null;
@@ -1345,8 +1346,23 @@
     }
 
     // ── Dialogs ──────────────────────────────────────────────────────────────
+    var dialogCloseTimer = null;
+
+    function prefersReducedMotion() {
+      try {
+        return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      } catch (err) {
+        return false;
+      }
+    }
+
     function openDialog(options) {
       if (state.dialog) closeDialog(false);
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      dialogLayer.classList.remove("is-closing");
       var opener = sh.activeElement || document.activeElement;
       state.dialog = {
         title: options.title || "",
@@ -1367,28 +1383,35 @@
         return;
       }
       dialogLayer.hidden = false;
-      var box = div("dialog");
+      var box = div("dialog sao-dialog is-confirm");
       box.setAttribute("role", "dialog");
       box.setAttribute("aria-modal", "true");
       box.dataset.danger = dialog.danger ? "true" : "false";
+      var titleBand = div("sao-band sao-band-title");
       var title = document.createElement("h2");
-      title.className = "dialog-title";
+      title.className = "dialog-title sao-title";
       title.id = "dialogTitle";
       title.textContent = dialog.title;
+      titleBand.appendChild(title);
       box.setAttribute("aria-labelledby", "dialogTitle");
-      box.appendChild(title);
+      box.appendChild(titleBand);
+      var bodyBand = div("sao-band sao-band-body");
       var body = document.createElement("p");
       body.className = "dialog-body";
       body.textContent = dialog.body;
-      box.appendChild(body);
-
-      var actions = div("dialog-actions");
-      var cancel = button("act", dialog.cancel, function () { closeDialog(true); });
+      bodyBand.appendChild(body);
+      box.appendChild(bodyBand);
+      var actions = div("sao-band sao-band-actions dialog-actions");
+      var cancel = button("sao-circle sao-circle--cancel", "", function () { closeDialog(true); });
       cancel.id = "dialogCancel";
-      var confirm = button("act " + (dialog.danger ? "is-danger" : "is-primary"), dialog.confirm, function () {
+      cancel.setAttribute("aria-label", dialog.cancel);
+      cancel.title = dialog.cancel;
+      var confirm = button("sao-circle sao-circle--ok", "", function () {
         confirmDialog();
       });
       confirm.id = "dialogConfirm";
+      confirm.setAttribute("aria-label", dialog.confirm);
+      confirm.title = dialog.confirm;
       actions.appendChild(cancel);
       actions.appendChild(confirm);
       box.appendChild(actions);
@@ -1404,8 +1427,25 @@
     function closeDialog(restoreFocus) {
       var opener = state.dialog ? state.dialog.opener : null;
       state.dialog = null;
-      dialogLayer.hidden = true;
-      dialogLayer.textContent = "";
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      var box = dialogLayer.querySelector(".sao-dialog");
+      if (!prefersReducedMotion() && box) {
+        box.classList.add("is-closing");
+        dialogLayer.classList.add("is-closing");
+        dialogCloseTimer = setTimeout(function () {
+          dialogCloseTimer = null;
+          dialogLayer.hidden = true;
+          dialogLayer.textContent = "";
+          dialogLayer.classList.remove("is-closing");
+        }, 180);
+      } else {
+        dialogLayer.hidden = true;
+        dialogLayer.textContent = "";
+        dialogLayer.classList.remove("is-closing");
+      }
       if (restoreFocus && opener && opener.isConnected && typeof opener.focus === "function") {
         tryFocus(opener);
       } else if (restoreFocus) {

@@ -64,15 +64,19 @@
       <div class="sections" id="sections"></div>
     </div>
     <div class="scrim" id="scrim" hidden>
-      <div class="dialog" id="dialog" role="dialog" aria-modal="true"
+      <div class="dialog sao-dialog" id="dialog" role="dialog" aria-modal="true"
            aria-labelledby="dialogTitle" tabindex="-1">
-        <h4 class="dialog-title" id="dialogTitle"></h4>
-        <p class="dialog-body" id="dialogBody"></p>
-        <div class="dialog-fields" id="dialogFields"></div>
-        <div class="dialog-error" id="dialogError" role="alert" hidden></div>
-        <div class="dialog-actions">
+        <div class="sao-band sao-band-title">
+          <h4 class="dialog-title sao-title" id="dialogTitle"></h4>
+        </div>
+        <div class="sao-band sao-band-body">
+          <p class="dialog-body" id="dialogBody"></p>
+          <div class="dialog-fields" id="dialogFields"></div>
+          <div class="dialog-error" id="dialogError" role="alert" hidden></div>
+        </div>
+        <div class="sao-band sao-band-actions dialog-actions">
           <button class="action" id="dialogCancel" type="button">Cancel</button>
-          <button class="action danger" id="dialogConfirm" type="button">Confirm</button>
+          <button class="action" id="dialogConfirm" type="button">Confirm</button>
         </div>
       </div>
     </div>
@@ -885,7 +889,8 @@
   function mount(host, api) {
     var hostApi = api || {};
     var sh = host.attachShadow({ mode: "open" });
-    sh.innerHTML = '<link rel="stylesheet" href="pet-settings-panel.css">' + TEMPLATE;
+    sh.innerHTML = '<link rel="stylesheet" href="pet-settings-panel.css">' +
+      '<link rel="stylesheet" href="sao-dialog.css">' + TEMPLATE;
     var initialMode = hostApi.mode === "light" ? "light" : "dark";
     host.dataset.mode = initialMode;
     if (document.documentElement) document.documentElement.dataset.mode = initialMode;
@@ -990,6 +995,9 @@
       dialog: null,
       dialogReturn: "",
     };
+    var dialogCloseTimer = null;
+    var dialogClosing = false;
+    var dialogWasOpen = false;
     var observer = null;
 
     function lang() {
@@ -3438,13 +3446,56 @@
       return input;
     }
 
+    function isSimpleConfirm(kind) {
+      return kind === "delete-key" || kind === "remove-folder" ||
+        kind === "delete-plugin" || kind === "remove-mcp" ||
+        kind === "delete-snippet";
+    }
+
+    function prefersReducedMotion() {
+      try {
+        return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      } catch (err) {
+        return false;
+      }
+    }
+
     function renderDialog() {
       var copy = t();
       var dlg = state.dialog;
       if (!dlg) {
+        if (dialogClosing) {
+          scrimEl.hidden = false;
+          dialogEl.classList.add("is-closing");
+          return;
+        }
+        if (dialogWasOpen && !scrimEl.hidden && !prefersReducedMotion()) {
+          dialogWasOpen = false;
+          dialogClosing = true;
+          scrimEl.hidden = false;
+          dialogEl.classList.add("is-closing");
+          if (dialogCloseTimer) {
+            clearTimeout(dialogCloseTimer);
+          }
+          dialogCloseTimer = setTimeout(function () {
+            dialogCloseTimer = null;
+            dialogClosing = false;
+            render();
+          }, 180);
+          return;
+        }
+        dialogWasOpen = false;
         scrimEl.hidden = true;
+        dialogEl.classList.remove("is-closing");
         return;
       }
+      dialogWasOpen = true;
+      dialogClosing = false;
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      dialogEl.classList.remove("is-closing");
       scrimEl.hidden = false;
       dialogTitleEl.textContent = dialogTitleFor(dlg);
       var body = dialogBodyFor(dlg);
@@ -3474,12 +3525,33 @@
 
       dialogErrorEl.textContent = dlg.error || "";
       dialogErrorEl.hidden = !dlg.error;
-      dialogCancelEl.textContent = copy.cancel;
-      dialogConfirmEl.textContent = dlg.kind === "delete-key"
+      var simple = isSimpleConfirm(dlg.kind);
+      dialogEl.classList.toggle("is-confirm", simple);
+      var cancelLabel = copy.cancel || copy.mcpCancel || copy.snippetsCancel || "Cancel";
+      var confirmLabel = dlg.kind === "delete-key"
         || dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp"
         || dlg.kind === "delete-snippet" ? copy.confirmDelete
         : dlg.kind === "remove-folder" ? copy.confirmRemove
-          : dlg.kind === "edit-key" ? copy.save : copy.add;
+          : dlg.kind === "edit-key" ? copy.snippetsSave : copy.add;
+      if (simple) {
+        dialogCancelEl.className = "sao-circle sao-circle--cancel";
+        dialogCancelEl.textContent = "";
+        dialogCancelEl.setAttribute("aria-label", cancelLabel);
+        dialogCancelEl.title = cancelLabel;
+        dialogConfirmEl.className = "sao-circle sao-circle--ok";
+        dialogConfirmEl.textContent = "";
+        dialogConfirmEl.setAttribute("aria-label", confirmLabel);
+        dialogConfirmEl.title = confirmLabel;
+      } else {
+        dialogCancelEl.className = "action";
+        dialogCancelEl.textContent = cancelLabel;
+        dialogCancelEl.removeAttribute("aria-label");
+        dialogCancelEl.title = "";
+        dialogConfirmEl.className = "action";
+        dialogConfirmEl.textContent = confirmLabel;
+        dialogConfirmEl.removeAttribute("aria-label");
+        dialogConfirmEl.title = "";
+      }
       dialogConfirmEl.classList.toggle("is-danger",
         dlg.kind === "delete-key" || dlg.kind === "remove-folder" ||
         dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp" ||
@@ -3496,6 +3568,11 @@
 
     function openDialog(next, focusId) {
       var active = sh.activeElement;
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      dialogClosing = false;
       state.dialogReturn = active && active.id &&
         (active.tagName === "INPUT" || active.tagName === "BUTTON") ? active.id : "";
       state.dialog = next;
@@ -3508,7 +3585,24 @@
       state.dialog = null;
       state.focusKey = state.dialogReturn || "panel";
       state.dialogReturn = "";
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
+      if (prefersReducedMotion()) {
+        dialogClosing = false;
+        dialogWasOpen = false;
+        render();
+        return;
+      }
+      dialogClosing = true;
+      dialogWasOpen = false;
       render();
+      dialogCloseTimer = setTimeout(function () {
+        dialogCloseTimer = null;
+        dialogClosing = false;
+        render();
+      }, 180);
     }
 
     function dialogFocusables() {

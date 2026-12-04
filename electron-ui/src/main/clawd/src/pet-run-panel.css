@@ -1353,6 +1353,20 @@
   background: color-mix(in srgb, var(--accent) 34%, transparent);
 }
 
+/* ── Destructive confirmation ────────────────────────────────────────────── */
+.dialog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: color-mix(in srgb, #000 44%, transparent);
+}
+.dialog-layer.is-closing { pointer-events: none; }
+:host([data-mode="light"]) .dialog-layer { background: rgba(22, 26, 30, 0.28); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
