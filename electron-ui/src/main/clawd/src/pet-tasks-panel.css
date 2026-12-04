@@ -1088,6 +1088,37 @@
   color: var(--k-needs);
 }
 
+/* Department ownership, on the row and in the detail. */
+.meta .dept-chip {
+  color: var(--text-secondary, currentColor);
+  opacity: 0.9;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dept-row { margin-top: 2px; }
+.dept-select {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--input-bg, transparent);
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.35));
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.dept-select:focus-visible {
+  outline: 2px solid var(--accent, #6366f1);
+  outline-offset: 1px;
+}
+.dept-reason {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary, currentColor);
+  word-break: break-word;
+}
+
 /* Reduced motion: the panel's fades and the popover's entrance. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

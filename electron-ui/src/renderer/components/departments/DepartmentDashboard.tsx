@@ -124,7 +124,10 @@ export default function DepartmentDashboard() {
             onSelectDept={handleSelectDept}
             onOpenSession={(session, directory) => handleOpenSession(
               session,
-              directory ?? departments.find(d => d.id === selectedDeptId)?.directory ?? '',
+              // A department is not a working directory. Only a caller that
+              // already knows the task's folder may pass one; the legacy
+              // department folder is never a fallback.
+              directory ?? '',
             )}
             loadingSessionId={loadingSession}
             onDeleteSession={handleDeleteSession}

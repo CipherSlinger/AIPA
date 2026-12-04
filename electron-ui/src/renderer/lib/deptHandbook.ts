@@ -23,8 +23,7 @@
  *    produce no block and no receipt. Silence is the honest answer to "we
  *    can't tell".
  */
-import type { Department, FilingMap } from '../store/departmentStore'
-import { dirToSlug, normalizePath } from '../components/departments/deptUtils'
+import type { Department, ExperienceEntry, FilingMap } from '../store/departmentStore'
 
 /**
  * How much handbook text one turn may carry.
@@ -151,42 +150,15 @@ function handbookDeptName(dept: Department, locale: 'en' | 'zh-CN' | undefined):
 
 interface DeptIndex {
   byId: Map<string, Department>
-  /** Lists, not single nodes: two nodes may own one directory. */
-  byNormDir: Map<string, Department[]>
-  bySlug: Map<string, Department[]>
 }
 
-function addToIndex(index: Map<string, Department[]>, key: string, dept: Department): void {
-  const bucket = index.get(key)
-  if (bucket) bucket.push(dept)
-  else index.set(key, [dept])
-}
-
-function indexDepartments(
-  departments: ReadonlyArray<Department>,
-  homeDir?: string,
-): DeptIndex {
+function indexDepartments(departments: ReadonlyArray<Department>): DeptIndex {
   const byId = new Map<string, Department>()
-  const byNormDir = new Map<string, Department[]>()
-  const bySlug = new Map<string, Department[]>()
   for (const dept of departments) {
     if (!dept || typeof dept.id !== 'string' || !dept.id) continue
-    // Every node is addressable by id — a processor without a folder still has
-    // a handbook. Only the folder maps need a directory to be useful.
     byId.set(dept.id, dept)
-    if (typeof dept.directory !== 'string' || !dept.directory) continue
-    addToIndex(byNormDir, normalizePath(dept.directory, homeDir), dept)
-    addToIndex(bySlug, dirToSlug(dept.directory), dept)
   }
-  return { byId, byNormDir, bySlug }
-}
-
-function oneOf(bucket: Department[] | undefined): DeptMembership {
-  if (!bucket || bucket.length === 0) return { kind: 'none' }
-  // Distinct nodes, not the same node indexed twice.
-  const ids = new Set(bucket.map(dept => dept.id))
-  if (ids.size > 1) return { kind: 'ambiguous' }
-  return { kind: 'found', dept: bucket[0] }
+  return { byId }
 }
 
 /**
@@ -195,18 +167,16 @@ function oneOf(bucket: Department[] | undefined): DeptMembership {
  * Precedence, each step deliberately refusing to fall through to a weaker
  * signal once it has an answer:
  *
- *   filing → live node     the user said so; wins over task and folder
- *   filing → dead node     filed nowhere live — never re-filed by the folder
+ *   filing → live node     the user said so; wins over the task
+ *   filing → dead node     filed nowhere live — never re-filed by a folder
  *   task → routed dept     the task is the work; its department owns the rules
- *   task → unassigned      routed nowhere live — never re-filed by the folder
- *   session row → cwd      the engine's real directory, the strongest legacy join
- *   session row → slug     Claude's project directory name
+ *   task → unassigned      routed nowhere live — never re-filed by a folder
  *   draft desk id          a brand-new conversation with no session row yet
  *   nothing                silence
  *
- * A duplicate directory (two nodes sharing one) is `ambiguous`, not "pick the
- * first": injecting one department's rules into another department's
- * conversation would be a quiet lie.
+ * A folder path is never evidence. A conversation that ran in a directory once
+ * thought to belong to a department is not that department's work; a task or a
+ * filing is the only claim the tree accepts.
  */
 export function resolveDepartmentMembership(input: DeptMembershipQuery): DeptMembership {
   const departments = input.departments
@@ -214,7 +184,7 @@ export function resolveDepartmentMembership(input: DeptMembershipQuery): DeptMem
   // departments. The first is unknown, the second is "no department".
   if (!Array.isArray(departments)) return { kind: 'unreadable' }
 
-  const index = indexDepartments(departments, input.homeDir)
+  const index = indexDepartments(departments)
   const sessionId = typeof input.sessionId === 'string' ? input.sessionId : ''
   const realSessionId = sessionId && !isPlaceholderSessionId(sessionId) ? sessionId : ''
 
@@ -223,41 +193,25 @@ export function resolveDepartmentMembership(input: DeptMembershipQuery): DeptMem
     if (filing && typeof filing.deptId === 'string' && filing.deptId) {
       const dept = index.byId.get(filing.deptId)
       // A filing that outlived its node stays "filed nowhere live". Falling
-      // back to the folder here would re-file the conversation under a node
-      // the user never chose.
+      // back to a task or folder here would re-file the conversation under a
+      // node the user never chose.
       return dept ? { kind: 'found', dept } : { kind: 'none' }
     }
 
-    // A task owns its conversations. `undefined` means this send has no task,
-    // so the legacy join below still answers; `null` means a task exists but is
-    // routed nowhere, and the folder must not become its department.
+    // A task owns its conversations. `undefined` means this send has no task;
+    // `null` means a task exists but is routed nowhere, and no fallback may
+    // become its department.
     if (input.taskDepartmentId !== undefined) {
       if (input.taskDepartmentId === null) return { kind: 'none' }
       const dept = index.byId.get(input.taskDepartmentId)
       return dept ? { kind: 'found', dept } : { kind: 'none' }
     }
-
-    const row = (input.sessions ?? []).find(
-      session => session && session.sessionId === realSessionId,
-    )
-    if (row) {
-      const cwd = typeof row.cwd === 'string' ? row.cwd : ''
-      if (cwd) {
-        const byDir = oneOf(index.byNormDir.get(normalizePath(cwd, input.homeDir)))
-        if (byDir.kind !== 'none') return byDir
-      }
-      const slug = typeof row.projectSlug === 'string' ? row.projectSlug : ''
-      if (slug) {
-        const bySlug = oneOf(index.bySlug.get(slug))
-        if (bySlug.kind !== 'none') return bySlug
-      }
-    }
   }
 
   // The draft's desk id is an assertion made by the department view at the
   // moment the conversation was started there, not a directory guess. It only
-  // answers while the conversation has no session row of its own, and it must
-  // still name a live node.
+  // answers while the conversation has no real session id, and it must still
+  // name a live node.
   const draftId = typeof input.draftDepartmentId === 'string' ? input.draftDepartmentId : ''
   if (draftId) {
     const dept = index.byId.get(draftId)
@@ -296,12 +250,57 @@ export function buildDeptHandbookBlock(raw: string): {
   }
 }
 
+/** How much of a desk's completion log one turn may carry. */
+export const DEPT_EXPERIENCE_MAX_CHARS = 2000
+export const DEPT_EXPERIENCE_MAX_ENTRIES = 8
+
+/**
+ * Wrap the newest-first experience rows in their own block. Matches the
+ * main-side `buildDeptExperienceBlock` so a chat turn and an unattended run
+ * carry the same lessons at the same ceiling.
+ */
+export function buildDeptExperienceBlock(
+  entries: readonly ExperienceEntry[] | undefined,
+  maxChars: number = DEPT_EXPERIENCE_MAX_CHARS,
+): { text: string; chars: number; sourceChars: number; truncated: boolean } {
+  const usable = (Array.isArray(entries) ? entries : [])
+    .filter(entry => entry && typeof entry.summary === 'string' && entry.summary.trim())
+    .slice()
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    .slice(0, DEPT_EXPERIENCE_MAX_ENTRIES)
+  if (usable.length === 0 || maxChars <= 0) {
+    return { text: '', chars: 0, sourceChars: 0, truncated: false }
+  }
+  const lines = usable.map(entry => {
+    const title = entry.taskTitle?.trim() || entry.taskId || 'task'
+    const lesson = entry.lessons ? ` Lesson: ${entry.lessons}` : ''
+    return `- ${title}: ${entry.summary}${lesson}`
+  })
+  const content = lines.join('\n')
+  const sourceChars = content.length
+  const cut = Math.min(maxChars, DEPT_EXPERIENCE_MAX_CHARS)
+  const truncated = sourceChars > cut
+  const body = truncated ? content.slice(0, cut) : content
+  const marker = truncated
+    ? `\n[department experience cut here: showing the first ${body.length} of ${sourceChars} characters]`
+    : ''
+  return {
+    text: `<department_experience>\n${body}${marker}\n</department_experience>`,
+    chars: body.length,
+    sourceChars,
+    truncated,
+  }
+}
+
 /**
  * Resolve the conversation's department and build this turn's block.
  *
  * Never throws: a broken store entry degrades to a receipt the row can explain,
  * and a missing membership degrades to silence. The caller sends the turn
  * either way — the handbook is context, never a precondition.
+ *
+ * Handbook and experience share the 8000-character envelope; experience may
+ * fill the remainder when the handbook is empty.
  */
 export function buildDeptHandbookTurn(
   input: DeptMembershipQuery & { locale?: 'en' | 'zh-CN' },
@@ -311,10 +310,8 @@ export function buildDeptHandbookTurn(
 
   const dept = membership.dept
   const field = readHandbookField(dept)
-  // No handbook at all: nothing was given, so nothing is disclosed. Showing
-  // "this department has no handbook" on every turn would turn an absence into
-  // a claim the user never asked for.
-  if (field.kind === 'absent') return { text: '', receipt: null }
+  const experience = Array.isArray(dept.experience) ? dept.experience : []
+  if (field.kind === 'absent' && experience.length === 0) return { text: '', receipt: null }
 
   const base = {
     deptId: dept.id,
@@ -324,25 +321,33 @@ export function buildDeptHandbookTurn(
     truncated: false,
   }
 
-  if (field.kind === 'unreadable') {
+  if (field.kind === 'unreadable' && experience.length === 0) {
     return { text: '', receipt: { ...base, unreadable: field.reason } }
   }
 
-  if (field.kind === 'empty') {
+  const handbookBlock = field.kind === 'text'
+    ? buildDeptHandbookBlock(field.value)
+    : { text: '', chars: 0, sourceChars: 0, truncated: false }
+  const remaining = DEPT_HANDBOOK_MAX_CHARS - handbookBlock.chars
+  const experienceBlock = buildDeptExperienceBlock(experience, remaining)
+  const text = [handbookBlock.text, experienceBlock.text].filter(Boolean).join('\n\n')
+  const chars = handbookBlock.chars + experienceBlock.chars
+  const sourceChars = handbookBlock.sourceChars + experienceBlock.sourceChars
+
+  if (chars === 0) {
     // Recorded, not rendered: the record says why this turn carried nothing,
     // while the row stays silent because nothing was given.
     return { text: '', receipt: { ...base, empty: true } }
   }
 
-  const block = buildDeptHandbookBlock(field.value)
   return {
-    text: block.text,
+    text,
     receipt: {
       ...base,
-      chars: block.chars,
-      sourceChars: block.sourceChars,
-      truncated: block.truncated,
-      text: block.text,
+      chars,
+      sourceChars,
+      truncated: handbookBlock.truncated || experienceBlock.truncated,
+      text,
     },
   }
 }

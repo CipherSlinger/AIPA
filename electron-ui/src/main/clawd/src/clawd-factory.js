@@ -1768,7 +1768,7 @@ const _petSurfaceCtx = {
   // A surface can ask main for another surface (the Plugin Center opens a
   // plugin window or the built-in Notes page). The id is validated by the same
   // `openPetSurface` every other route uses; the caller is not closed first.
-  openSurface: (id) => openPetSurface(id),
+  openSurface: (id, directive) => openPetSurface(id, directive),
   guardAlwaysOnTop,
   reapplyMacVisibility,
   hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),

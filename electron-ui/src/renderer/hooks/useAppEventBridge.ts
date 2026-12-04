@@ -10,28 +10,21 @@
 
 import { useEffect } from 'react'
 import { getT } from '../i18n'
-import { useDepartmentStore, useSessionStore, useUiStore } from '../store'
+import { useSessionStore, useUiStore } from '../store'
 import type { SessionListItem } from '../types/app.types'
 import { openSessionCore } from '../components/departments/openSessionCore'
-import { deptByNormDir, deptBySlug, findDeptForSession } from '../components/departments/deptUtils'
 import { listSessionsShared } from '../utils/sessionListShared'
 import {
   dispatchApprovalFocus,
   parseApprovalFocus,
 } from '../components/automation/approvalFocus'
 
-/** The directory its department owns; '' leaves the user's working dir alone. */
-function departmentDirectoryFor(session: SessionListItem): string {
-  const departments = useDepartmentStore.getState().departments
-  if (departments.length === 0) return ''
-  const homeDir = useSessionStore.getState().homeDir
-  const dept = findDeptForSession(
-    session,
-    deptBySlug(departments),
-    deptByNormDir(departments, homeDir),
-    homeDir,
-  )
-  return dept?.directory ?? ''
+/**
+ * A department owns no working directory now: work lives in a task. Opening a
+ * conversation that no task claimed leaves the user's working dir alone.
+ */
+function departmentDirectoryFor(_session: SessionListItem): string {
+  return ''
 }
 
 /**

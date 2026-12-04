@@ -30,12 +30,27 @@ import { createLogger } from '../utils/logger'
 
 const log = createLogger('org-store')
 
-export const ORG_STORE_VERSION = 1
+export const ORG_STORE_VERSION = 2
 const STORE_FILE = 'org-chart.json'
 
 /** Bounds a hand-edited or runaway document. Real trees are tiny. */
 const MAX_DEPARTMENTS = 5000
 const MAX_POSITIONS_PER_NODE = 500
+
+/**
+ * A project-kind label a department specialises in. Bounded because the panel
+ * edits it and a hand-edited file must not grow the document without limit.
+ */
+export const MAX_EXPERTISE_PER_NODE = 12
+export const MAX_EXPERTISE_CHARS = 40
+/** One completion summary, and how many the newest-first log keeps. */
+export const MAX_EXPERIENCE_ENTRIES = 20
+export const MAX_EXPERIENCE_SUMMARY_CHARS = 600
+export const MAX_EXPERIENCE_LESSONS_CHARS = 300
+export const MAX_EXPERIENCE_TITLE_CHARS = 200
+export const MAX_EXPERIENCE_TASK_ID_CHARS = 200
+/** The optional desk charter: a short statement of what this desk is for. */
+export const MAX_CHARTER_CHARS = 600
 
 /**
  * A node as it survives validation. The renderer owns the real Department
@@ -49,11 +64,32 @@ export interface OrgStorePosition {
   [key: string]: unknown
 }
 
+/**
+ * One experience entry: what a completed task taught the desk. It is written
+ * when a task becomes done, not when one is created, and it is bounded so the
+ * handbook/context snapshot can carry it without unbounded growth.
+ */
+export interface OrgStoreExperienceEntry {
+  id: string
+  taskId?: string
+  taskTitle: string
+  summary: string
+  lessons?: string
+  createdAt: number
+}
+
 export interface OrgStoreDepartment {
   id: string
   parentId?: string
   kind?: string
+  /** Legacy folder ownership. Kept readable, never used as identity or filing. */
   directory?: string
+  /** Project-type labels this desk specialises in. */
+  expertise?: string[]
+  /** Newest-first completion log. */
+  experience?: OrgStoreExperienceEntry[]
+  /** Optional short statement of what the desk is for. */
+  charter?: string
   positions?: OrgStorePosition[]
   [key: string]: unknown
 }
@@ -130,6 +166,90 @@ function normalizePosition(value: unknown, deptId: string, index: number): OrgSt
 }
 
 /**
+ * Project-kind labels. A string is trimmed and cut to the per-label ceiling;
+ * the list is deduplicated case-insensitively, first spelling wins, and capped.
+ */
+export function normalizeExpertise(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const label = item.trim().slice(0, MAX_EXPERTISE_CHARS).trim()
+    if (!label) continue
+    const key = label.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(label)
+    if (out.length >= MAX_EXPERTISE_PER_NODE) break
+  }
+  return out
+}
+
+function boundedText(value: unknown, max: number): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed) return undefined
+  return trimmed.length > max ? trimmed.slice(0, max) : trimmed
+}
+
+/**
+ * One experience entry, or null when it cannot say what happened. The entry id
+ * is repaired rather than trusted, exactly like a position id: an id-less row
+ * could not be addressed by a future edit or dedupe pass.
+ */
+export function normalizeExperienceEntry(
+  value: unknown,
+  deptId: string,
+  index: number,
+): OrgStoreExperienceEntry | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const raw = value as Record<string, unknown>
+  const summary = boundedText(raw.summary, MAX_EXPERIENCE_SUMMARY_CHARS)
+  if (!summary) return null
+  const taskTitle = boundedText(raw.taskTitle, MAX_EXPERIENCE_TITLE_CHARS) ?? ''
+  return {
+    id: text(raw.id) ?? `exp-legacy-${deptId}-${index}`,
+    ...(boundedText(raw.taskId, MAX_EXPERIENCE_TASK_ID_CHARS)
+      ? { taskId: boundedText(raw.taskId, MAX_EXPERIENCE_TASK_ID_CHARS) }
+      : {}),
+    taskTitle,
+    summary,
+    ...(boundedText(raw.lessons, MAX_EXPERIENCE_LESSONS_CHARS)
+      ? { lessons: boundedText(raw.lessons, MAX_EXPERIENCE_LESSONS_CHARS) }
+      : {}),
+    createdAt: typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) && raw.createdAt >= 0
+      ? raw.createdAt
+      : 0,
+  }
+}
+
+/**
+ * The experience log, newest-first and bounded. Stored order is already
+ * newest-first, but a hand-edited file is sorted here so every consumer can
+ * treat the array as a log rather than re-sorting on each read.
+ */
+export function normalizeExperience(value: unknown, deptId: string): OrgStoreExperienceEntry[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const entries = value
+    .map((item, index) => normalizeExperienceEntry(item, deptId, index))
+    .filter((entry): entry is OrgStoreExperienceEntry => entry !== null)
+    .filter(entry => {
+      // One completion is one entry: a hand-edited or re-imported log cannot
+      // make the same task look like two lessons.
+      const key = entry.taskId || entry.id
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => b.entry.createdAt - a.entry.createdAt || a.index - b.index)
+    .map(item => item.entry)
+  return entries.slice(0, MAX_EXPERIENCE_ENTRIES)
+}
+
+/**
  * Normalize one node. The old renderer loader kept every unknown field (the
  * department record gained fields without migrations), so this spreads the
  * raw object and only overwrites the fields validation owns.
@@ -151,6 +271,23 @@ function normalizeDepartment(value: unknown): OrgStoreDepartment | null {
     .slice(0, MAX_POSITIONS_PER_NODE)
     .map((position, index) => normalizePosition(position, id, index))
     .filter((position): position is OrgStorePosition => position !== null)
+  // Schema v2 fields. Absent stays absent (rather than an empty array) so an
+  // untouched legacy node writes back byte-for-byte the fields it had.
+  if (raw.expertise !== undefined) {
+    const expertise = normalizeExpertise(raw.expertise)
+    if (expertise.length) node.expertise = expertise
+    else delete node.expertise
+  }
+  if (raw.experience !== undefined) {
+    const experience = normalizeExperience(raw.experience, id)
+    if (experience.length) node.experience = experience
+    else delete node.experience
+  }
+  if (raw.charter !== undefined) {
+    const charter = boundedText(raw.charter, MAX_CHARTER_CHARS)
+    if (charter) node.charter = charter
+    else delete node.charter
+  }
   return node as OrgStoreDepartment
 }
 
@@ -256,6 +393,43 @@ export function writeOrgStore(value: unknown, file?: string | null): OrgStoreWri
     log.warn(`Could not write ${STORE_FILE}:`, err)
     return { ok: false, error: 'write_failed' }
   }
+}
+
+/**
+ * Read-modify-write the whole document.
+ *
+ * Main-side writers (completion experience, the self-organising pass) need to
+ * change one node without the renderer holding the tree. The same validation
+ * and atomic write are used, and a mutator that throws leaves the file alone.
+ */
+export function updateOrgStore(
+  mutate: (document: OrgStoreDocument) => OrgStoreDocument | void,
+  file?: string | null,
+): OrgStoreWriteResult {
+  const target = file === undefined ? getOrgStorePath() : file
+  if (!target) return { ok: false, error: 'no_store_path' }
+  const current = readOrgStore(target).document
+  let next: OrgStoreDocument
+  try {
+    next = mutate({
+      ...current,
+      departments: current.departments.map(node => ({ ...node })),
+      sessionFilings: { ...current.sessionFilings },
+    }) ?? current
+  } catch (err) {
+    log.warn('Org document mutator failed; leaving the file unchanged:', err)
+    return { ok: false, error: 'mutation_failed' }
+  }
+  return writeOrgStore(next, target)
+}
+
+/** One live node by id, or null. */
+export function findOrgDepartment(
+  document: OrgStoreDocument,
+  id: unknown,
+): OrgStoreDepartment | null {
+  if (typeof id !== 'string' || !id) return null
+  return document.departments.find(node => node.id === id) ?? null
 }
 
 /** The active department id, or null. A valid store with no active node answers null. */

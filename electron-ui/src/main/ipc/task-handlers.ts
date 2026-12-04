@@ -77,6 +77,13 @@ export function registerTaskHandlers(send: Send): void {
       // The store drops anything that is not an integer 2..99; `null` here
       // means "no interval" and is normalized to absent there.
       repeatEvery: payload.repeatEvery === null || typeof payload.repeatEvery === 'number' ? payload.repeatEvery : undefined,
+      // A caller may name the working directory. The store enforces one task
+      // per directory and reuses an open owner instead of creating a second.
+      directory: typeof payload.directory === 'string' ? payload.directory : undefined,
+      // An explicit assignment is the user's assertion and wins over scoring.
+      departmentId: typeof payload.departmentId === 'string' ? payload.departmentId : undefined,
+      brief: typeof payload.brief === 'string' ? payload.brief : undefined,
+      labels: Array.isArray(payload.labels) ? payload.labels : undefined,
     })
     if (result.ok) changed()
     return result
@@ -98,6 +105,8 @@ export function registerTaskHandlers(send: Send): void {
       // `undefined` leaves the interval alone; `null` (or an invalid number)
       // clears it. The store owns the "re-state with repeat" semantics.
       repeatEvery: payload.repeatEvery === null || typeof payload.repeatEvery === 'number' ? payload.repeatEvery : undefined,
+      brief: typeof payload.brief === 'string' ? payload.brief : undefined,
+      labels: Array.isArray(payload.labels) ? payload.labels : undefined,
     })
     if (result.ok) changed()
     return result
@@ -206,8 +215,8 @@ export function registerTaskHandlers(send: Send): void {
   // status are deliberately not touched. The optional third argument is the
   // attribution (`'user' | 'suggestion' | 'auto'`); the store validates it and
   // defaults to `'user'`, so an older caller that omits it is unchanged.
-  safeHandle('tasks:route', (_event, id: unknown, departmentId: unknown, routedBy: unknown) => {
-    const options: RouteTaskOptions = { routedBy }
+  safeHandle('tasks:route', (_event, id: unknown, departmentId: unknown, routedBy: unknown, reason: unknown) => {
+    const options: RouteTaskOptions = { routedBy, reason }
     const result = routeTask(id, departmentId === undefined ? null : departmentId, options)
     if (result.ok) changed()
     return result

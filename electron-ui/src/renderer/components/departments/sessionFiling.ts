@@ -11,8 +11,7 @@
 //   filing → deleted node       'removed'  remembered, but filed nowhere live
 //   task → routed department    'task'     the task owns the conversation
 //   task → no routed department 'none'     the task is unassigned
-//   no task → folder            'folder'   the legacy directory join
-//   no task → no match          'none'     not in the org
+//   no task and no filing       'none'     not in the org
 //
 // A filing that points at a deleted node does NOT fall back to the task or the
 // folder. That fallback would quietly re-file the conversation under a node
@@ -30,12 +29,6 @@
 
 import type { Department, FilingMap, SessionFiling } from '../../store/departmentStore'
 import type { TaskRecordData } from '../../../preload'
-import {
-  deptByNormDir,
-  deptBySlug,
-  findDeptForSession,
-  type SessionDirFields,
-} from './deptUtils'
 
 /** The task fields that attribute a conversation. */
 export type TaskAttributionRecord = Pick<TaskRecordData, 'id' | 'departmentId' | 'sessions'>
@@ -72,25 +65,18 @@ export function buildTaskSessionIndex(
 /** The indexes a resolver needs. Build once per session list, not per row. */
 export interface DeptLookup {
   byId: Map<string, Department>
-  /** Concrete maps because the folder join reads them in a per-session loop. */
-  bySlug: Map<string, Department>
-  byNormDir: Map<string, Department>
-  homeDir?: string
   /** Conversations owned by a task, and the department that task is routed to. */
   taskBySession: TaskSessionIndex
 }
 
 export function buildDeptLookup(
   departments: ReadonlyArray<Department>,
-  homeDir?: string,
+  _homeDir?: string,
   tasks?: ReadonlyArray<TaskAttributionRecord>,
 ): DeptLookup {
   const list = [...departments]
   return {
     byId: new Map(list.map(dept => [dept.id, dept])),
-    bySlug: deptBySlug(list),
-    byNormDir: deptByNormDir(list, homeDir),
-    homeDir,
     taskBySession: buildTaskSessionIndex(tasks),
   }
 }
@@ -114,7 +100,7 @@ export type DeptResolution =
  * allowed to fall through to the legacy directory join.
  */
 export function resolveDeptForSession(
-  session: SessionDirFields & { sessionId: string },
+  session: { sessionId: string },
   lookup: DeptLookup,
   filings?: Readonly<FilingMap>,
 ): DeptResolution {
@@ -128,7 +114,7 @@ export function resolveDeptForSession(
   const task = lookup.taskBySession.get(session.sessionId)
   if (task) {
     // A task is the attribution now. An unassigned task or a task routed to a
-    // deleted node owns no live department; the folder is deliberately not used
+    // deleted node owns no live department; a folder is deliberately not used
     // as a substitute.
     const dept = task.departmentId ? lookup.byId.get(task.departmentId) : undefined
     return dept
@@ -136,15 +122,14 @@ export function resolveDeptForSession(
       : { source: 'none', dept: null, filing: null }
   }
 
-  const dept = findDeptForSession(session, lookup.bySlug, lookup.byNormDir, lookup.homeDir)
-  return dept
-    ? { source: 'folder', dept, filing: null }
-    : { source: 'none', dept: null, filing: null }
+  // No task and no filing: the conversation is unowned. The directory it ran
+  // in is not evidence of a department.
+  return { source: 'none', dept: null, filing: null }
 }
 
 /** The live node this session is filed under, or null. */
 export function resolvedDept(
-  session: SessionDirFields & { sessionId: string },
+  session: { sessionId: string },
   lookup: DeptLookup,
   filings?: Readonly<FilingMap>,
 ): Department | null {

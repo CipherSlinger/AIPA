@@ -495,11 +495,20 @@ module.exports = function initPetSurface(ctx) {
    * `openPetSurface` re-validates it against both registries — and the asking
    * window stays open, because opening a plugin is not a hand-off.
    */
-  const handleOpenSurface = (event, id) => {
+  const handleOpenSurface = (event, payload) => {
     const found = surfaceForSender(event);
     if (!found) return;
-    if (typeof id !== "string" || !id) return;
-    if (typeof ctx.openSurface === "function") ctx.openSurface(id);
+    // A bare id (Plugin Center) or `{ id, directive }` (the org panel opening a
+    // task). Main's surface router still validates the id against its registry.
+    const id = typeof payload === "string"
+      ? payload
+      : (payload && typeof payload === "object" && typeof payload.id === "string" ? payload.id : "");
+    if (!id) return;
+    const directive = payload && typeof payload === "object" && payload.directive &&
+      typeof payload.directive === "object" && !Array.isArray(payload.directive)
+      ? payload.directive
+      : null;
+    if (typeof ctx.openSurface === "function") ctx.openSurface(id, directive);
   };
 
   ipcMain.on("pet-surface-ready", handleReady);

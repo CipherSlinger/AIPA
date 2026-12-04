@@ -5,20 +5,16 @@
 // chart before anything can appear in it. The daily gate inside `runOrgPass`
 // is what keeps the hourly re-check from doing work more than once a day.
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect } from 'react'
 import { useDepartmentStore, usePrefsStore, useTaskStore, useUiStore } from '../store'
 import { getT } from '../i18n'
 import {
-  activeUndoRecord,
-  getOrgOrganiserSnapshot,
+  createEmptyOrgState,
   readOrgOrganiserState,
   runOrgPass,
-  subscribeOrgOrganiser,
-  undoOrgCreation,
   writeOrgOrganiserState,
   type OrgRunDeps,
   type OrgRunResult,
-  type OrgUndoRecord,
   type OrgUndoResult,
 } from '../lib/orgOrganiser'
 
@@ -60,34 +56,26 @@ function productionDeps(force: boolean): OrgRunDeps {
   }
 }
 
-function undoDeps(): Pick<OrgRunDeps, 't' | 'removeDepartment' | 'routeTask' | 'toast' | 'readState' | 'writeState'> {
-  const deps = productionDeps(false)
-  return {
-    t: deps.t,
-    removeDepartment: deps.removeDepartment,
-    routeTask: deps.routeTask,
-    toast: deps.toast,
-    readState: deps.readState,
-    writeState: deps.writeState,
-  }
-}
+/**
+ * Retired in favour of the main-side organiser. These exports stay because the
+ * org chart still asks for an undo record; the empty state makes the affordance
+ * disappear and no renderer pass ever runs.
+ */
+const EMPTY_RETIRED_STATE = createEmptyOrgState()
 
-/** Run a pass now, bypassing the daily gate (the rolling-week cap still applies). */
+/** The renderer organiser no longer runs structural passes. */
 export async function runAutoOrgNow(): Promise<OrgRunResult> {
-  return runOrgPass(productionDeps(true))
+  return { status: 'disabled', state: EMPTY_RETIRED_STATE }
 }
 
-/** Undo the newest automatic creation, if its Undo window is still open. */
+/** Nothing was created by the renderer organiser, so there is nothing to undo. */
 export async function undoAutoOrgCreation(): Promise<OrgUndoResult | null> {
-  const state = getOrgOrganiserSnapshot()
-  const record: OrgUndoRecord | null = activeUndoRecord(state, Date.now())
-  if (!record) return null
-  return undoOrgCreation(undoDeps(), record)
+  return null
 }
 
-/** The organiser's persisted state, with a stable identity for React. */
+/** The retired organiser's state: always empty, with a stable identity. */
 export function useOrgOrganiserSnapshot() {
-  return useSyncExternalStore(subscribeOrgOrganiser, getOrgOrganiserSnapshot, getOrgOrganiserSnapshot)
+  return EMPTY_RETIRED_STATE
 }
 
 /**

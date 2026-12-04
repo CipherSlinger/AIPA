@@ -86,6 +86,13 @@
       active: "Active",
       readOnly: "Done and due day · read-only otherwise",
       detailReadOnly: "Read-only · open a conversation above to continue.",
+      departmentTitle: "DEPARTMENT",
+      departmentNone: "Inbox (unassigned)",
+      departmentInbox: "Inbox",
+      departmentReason: "Filed because: {reason}",
+      departmentNoReason: "No filing reason recorded",
+      departmentChanged: "Task moved to {name}",
+      departmentChangeFailed: "The task could not be reassigned",
       emptyDesk: "Nothing on your desk",
       emptyDeskSub: "Captured and dispatched tasks land here.",
       emptyArchived: "Nothing archived",
@@ -203,6 +210,13 @@
       active: "进行中",
       readOnly: "完成和截止日 · 其余只读",
       detailReadOnly: "只读 · 在上方打开对话继续。",
+      departmentTitle: "部门",
+      departmentNone: "收件箱（未分配）",
+      departmentInbox: "收件箱",
+      departmentReason: "归档原因：{reason}",
+      departmentNoReason: "没有记录归档原因",
+      departmentChanged: "任务已移到 {name}",
+      departmentChangeFailed: "无法重新分配任务",
       emptyDesk: "桌面上没有任务",
       emptyDeskSub: "记下的和派发的任务会出现在这里。",
       emptyArchived: "没有归档任务",
@@ -320,6 +334,13 @@
       active: "진행 중",
       readOnly: "완료 및 마감일 · 그 외에는 읽기 전용",
       detailReadOnly: "읽기 전용 · 위에서 대화를 열어 계속하세요.",
+      departmentTitle: "부서",
+      departmentNone: "받은편지함 (미배정)",
+      departmentInbox: "받은편지함",
+      departmentReason: "분류 이유: {reason}",
+      departmentNoReason: "분류 이유가 기록되지 않았습니다",
+      departmentChanged: "작업을 {name}(으)로 옮겼습니다",
+      departmentChangeFailed: "작업을 다시 배정하지 못했습니다",
       emptyDesk: "책상에 작업이 없습니다",
       emptyDeskSub: "기록하거나 배정한 작업이 여기에 표시됩니다.",
       emptyArchived: "보관된 작업이 없습니다",
@@ -459,6 +480,8 @@
     var state = {
       tasks: [],
       usage: {},
+      departments: [],
+      departmentById: Object.create(null),
       query: "",
       archived: false,
       selectedId: "",
@@ -540,6 +563,9 @@
         status: status,
         dueOn: typeof raw.dueOn === "string" ? raw.dueOn : "",
         departmentId: typeof raw.departmentId === "string" ? raw.departmentId : "",
+        routingReason: typeof raw.routingReason === "string" ? raw.routingReason : "",
+        brief: typeof raw.brief === "string" ? raw.brief : "",
+        labels: asArray(raw.labels).filter(function (label) { return typeof label === "string" && label; }),
         materials: asArray(raw.materials).filter(function (m) {
           return m && typeof m === "object" && typeof m.name === "string";
         }),
@@ -569,11 +595,32 @@
       }
       return map;
     }
+    function normalizeDepartment(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      if (typeof raw.id !== "string" || !raw.id) return null;
+      return {
+        id: raw.id,
+        name: typeof raw.name === "string" && raw.name ? raw.name : raw.id,
+      };
+    }
+
     function adopt(payload) {
       var data = payload && typeof payload === "object" ? payload : {};
       var tasks = asArray(data.tasks).map(normalizeTask).filter(function (task) { return task !== null; });
       state.tasks = tasks;
       state.usage = normalizeUsage(data.usage);
+      state.departments = asArray(data.departments)
+        .map(normalizeDepartment)
+        .filter(function (department) { return department !== null; });
+      state.departmentById = Object.create(null);
+      for (var i = 0; i < state.departments.length; i++) {
+        state.departmentById[state.departments[i].id] = state.departments[i];
+      }
+    }
+
+    function departmentName(id) {
+      var department = id ? state.departmentById[id] : null;
+      return department ? department.name : "";
     }
 
     // ── Dates and numbers ────────────────────────────────────────────────────
@@ -1016,6 +1063,15 @@
           : fmt(copy.conversations, { n: task.sessions.length });
         meta.appendChild(chats);
       }
+      var ownerName = departmentName(task.departmentId);
+      if (ownerName) {
+        appendSep(meta);
+        var owner = document.createElement("span");
+        owner.className = "dept-chip";
+        owner.textContent = ownerName;
+        if (task.routingReason) owner.title = fmt(copy.departmentReason, { reason: task.routingReason });
+        meta.appendChild(owner);
+      }
       if (task.updatedAt) {
         appendSep(meta);
         var age = document.createElement("span");
@@ -1235,6 +1291,65 @@
         meta.appendChild(updated);
       }
       detailEl.appendChild(meta);
+
+      // ── Department + filing reason ───────────────────────────────────────
+      // The department is attribution, not a folder. A manual choice here
+      // always outranks the organiser's expertise score.
+      var deptSection = section(copy.departmentTitle);
+      var deptRow = document.createElement("div");
+      deptRow.className = "dept-row";
+      var deptSelect = document.createElement("select");
+      deptSelect.className = "dept-select";
+      deptSelect.setAttribute("aria-label", copy.departmentTitle);
+      var inboxOption = document.createElement("option");
+      inboxOption.value = "";
+      inboxOption.textContent = copy.departmentInbox;
+      deptSelect.appendChild(inboxOption);
+      for (var d = 0; d < state.departments.length; d++) {
+        var department = state.departments[d];
+        var option = document.createElement("option");
+        option.value = department.id;
+        option.textContent = department.name;
+        deptSelect.appendChild(option);
+      }
+      deptSelect.value = task.departmentId || "";
+      var canRoute = !!(api && typeof api.route === "function");
+      deptSelect.disabled = !canRoute || task.status === "archived";
+      deptRow.appendChild(deptSelect);
+      deptSection.appendChild(deptRow);
+
+      var reasonLine = document.createElement("p");
+      reasonLine.className = task.routingReason ? "dept-reason" : "dept-reason quiet";
+      reasonLine.textContent = task.routingReason
+        ? fmt(copy.departmentReason, { reason: task.routingReason })
+        : copy.departmentNoReason;
+      deptSection.appendChild(reasonLine);
+
+      if (canRoute) {
+        deptSelect.addEventListener("change", function (event) {
+          event.preventDefault();
+          var target = deptSelect.value || null;
+          var label = target ? departmentName(target) : copy.departmentInbox;
+          deptSelect.disabled = true;
+          Promise.resolve(api.route(task.id, target, target ? "Assigned by user" : "Cleared by user"))
+            .then(function (result) {
+              deptSelect.disabled = false;
+              if (result && result.ok) {
+                showStatus(fmt(copy.departmentChanged, { name: label }), false);
+                reload(true);
+              } else {
+                showStatus((result && result.error) || copy.departmentChangeFailed, true);
+                deptSelect.value = task.departmentId || "";
+              }
+            })
+            .catch(function () {
+              deptSelect.disabled = false;
+              showStatus(copy.departmentChangeFailed, true);
+              deptSelect.value = task.departmentId || "";
+            });
+        });
+      }
+      detailEl.appendChild(deptSection);
 
       if (task.missing) {
         var missing = document.createElement("p");

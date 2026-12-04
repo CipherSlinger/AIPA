@@ -28,6 +28,15 @@ export interface DeptHandbookSyncEntry {
   id: string
   name: string
   handbook: string
+  /** Newest-first completion log; main bounds it again on the way in. */
+  experience?: Array<{
+    id?: string
+    taskId?: string
+    taskTitle?: string
+    summary: string
+    lessons?: string
+    createdAt?: number
+  }>
 }
 
 /**
@@ -62,10 +71,24 @@ export function handbookSyncEntries(
 
 function describe(node: Department, id: string, locale: UiLocale): DeptHandbookSyncEntry {
   const name = deptDisplayName(node, locale)
+  const experience = Array.isArray(node.experience)
+    ? node.experience
+        .filter(entry => entry && typeof entry.summary === 'string' && entry.summary.trim())
+        .slice(0, 20)
+        .map(entry => ({
+          ...(typeof entry.id === 'string' ? { id: entry.id } : {}),
+          ...(typeof entry.taskId === 'string' ? { taskId: entry.taskId } : {}),
+          ...(typeof entry.taskTitle === 'string' ? { taskTitle: entry.taskTitle } : {}),
+          summary: entry.summary,
+          ...(typeof entry.lessons === 'string' ? { lessons: entry.lessons } : {}),
+          ...(typeof entry.createdAt === 'number' ? { createdAt: entry.createdAt } : {}),
+        }))
+    : []
   return {
     id,
     name: typeof name === 'string' && name.trim() ? name : id,
     handbook: typeof node.handbook === 'string' ? node.handbook : '',
+    ...(experience.length ? { experience } : {}),
   }
 }
 

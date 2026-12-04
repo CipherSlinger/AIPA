@@ -164,6 +164,12 @@ export interface TaskRecordData {
   /** Attribution only; the task's folder is still its working directory. */
   departmentId: string | null
   routedBy: 'user' | 'suggestion' | 'auto' | null
+  /** Why that department was chosen, in one line. */
+  routingReason?: string
+  /** A short description used by filing and the experience summary. */
+  brief?: string
+  /** Explicit kind labels, used by filing and the experience summary. */
+  labels?: string[]
   /** Local calendar day work is owed (`YYYY-MM-DD`); absent means none. */
   dueOn?: string
   /** How often the task repeats. Absent means a one-off. */
@@ -190,6 +196,8 @@ export interface TaskMutationData {
    * instead of marking it done; `previousDueOn` lets Undo restore the day.
    */
   repeated?: { previousDueOn?: string; nextDueOn: string }
+  /** A create named an open task's directory; that task is returned instead. */
+  reused?: true
 }
 
 export interface TaskSessionLinkData {
@@ -2696,6 +2704,12 @@ const electronAPI = {
     repeat?: TaskRepeatData | null
     /** Interval for the cadence; `null`/absent means N = 1. */
     repeatEvery?: number | null
+    /** The task's working directory; one directory = one open task. */
+    directory?: string
+    /** Explicit assignment, which wins over expertise-based filing. */
+    departmentId?: string
+    brief?: string
+    labels?: string[]
   }) =>
     ipcRenderer.invoke('tasks:create', input) as Promise<TaskMutationData>,
   tasksUpdate: (id: string, patch: {
@@ -2709,6 +2723,8 @@ const electronAPI = {
      * Alone, it changes only the interval of a repeating task. `null` clears it.
      */
     repeatEvery?: number | null
+    brief?: string
+    labels?: string[]
   }) =>
     ipcRenderer.invoke('tasks:update', id, patch) as Promise<TaskMutationData>,
   tasksArchive: (id: string) =>
@@ -2749,8 +2765,9 @@ const electronAPI = {
     id: string,
     departmentId: string | null,
     routedBy?: TaskRecordData['routedBy'],
+    reason?: string,
   ) =>
-    ipcRenderer.invoke('tasks:route', id, departmentId, routedBy) as Promise<TaskMutationData>,
+    ipcRenderer.invoke('tasks:route', id, departmentId, routedBy, reason) as Promise<TaskMutationData>,
   // Turn a remembered automation run into a task whose material is the run's
   // own transcript output. Idempotent: a second save reopens the same task.
   tasksSaveAutomationRun: (input: TaskSaveAutomationRunData) =>

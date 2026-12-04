@@ -7,7 +7,6 @@ import { useTerminalStore } from './store/terminalStore'
 import { useAppShortcuts } from './hooks/useAppShortcuts'
 import { useAppEventBridge } from './hooks/useAppEventBridge'
 import { useContextHealth } from './hooks/useContextHealth'
-import { useOrgOrganiser } from './hooks/useOrgOrganiser'
 import { cancelDeptBudgetSync, scheduleDeptBudgetSync } from './components/departments/deptBudgetSync'
 import { cancelDeptHandbookSync, scheduleDeptHandbookSync } from './components/departments/deptHandbookSync'
 import { populateDefaultPresetsIfEmpty } from './utils/presetPopulator'
@@ -53,10 +52,9 @@ export default function App() {
   const toasts = useUiStore(s => s.toasts)
   const removeToast = useUiStore(s => s.removeToast)
   const t = useT()
-  // The org grows from the tasks the user assigns. Mounted at the app root so
-  // it also runs when the user never opens the department page; it waits for
-  // the task list to settle and for the first paint to finish.
-  useOrgOrganiser()
+  // Structural changes are made by the main-process organiser now. The
+  // renderer's old directory/title pass is deliberately not mounted: two
+  // authorities would eventually fight over the same tree.
   // The handbook snapshot carries the *display* name, so it is written per
   // interface language; a language switch re-syncs even when the tree is
   // otherwise unchanged.

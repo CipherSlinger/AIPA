@@ -57,9 +57,12 @@ contextBridge.exposeInMainWorld("petSurfaceAPI", {
   // Ask main for another surface without closing this one. The Plugin Center
   // uses it for its Open rows. Main validates the id against its own surface
   // registry and the nav-plugin scan, so this is a request, not a route.
-  openSurface: (id) => {
+  openSurface: (id, directive) => {
     if (typeof id !== "string" || !id || id.length > 140) return false;
-    ipcRenderer.send("pet-surface-open-surface", id);
+    ipcRenderer.send("pet-surface-open-surface", {
+      id: id,
+      directive: directive && typeof directive === "object" ? directive : null,
+    });
     return true;
   },
 });
@@ -264,8 +267,20 @@ contextBridge.exposeInMainWorld("taskCaptureAPI", {
 // the usage ledger, the brief's three reversible row actions, the brief's
 // open hand-offs, the menu's `session:<id>` action and `tasks:reveal`.
 function loadTasksPanel() {
-  return Promise.resolve(ipcRenderer.invoke("tasks:list")).then(function (tasks) {
+  return Promise.all([
+    ipcRenderer.invoke("tasks:list"),
+    ipcRenderer.invoke("org:load").catch(function () { return null; }),
+  ]).then(function (answer) {
+    var tasks = answer[0];
     var list = Array.isArray(tasks) ? tasks : [];
+    var org = answer[1] && typeof answer[1] === "object" ? answer[1] : null;
+    var departments = org && org.document && Array.isArray(org.document.departments)
+      ? org.document.departments.map(function (node) {
+          return node && typeof node === "object"
+            ? { id: node.id, name: typeof node.name === "string" ? node.name : "" }
+            : null;
+        }).filter(function (node) { return node && typeof node.id === "string" && node.id; })
+      : [];
     var ids = [];
     for (var i = 0; i < list.length; i++) {
       var sessions = list[i] && Array.isArray(list[i].sessions) ? list[i].sessions : [];
@@ -274,16 +289,16 @@ function loadTasksPanel() {
         if (typeof id === "string" && id && ids.indexOf(id) === -1 && ids.length < 200) ids.push(id);
       }
     }
-    if (!ids.length) return { tasks: list, usage: [] };
+    if (!ids.length) return { tasks: list, usage: [], departments: departments };
     return Promise.resolve(ipcRenderer.invoke("usage:getForSessions", ids))
       .then(function (usage) {
-        return { tasks: list, usage: Array.isArray(usage) ? usage : [] };
+        return { tasks: list, usage: Array.isArray(usage) ? usage : [], departments: departments };
       })
       .catch(function () {
-        return { tasks: list, usage: [] };
+        return { tasks: list, usage: [], departments: departments };
       });
   }).catch(function () {
-    return { tasks: [], usage: [] };
+    return { tasks: [], usage: [], departments: [] };
   });
 }
 
@@ -308,6 +323,15 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
     return true;
   },
   reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
+  // Reassign a task's department by hand. `null` clears it; the reason is the
+  // user's assertion, so it overrides any organiser filing.
+  route: (taskId, departmentId, reason) => {
+    var id = typeof taskId === "string" ? taskId : "";
+    if (!id) return Promise.resolve({ ok: false, error: "invalid_id" });
+    var target = typeof departmentId === "string" && departmentId ? departmentId : null;
+    var why = typeof reason === "string" && reason ? reason.slice(0, 300) : null;
+    return ipcRenderer.invoke("tasks:route", id, target, "user", why);
+  },
 });
 
 // History. The same `session:list` read and `session:<id>` hand-off as the
@@ -1465,6 +1489,19 @@ contextBridge.exposeInMainWorld("orgPanelAPI", {
       return Promise.resolve({ ok: false, error: "invalid_id" });
     }
     return ipcRenderer.invoke("org:setActive", id);
+  },
+  // The main-side self-organising pass: its last rationale, a manual run and
+  // the one Undo. Main remains the only structural writer.
+  organiserStatus: () => ipcRenderer.invoke("org:organiserStatus"),
+  organiserRun: () => ipcRenderer.invoke("org:organiserRun"),
+  organiserUndo: () => ipcRenderer.invoke("org:organiserUndo"),
+  // Open the Tasks surface at one task. The directive travels with the surface
+  // request; main validates the id and the panel applies `taskId` on mount.
+  openTask: (taskId) => {
+    var id = typeof taskId === "string" ? taskId.trim() : "";
+    if (!id) return false;
+    ipcRenderer.send("pet-surface-open-surface", { id: "tasks", directive: { taskId: id } });
+    return true;
   },
 });
 

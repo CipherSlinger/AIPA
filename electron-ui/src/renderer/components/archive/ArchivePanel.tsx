@@ -511,7 +511,10 @@ export default function ArchivePanel() {
           return
         }
       }
-      await openSessionCore(record.session, record.dept?.directory ?? '', 'archive')
+      // A department no longer owns a folder; only a task's own directory is
+      // a working directory. The archive opens unlinked sessions where the
+      // user's working dir points.
+      await openSessionCore(record.session, '', 'archive')
     } finally {
       setOpening(null)
     }

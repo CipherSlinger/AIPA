@@ -40,6 +40,7 @@ import {
   syncDeptHandbookSnapshot,
 } from '../automation/dept-handbook-store'
 import { syncAutomationDeptBudgets } from '../automation/scheduler'
+import { registerOrgOrganiserRuntime } from '../org/org-organiser-runtime'
 import { purgeTrashedJobs } from '../trash/job-trash'
 import { purgeTrashedSessions } from '../trash/session-trash'
 import { purgeTrashedSkills } from '../trash/skill-trash'
@@ -421,6 +422,8 @@ interface HandbookSyncEntry {
   id: string
   name: string
   handbook: string
+  /** The completion log; main bounds it again on the way in. */
+  experience?: unknown[]
 }
 
 /** Same node order and duplicate rule as `handbookSyncEntries` in the renderer. */
@@ -439,6 +442,7 @@ function orgHandbookEntries(
       id,
       name: departmentDisplayName(node, locale),
       handbook: typeof node.handbook === 'string' ? node.handbook : '',
+      experience: Array.isArray(node.experience) ? node.experience : [],
     }
     const existing = indexById.get(id)
     if (existing !== undefined) entries[existing] = entry
@@ -628,6 +632,7 @@ export function runMainStartupTasks(): void {
     ['main-owned trash purges', () => purgeMainOwnedTrash(now)],
     ['onboarding flag', markOnboardingDoneWhenKeyExists],
     ['department handbook snapshot', syncHandbookFromOrgStore],
+    ['org organiser runtime', registerOrgOrganiserRuntime],
   ]
 
   for (const [name, step] of steps) {

@@ -29,6 +29,9 @@ import { getPref } from '../config/config-manager'
 import { preserveCorruptFile } from '../utils/corrupt-file'
 import { createLogger } from '../utils/logger'
 import { getAllowedFsRoots, isPathInside, safePath } from '../utils/validate'
+import { readOrgStore } from '../org/org-store'
+import { matchTaskToDepartment } from '../org/task-filing'
+import { captureTaskExperience, notifyTaskCompleted } from '../org/experience'
 import { localTodayDay, nextOccurrenceDay, normalizeRepeat, normalizeRepeatEvery } from './task-repeat'
 import type { TaskRepeat } from './task-repeat'
 
@@ -131,6 +134,19 @@ export interface TaskRecord {
   /** How `departmentId` was chosen. Null until the task is filed. */
   routedBy: TaskRoutedBy | null
   /**
+   * Why the department was chosen, in one bounded line. Manual filing says so;
+   * automatic filing names the expertise or task-history evidence. Absent on
+   * legacy records and on unassigned tasks.
+   */
+  routingReason?: string
+  /**
+   * A short description of the task, used by filing and by the experience
+   * summary. Not required; a captured title-only task stays valid.
+   */
+  brief?: string
+  /** Explicit labels ("kinds") for a task, used by filing and experience. */
+  labels?: string[]
+  /**
    * The local calendar day work is owed, `YYYY-MM-DD`, never a timestamp. A
    * deadline is a day, not an instant: the string compares correctly
    * lexicographically and needs no timezone or DST arithmetic. Old records
@@ -180,6 +196,12 @@ export type TaskMutation =
        * (absent when the task had no due day), so Undo can put the day back.
        */
       repeated?: { previousDueOn?: string; nextDueOn: string }
+      /**
+       * A create request named a directory that an open task already owns, so
+       * the open task is returned instead of a second task. `task` is that
+       * existing record.
+       */
+      reused?: true
     }
   | TaskFailure
 export type TaskDeleteResult =
@@ -213,6 +235,14 @@ export const MAX_TEXT_MATERIAL_BYTES = 2 * 1024 * 1024
  * string, so this cap is enforced here, not by the caller.
  */
 export const MAX_STATUS_NOTE_CHARS = 200
+
+/** A task brief is a sentence or two, not a document. */
+export const MAX_TASK_BRIEF_CHARS = 2000
+/** Labels are short kind names, like a department's expertise chips. */
+export const MAX_TASK_LABELS = 12
+export const MAX_TASK_LABEL_CHARS = 40
+/** One line explaining a filing choice. */
+export const MAX_ROUTING_REASON_CHARS = 300
 
 /**
  * How much of a legacy folder one import may copy.
@@ -597,6 +627,24 @@ function normalizeSessions(raw: unknown): TaskSessionRef[] {
   return sessions
 }
 
+/** Trim, de-duplicate and bound a task's labels. */
+export function normalizeLabels(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const label = item.trim().slice(0, MAX_TASK_LABEL_CHARS).trim()
+    if (!label) continue
+    const key = label.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(label)
+    if (out.length >= MAX_TASK_LABELS) break
+  }
+  return out
+}
+
 /**
  * The single validator for a persisted task. Exported so a future importer or
  * trash reader uses exactly the same whitelist as the live store.
@@ -620,6 +668,16 @@ export function normalizeTask(raw: unknown): TaskRecord | null {
   const repeat = readRepeat(task.repeat)
   const repeatEvery = readRepeatEvery(task.repeatEvery, repeat)
 
+  const brief = typeof task.brief === 'string' && task.brief.trim()
+    ? task.brief.trim().slice(0, MAX_TASK_BRIEF_CHARS)
+    : undefined
+  const labels = Array.isArray(task.labels)
+    ? normalizeLabels(task.labels)
+    : []
+  const routingReason = typeof task.routingReason === 'string' && task.routingReason.trim()
+    ? task.routingReason.trim().slice(0, MAX_ROUTING_REASON_CHARS)
+    : undefined
+
   return {
     schemaVersion: TASK_SCHEMA_VERSION,
     id,
@@ -629,6 +687,9 @@ export function normalizeTask(raw: unknown): TaskRecord | null {
     status: isStatus(task.status) ? task.status : 'inbox',
     departmentId: nonEmptyString(task.departmentId),
     routedBy: isRoutedBy(task.routedBy) ? task.routedBy : null,
+    ...(routingReason ? { routingReason } : {}),
+    ...(brief ? { brief } : {}),
+    ...(labels.length ? { labels } : {}),
     ...(dueOn ? { dueOn } : {}),
     ...(repeat ? { repeat } : {}),
     ...(repeatEvery ? { repeatEvery } : {}),
@@ -842,12 +903,114 @@ function repeatDetail(repeat: TaskRepeat | null | undefined, every: number | und
   return every && every > 1 ? `${repeat} x${every}` : repeat
 }
 
+/** A stable comparison key for one task directory. Windows is case-insensitive. */
+function directoryKey(directory: string): string {
+  const normalized = path.normalize(path.resolve(directory))
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+}
+
+/** "Open" means the directory may still be the task's active workspace. */
+export function isOpenTask(task: Pick<TaskRecord, 'status'>): boolean {
+  return task.status !== 'done' && task.status !== 'archived'
+}
+
+/** The open task that already owns `directory`, if any. */
+export function findOpenTaskByDirectory(tasks: readonly TaskRecord[], directory: string): TaskRecord | null {
+  const key = directoryKey(directory)
+  return tasks.find(task => isOpenTask(task) && directoryKey(task.directory) === key) ?? null
+}
+
+/**
+ * Keep a previous task's mirror when its closed folder is reused.
+ *
+ * A closed task's `task.json` names the old id; the new task must own the
+ * folder, so the old mirror is renamed to a sidecar instead of overwritten. It
+ * stays on disk for recovery and the old record remains readable.
+ */
+function preservePreviousMirror(directory: string, nextId: string): void {
+  const mirror = path.join(directory, 'task.json')
+  try {
+    if (!fs.existsSync(mirror)) return
+    const parsed = JSON.parse(fs.readFileSync(mirror, 'utf-8')) as Record<string, unknown>
+    const previousId = typeof parsed.id === 'string' ? parsed.id : ''
+    if (previousId === nextId) return
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    fs.renameSync(mirror, path.join(directory, `task.json.released-${previousId || 'unknown'}-${stamp}`))
+  } catch (err) {
+    log.warn('Could not preserve the previous task mirror before reusing its folder:', err)
+  }
+}
+
+/**
+ * Auto-file a task by what it is about. Manual/explicit filing never reaches
+ * this function. Departments come from the main org store; an empty tree simply
+ * leaves the task in the inbox.
+ */
+function fileTaskByExpertise(record: TaskRecord, tasks: readonly TaskRecord[]): TaskRecord {
+  let departments: ReadonlyArray<Record<string, unknown>> = []
+  try {
+    departments = readOrgStore().document.departments
+  } catch {
+    return record
+  }
+  if (departments.length === 0) return record
+  const match = matchTaskToDepartment(
+    {
+      title: record.title,
+      brief: record.brief,
+      labels: record.labels,
+      materialNames: record.materials.map(material => material.name),
+    },
+    departments as never,
+    tasks
+      .filter(task => task.id !== record.id)
+      .map(task => ({
+        id: task.id,
+        departmentId: task.departmentId,
+        title: task.title,
+        brief: task.brief,
+        labels: task.labels,
+      })),
+  )
+  if (!match) return record
+  if (record.departmentId === match.departmentId && record.routedBy === 'auto' && record.routingReason === match.reason) {
+    return record
+  }
+  return {
+    ...record,
+    departmentId: match.departmentId,
+    routedBy: 'auto',
+    routingReason: match.reason,
+    history: [...record.history, {
+      at: Date.now(),
+      kind: record.departmentId ? 'reassigned' : 'routed',
+      detail: `${match.departmentId} | ${match.reason}`,
+    }],
+    updatedAt: Date.now(),
+  }
+}
+
+/**
+ * Create a task.
+ *
+ * A working directory now belongs to one task. When a caller names a
+ * `directory` (a user-chosen workspace), an open task already owning it is
+ * returned with `reused: true` instead of creating a second record. A closed
+ * task (`done` or `archived`) frees the directory: its `task.json` mirror is
+ * kept as a `task.json.released-…` sidecar and the new task takes ownership.
+ * Without a `directory`, a unique folder under `~/AIPA/Tasks` is generated as
+ * before, so the same invariant holds for captured tasks.
+ */
 export function createTask(input: {
   title?: unknown
   status?: unknown
   dueOn?: unknown
   repeat?: unknown
   repeatEvery?: unknown
+  directory?: unknown
+  departmentId?: unknown
+  brief?: unknown
+  labels?: unknown
 }): TaskMutation {
   const title = nonEmptyString(input?.title)
   if (!title) return failure('invalid_title', 'A task needs a title')
@@ -869,11 +1032,33 @@ export function createTask(input: {
   // value is dropped to N = 1, and a value with no cadence is dropped entirely.
   const repeatEvery = readRepeatEvery(input?.repeatEvery, repeat.value)
 
+  const brief = typeof input?.brief === 'string' && input.brief.trim()
+    ? input.brief.trim().slice(0, MAX_TASK_BRIEF_CHARS)
+    : undefined
+  const labels = normalizeLabels(input?.labels)
+
   const root = tasksRoot()
   const now = Date.now()
   const id = `task-${randomUUID()}`
   const slug = slugify(title)
-  const { directory } = uniqueDirectory(root, slug, id)
+
+  const store = readTaskStore()
+  let directory: string
+  let generatedDirectory = false
+  if (typeof input?.directory === 'string' && input.directory.trim()) {
+    const requested = input.directory.trim()
+    if (!path.isAbsolute(requested)) return failure('invalid_directory', 'The task folder must be an absolute path')
+    directory = path.normalize(path.resolve(requested))
+    const existing = findOpenTaskByDirectory(store.tasks, directory)
+    if (existing) return { ok: true, reused: true, task: taskView(existing) }
+    if (fs.existsSync(directory) && !fs.statSync(directory).isDirectory()) {
+      return failure('invalid_directory', 'That path is not a folder')
+    }
+    preservePreviousMirror(directory, id)
+  } else {
+    directory = uniqueDirectory(root, slug, id).directory
+    generatedDirectory = true
+  }
 
   try {
     fs.mkdirSync(path.join(directory, 'materials'), { recursive: true })
@@ -884,6 +1069,11 @@ export function createTask(input: {
     return failure('directory_failed', 'The task folder could not be created')
   }
 
+  const explicitDepartment = nonEmptyString(input?.departmentId)
+  if (explicitDepartment && explicitDepartment.length > 200) {
+    return failure('invalid_department', 'Unknown department')
+  }
+
   const record: TaskRecord = {
     schemaVersion: TASK_SCHEMA_VERSION,
     id,
@@ -891,8 +1081,11 @@ export function createTask(input: {
     slug,
     directory,
     status,
-    departmentId: null,
-    routedBy: null,
+    departmentId: explicitDepartment,
+    routedBy: explicitDepartment ? 'user' : null,
+    ...(explicitDepartment ? { routingReason: 'Assigned by user' } : {}),
+    ...(brief ? { brief } : {}),
+    ...(labels.length ? { labels } : {}),
     ...(due.value ? { dueOn: due.value } : {}),
     ...(repeat.value ? { repeat: repeat.value } : {}),
     ...(repeatEvery ? { repeatEvery } : {}),
@@ -906,25 +1099,30 @@ export function createTask(input: {
     updatedAt: now,
   }
 
+  const filed = explicitDepartment ? record : fileTaskByExpertise(record, store.tasks)
+
   try {
     // The mirror is written before the record: a store row whose folder is
     // missing is a state the UI must tolerate, but a folder with no row would
     // be invisible work. If either write fails, neither is kept.
-    writeJsonAtomic(path.join(directory, 'task.json'), record)
+    writeJsonAtomic(path.join(directory, 'task.json'), filed)
   } catch (err) {
-    log.warn('Could not write the task mirror; removing the new folder:', err)
-    try { fs.rmSync(directory, { recursive: true, force: true }) } catch { /* best effort */ }
+    log.warn('Could not write the task mirror:', err)
+    if (generatedDirectory) {
+      try { fs.rmSync(directory, { recursive: true, force: true }) } catch { /* best effort */ }
+    }
     return failure('write_failed', 'The task could not be written to disk')
   }
 
-  const store = readTaskStore()
-  store.tasks.unshift(record)
+  store.tasks.unshift(filed)
   if (!writeTaskStore(store)) {
-    try { fs.rmSync(directory, { recursive: true, force: true }) } catch { /* best effort */ }
+    if (generatedDirectory) {
+      try { fs.rmSync(directory, { recursive: true, force: true }) } catch { /* best effort */ }
+    }
     return failure('write_failed', 'The task could not be saved')
   }
 
-  return { ok: true, task: taskView(record) }
+  return { ok: true, task: taskView(filed) }
 }
 
 /**
@@ -942,7 +1140,16 @@ function normalizeStatusNote(value: unknown): string | null {
 
 export function updateTask(
   id: unknown,
-  patch: { title?: unknown; status?: unknown; note?: unknown; dueOn?: unknown; repeat?: unknown; repeatEvery?: unknown },
+  patch: {
+    title?: unknown
+    status?: unknown
+    note?: unknown
+    dueOn?: unknown
+    repeat?: unknown
+    repeatEvery?: unknown
+    brief?: unknown
+    labels?: unknown
+  },
 ): TaskMutation {
   if (typeof id !== 'string' || !id) return failure('invalid_id', 'Unknown task')
   const store = readTaskStore()
@@ -951,12 +1158,35 @@ export function updateTask(
 
   let next = current
   let repeated: { previousDueOn?: string; nextDueOn: string } | undefined
+  let textChanged = false
   if (patch?.title !== undefined) {
     const title = nonEmptyString(patch.title)
     if (!title) return failure('invalid_title', 'A task needs a title')
     if (title.length > 200) return failure('invalid_title', 'The title must be 200 characters or fewer')
     if (title !== current.title) {
       next = appendEvent({ ...next, title }, 'renamed', `${current.title} -> ${title}`)
+      textChanged = true
+    }
+  }
+  if (patch?.brief !== undefined) {
+    const brief = typeof patch.brief === 'string' ? patch.brief.trim() : ''
+    const bounded = brief ? brief.slice(0, MAX_TASK_BRIEF_CHARS) : ''
+    if (bounded !== (next.brief ?? '')) {
+      const updated: TaskRecord = { ...next }
+      if (bounded) updated.brief = bounded
+      else delete updated.brief
+      next = { ...updated, updatedAt: Date.now() }
+      textChanged = true
+    }
+  }
+  if (patch?.labels !== undefined) {
+    const labels = normalizeLabels(patch.labels)
+    if (labels.join('\u0000') !== (next.labels ?? []).join('\u0000')) {
+      const updated: TaskRecord = { ...next }
+      if (labels.length) updated.labels = labels
+      else delete updated.labels
+      next = { ...updated, updatedAt: Date.now() }
+      textChanged = true
     }
   }
   if (patch?.repeat !== undefined) {
@@ -997,6 +1227,7 @@ export function updateTask(
       }
     }
   }
+  let becameDone = false
   if (patch?.status !== undefined) {
     if (!isStatus(patch.status)) return failure('invalid_status', 'Unknown task status')
     if (patch.status !== next.status) {
@@ -1021,6 +1252,7 @@ export function updateTask(
         const note = normalizeStatusNote(patch?.note)
         const detail = `${next.status} -> ${patch.status}${note ? ` | ${note}` : ''}`
         next = appendEvent({ ...next, status: patch.status }, 'status_changed', detail)
+        if (patch.status === 'done') becameDone = true
       }
     }
   }
@@ -1038,11 +1270,31 @@ export function updateTask(
     }
   }
 
+  // A task's meaning can change while it is still unassigned or was filed by
+  // the organiser. Re-score those; a user/suggestion filing is never touched.
+  if (textChanged && (next.departmentId === null || next.routedBy === 'auto')) {
+    const filed = fileTaskByExpertise(next, store.tasks.filter(task => task.id !== next.id))
+    if (filed !== next) next = filed
+  }
+
   if (next === current) return { ok: true, task: taskView(current) }
 
   replaceTask(store, next)
   if (!writeTaskStore(store)) return failure('write_failed', 'The task could not be saved')
   writeTaskMirror(next)
+
+  // Experience capture is deliberately after the record write: a department's
+  // log must never be the reason a completion looks failed. Exactly one entry
+  // is appended per task; a repeated completion is a no-op.
+  if (becameDone) {
+    try {
+      captureTaskExperience(next)
+      notifyTaskCompleted(next)
+    } catch (err) {
+      log.warn('Could not record completion experience:', err)
+    }
+  }
+
   return { ok: true, task: taskView(next), ...(repeated ? { repeated } : {}) }
 }
 
@@ -1064,6 +1316,8 @@ export function updateTask(
  */
 export interface RouteTaskOptions {
   routedBy?: unknown
+  /** Why this department was chosen; bounded here, stored on the record. */
+  reason?: unknown
 }
 
 export function routeTask(id: unknown, departmentId: unknown, opts?: RouteTaskOptions | null): TaskMutation {
@@ -1080,15 +1334,25 @@ export function routeTask(id: unknown, departmentId: unknown, opts?: RouteTaskOp
   const store = readTaskStore()
   const current = store.tasks.find(task => task.id === id)
   if (!current) return failure('not_found', 'Unknown task')
-  if (current.departmentId === nextDepartmentId) return { ok: true, task: taskView(current) }
+  const reason = typeof opts?.reason === 'string' && opts.reason.trim()
+    ? opts.reason.trim().slice(0, MAX_ROUTING_REASON_CHARS)
+    : (nextDepartmentId ? 'Assigned by user' : undefined)
+  if (current.departmentId === nextDepartmentId && current.routingReason === reason) {
+    return { ok: true, task: taskView(current) }
+  }
 
-  const routedBy: TaskRoutedBy = isRoutedBy(opts?.routedBy) ? opts.routedBy : 'user'
+  // `null` is an explicit "no attribution" used by Undo; an omitted value keeps
+  // the historical default of a user filing.
+  const routedBy: TaskRoutedBy | null = opts?.routedBy === null
+    ? null
+    : isRoutedBy(opts?.routedBy) ? opts.routedBy : 'user'
   const kind: TaskEventKind = nextDepartmentId && !current.departmentId ? 'routed' : 'reassigned'
   const next = appendEvent({
     ...current,
     departmentId: nextDepartmentId,
     routedBy: nextDepartmentId ? routedBy : null,
-  }, kind, nextDepartmentId ?? undefined)
+    ...(nextDepartmentId && reason ? { routingReason: reason } : { routingReason: undefined }),
+  }, kind, nextDepartmentId ? `${nextDepartmentId}${reason ? ` | ${reason}` : ''}` : undefined)
 
   replaceTask(store, next)
   if (!writeTaskStore(store)) return failure('write_failed', 'The task could not be saved')
@@ -1455,6 +1719,10 @@ export function moveTask(id: unknown, targetRoot: unknown): TaskMutation {
   if (path.resolve(destination) === path.resolve(current.directory)) {
     return { ok: true, task: taskView(current) }
   }
+  // One directory belongs to one open task. Moving into a folder another open
+  // task owns would silently create a second owner, so it is refused.
+  const owner = findOpenTaskByDirectory(store.tasks.filter(task => task.id !== id), destination)
+  if (owner) return failure('directory_in_use', 'Another open task already owns that folder')
   try {
     fs.mkdirSync(target, { recursive: true })
     if (fs.existsSync(destination)) return failure('target_exists', 'A folder with that name already exists')
@@ -1747,8 +2015,9 @@ export function importLegacyFolder(input: LegacyFolderImportInput): LegacyFolder
     materials: added,
     departmentId,
     routedBy: 'user',
+    routingReason: 'Imported from a legacy department folder',
   }
-  next = appendEvent(next, 'routed', departmentId)
+  next = appendEvent(next, 'routed', `${departmentId} | Imported from a legacy department folder`)
   next = appendEvent(next, 'imported_folder', legacyImportDetail(source, {
     files: added.length,
     skipped,

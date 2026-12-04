@@ -27,7 +27,11 @@ interface TaskState {
   selectedTaskId: string | null
   load: () => Promise<void>
   selectTask: (id: string | null) => void
-  createTask: (title: string, dueOn?: string | null) => Promise<TaskMutationData>
+  createTask: (
+    title: string,
+    dueOn?: string | null,
+    options?: { directory?: string; departmentId?: string; brief?: string; labels?: string[] },
+  ) => Promise<TaskMutationData>
   updateTask: (
     id: string,
     patch: {
@@ -57,7 +61,12 @@ interface TaskState {
    * passes the task's previous value to restore it exactly. Omitted keeps the
    * pre-existing `'user'` behaviour.
    */
-  routeTask: (id: string, departmentId: string | null, routedBy?: TaskRecordData['routedBy']) => Promise<TaskMutationData>
+  routeTask: (
+    id: string,
+    departmentId: string | null,
+    routedBy?: TaskRecordData['routedBy'],
+    reason?: string,
+  ) => Promise<TaskMutationData>
   /** Save an automation run's output as a task; a second save reopens it. */
   saveAutomationRun: (input: TaskSaveAutomationRunData) => Promise<TaskSaveAutomationRunResultData>
   /** Read-only preflight for importing a legacy department folder. */
@@ -109,9 +118,9 @@ export const useTaskStore = create<TaskState>((set, get) => ({
 
   selectTask: (id) => set({ selectedTaskId: id }),
 
-  createTask: async (title, dueOn) => {
+  createTask: async (title, dueOn, options) => {
     try {
-      const result = await window.electronAPI.tasksCreate({ title, dueOn })
+      const result = await window.electronAPI.tasksCreate({ title, dueOn, ...(options ?? {}) })
       if (result.ok && result.task) {
         set(state => ({
           tasks: replaceTask(state.tasks, result.task!),
@@ -223,9 +232,9 @@ export const useTaskStore = create<TaskState>((set, get) => ({
     }
   },
 
-  routeTask: async (id, departmentId, routedBy) => {
+  routeTask: async (id, departmentId, routedBy, reason) => {
     try {
-      const result = await window.electronAPI.tasksRoute(id, departmentId, routedBy)
+      const result = await window.electronAPI.tasksRoute(id, departmentId, routedBy, reason)
       if (result.ok && result.task) {
         // Main persists the attribution, so its record is the source of truth;
         // no renderer-side mirror is needed, and a rejected `routedBy` shows

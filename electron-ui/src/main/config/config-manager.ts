@@ -111,6 +111,11 @@ interface StoreSchema {
    * collision.
    */
   availableModels: { id: string; name: string }[]
+  /**
+   * How many task completions may accumulate before the main-side organiser
+   * runs a structural pass. Default 5; a daily pass runs regardless.
+   */
+  orgOrganiserCompletionEvery: number
 }
 
 const store = new Store<StoreSchema>({
@@ -146,6 +151,7 @@ const store = new Store<StoreSchema>({
     allowedFolders: [],
     pluginAiModels: {},
     availableModels: [],
+    orgOrganiserCompletionEvery: 5,
   },
   // Removed hardcoded encryptionKey — API key is now encrypted via safeStorage
 })

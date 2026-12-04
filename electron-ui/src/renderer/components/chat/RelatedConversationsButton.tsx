@@ -13,14 +13,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Network } from 'lucide-react'
 import { useI18n, useT } from '../../i18n'
-import { useChatStore, useDepartmentStore, useSessionStore, useUiStore } from '../../store'
+import { useChatStore, useSessionStore, useUiStore } from '../../store'
 import { useClickOutside } from '../../hooks/useClickOutside'
-import {
-  deptByNormDir,
-  deptBySlug,
-  findDeptForSession,
-  formatRelativeTime,
-} from '../departments/deptUtils'
+import { formatRelativeTime } from '../departments/deptUtils'
 import { openSessionCore } from '../departments/openSessionCore'
 import type { SessionListItem } from '../../types/app.types'
 import {
@@ -143,15 +138,9 @@ export default function RelatedConversationsButton({
     const session = useSessionStore.getState().sessions
       .find(candidate => candidate.sessionId === row.sessionId)
     if (!session) return
-    const departmentsNow = useDepartmentStore.getState().departments
-    const homeDirNow = useSessionStore.getState().homeDir
-    const department = findDeptForSession(
-      session,
-      deptBySlug(departmentsNow),
-      deptByNormDir(departmentsNow, homeDirNow),
-      homeDirNow,
-    )
-    void openSessionCore(session, department?.directory ?? '').catch(() => {
+    // A department no longer owns a folder. A conversation without a task
+    // opens with the user's working directory, never a legacy desk folder.
+    void openSessionCore(session, '').catch(() => {
       useUiStore.getState().addToast('error', t('chat.related.failedToast'))
     })
     close()

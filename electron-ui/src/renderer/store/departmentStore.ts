@@ -92,6 +92,22 @@ export interface Department {
   handbook?: string
   /** Persona new seats in this node inherit when the position names none. */
   defaultPersonaId?: string
+  /** Project-type labels this desk specialises in. */
+  expertise?: string[]
+  /** Newest-first completion log written by the main process. */
+  experience?: ExperienceEntry[]
+  /** A short statement of what the desk is for. */
+  charter?: string
+}
+
+/** One completion's reusable summary. Mirrors `OrgStoreExperienceEntry`. */
+export interface ExperienceEntry {
+  id: string
+  taskId?: string
+  taskTitle: string
+  summary: string
+  lessons?: string
+  createdAt: number
 }
 
 /**
@@ -118,7 +134,7 @@ interface DepartmentState {
   addDepartment: (data: Omit<Department, 'id' | 'createdAt'>) => Department
   /** Removes the node and every descendant. Folders on disk are left alone. */
   removeDepartment: (id: string) => void
-  updateDepartment: (id: string, updates: Partial<Pick<Department, 'name' | 'color' | 'positions' | 'handbook' | 'defaultPersonaId'>>) => void
+  updateDepartment: (id: string, updates: Partial<Pick<Department, 'name' | 'color' | 'positions' | 'handbook' | 'defaultPersonaId' | 'expertise' | 'experience' | 'charter'>>) => void
   /** Add a ghost position, generating its stable id. */
   addPosition: (deptId: string, position: Omit<Position, 'id'>) => Position | null
   /** Edit a ghost position in place; the id never changes. */
@@ -142,7 +158,7 @@ interface DepartmentState {
 const STORAGE_KEY = 'aipa:departments'
 const ACTIVE_KEY = 'aipa:active-department'
 const FILINGS_KEY = 'aipa:session-filings'
-const ORG_DOCUMENT_VERSION = 1
+const ORG_DOCUMENT_VERSION = 2
 
 /**
  * Normalize the stored filing map. Nothing here is trusted: a hand-edited or

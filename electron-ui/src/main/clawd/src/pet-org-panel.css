@@ -1004,6 +1004,148 @@
   border-color: var(--danger-ink);
 }
 
+/* The organiser's last structural change and its one Undo. */
+.organiser-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent, #6366f1) 40%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent, #6366f1) 8%, transparent);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.organiser-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink-soft, currentColor);
+}
+.organiser-undo {
+  flex: 0 0 auto;
+  font: inherit;
+  color: var(--accent, #6366f1);
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.organiser-undo:hover,
+.organiser-undo:focus-visible {
+  background: color-mix(in srgb, var(--accent, #6366f1) 14%, transparent);
+  outline: none;
+}
+
+/* Expertise chips: the editable definition of what a desk does. */
+.expertise-chips {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.expertise-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px 3px 9px;
+  border: 1px solid var(--hairline, rgba(127, 127, 127, 0.35));
+  border-radius: 999px;
+  background: var(--chip-bg, transparent);
+  font-size: 12px;
+}
+.expertise-label { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.expertise-chip .mini { width: 18px; height: 18px; }
+
+/* Tasks filed here. */
+.dept-tasks,
+.experience {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.dept-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--hairline, rgba(127, 127, 127, 0.18));
+}
+.dept-task:last-child { border-bottom: none; }
+.dept-task-open,
+.experience-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dept-task-open:hover,
+.dept-task-open:focus-visible,
+.experience-open:hover,
+.experience-open:focus-visible {
+  color: var(--accent, #6366f1);
+  text-decoration: underline;
+  outline: none;
+}
+.dept-task-status {
+  flex: 0 0 auto;
+  font-size: 11px;
+  opacity: 0.65;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Experience log: newest first, short and read-only. */
+.experience-entry {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline, rgba(127, 127, 127, 0.18));
+}
+.experience-entry:last-child { border-bottom: none; }
+.experience-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.experience-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.experience-open {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--accent, #6366f1);
+}
+.experience-summary {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-soft, currentColor);
+  word-break: break-word;
+}
+.experience-lessons {
+  margin: 3px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  opacity: 0.8;
+  word-break: break-word;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

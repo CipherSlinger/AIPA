@@ -12,6 +12,11 @@ import {
   setActiveDepartment,
   writeOrgStore,
 } from '../org/org-store'
+import {
+  getOrganiserStatus,
+  runOrgOrganiser,
+  undoLastOrganiserChange,
+} from '../org/org-organiser-runtime'
 
 export function registerOrgHandlers(): void {
   // The whole document plus `exists`, which tells the renderer whether a
@@ -27,4 +32,11 @@ export function registerOrgHandlers(): void {
   // the tree (a future pet-side org panel).
   safeHandle('org:getActive', () => ({ activeDepartmentId: getActiveDepartment() }))
   safeHandle('org:setActive', (_e, id: unknown) => setActiveDepartment(id))
+
+  // The self-organising pass. `run` is exposed for the org panel's manual
+  // button and for harnesses; it still obeys the per-pass bounds. `undo`
+  // restores the newest structural change and its task filings.
+  safeHandle('org:organiserStatus', () => getOrganiserStatus())
+  safeHandle('org:organiserRun', () => runOrgOrganiser({ force: true }))
+  safeHandle('org:organiserUndo', () => undoLastOrganiserChange())
 }

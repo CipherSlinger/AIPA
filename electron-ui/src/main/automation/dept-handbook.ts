@@ -83,6 +83,31 @@ export const DEPT_HANDBOOK_SNAPSHOT_MAX_TOTAL_CHARS = 500_000
 /** A node's display name is a label, not a document. */
 export const DEPT_HANDBOOK_NAME_MAX_CHARS = 200
 
+/** How much of a desk's completion log one run may carry. */
+export const DEPT_EXPERIENCE_MAX_CHARS = 2000
+/** At most this many newest entries; the log itself is bounded in the tree. */
+export const DEPT_EXPERIENCE_MAX_ENTRIES = 8
+export const DEPT_EXPERIENCE_SUMMARY_MAX_CHARS = 600
+export const DEPT_EXPERIENCE_LESSONS_MAX_CHARS = 300
+export const DEPT_EXPERIENCE_TITLE_MAX_CHARS = 200
+/**
+ * The largest pre-cut source a digest may describe: the handbook's snapshot
+ * ceiling plus the bounded experience log. `chars` is still the 8000-character
+ * envelope actually sent; this only bounds the "N characters before the cut"
+ * figure the run record stores.
+ */
+export const DEPT_CONTEXT_SOURCE_MAX_CHARS = DEPT_HANDBOOK_SNAPSHOT_MAX_CHARS + 12_000
+
+/** One completion summary as the context block carries it. */
+export interface DeptExperienceEntry {
+  id?: string
+  taskId?: string
+  taskTitle?: string
+  summary: string
+  lessons?: string
+  createdAt?: number
+}
+
 /** One node as the renderer last sent it. */
 export interface DeptHandbookSnapshotEntry {
   id: string
@@ -90,6 +115,8 @@ export interface DeptHandbookSnapshotEntry {
   name: string
   /** The handbook exactly as stored in the tree; `''` when the node has none. */
   handbook: string
+  /** Newest-first completion log, already bounded by the org store. */
+  experience?: DeptExperienceEntry[]
 }
 
 /** Everything main keeps about the org tree, and nothing else. */
@@ -102,6 +129,45 @@ export interface DeptHandbookSnapshot {
 function boundedText(value: unknown, max: number): string | undefined {
   if (typeof value !== 'string') return undefined
   return value.length > max ? value.slice(0, max) : value
+}
+
+/** Normalize one bounded experience row; a row without a summary is dropped. */
+function normalizeExperienceEntry(raw: unknown): DeptExperienceEntry | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const entry = raw as Record<string, unknown>
+  const summary = boundedText(entry.summary, DEPT_EXPERIENCE_SUMMARY_MAX_CHARS)?.trim()
+  if (!summary) return null
+  return {
+    ...(boundedText(entry.id, 200)?.trim() ? { id: boundedText(entry.id, 200)!.trim() } : {}),
+    ...(boundedText(entry.taskId, 200)?.trim() ? { taskId: boundedText(entry.taskId, 200)!.trim() } : {}),
+    ...(boundedText(entry.taskTitle, DEPT_EXPERIENCE_TITLE_MAX_CHARS)?.trim()
+      ? { taskTitle: boundedText(entry.taskTitle, DEPT_EXPERIENCE_TITLE_MAX_CHARS)!.trim() }
+      : {}),
+    summary,
+    ...(boundedText(entry.lessons, DEPT_EXPERIENCE_LESSONS_MAX_CHARS)?.trim()
+      ? { lessons: boundedText(entry.lessons, DEPT_EXPERIENCE_LESSONS_MAX_CHARS)!.trim() }
+      : {}),
+    ...(typeof entry.createdAt === 'number' && Number.isFinite(entry.createdAt) && entry.createdAt >= 0
+      ? { createdAt: entry.createdAt }
+      : {}),
+  }
+}
+
+/** Newest-first, de-duplicated by task id (or summary when no task id). */
+function normalizeExperience(value: unknown): DeptExperienceEntry[] {
+  if (!Array.isArray(value)) return []
+  const rows: DeptExperienceEntry[] = []
+  const seen = new Set<string>()
+  for (const raw of value) {
+    const entry = normalizeExperienceEntry(raw)
+    if (!entry) continue
+    const key = entry.taskId || entry.id || entry.summary
+    if (seen.has(key)) continue
+    seen.add(key)
+    rows.push(entry)
+    if (rows.length >= DEPT_EXPERIENCE_MAX_ENTRIES) break
+  }
+  return rows.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
 }
 
 /**
@@ -123,10 +189,22 @@ function normalizeEntry(
   if (!id) return null
   const name = boundedText(entry.name, DEPT_HANDBOOK_NAME_MAX_CHARS)?.trim() || id
   const handbook = boundedText(entry.handbook, DEPT_HANDBOOK_SNAPSHOT_MAX_CHARS) ?? ''
+  const bounded = handbook.length > remainingChars ? handbook.slice(0, Math.max(0, remainingChars)) : handbook
+  // Experience must fit in what the handbook left, or a crafted payload could
+  // exceed the whole snapshot budget through one node's log.
+  let experienceBudget = Math.max(0, remainingChars - bounded.length)
+  const experience: DeptExperienceEntry[] = []
+  for (const row of normalizeExperience(entry.experience)) {
+    const cost = row.summary.length + (row.lessons?.length ?? 0) + (row.taskTitle?.length ?? 0)
+    if (cost > experienceBudget) break
+    experience.push(row)
+    experienceBudget -= cost
+  }
   return {
     id,
     name,
-    handbook: handbook.length > remainingChars ? handbook.slice(0, Math.max(0, remainingChars)) : handbook,
+    handbook: bounded,
+    ...(experience.length ? { experience } : {}),
   }
 }
 
@@ -155,6 +233,9 @@ export function normalizeDeptHandbookSnapshot(raw: unknown): DeptHandbookSnapsho
     const entry = normalizeEntry(candidate, budget)
     if (!entry) continue
     budget -= entry.handbook.length
+    // Experience is small and individually bounded; subtract its summaries so
+    // a 500-node tree cannot exceed the snapshot budget through the log alone.
+    for (const row of entry.experience ?? []) budget -= row.summary.length
     const existing = departments.findIndex(node => node.id === entry.id)
     if (existing >= 0) departments[existing] = entry
     else departments.push(entry)
@@ -205,12 +286,56 @@ export function snapshotAgeDays(updatedAt: number, now: number): number {
 }
 
 /**
+ * Wrap the newest-first experience rows in their own block.
+ *
+ * The ceiling is separate from the handbook's so a desk can carry rules and
+ * lessons without either one silently evicting the other. The cut is stated
+ * inside the block for the same reason the handbook's is.
+ */
+export function buildDeptExperienceBlock(
+  raw: ReadonlyArray<DeptExperienceEntry> | undefined,
+  maxChars: number = DEPT_EXPERIENCE_MAX_CHARS,
+): { text: string; chars: number; sourceChars: number; truncated: boolean } {
+  const usable = (Array.isArray(raw) ? raw : [])
+    .filter(entry => entry && typeof entry.summary === 'string' && entry.summary.trim())
+    .slice()
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    .slice(0, DEPT_EXPERIENCE_MAX_ENTRIES)
+  if (usable.length === 0 || maxChars <= 0) {
+    return { text: '', chars: 0, sourceChars: 0, truncated: false }
+  }
+  const lines = usable.map(entry => {
+    const title = entry.taskTitle?.trim() || entry.taskId || 'task'
+    const lesson = entry.lessons ? ` Lesson: ${entry.lessons}` : ''
+    return `- ${title}: ${entry.summary}${lesson}`
+  })
+  const content = lines.join('\n')
+  const sourceChars = content.length
+  const cut = Math.min(maxChars, DEPT_EXPERIENCE_MAX_CHARS)
+  const truncated = sourceChars > cut
+  const body = truncated ? content.slice(0, cut) : content
+  const marker = truncated
+    ? `\n[department experience cut here: showing the first ${body.length} of ${sourceChars} characters]`
+    : ''
+  return {
+    text: `<department_experience>\n${body}${marker}\n</department_experience>`,
+    chars: body.length,
+    sourceChars,
+    truncated,
+  }
+}
+
+/**
  * What one run does with the snapshot.
  *
  * `text` is `''` whenever nothing was given, and the digest still carries the
  * reason — unlike the chat path, which leaves no receipt when there is nothing
  * to disclose. A scheduled run has no user watching it, so the run record is
  * the only place the fact would ever land.
+ *
+ * Handbook and experience share the 8000-character envelope: the handbook is
+ * placed first (standing rules outrank history) and experience fills whatever
+ * room remains, capped at 2000 characters.
  */
 export function resolveRunHandbook(input: {
   snapshot: DeptHandbookSnapshot | null
@@ -262,7 +387,9 @@ export function resolveRunHandbook(input: {
     }
   }
 
-  if (!entry.handbook.trim()) {
+  const handbookRaw = entry.handbook.trim()
+  const experience = entry.experience ?? []
+  if (!handbookRaw && experience.length === 0) {
     return {
       text: '',
       digest: {
@@ -278,16 +405,39 @@ export function resolveRunHandbook(input: {
     }
   }
 
-  const block = buildDeptHandbookBlock(entry.handbook)
+  const handbookBlock = handbookRaw
+    ? buildDeptHandbookBlock(handbookRaw)
+    : { text: '', chars: 0, sourceChars: 0, truncated: false }
+  const remaining = DEPT_HANDBOOK_MAX_CHARS - handbookBlock.chars
+  const experienceBlock = buildDeptExperienceBlock(experience, remaining)
+  const parts = [handbookBlock.text, experienceBlock.text].filter(Boolean)
+  const chars = handbookBlock.chars + experienceBlock.chars
+  const sourceChars = handbookBlock.sourceChars + experienceBlock.sourceChars
+  if (chars === 0) {
+    return {
+      text: '',
+      digest: {
+        state: 'empty',
+        departmentId: entry.id,
+        departmentName: entry.name,
+        chars: 0,
+        sourceChars: 0,
+        truncated: false,
+        stale,
+        ageDays,
+      },
+    }
+  }
+
   return {
-    text: block.text,
+    text: parts.join('\n\n'),
     digest: {
       state: 'used',
       departmentId: entry.id,
       departmentName: entry.name,
-      chars: block.chars,
-      sourceChars: block.sourceChars,
-      truncated: block.truncated,
+      chars,
+      sourceChars,
+      truncated: handbookBlock.truncated || experienceBlock.truncated,
       stale,
       ageDays,
     },
@@ -327,7 +477,7 @@ export function normalizeAutomationHandbookDigest(
   }
   if (typeof digest.truncated !== 'boolean' || typeof digest.stale !== 'boolean') return undefined
   if (!isCount(digest.chars, DEPT_HANDBOOK_MAX_CHARS)) return undefined
-  if (!isCount(digest.sourceChars, DEPT_HANDBOOK_SNAPSHOT_MAX_CHARS)) return undefined
+  if (!isCount(digest.sourceChars, DEPT_CONTEXT_SOURCE_MAX_CHARS)) return undefined
 
   const departmentId = typeof digest.departmentId === 'string' &&
     digest.departmentId.trim().length > 0 &&

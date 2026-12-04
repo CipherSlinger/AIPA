@@ -55,6 +55,7 @@
         <span class="filter-hint" aria-hidden="true">/</span>
       </div>
     </div>
+    <div class="organiser-note" id="organiserNote" role="status" aria-live="polite" hidden></div>
     <div class="body" id="body">
       <div class="list" id="list" role="tree" aria-label="Organisation tree"></div>
       <div class="empty" id="empty" hidden></div>
@@ -97,6 +98,27 @@
       departmentsTitle: "DEPARTMENTS",
       positionsTitle: "POSITIONS",
       directoryLabel: "DIRECTORY",
+      expertiseTitle: "EXPERTISE",
+      noExpertise: "No project kinds yet. Add one so tasks can be filed here.",
+      addExpertise: "Add expertise",
+      addExpertiseAria: "Add expertise to {name}",
+      addExpertiseTitle: "Add expertise",
+      expertiseLabel: "Project kind",
+      expertiseRequired: "A project kind is required.",
+      expertiseDuplicate: "That kind is already listed.",
+      removeExpertise: "Remove {name}",
+      experienceTitle: "EXPERIENCE",
+      noExperience: "No completed work yet.",
+      experienceTask: "Open task",
+      tasksTitle: "TASKS",
+      noTasks: "No tasks filed here.",
+      taskCountOne: "{n} task",
+      taskCountMany: "{n} tasks",
+      charterLabel: "Charter",
+      organiserChanged: "The organiser changed the tree: {reason}",
+      organiserUndo: "Undo",
+      organiserUndoFailed: "The change could not be undone.",
+      openTask: "Open {name}",
       noTeams: "No teams under this node.",
       noPositions: "No positions defined.",
       noBrief: "No brief.",
@@ -188,6 +210,27 @@
       departmentsTitle: "部门",
       positionsTitle: "岗位",
       directoryLabel: "目录",
+      expertiseTitle: "专长",
+      noExpertise: "还没有项目类型。添加后任务才能归档到这里。",
+      addExpertise: "添加专长",
+      addExpertiseAria: "给 {name} 添加专长",
+      addExpertiseTitle: "添加专长",
+      expertiseLabel: "项目类型",
+      expertiseRequired: "项目类型不能为空。",
+      expertiseDuplicate: "这个类型已经在列表里了。",
+      removeExpertise: "移除 {name}",
+      experienceTitle: "经验",
+      noExperience: "还没有完成的工作。",
+      experienceTask: "打开任务",
+      tasksTitle: "任务",
+      noTasks: "这个部门还没有任务。",
+      taskCountOne: "{n} 个任务",
+      taskCountMany: "{n} 个任务",
+      charterLabel: "职责说明",
+      organiserChanged: "组织自动调整：{reason}",
+      organiserUndo: "撤销",
+      organiserUndoFailed: "无法撤销这次调整。",
+      openTask: "打开 {name}",
       noTeams: "这个节点下没有团队。",
       noPositions: "还没有定义岗位。",
       noBrief: "没有简介。",
@@ -279,6 +322,27 @@
       departmentsTitle: "부서",
       positionsTitle: "직책",
       directoryLabel: "디렉터리",
+      expertiseTitle: "전문 분야",
+      noExpertise: "아직 프로젝트 유형이 없습니다. 추가해야 작업이 이 부서로 분류됩니다.",
+      addExpertise: "전문 분야 추가",
+      addExpertiseAria: "{name}에 전문 분야 추가",
+      addExpertiseTitle: "전문 분야 추가",
+      expertiseLabel: "프로젝트 유형",
+      expertiseRequired: "프로젝트 유형이 필요합니다.",
+      expertiseDuplicate: "이미 목록에 있는 유형입니다.",
+      removeExpertise: "{name} 제거",
+      experienceTitle: "경험",
+      noExperience: "아직 완료된 작업이 없습니다.",
+      experienceTask: "작업 열기",
+      tasksTitle: "작업",
+      noTasks: "이 부서에 분류된 작업이 없습니다.",
+      taskCountOne: "작업 {n}개",
+      taskCountMany: "작업 {n}개",
+      charterLabel: "역할 설명",
+      organiserChanged: "조직이 자동 조정되었습니다: {reason}",
+      organiserUndo: "실행 취소",
+      organiserUndoFailed: "변경을 실행 취소하지 못했습니다.",
+      openTask: "{name} 열기",
       noTeams: "이 노드 아래에 팀이 없습니다.",
       noPositions: "정의된 직책이 없습니다.",
       noBrief: "설명이 없습니다.",
@@ -376,6 +440,7 @@
     var scopeEl = sh.getElementById("scope");
     var saveStateEl = sh.getElementById("saveState");
     var filterEl = sh.getElementById("filter");
+    var organiserNoteEl = sh.getElementById("organiserNote");
     var searchInput = sh.getElementById("searchInput");
     var searchClear = sh.getElementById("searchClear");
     var listEl = sh.getElementById("list");
@@ -397,6 +462,8 @@
       byId: Object.create(null),
       roots: [],
       activeId: null,
+      tasks: [],
+      organiser: null,
       query: "",
       expanded: Object.create(null),
       selectedId: null,
@@ -490,6 +557,25 @@
           name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "",
           kind: normalizeKind(raw.kind),
           directory: text(raw.directory),
+          charter: text(raw.charter),
+          expertise: asArray(raw.expertise)
+            .filter(function (label) { return typeof label === "string" && label.trim(); })
+            .map(function (label) { return label.trim(); }),
+          experience: asArray(raw.experience)
+            .filter(function (entry) {
+              return entry && typeof entry === "object" && typeof entry.summary === "string" && entry.summary.trim();
+            })
+            .map(function (entry) {
+              return {
+                id: text(entry.id),
+                taskId: text(entry.taskId),
+                taskTitle: text(entry.taskTitle),
+                summary: entry.summary.trim(),
+                lessons: text(entry.lessons),
+                createdAt: typeof entry.createdAt === "number" && isFinite(entry.createdAt) ? entry.createdAt : 0,
+              };
+            })
+            .sort(function (a, b) { return b.createdAt - a.createdAt; }),
           positions: positions,
           parentId: text(raw.parentId) || null,
           children: [],
@@ -741,6 +827,64 @@
       else delete node.directory;
       applyDocument(doc);
       return true;
+    }
+
+    function writeExpertise(id, labels) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, id);
+      if (!node) return false;
+      var clean = [];
+      var seen = Object.create(null);
+      for (var i = 0; i < labels.length; i++) {
+        var label = text(labels[i]);
+        if (!label) continue;
+        var key = label.toLowerCase();
+        if (seen[key]) continue;
+        seen[key] = true;
+        clean.push(label.slice(0, 40));
+        if (clean.length >= 12) break;
+      }
+      if (clean.length) node.expertise = clean;
+      else delete node.expertise;
+      applyDocument(doc);
+      return true;
+    }
+
+    function addExpertise(id, label) {
+      var node = rawById(state.rawDocument, id);
+      if (!node) return false;
+      var labels = asArray(node.expertise).filter(function (item) { return typeof item === "string"; });
+      return writeExpertise(id, labels.concat([label]));
+    }
+
+    function removeExpertise(id, label) {
+      var node = rawById(state.rawDocument, id);
+      if (!node) return false;
+      var key = String(label || "").toLowerCase();
+      var labels = asArray(node.expertise).filter(function (item) {
+        return typeof item === "string" && item.toLowerCase() !== key;
+      });
+      return writeExpertise(id, labels);
+    }
+
+    function updateCharter(id, charter) {
+      var doc = cloneJson(state.rawDocument);
+      var node = rawById(doc, id);
+      if (!node) return false;
+      if (charter) node.charter = charter.slice(0, 600);
+      else delete node.charter;
+      applyDocument(doc);
+      return true;
+    }
+
+    /** Tasks filed under one node, newest first. */
+    function tasksOf(nodeId) {
+      return state.tasks
+        .filter(function (task) { return task.departmentId === nodeId; })
+        .sort(function (a, b) {
+          return (typeof b.updatedAt === "number" ? b.updatedAt : 0)
+            - (typeof a.updatedAt === "number" ? a.updatedAt : 0);
+        });
     }
 
     function moveNode(id, parentId) {
@@ -1032,7 +1176,44 @@
       footNoteEl.classList.toggle("is-error", state.statusError);
       filterEl.classList.toggle("has-query", state.query.length > 0);
       if (searchInput.value !== state.query) searchInput.value = state.query;
+      paintOrganiser();
       paintSaveState();
+    }
+
+    function paintOrganiser() {
+      var copy = t();
+      var change = state.organiser && state.organiser.lastChange;
+      organiserNoteEl.textContent = "";
+      organiserNoteEl.hidden = !change;
+      if (!change) return;
+      var message = document.createElement("span");
+      message.className = "organiser-text";
+      message.textContent = fmt(copy.organiserChanged, {
+        reason: typeof change.rationale === "string" ? change.rationale : "",
+      });
+      organiserNoteEl.appendChild(message);
+      var undo = document.createElement("button");
+      undo.type = "button";
+      undo.className = "organiser-undo";
+      undo.textContent = copy.organiserUndo;
+      undo.addEventListener("click", function (event) {
+        event.preventDefault();
+        if (!api || typeof api.organiserUndo !== "function") return;
+        undo.disabled = true;
+        Promise.resolve(api.organiserUndo()).then(function (result) {
+          if (result && result.ok === false) {
+            showStatus(copy.organiserUndoFailed, true);
+            undo.disabled = false;
+            return;
+          }
+          state.organiser = null;
+          reload();
+        }).catch(function () {
+          showStatus(copy.organiserUndoFailed, true);
+          undo.disabled = false;
+        });
+      });
+      organiserNoteEl.appendChild(undo);
     }
 
     function makeEmpty(kind) {
@@ -1374,19 +1555,139 @@
 
       detailEl.appendChild(actions);
 
-      if (node.directory) {
-        var dir = document.createElement("div");
-        dir.className = "detail-dir";
-        var dirLabel = document.createElement("span");
-        dirLabel.className = "field-label";
-        dirLabel.textContent = copy.directoryLabel;
-        var dirValue = document.createElement("code");
-        dirValue.className = "dir-value";
-        dirValue.textContent = node.directory;
-        dir.appendChild(dirLabel);
-        dir.appendChild(dirValue);
-        detailEl.appendChild(dir);
+      // ── Expertise: what this desk is for ───────────────────────────────────
+      // The legacy working directory is deliberately not shown as the node's
+      // definition. A department is a kind of work, not a folder.
+      var expertiseSection = document.createElement("section");
+      expertiseSection.className = "section";
+      var expertiseHead = sectionHead(
+        copy.expertiseTitle,
+        node.expertise.length,
+        "expertise-add",
+        copy.addExpertise,
+        fmt(copy.addExpertiseAria, { name: nodeName(node) }),
+      );
+      expertiseHead.querySelector("#expertise-add").addEventListener("click", function () {
+        openExpertiseDialog(node.id);
+      });
+      expertiseSection.appendChild(expertiseHead);
+      if (!node.expertise.length) {
+        var noExpertise = document.createElement("p");
+        noExpertise.className = "quiet";
+        noExpertise.textContent = copy.noExpertise;
+        expertiseSection.appendChild(noExpertise);
+      } else {
+        var chips = document.createElement("ul");
+        chips.className = "expertise-chips";
+        for (var x = 0; x < node.expertise.length; x++) {
+          var label = node.expertise[x];
+          var chip = document.createElement("li");
+          chip.className = "expertise-chip";
+          var chipText = document.createElement("span");
+          chipText.className = "expertise-label";
+          chipText.textContent = label;
+          chip.appendChild(chipText);
+          var chipRemove = miniButton(
+            "expertise-del-" + x, "×",
+            fmt(copy.removeExpertise, { name: label }),
+          );
+          chipRemove.addEventListener("click", function (value) {
+            return function () { removeExpertise(node.id, value); };
+          }(label));
+          chip.appendChild(chipRemove);
+          chips.appendChild(chip);
+        }
+        expertiseSection.appendChild(chips);
       }
+      detailEl.appendChild(expertiseSection);
+
+      // ── Tasks filed here ──────────────────────────────────────────────────
+      var nodeTasks = tasksOf(node.id);
+      var tasksSection = document.createElement("section");
+      tasksSection.className = "section";
+      tasksSection.appendChild(sectionHead(copy.tasksTitle, nodeTasks.length));
+      if (!nodeTasks.length) {
+        var noTasks = document.createElement("p");
+        noTasks.className = "quiet";
+        noTasks.textContent = copy.noTasks;
+        tasksSection.appendChild(noTasks);
+      } else {
+        var taskList = document.createElement("ul");
+        taskList.className = "dept-tasks";
+        for (var ti = 0; ti < nodeTasks.length; ti++) {
+          var task = nodeTasks[ti];
+          var taskItem = document.createElement("li");
+          taskItem.className = "dept-task";
+          var taskOpen = document.createElement("button");
+          taskOpen.type = "button";
+          taskOpen.className = "dept-task-open";
+          taskOpen.textContent = typeof task.title === "string" && task.title ? task.title : task.id;
+          taskOpen.setAttribute("aria-label", fmt(copy.openTask, { name: taskOpen.textContent }));
+          taskOpen.addEventListener("click", function (taskId) {
+            return function () { openTask(taskId); };
+          }(task.id));
+          taskItem.appendChild(taskOpen);
+          var taskStatus = document.createElement("span");
+          taskStatus.className = "dept-task-status";
+          taskStatus.textContent = typeof task.status === "string"
+            ? task.status.replace(/_/g, " ").toUpperCase()
+            : "";
+          taskItem.appendChild(taskStatus);
+          taskList.appendChild(taskItem);
+        }
+        tasksSection.appendChild(taskList);
+      }
+      detailEl.appendChild(tasksSection);
+
+      // ── Experience: what this desk learned, newest first ──────────────────
+      var experienceSection = document.createElement("section");
+      experienceSection.className = "section";
+      experienceSection.appendChild(sectionHead(copy.experienceTitle, node.experience.length));
+      if (!node.experience.length) {
+        var noExperience = document.createElement("p");
+        noExperience.className = "quiet";
+        noExperience.textContent = copy.noExperience;
+        experienceSection.appendChild(noExperience);
+      } else {
+        var experienceList = document.createElement("ul");
+        experienceList.className = "experience";
+        for (var e = 0; e < node.experience.length; e++) {
+          var entry = node.experience[e];
+          var experienceItem = document.createElement("li");
+          experienceItem.className = "experience-entry";
+          var entryHead = document.createElement("div");
+          entryHead.className = "experience-head";
+          var entryTitle = document.createElement("span");
+          entryTitle.className = "experience-title";
+          entryTitle.textContent = entry.taskTitle || entry.taskId || copy.untitled;
+          entryHead.appendChild(entryTitle);
+          if (entry.taskId) {
+            var entryOpen = document.createElement("button");
+            entryOpen.type = "button";
+            entryOpen.className = "experience-open";
+            entryOpen.textContent = copy.experienceTask;
+            entryOpen.setAttribute("aria-label", fmt(copy.openTask, { name: entryTitle.textContent }));
+            entryOpen.addEventListener("click", function (taskId) {
+              return function () { openTask(taskId); };
+            }(entry.taskId));
+            entryHead.appendChild(entryOpen);
+          }
+          experienceItem.appendChild(entryHead);
+          var entrySummary = document.createElement("p");
+          entrySummary.className = "experience-summary";
+          entrySummary.textContent = entry.summary;
+          experienceItem.appendChild(entrySummary);
+          if (entry.lessons) {
+            var entryLessons = document.createElement("p");
+            entryLessons.className = "experience-lessons";
+            entryLessons.textContent = entry.lessons;
+            experienceItem.appendChild(entryLessons);
+          }
+          experienceList.appendChild(experienceItem);
+        }
+        experienceSection.appendChild(experienceList);
+      }
+      detailEl.appendChild(experienceSection);
 
       // ── Positions ─────────────────────────────────────────────────────────
       var positionsSection = document.createElement("section");
@@ -1848,15 +2149,17 @@
       }
     }
 
-    // ── Opener: edit name + directory ────────────────────────────────────────
-    function editNodeFields(id, name, directory) {
+    // ── Opener: edit name + charter ──────────────────────────────────────────
+    // The legacy directory is no longer editable here: a department is defined
+    // by what it does, not by a folder.
+    function editNodeFields(id, name, charter) {
       var doc = cloneJson(state.rawDocument);
       var node = rawById(doc, id);
       if (!node) return false;
       node.name = name;
       delete node.presetName;
-      if (directory) node.directory = directory;
-      else delete node.directory;
+      if (charter) node.charter = charter.slice(0, 600);
+      else delete node.charter;
       applyDocument(doc);
       return true;
     }
@@ -1870,11 +2173,11 @@
         fields: [
           { name: "name", label: copy.nameLabel, value: node.name, maxLength: 200 },
           {
-            name: "directory",
-            label: copy.directoryFieldLabel,
-            value: node.directory,
-            maxLength: 400,
-            placeholder: "src/…",
+            name: "charter",
+            label: copy.charterLabel,
+            value: node.charter,
+            maxLength: 600,
+            placeholder: copy.expertiseTitle.toLowerCase(),
           },
         ],
         submitLabel: copy.save,
@@ -1882,7 +2185,7 @@
         onSubmit: function (values) {
           var name = text(values.name);
           if (!name) return copy.nameRequired;
-          if (!editNodeFields(id, name, text(values.directory))) return copy.invalidParent;
+          if (!editNodeFields(id, name, text(values.charter))) return copy.invalidParent;
           return { actionId: "node-edit" };
         },
       });
@@ -1981,6 +2284,46 @@
           }
           if (parentId) return { rowId: parentId };
           return { panel: true };
+        },
+      });
+    }
+
+    function openTask(taskId) {
+      if (!taskId) return;
+      if (api && typeof api.openTask === "function") {
+        api.openTask(taskId);
+        return;
+      }
+      var tasksApi = window.tasksPanelAPI;
+      if (tasksApi && typeof tasksApi.openInMain === "function") tasksApi.openInMain(taskId);
+    }
+
+    function openExpertiseDialog(deptId) {
+      var node = state.byId[deptId];
+      if (!node) return;
+      var copy = t();
+      openDialog({
+        title: copy.addExpertiseTitle,
+        fields: [
+          {
+            name: "label",
+            label: copy.expertiseLabel,
+            value: "",
+            maxLength: 40,
+            placeholder: "procurement",
+          },
+        ],
+        submitLabel: copy.addExpertise,
+        selectText: true,
+        onSubmit: function (values) {
+          var label = text(values.label).slice(0, 40);
+          if (!label) return copy.expertiseRequired;
+          var key = label.toLowerCase();
+          for (var i = 0; i < node.expertise.length; i++) {
+            if (node.expertise[i].toLowerCase() === key) return copy.expertiseDuplicate;
+          }
+          addExpertise(deptId, label);
+          return { actionId: "expertise-add" };
         },
       });
     }
@@ -2149,22 +2492,44 @@
     // One read, the same `org:load` the app's own renderer hydrates from. A
     // missing file (fresh install) and an empty document both paint the empty
     // state, which now offers a real create action.
+    function loadTasks() {
+      var tasksApi = window.tasksPanelAPI;
+      if (!tasksApi || typeof tasksApi.load !== "function") {
+        return Promise.resolve({ tasks: [] });
+      }
+      return Promise.resolve(tasksApi.load()).catch(function () { return { tasks: [] }; });
+    }
+
+    function loadOrganiser() {
+      if (!api || typeof api.organiserStatus !== "function") return Promise.resolve(null);
+      return Promise.resolve(api.organiserStatus()).catch(function () { return null; });
+    }
+
     function reload() {
       if (state.closing || !api || typeof api.load !== "function") {
         adopt(null);
+        state.tasks = [];
+        state.organiser = null;
         render();
         return;
       }
       state.loading = true;
-      Promise.resolve(api.load()).then(function (payload) {
+      Promise.all([api.load(), loadTasks(), loadOrganiser()]).then(function (answers) {
         if (state.closing) return;
         state.loading = false;
-        adopt(payload);
+        adopt(answers[0]);
+        var taskAnswer = answers[1] && typeof answers[1] === "object" ? answers[1] : {};
+        state.tasks = asArray(taskAnswer.tasks).filter(function (task) {
+          return task && typeof task === "object" && typeof task.id === "string";
+        });
+        state.organiser = answers[2] && typeof answers[2] === "object" ? answers[2] : null;
         render();
       }).catch(function () {
         if (state.closing) return;
         state.loading = false;
         adopt(null);
+        state.tasks = [];
+        state.organiser = null;
         render();
       });
     }

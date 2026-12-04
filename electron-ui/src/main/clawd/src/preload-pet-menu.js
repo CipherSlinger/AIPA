@@ -146,8 +146,20 @@ contextBridge.exposeInMainWorld("taskCaptureAPI", {
 // `tasks:changed` broadcast) tells an open panel to re-read `tasks:list`; the
 // panel never trusts a second payload shape.
 function loadTasksPanel() {
-  return Promise.resolve(ipcRenderer.invoke("tasks:list")).then(function (tasks) {
+  return Promise.all([
+    ipcRenderer.invoke("tasks:list"),
+    ipcRenderer.invoke("org:load").catch(function () { return null; }),
+  ]).then(function (answer) {
+    var tasks = answer[0];
     var list = Array.isArray(tasks) ? tasks : [];
+    var org = answer[1] && typeof answer[1] === "object" ? answer[1] : null;
+    var departments = org && org.document && Array.isArray(org.document.departments)
+      ? org.document.departments.map(function (node) {
+          return node && typeof node === "object"
+            ? { id: node.id, name: typeof node.name === "string" ? node.name : "" }
+            : null;
+        }).filter(function (node) { return node && typeof node.id === "string" && node.id; })
+      : [];
     var ids = [];
     for (var i = 0; i < list.length; i++) {
       var sessions = list[i] && Array.isArray(list[i].sessions) ? list[i].sessions : [];
@@ -156,17 +168,17 @@ function loadTasksPanel() {
         if (typeof id === "string" && id && ids.indexOf(id) === -1 && ids.length < 200) ids.push(id);
       }
     }
-    if (!ids.length) return { tasks: list, usage: [] };
+    if (!ids.length) return { tasks: list, usage: [], departments: departments };
     return Promise.resolve(ipcRenderer.invoke("usage:getForSessions", ids))
       .then(function (usage) {
-        return { tasks: list, usage: Array.isArray(usage) ? usage : [] };
+        return { tasks: list, usage: Array.isArray(usage) ? usage : [], departments: departments };
       })
       .catch(function () {
         // An unreadable ledger is unknown spend, not a failed panel.
-        return { tasks: list, usage: [] };
+        return { tasks: list, usage: [], departments: departments };
       });
   }).catch(function () {
-    return { tasks: [], usage: [] };
+    return { tasks: [], usage: [], departments: [] };
   });
 }
 
@@ -208,6 +220,13 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
     return true;
   },
   reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
+  route: (taskId, departmentId, reason) => {
+    var id = typeof taskId === "string" ? taskId : "";
+    if (!id) return Promise.resolve({ ok: false, error: "invalid_id" });
+    var target = typeof departmentId === "string" && departmentId ? departmentId : null;
+    var why = typeof reason === "string" && reason ? reason.slice(0, 300) : null;
+    return ipcRenderer.invoke("tasks:route", id, target, "user", why);
+  },
 });
 
 // Contract AA, revised for conversation management: History reads
