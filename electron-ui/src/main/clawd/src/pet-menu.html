@@ -24,11 +24,13 @@ html, body {
 body { position: relative; }
 
 /* ── Geometry ───────────────────────────────────────────────────────────────
-   The window is 272x544 (Contract AA added the sixth circle; the old column
-   was 480). Everything below is laid out from these numbers: column at x20
-   (54px circles, 64px pitch), list at x106 (130px rows), connector between the
-   two, footer rows under the column. pet-menu.js and the harness both use
-   them. */
+   The window is 272x672. The first level is eight circles now (the work loop,
+   Library, Skill Market, the Plugin Center, MORE and AIPA Pages), so the
+   column runs from y82 to y584. Everything below is laid out from these
+   numbers: column at x20 (54px circles, 64px pitch), list at x106 (130px
+   rows), connector between the two, footer rows under the column. The footer
+   is bottom-anchored, so it moved down with the window instead of growing the
+   column. pet-menu.js and the harness both use them. */
 :root {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --amber: #f3af12;
@@ -43,9 +45,9 @@ body { position: relative; }
      size this menu uses, so the list takes the 18px the window has left. */
   --list-w: 148px;
   /* The footer is the instrument's foot, so it is measured from the window's
-     bottom, not from its top. At the 544px column aspect these are the 466/
-     486/506 tops; on a 620px hosted panel they move down with the panel's
-     bottom edge instead of floating mid-window. */
+     bottom, not from its top. At the 672px column aspect these are the 594/
+     614/634 tops; on a hosted panel they move down with the panel's bottom
+     edge instead of floating mid-window. */
   --footer-run-bottom: 64px;
   --footer-gauge-bottom: 44px;
   --footer-hint-bottom: 24px;
@@ -848,8 +850,8 @@ body { position: relative; }
     </div>
   </div>
 
-  <!-- Contract AA: the sixth circle's ring. It sits beside the column like the
-       other levels; choosing a row hosts that page's read-only panel. -->
+  <!-- Contract AA: the eighth circle's ring. It sits beside the column like the
+       other levels; choosing a row opens that page's surface window. -->
   <div class="layer layer--pages" id="pagesLayer" aria-hidden="true">
     <div class="rule" aria-hidden="true"></div>
     <div class="arrow" aria-hidden="true"></div>
@@ -1107,12 +1109,12 @@ body { position: relative; }
   // --panel-x/--panel-gap/--panel-w variables.
   var PANEL_TOP = 14;
   var PANEL_BOTTOM = 12;
-  // The hosted floor is the column's own height (Contract AA raised it from
-  // 480 to 544): the sixth circle and the running line must fit under a panel
-  // too, since the column stays visible while the slot is open. The hosted
-  // width and the 620px ceiling are unchanged.
-  var PANEL_MIN_HEIGHT = 544;
-  var PANEL_MAX_HEIGHT = 620;
+  // The hosted floor is the column's own height (the eight-circle column is
+  // 672): the last circle and the running line must fit under a panel too,
+  // since the column stays visible while the slot is open. The hosted width is
+  // unchanged; the ceiling follows the standalone surface's 720px band.
+  var PANEL_MIN_HEIGHT = 672;
+  var PANEL_MAX_HEIGHT = 720;
   var panel = null;
   var pendingPanel = "";
   // A per-open instruction for the panel about to mount, e.g. the chat panel's
@@ -1159,9 +1161,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", plugins: "Plugins", pages: "AIPA Pages", chat: "Chat", history: "History", memory: "Memory", archive: "Archive", runs: "Automations", skills: "Skills", workflows: "Workflows", org: "Organisation", personas: "Experts", terminal: "Terminal" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", plugins: "插件中心", pages: "AIPA 页面", chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", runs: "自动化", skills: "技能", workflows: "工作流", org: "组织结构", personas: "专家", terminal: "终端" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", plugins: "플러그인", pages: "AIPA 페이지", chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", runs: "자동화", skills: "스킬", workflows: "워크플로", org: "조직", personas: "전문가", terminal: "터미널" }
+    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", plugins: "Plugins", pages: "AIPA Pages", library: "Library", market: "Skill Market", chat: "Chat", history: "History", memory: "Memory", archive: "Archive", runs: "Automations", skills: "Skills", workflows: "Workflows", org: "Organisation", personas: "Experts", terminal: "Terminal" },
+    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", plugins: "插件中心", pages: "AIPA 页面", library: "资料库", market: "技能市场", chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", runs: "自动化", skills: "技能", workflows: "工作流", org: "组织结构", personas: "专家", terminal: "终端" },
+    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", plugins: "플러그인", pages: "AIPA 페이지", library: "자료실", market: "스킬 마켓", chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", runs: "자동화", skills: "스킬", workflows: "워크플로", org: "조직", personas: "전문가", terminal: "터미널" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1211,13 +1213,18 @@ body { position: relative; }
     // A pencil over a line: capture writes the thought down, it does not open
     // a list the way the brief does.
     capture: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 18.8l3.8-.8L19.2 7.8a1.9 1.9 0 0 0-2.7-2.7L6.3 15.3z"/><path d="M14.6 5.6l3.8 3.8"/><path d="M5 21h14"/></svg>',
-    // Contract AA: the sixth circle. Two overlapping sheets say "AIPA's own
+    // Contract AA: the eighth circle. Two overlapping sheets say "AIPA's own
     // pages" without borrowing any one page's mark.
     pages: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.4 3.6h8.2a1.6 1.6 0 0 1 1.6 1.6v11.2"/><rect x="4.6" y="6.6" width="9.6" height="13.2" rx="1.2"/><path d="M7.2 10.2h4.4M7.2 13.2h4.4"/></svg>',
     // A ruled note card: a memory file is a note that is kept.
     memory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="4.8" width="15.2" height="14.4" rx="1.4"/><path d="M8 9h8M8 12.4h8M8 15.8h4.8"/></svg>',
     // A lidded box: the conversations moved out of the way, still kept.
     archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="7.6" width="15.2" height="12.2" rx="1.2"/><path d="M3.4 4.2h17.2v3.4H3.4z"/><path d="M9.4 11.6h5.2"/></svg>',
+    // Two upright books and a leaning one: History, Memory and Archive as one
+    // shelf. The first-level Library circle uses this mark.
+    library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 5.2h3.4v13.6H4.4zM9.4 5.2h3.4v13.6H9.4z"/><path d="M14.6 6.4l3.2-.8 2.6 12.6-3.2.8z"/><path d="M3.4 20.4h17.2"/></svg>',
+    // A storefront: Skills, Workflows and Experts offered on one shelf.
+    market: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.2 5.4 4.6h13.2L20 9.2"/><path d="M4 9.2a2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.2 0 2.7 2.7 0 0 0 5.4 0"/><path d="M5.6 11.6v8.2h12.8v-8.2"/><path d="M9.6 19.8v-4.6h4.8v4.6"/></svg>',
     // A puzzle piece slotted into its neighbour: an installed plugin is a
     // capability that was added to the app, not one of its own pages.
     plugins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.4h4v2.2a2.1 2.1 0 0 0 4.2 0V4.4h1.4v5h-2.2a2.1 2.1 0 0 0 0 4.2h2.2v5h-5v-2.2a2.1 2.1 0 0 0-4.2 0v2.2h-5v-5h2.2a2.1 2.1 0 0 0 0-4.2H4.4v-5h5z"/></svg>',
@@ -1243,64 +1250,49 @@ body { position: relative; }
   // its icon is not rendered. The column stacks them top to bottom in this
   // order; there are no angles any more.
   // The first level is the work loop, not the settings drawer: open my desk,
-  // file one line, then a new task. The Brief reads the same desk but only
-  // its on-desk rows, so it is a second view rather than a second door: it
-  // lives in MORE and keeps its own chord and due-reminder path.
+  // file one line, then a new task. Library and the Skill Market sit beside
+  // the work loop as the two grouped shelves; MORE keeps the pet controls and
+  // the pages ring keeps the three remaining app surfaces.
   var PETALS = [
     { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#f3af12", glyph: "chat", fallback: "New Task" },
     { action: "tasks", key: "2", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
     { action: "capture", key: "3", label: "capture", available: null, accent: "#f3af12", glyph: "capture", fallback: "Capture" },
+    // Library: History, Memory and Archive as one window with three tabs.
+    { action: "library", key: "4", label: "library", available: null, accent: "#f3af12", glyph: "library", fallback: "Library" },
+    // The Skill Market: Skills, Workflows and Experts as one window with three
+    // tabs.
+    { action: "market", key: "5", label: "market", available: null, accent: "#f3af12", glyph: "market", fallback: "Skill Market" },
     // The Plugin Center: the installed add-ons and the one built-in page that
     // sits with them. It is a surface of its own, like the pages ring, and is
     // always offered (there is no app callback to gate).
-    { action: "plugins", key: "4", label: "plugins", available: null, accent: "#f3af12", glyph: "plugins", fallback: "Plugins" },
-    { action: "more", key: "5", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
+    { action: "plugins", key: "6", label: "plugins", available: null, accent: "#f3af12", glyph: "plugins", fallback: "Plugins" },
+    { action: "more", key: "7", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
     // Contract AA: the last circle opens the ring of AIPA's own pages. It is
     // always offered (there is no app callback to gate); the rows behind it
-    // are the pages migrated so far.
-    { action: "pages", key: "6", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
+    // are the three app surfaces that are not grouped above.
+    { action: "pages", key: "8", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
   ];
 
   // The AIPA Pages ring. Same row anatomy as every other level: glyph, label,
   // one digit. The digits are assigned from `pagesOrder` after the bridge
-  // gates below, so removing a row can never leave a gap. Notes and the Work
-  // Calendar left this ring for the Plugin Center; their surfaces are still
-  // reachable from there (Notes as a built-in page, the Calendar as an
-  // installed plugin).
+  // gates below, so removing a row can never leave a gap. History, Memory,
+  // Archive, Skills, Workflows, Experts and Chat moved to the Library and the
+  // Skill Market circles; Chat remains reachable from New Task, its summon
+  // chord and every conversation hand-off.
   var PAGES = [
-    // Contract AD: the conversation itself. It is the first page because it is
-    // the one interactive surface; the read-only pages follow. The row is
-    // offered only when the narrow chat bridge is actually present
-    // (`window.petChatAPI`), so a standalone page or an older preload never
-    // shows a panel it cannot fill. The `key` values below are only a reading
-    // aid: `build()` assigns every digit from `pagesOrder` after the gates, so
-    // the visible digits are always 1..N with no gap.
-    { action: "chat-panel", key: "1", label: "chat", available: null, accent: "#f3af12", glyph: "chat", fallback: "Chat", requiresChat: true },
-    { action: "history-panel", key: "2", label: "history", available: null, accent: "#f3af12", glyph: "history", fallback: "History" },
-    { action: "memory-panel", key: "3", label: "memory", available: null, accent: "#f3af12", glyph: "memory", fallback: "Memory" },
-    { action: "archive-panel", key: "4", label: "archive", available: null, accent: "#f3af12", glyph: "archive", fallback: "Archive" },
     // Contract AB: automations. The scheduler's jobs, their held approvals
     // and the remembered runs, kept live by the retargeted
     // `automation:changed` signal. The page manages jobs and answers a held
     // approval; this row is renamed to say so.
-    { action: "run-panel", key: "5", label: "runs", available: null, accent: "#f3af12", glyph: "runs", fallback: "Automations" },
-    // Contract AC: the installed skills, listed through the same read AIPA's
-    // Skills page uses. Read-only: the only exit is "Manage in AIPA".
-    { action: "skills-panel", key: "6", label: "skills", available: null, accent: "#f3af12", glyph: "skills", fallback: "Skills" },
-    // Contract AD: the workflows AIPA's own Workflows page lists, read through
-    // the same preference. Read-only: the only exit is "Edit in AIPA".
-    { action: "workflows-panel", key: "7", label: "workflows", available: null, accent: "#f3af12", glyph: "workflows", fallback: "Workflows" },
+    { action: "run-panel", key: "1", label: "runs", available: null, accent: "#f3af12", glyph: "runs", fallback: "Automations" },
     // The terminal is the pet's own window rather than a plugin page. Opening
     // it never touches the main window, and closing it destroys the shell it
     // owns.
-    { action: "terminal-panel", key: "8", label: "terminal", available: null, accent: "#f3af12", glyph: "terminal", fallback: "Terminal", requiresSurface: true },
+    { action: "terminal-panel", key: "2", label: "terminal", available: null, accent: "#f3af12", glyph: "terminal", fallback: "Terminal", requiresSurface: true },
     // The org view is read-only like the pages above it. It needs the surface
     // bridge (its row opens a window), so a page harness with the narrower
     // mock preload keeps its historical row set and digit map.
-    { action: "org-panel", key: "9", label: "org", available: null, accent: "#f3af12", glyph: "org", fallback: "Organisation", requiresSurface: true },
-    // The persona catalogue — the last page with no pet surface. It is an
-    // editor, not a read-only view, and it opens its own window like Org.
-    { action: "personas-panel", key: "10", label: "personas", available: null, accent: "#f3af12", glyph: "personas", fallback: "Experts", requiresSurface: true },
+    { action: "org-panel", key: "3", label: "org", available: null, accent: "#f3af12", glyph: "org", fallback: "Organisation", requiresSurface: true },
   ];
 
   // The list behind MORE. Same contents, same numbers, same order as the old
@@ -1338,7 +1330,7 @@ body { position: relative; }
   // each step goes one level back, and only the outer level closes the menu.
   var view = "outer";
   // Which level a hosted panel returns to. Contract AA's page panels return to
-  // the sixth circle's ring; every older panel still returns to the column.
+  // the Pages ring; every older panel still returns to the column.
   var panelOrigin = "outer";
   var ready = false;
   var closing = false;
@@ -1363,9 +1355,10 @@ body { position: relative; }
 
   /**
    * The vertical centre of the icon that opened a level. MORE owns the nested
-   * list; the sixth circle owns the pages ring. Both are always drawn (neither
+   * list; the eighth circle owns the pages ring. Both are always drawn (neither
    * has an availability gate), so the fallbacks only cover the standalone page
-   * before the first layout.
+   * before the first layout. The column starts at y82 and steps by 64, so
+   * MORE (seventh) is at 493 and Pages (eighth) at 557.
    */
   function petalAnchorY(action) {
     for (var i = 0; i < petals.length; i++) {
@@ -1375,7 +1368,7 @@ body { position: relative; }
         return r.top - base.top + r.height / 2;
       }
     }
-    return action === "pages" ? 429 : 365;
+    return action === "pages" ? 557 : 493;
   }
 
   /**
@@ -1390,10 +1383,11 @@ body { position: relative; }
     var rule = layerEl.querySelector(".rule");
     var arrow = layerEl.querySelector(".arrow");
     var height = panel.offsetHeight;
-    // The nested ring keeps its historical 396 limit; the pages ring uses the
-    // taller window's foot (466 - 6) so its short list sits beside the sixth
-    // circle instead of being clamped up under MORE.
-    if (bottomLimit === undefined) bottomLimit = 402 - 6;
+    // The running line starts at 594 on the 672px window (bottom-anchored at
+    // 64px), so both levels clamp six pixels above it. The nested list is 384
+    // tall and MORE is at 493: the limit lets it sit beside MORE instead of
+    // being pinned to the window's top.
+    if (bottomLimit === undefined) bottomLimit = 594 - 6;
     var anchor = Math.round(petalAnchorY(anchorAction || "more"));
     var top = Math.round(Math.max(PANEL_PAD, Math.min(bottomLimit - height, anchor - height / 2)));
     panel.style.top = top + "px";
@@ -1959,24 +1953,18 @@ body { position: relative; }
       nestedPetals.push(nbtn);
     }
 
-    // Contract AA: the sixth circle's ring. Fixed order and fixed digits; the
-    // rows use the same anatomy as every other level.
+    // Contract AA: the eighth circle's ring. Fixed order and fixed digits; the
+    // rows use the same anatomy as every other level. The digits are assigned
+    // from `pagesOrder` so the visible keys are always 1..N with no gap; the
+    // `key` literals in PAGES are only a reading aid.
     //
-    // Contract AD: the chat row is offered only when its narrow bridge exists,
-    // and every page's digit is assigned AFTER that gate. Without the bridge
-    // (standalone page, older preload, every existing page harness) the seven
-    // read-only pages keep their historical 1–7 keys; with it, Chat takes 1 and
-    // the rest follow. This is what lets the chat row lead without breaking the
-    // existing contract's fixed digit map.
-    var chatBridge = !!(window.petChatAPI && typeof window.petChatAPI.send === "function");
-    // The terminal row needs the surface route itself. A screenshot harness
-    // with a narrower mock preload keeps its historical row set.
+    // The terminal and org rows need the surface route itself. A screenshot
+    // harness with a narrower mock preload keeps its historical row set.
     var surfaceBridge = !!(api && typeof api.openSurface === "function");
     var pagesOrder = 0;
     for (var p = 0; p < PAGES.length; p++) {
       var page = PAGES[p];
       if (page.available && available[page.available] === false) continue;
-      if (page.requiresChat && !chatBridge) continue;
       if (page.requiresSurface && !surfaceBridge) continue;
       var pageMeta = {
         action: page.action,
@@ -2044,7 +2032,7 @@ body { position: relative; }
     // once the DOM exists. They are laid out while still hidden; the menu is
     // revealed only after this tick, so nothing ever flashes unplaced.
     layoutPanel(nestedLayer);
-    layoutPanel(pagesLayer, "pages", 466 - 6);
+    layoutPanel(pagesLayer, "pages", 594 - 6);
     layoutPanel(sessionsLayer);
 
     // A chord that opens "the menu with the brief" asks for the panel as part
@@ -2246,17 +2234,17 @@ body { position: relative; }
   }
 
   /**
-   * The sixth circle's ring: AIPA's own pages. It is a level
+   * The eighth circle's ring: AIPA's own pages. It is a level
    * like MORE's, not a panel: the column stays visible, the list slides out
-   * beside it, and its rows open read-only panels in the slot.
+   * beside it, and its rows open their surface windows.
    */
   function enterPages() {
     if (closing) return;
-    // From a hosted panel, the sixth circle means "show me the pages ring":
+    // From a hosted panel, the eighth circle means "show me the pages ring":
     // leave the panel first, then open the ring over the column.
     if (view === "panel") closePanel(false, true);
     if (view === "pages") return;
-    // The column stays live on the nested ring, so the sixth circle from there
+    // The column stays live on the nested ring, so the eighth circle from there
     // swaps rings rather than doing nothing.
     if (view === "nested" || view === "sessions") {
       view = "outer";
@@ -2265,7 +2253,7 @@ body { position: relative; }
     }
     if (view !== "outer") return;
     if (!enabledPetals(pagesPetals).length) return;
-    layoutPanel(pagesLayer, "pages", 466 - 6);
+    layoutPanel(pagesLayer, "pages", 594 - 6);
     view = "pages";
     setLevel(pagesLayer, true);
     setLevel(nestedLayer, false);
@@ -2329,42 +2317,24 @@ body { position: relative; }
       dismiss(null);
       return;
     }
-    // The rows behind the sixth circle each own a surface window. If a module
+    // The two grouped shelves are first-level surfaces: Library and the Skill
+    // Market each own one window with three tabs. They are not levels inside
+    // this menu.
+    if (btn.dataset.action === "library") {
+      if (requestSurface("library")) return;
+      dismiss(null);
+      return;
+    }
+    if (btn.dataset.action === "market") {
+      if (requestSurface("market")) return;
+      dismiss(null);
+      return;
+    }
+    // The rows behind the eighth circle each own a surface window. If a module
     // failed to load, close the menu — there is no React window to hand off to
     // any more, and a row that does nothing is worse than no row.
-    // Contract AD: the one interactive page, chat, is a surface too.
-    if (btn.dataset.action === "chat-panel" && view === "pages") {
-      if (requestSurface("chat")) return;
-      dismiss(null);
-      return;
-    }
-    if (btn.dataset.action === "history-panel" && view === "pages") {
-      if (requestSurface("history")) return;
-      dismiss("recent-all");
-      return;
-    }
-    if (btn.dataset.action === "memory-panel" && view === "pages") {
-      if (requestSurface("memory")) return;
-      dismiss(null);
-      return;
-    }
-    if (btn.dataset.action === "archive-panel" && view === "pages") {
-      if (requestSurface("archive")) return;
-      dismiss(null);
-      return;
-    }
     if (btn.dataset.action === "run-panel" && view === "pages") {
       if (requestSurface("runs")) return;
-      dismiss(null);
-      return;
-    }
-    if (btn.dataset.action === "skills-panel" && view === "pages") {
-      if (requestSurface("skills")) return;
-      dismiss(null);
-      return;
-    }
-    if (btn.dataset.action === "workflows-panel" && view === "pages") {
-      if (requestSurface("workflows")) return;
       dismiss(null);
       return;
     }
@@ -2376,10 +2346,6 @@ body { position: relative; }
     }
     if (btn.dataset.action === "org-panel" && view === "pages") {
       requestSurface("org");
-      return;
-    }
-    if (btn.dataset.action === "personas-panel" && view === "pages") {
-      requestSurface("personas");
       return;
     }
     // BRIEF is hosted in place. If the slot cannot take it (an older build with

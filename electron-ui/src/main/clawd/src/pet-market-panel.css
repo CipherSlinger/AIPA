@@ -1,0 +1,118 @@
+/* pet-market-panel.css — the Skill Market shell: a tab rail over three guests.
+ *
+ * The shell is not a plate and not a panel of its own. It owns the rail, the
+ * three hosts and nothing else; every guest keeps the panel grammar it had in
+ * the menu and the standalone surface. The surface's tokens cross the shadow
+ * boundary, and `data-mode` on each host gives the guests light/dark.
+ */
+*,
+*::before,
+*::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--text, #eaf6f4);
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+/* ── Tab rail ─────────────────────────────────────────────────────────────── */
+/* A quiet band in the panel's own header fill: the three words read as one
+   instrument with the guest header below them, not as a second title bar. The
+   amber underline is the same interaction colour the ring and the lists use. */
+.tabs {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 5px 10px 0;
+  background: var(--head-bg, rgba(12, 24, 28, 0.97));
+}
+
+.tab {
+  appearance: none;
+  position: relative;
+  flex: none;
+  margin: 0;
+  padding: 7px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted, #a9c2be);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 110ms linear, border-color 110ms linear;
+}
+
+.tab:hover { color: var(--text, #eaf6f4); }
+
+.tab:focus-visible {
+  outline: none;
+  color: var(--text, #eaf6f4);
+  box-shadow: inset 0 0 0 1px var(--amber, #f3af12);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--text, #eaf6f4);
+  border-bottom-color: var(--amber, #f3af12);
+}
+
+.tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 1px;
+  background: var(--amber, #f3af12);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--amber, #f3af12) 55%, transparent);
+  pointer-events: none;
+}
+
+/* ── Guest hosts ──────────────────────────────────────────────────────────── */
+/* The pane is the guest's host element. Its height is written by the shell:
+   the guest's natural content height, or the available height when the screen
+   clamp is shorter. Inactive panes are display:none. */
+.panes {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pane {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+.pane.is-unavailable {
+  padding: 14px 12px;
+  color: var(--muted, #a9c2be);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab { transition: none; }
+}

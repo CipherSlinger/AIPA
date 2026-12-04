@@ -4,7 +4,7 @@
 
 ![AIPA's pet menu: the icon column with More open](docs/images/pet-menu.png)
 
-*The pet's menu: New Task, Task List, Capture, Plugins, More and AIPA Pages. More is open.*
+*The pet's menu: New Task, Task List, Capture, Library, Skill Market, Plugins, More and AIPA Pages. More is open.*
 
 ## Why it exists
 
@@ -18,7 +18,7 @@ AIPA starts from the other direction. Launch it and no application window appear
 
 - **Tasks** carry a due day, repeat rule, materials and the conversations that produced them; the desk groups Needs you, In progress, Ready and Inbox.
 - **Brief** is the day's desk in one card, with a due chooser and Done/Undo in place; **Capture** turns a thought into a task from a global chord.
-- **Notes**, **Memory**, **Archive** and **History** keep the written record: notes and memory are editable, archived conversations are read-only.
+- **Library** keeps the written record in one window: **Conversations**, **Memory** and **Archive** are its three tabs, and notes live in the Plugin Center.
 - **Terminal** is a real PTY in its own window; **Work Calendar** plans multi-day work and tracks person-days.
 
 ### Talk and answer
@@ -26,7 +26,7 @@ AIPA starts from the other direction. Launch it and no application window appear
 - **Chat** streams a Codex turn with one-line tool calls and keeps fenced code verbatim.
 - It answers the three requests a turn can raise: a permission card, a question in its real shape, and a plan approval.
 - **Ask** runs a quick question from anywhere; the clipboard chord sends the clipboard to the pet; **Recent** reopens a conversation.
-- **Personas** store reusable voices, prompts, models and output styles.
+- **Experts** (personas) store reusable voices, prompts, models and output styles; they live in the **Skill Market** beside skills and workflows.
 
 ### Organisation and people
 
@@ -99,7 +99,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 ```
 
 - **Pet-only boot.** `app.whenReady` starts the tray, registers global chords and brings up the pet. `CREATE_MAIN_WINDOW_AT_LAUNCH` is `false`; no product route creates the React window, which survives only as a debug rollback.
-- **Menu and windows.** The ring's column is New Task, Task List, Capture, Plugins, More and AIPA Pages. More holds Silence, Notices, Settings, Hide Pet, All Commands, Recent, Ask, Brief and Review.
+- **Menu and windows.** The ring's column is New Task, Task List, Capture, Library, Skill Market, Plugins, More and AIPA Pages. Library and the Skill Market are grouped surfaces with three tabs each; AIPA Pages holds Automations, Terminal and Organisation. More holds Silence, Notices, Settings, Hide Pet, All Commands, Recent, Ask, Brief and Review.
 - **Surfaces.** Panel surfaces open in a 550px window centred on the work area; later panels peek 26px so a stack stays distinguishable. Terminal and plugin surfaces take the extra width they need. One window per surface: reopening focuses it.
 - **Engine.** Codex is the primary engine. The bridge spawns `codex app-server --stdio`, sends `initialize`, `thread/start` (or `thread/resume`) and `turn/start`, and reads newline-delimited JSON-RPC. The legacy Claude CLI remains a fallback.
 - **IPC.** Channels are grouped as `pty:*`, `cli:*`, `session:*`, `config:*`, `prefs:*`, `fs:*` and `menu:*`, alongside task, automation, memory, organisation and plugin channels.
@@ -110,19 +110,21 @@ Electron preload  --- IPC ---  Main process (Node.js)
 
 | Surface | Entry points | What it is for |
 |---|---|---|
-| Chat | AIPA Pages, New Task, summon | Streams a turn; answers permission, question and plan cards |
+| Chat | New Task, summon | Streams a turn; answers permission, question and plan cards |
 | Tasks | Ring | The grouped work desk |
 | Brief | More | Today's on-desk view with due and done in place |
 | Capture | Ring | One-line task capture |
-| History | AIPA Pages | Conversation list with preview and row actions |
-| Memory | AIPA Pages | Create, edit and delete memory files |
-| Archive | AIPA Pages | Archived conversations, read-only |
+| Library | Ring | Conversations, Memory and Archive in one window with three tabs |
+| Skill Market | Ring | Skills, Workflows and Experts in one window with three tabs |
+| History | Library · Conversations | Conversation list with preview and row actions |
+| Memory | Library · Memory | Create, edit and delete memory files |
+| Archive | Library · Archive | Archived conversations, read-only |
 | Notes | Plugins | Create, edit, reorder and delete notes |
 | Automations | AIPA Pages | Jobs, run now, approvals, budgets, pause all |
-| Skills | AIPA Pages | Read-only skill catalogue |
-| Workflows | AIPA Pages | Step, condition and branch editor |
+| Skills | Skill Market · Skills | Read-only skill catalogue |
+| Workflows | Skill Market · Workflows | Step, condition and branch editor |
 | Organisation | AIPA Pages | Department, team and position tree |
-| Personas | AIPA Pages | Persona catalogue editor |
+| Experts | Skill Market · Experts | Persona catalogue editor |
 | Plugins | Ring | Installed add-ons and built-in pages; pin a plugin to the desktop |
 | Work Calendar | Plugins | Plugin: month plan, reports and OKRs |
 | Terminal | AIPA Pages | A real PTY in a pet window |

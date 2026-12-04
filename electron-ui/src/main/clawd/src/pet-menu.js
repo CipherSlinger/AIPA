@@ -25,18 +25,19 @@ const path = require("path");
 // The SAO menu is a narrow portrait surface: a 54px icon column on the left,
 // a 130px list sliding out beside it, and the footer rows under the column.
 // The window is sized to that content rather than to the old ring's square.
-// Contract AA added a sixth circle under the old five (the AIPA pages mark),
-// which needs the column to be 544px tall: the icons now end at 456 and the
-// running line sits at 466, so the taller window keeps the foot clear. The
-// hosted window uses the same floor; its width (664) is unchanged.
+// The first level is eight circles now (the work loop, Library, the Skill
+// Market, the Plugin Center, MORE and AIPA Pages): the icons run from 82 to
+// 584 at the 64px pitch, and the running line sits at 594, so a 672px window
+// keeps the foot clear. The hosted window uses the same floor; its width
+// (664) is unchanged.
 const MENU_WIDTH = 272;
-const MENU_HEIGHT = 544;
+const MENU_HEIGHT = 672;
 // A hosted panel takes the list lane: the panel starts at the list edge (x106)
 // and runs to the window edge. The column-only 272px is therefore also the
 // hosted window's floor, and the extra width is the panel itself. The page's
 // --panel-x/gap/w and its controller use the same numbers.
 const HOSTED_WIDTH = 664;
-const HOSTED_MAX_HEIGHT = 620;
+const HOSTED_MAX_HEIGHT = 720;
 const EDGE_MARGIN = 8;
 const isMac = process.platform === "darwin";
 const isWin = process.platform === "win32";
@@ -92,16 +93,14 @@ module.exports = function initPetMenu(ctx) {
    *
    * The page places the column at COLUMN_X = 20 with a 54px circle, so the
    * column's centre is 47px from the window's left edge (20 + 54/2). The
-   * vertical centre of the column is the MORE icon, at COLUMN_CENTRE_Y = 365
-   * (icons start at 82 and step by 64; the fifth icon's centre is 338 + 27).
-   * The sixth circle sits below MORE and does not move this anchor: the
-   * column still opens centred on the sprite, with the new row and the foot
-   * extending downward. Keep these two numbers in step with pet-menu.html's
-   * --col-x/--icons-top and with the geometry assertions in
-   * .scratch/wave14/menu/harness.js (which now expects 272x544).
+   * column spans 82..584, so its middle is COLUMN_CENTRE_Y = 333; that is the
+   * sprite's centre line. The window extends 339px below it and 333px above
+   * it, keeping the eight circles and the bottom-anchored foot together.
+   * Keep these two numbers in step with pet-menu.html's --col-x/--icons-top
+   * and with the geometry assertions in the menu harness (272x672).
    */
   const COLUMN_CENTRE_X = 47;
-  const COLUMN_CENTRE_Y = 365;
+  const COLUMN_CENTRE_Y = 333;
   function computeBounds(width = MENU_WIDTH, height = MENU_HEIGHT) {
     if (!ctx.win || ctx.win.isDestroyed()) return null;
     const bounds = ctx.win.getBounds();
