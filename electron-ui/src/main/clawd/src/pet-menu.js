@@ -14,10 +14,9 @@
  * caller falls back to the native context menu. A quick menu that swallows the
  * right-click and then shows nothing would make the pet unusable.
  *
- * The lists behind MORE and RECENT are a renderer-only concern: the page
- * swaps layers inside this same window, so no second window, no re-measure and
- * no second reveal handshake are involved. Only the final action id crosses
- * IPC.
+ * Hosted panels are a renderer-only concern: the page swaps layers inside this
+ * same window, so no second window, no re-measure and no second reveal
+ * handshake are involved. Only the final action id crosses IPC.
  */
 const { BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
@@ -25,13 +24,12 @@ const path = require("path");
 // The SAO menu is a narrow portrait surface: a 54px icon column on the left,
 // a 130px list sliding out beside it, and the footer rows under the column.
 // The window is sized to that content rather than to the old ring's square.
-// The first level is eight circles now (the work loop, Library, the Skill
-// Market, the Plugin Center, MORE and AIPA Pages): the icons run from 82 to
-// 584 at the 64px pitch, and the running line sits at 594, so a 672px window
-// keeps the foot clear. The hosted window uses the same floor; its width
-// (664) is unchanged.
+// The first level is five circles (Task List, Library, the Skill Market, the
+// Library, Skill Market, Plugins and Settings): five discs at the 64px pitch
+// run from y20 to y364, and a 480px window leaves a clear gap before the foot.
+// The hosted window uses the same floor; its width (664) is unchanged.
 const MENU_WIDTH = 272;
-const MENU_HEIGHT = 672;
+const MENU_HEIGHT = 480;
 // A hosted panel takes the list lane: the panel starts at the list edge (x106)
 // and runs to the window edge. The column-only 272px is therefore also the
 // hosted window's floor, and the extra width is the panel itself. The page's
@@ -92,16 +90,16 @@ module.exports = function initPetMenu(ctx) {
    * opens to the pet's right without covering it.
    *
    * The page places the column at COLUMN_X = 20 with SAO's 64px disc, so the
-   * column's centre is 52px from the window's left edge (20 + 64/2). Eight
-   * discs on a 70px pitch span 20..574, so their middle is
-   * COLUMN_CENTRE_Y = 297; that is the sprite's centre line. The window
-   * extends 375px below it and 297px above it, keeping the eight circles and
-   * the bottom-anchored foot together. Keep these two numbers in step with
-   * pet-menu.html's --col-x/--col-w/--icons-top and with the geometry
-   * assertions in the menu harness (272x672).
+   * column's centre is 52px from the window's left edge (20 + 64/2). Five
+   * discs on a 70px pitch start at y20, so their middle is
+   * COLUMN_CENTRE_Y = 192; that is the sprite's centre line. The window is
+   * 480px tall, so it extends 192px above and 288px below that line, keeping
+   * the five circles and the bottom-anchored foot together. Keep these two
+   * numbers in step with pet-menu.html's --col-x/--col-w/--icons-top and with
+   * the geometry assertions in the menu harness (272x480).
    */
   const COLUMN_CENTRE_X = 52;
-  const COLUMN_CENTRE_Y = 297;
+  const COLUMN_CENTRE_Y = 192;
   function computeBounds(width = MENU_WIDTH, height = MENU_HEIGHT) {
     if (!ctx.win || ctx.win.isDestroyed()) return null;
     const bounds = ctx.win.getBounds();
@@ -466,9 +464,9 @@ module.exports = function initPetMenu(ctx) {
    * Close first, act second. An action that brings AIPA forward must not be
    * undone by the menu's own focus restore a moment later.
    *
-   * Every petal — including the second ring behind MORE — is one action id.
-   * The nested ring itself lives in the renderer, so by the time anything
-   * arrives here it is already a decision, not a navigation step.
+   * Every petal is one action id. Navigation and hosted panels live in the
+   * renderer, so by the time anything arrives here it is already a decision,
+   * not a navigation step.
    */
   function finish(actionId) {
     close();

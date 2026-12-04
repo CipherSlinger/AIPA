@@ -2,7 +2,7 @@
  * pet-library-panel.js — Library: one surface, three tabs.
  *
  * The product used to expose History, Memory and Archive as three rows in the
- * AIPA Pages ring. They are one surface now: a tab rail over the same three
+ * pet menu's former page ring. They are one surface now: a tab rail over the same three
  * modules the menu and the surface page already host. This shell owns only the
  * rail, the three child hosts and the height contract; it never rewrites a
  * panel.

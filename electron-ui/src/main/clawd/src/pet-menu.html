@@ -24,9 +24,9 @@ html, body {
 body { position: relative; }
 
 /* ── Geometry ───────────────────────────────────────────────────────────────
-   The window is 272x672. The first level is eight circles now (the work loop,
-   Library, Skill Market, the Plugin Center, MORE and AIPA Pages), so the
-   column runs from y82 to y584. Everything below is laid out from these
+   The window is 272x672. The first level is five circles (Task List, Library,
+   Skill Market, the Plugin Center and Settings), so the column runs from y20
+   to y364. Everything below is laid out from these
    numbers: column at x20 (54px circles, 64px pitch), list at x106 (130px
    rows), connector between the two, footer rows under the column. The footer
    is bottom-anchored, so it moved down with the window instead of growing the
@@ -37,9 +37,9 @@ body { position: relative; }
   --amber-fill: rgb(222, 166, 32);
   --ink: #241a05;
   --col-x: 20px;
-  /* SAO Utils' launcher: 64px discs with a 6px gap (70px pitch). Eight
-     first-level circles fill the column from 20 to 574; the footer starts at
-     594, so the last disc never touches it. */
+  /* SAO Utils' launcher: 64px discs with a 6px gap (70px pitch). Five
+     first-level circles fill the column from 20 to 364; the footer starts at
+     594, so the last disc has clear room above it. */
   --col-w: 64px;
   --icons-top: 20px;
   --icon-step: 70px;
@@ -157,9 +157,9 @@ body { position: relative; }
 .ring:focus { outline: none; }
 
 /* ── Levels ──────────────────────────────────────────────────────────────── */
-/* The list level owns its connector and its panel. An inactive level stays in
+/* The hosted level owns its connector and its slot. An inactive level stays in
    the DOM (fading out still needs to paint) but is inert, so Tab and the
-   accessibility tree never land on a row that is not on screen. */
+   accessibility tree never land on content that is not on screen. */
 .layer {
   position: absolute;
   inset: 0;
@@ -172,7 +172,7 @@ body { position: relative; }
 .layer.is-active .panel { transform: none; }
 
 /* SAO's launcher scrolls its PathView when the display is shorter than the
-   column; ours keeps the eight discs in one scrollable band above the footer,
+   column; ours keeps the five discs in one scrollable band above the footer,
    so a 672px menu shows every disc and a clamped, shorter menu still reaches
    the last one with the wheel or the keyboard. The scrollbar is hidden: the
    instrument has no chrome for it. */
@@ -187,42 +187,10 @@ body { position: relative; }
 .petal-scroll > .petals {
   position: absolute;
   inset: 0;
-  height: calc(var(--icons-top) + 7 * var(--icon-step) + var(--col-w) + 16px);
+  height: calc(var(--icons-top) + 4 * var(--icon-step) + var(--col-w) + 16px);
 }
 /* The same idea for a level list: it scrolls inside the window instead of
    running past the footer on a short work area. */
-.panel { scrollbar-width: none; }
-.panel::-webkit-scrollbar { width: 0; height: 0; }
-
-/* SAO's IndicatorView: two short bracket bars on the submenu's outer edge,
-   fading in when the level opens (250ms in, 200ms out). */
-.submenu-indicator {
-  position: absolute;
-  left: calc(var(--list-x) + var(--list-w) + 6px);
-  top: 50%;
-  width: 3px;
-  height: 70px;
-  transform: translateY(-50%);
-  opacity: 0;
-  transition: opacity 200ms linear;
-  pointer-events: none;
-}
-.submenu-indicator::before,
-.submenu-indicator::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  width: 3px;
-  height: 32px;
-  background: linear-gradient(180deg, rgba(243, 175, 18, 0), var(--amber));
-}
-.submenu-indicator::before { top: 0; }
-.submenu-indicator::after {
-  bottom: 0;
-  transform: scaleY(-1);
-}
-.layer.is-active .submenu-indicator { opacity: 0.85; transition-duration: 250ms; }
-
 /* The connector is a pointer, not a divider: a short 2px rule spanning the
    opened icon's row and a 19x17 triangular arrowhead aimed at that icon's
    centre. The layout script drives --rule-top / --rule-height / --arrow-top
@@ -270,23 +238,6 @@ body { position: relative; }
 .rule--panel { left: calc(var(--panel-x) - 6px); }
 .arrow--panel { left: calc(var(--panel-x) - 22px); }
 
-.panel {
-  position: absolute;
-  left: var(--list-x);
-  top: 14px;
-  width: var(--list-w);
-  max-height: calc(100% - 96px);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.16));
-}
-.panel .petals {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
 /* A hosted panel starts at the list edge, so it owns the band the column
    footer used to sit in. Hide the column foot while hosting: two foots in the
    same strip was the first thing the narrower slot broke. The running line
@@ -461,126 +412,6 @@ body { position: relative; }
   animation: arcDrain var(--arc-ms, 1000ms) linear forwards;
 }
 
-/* ── List rows ───────────────────────────────────────────────────────────── */
-/* 130x40, no radius, no skew. The 3px gap between rows is the reference's
-   margin; the desktop shows through it. */
-.petal--nested,
-.petal--session {
-  position: relative;
-  left: auto;
-  top: auto;
-  width: var(--list-w);
-  height: 40px;
-  flex: none;
-  animation: rowIn 190ms var(--ease-out) both;
-  /* No per-row delay: a panel that arrives already open should read as one
-     sheet, and a delayed row would measure at opacity 0 for the connector. */
-}
-.petal--nested .edge,
-.petal--session .edge { border: 0; border-radius: 0; }
-.petal--nested .face,
-.petal--session .face {
-  inset: 0;
-  border-radius: 0;
-  justify-content: flex-start;
-  gap: 9px;
-  padding: 0 8px 0 9px;
-  background: var(--row-bg);
-  color: var(--row-text);
-}
-.petal--nested .glyph { width: 14px; height: 14px; color: var(--row-muted); }
-.petal--nested .label {
-  position: static;
-  transform: none;
-  opacity: 1;
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0;
-  border-left: 0;
-  background: none;
-  color: var(--row-text);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-.petal--nested .key {
-  position: static;
-  flex: none;
-  margin-left: auto;
-  color: var(--row-muted);
-  opacity: 0.9;
-}
-.petal--nested:hover .edge,
-.petal--nested:focus-visible .edge,
-.petal--session:hover .edge,
-.petal--session:focus-visible .edge { border-color: transparent; }
-.petal--nested:hover .face,
-.petal--nested:focus-visible .face,
-.petal--session:hover .face,
-.petal--session:focus-visible .face { background: var(--amber-fill); }
-.petal--nested:hover .label,
-.petal--nested:focus-visible .label,
-.petal--nested:hover .glyph,
-.petal--nested:focus-visible .glyph,
-.petal--nested:hover .key,
-.petal--nested:focus-visible .key,
-.petal--session:hover .label,
-.petal--session:focus-visible .label,
-.petal--session:hover .when,
-.petal--session:focus-visible .when,
-.petal--session:hover .key,
-.petal--session:focus-visible .key { color: var(--ink); }
-.petal--nested:focus-visible,
-.petal--session:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 0;
-}
-.petal--nested[aria-disabled="true"] .face,
-.petal--nested[aria-disabled="true"]:hover .face { background: var(--row-bg); }
-.petal--nested[aria-disabled="true"] .label,
-.petal--nested[aria-disabled="true"]:hover .label { color: var(--row-muted); }
-.petal--nested[aria-disabled="true"] .glyph,
-.petal--nested[aria-disabled="true"]:hover .glyph { color: var(--row-muted); opacity: 0.55; }
-
-/* Conversation rows: same body, a prose label that ellipsizes, and the age as
-   a fixed muted suffix. */
-.petal--session .face { gap: 6px; }
-.petal--session .label {
-  position: static;
-  transform: none;
-  opacity: 1;
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0;
-  border-left: 0;
-  background: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--row-text);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: none;
-}
-.petal--session .when {
-  flex: none;
-  color: var(--row-muted);
-  font-size: 8px;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-}
-.petal--session .key {
-  position: static;
-  flex: none;
-  color: var(--row-muted);
-  opacity: 0.9;
-}
-.petal--empty .when { display: none; }
-.petal[aria-disabled="true"] .when { opacity: 0.5; }
-
 /* ── The running line ────────────────────────────────────────────────────── */
 /* A quiet row under the column, not a chip over plates: a cyan status dot
    (state, not interaction), the word, and — when a conversation is known —
@@ -729,105 +560,6 @@ body { position: relative; }
   pointer-events: none;
 }
 
-/* ── Sessions header, overflow and status ────────────────────────────────── */
-/* The list's first block, the same 130px column as the rows, so the heading
-   belongs to the list it indexes. */
-.sessions-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  padding: 0 6px 0 9px;
-  background: var(--head-bg);
-  color: var(--row-muted);
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.sessions-head[hidden] { display: none; }
-.sessions-head > span:first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sessions-overflow {
-  appearance: none;
-  flex: none;
-  margin: 0;
-  padding: 1px 4px;
-  border: 1px solid color-mix(in srgb, var(--amber) 72%, transparent);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--row-text);
-  font: inherit;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.sessions-overflow[hidden] { display: none; }
-.sessions-overflow:hover,
-.sessions-overflow:focus-visible {
-  outline: none;
-  border-color: var(--amber);
-  background: var(--amber);
-  color: var(--ink);
-}
-
-/* A list that is loading or failed is a line with a real Retry button, so the
-   digits and arrows never land on a disabled chip. */
-.session-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: var(--list-w);
-  min-height: 24px;
-  padding: 5px 6px 5px 9px;
-  background: var(--head-bg);
-  color: var(--row-muted);
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  animation: hintIn 220ms var(--ease-out) both;
-}
-.session-status[hidden] { display: none; }
-.session-status-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.session-retry {
-  appearance: none;
-  flex: none;
-  margin: 0;
-  padding: 2px 6px;
-  border: 1px solid color-mix(in srgb, var(--amber) 72%, transparent);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--row-text);
-  font: inherit;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.session-retry[hidden] { display: none; }
-.session-retry:hover,
-.session-retry:focus-visible {
-  outline: none;
-  border-color: var(--amber);
-  background: var(--amber);
-  color: var(--ink);
-}
-
 /* ── Motion ──────────────────────────────────────────────────────────────── */
 @keyframes iconIn {
   from { opacity: 0; transform: translateY(-6px) scale(0.9); }
@@ -854,8 +586,7 @@ body { position: relative; }
   .petal,
   .running,
   .telemetry-row,
-  .hint,
-  .session-status { animation: none; }
+  .hint { animation: none; }
   .layer,
   .layer .panel,
   .ring,
@@ -871,42 +602,6 @@ body { position: relative; }
   <div class="layer layer--outer is-active" id="outerLayer">
     <div class="petal-scroll" id="petalScroll">
       <div class="petals" id="petals"></div>
-    </div>
-  </div>
-
-  <div class="layer layer--nested" id="nestedLayer" aria-hidden="true">
-    <div class="rule" aria-hidden="true"></div>
-    <div class="arrow" aria-hidden="true"></div>
-    <div class="panel" id="nestedPanel">
-      <div class="petals" id="nestedPetals"></div>
-    </div>
-    <div class="submenu-indicator" aria-hidden="true"></div>
-  </div>
-
-  <!-- Contract AA: the eighth circle's ring. It sits beside the column like the
-       other levels; choosing a row opens that page's surface window. -->
-  <div class="layer layer--pages" id="pagesLayer" aria-hidden="true">
-    <div class="rule" aria-hidden="true"></div>
-    <div class="arrow" aria-hidden="true"></div>
-    <div class="panel" id="pagesPanel">
-      <div class="petals" id="pagesPetals"></div>
-    </div>
-    <div class="submenu-indicator" aria-hidden="true"></div>
-  </div>
-
-  <div class="layer layer--sessions" id="sessionsLayer" aria-hidden="true">
-    <div class="rule" aria-hidden="true"></div>
-    <div class="arrow" aria-hidden="true"></div>
-    <div class="panel" id="sessionPanel">
-      <div class="sessions-head" id="sessionsHead" hidden>
-        <span id="sessionsHeadLabel"></span>
-        <button class="sessions-overflow" id="sessionsOverflow" type="button" hidden></button>
-      </div>
-      <div class="petals" id="sessionPetals"></div>
-      <div class="session-status" id="sessionStatus" hidden>
-        <span class="session-status-text" id="sessionStatusText"></span>
-        <button class="session-retry" id="sessionRetry" type="button" hidden></button>
-      </div>
     </div>
   </div>
 
@@ -966,24 +661,9 @@ body { position: relative; }
   var api = window.petMenuAPI || null;
   var ring = document.getElementById("ring");
   var outerLayer = document.getElementById("outerLayer");
-  var nestedLayer = document.getElementById("nestedLayer");
-  var pagesLayer = document.getElementById("pagesLayer");
-  var sessionsLayer = document.getElementById("sessionsLayer");
   var panelLayer = document.getElementById("panelLayer");
   var panelSlot = document.getElementById("panelSlot");
-  var nestedPanel = document.getElementById("nestedPanel");
-  var pagesPanel = document.getElementById("pagesPanel");
-  var sessionPanel = document.getElementById("sessionPanel");
   var layer = document.getElementById("petals");
-  var nestedLayerPetals = document.getElementById("nestedPetals");
-  var pagesPetalsLayer = document.getElementById("pagesPetals");
-  var sessionPetalsLayer = document.getElementById("sessionPetals");
-  var sessionsHead = document.getElementById("sessionsHead");
-  var sessionsHeadLabel = document.getElementById("sessionsHeadLabel");
-  var sessionsOverflow = document.getElementById("sessionsOverflow");
-  var sessionStatus = document.getElementById("sessionStatus");
-  var sessionStatusText = document.getElementById("sessionStatusText");
-  var sessionRetry = document.getElementById("sessionRetry");
   var hint = document.getElementById("hint");
   var running = document.getElementById("running");
   var runningText = document.getElementById("runningText");
@@ -994,11 +674,9 @@ body { position: relative; }
   var memValue = document.getElementById("memValue");
 
   // The list is laid out from the same numbers the stylesheet uses. The panel
-  // is vertically centred on the icon that opened it (MORE), then clamped
+  // is vertically centred on the icon that opened it, then clamped
   // between the window's top margin and the running row, so a long level can
   // never cover the footer.
-  var PANEL_PAD = 14;
-  var SESSION_LIMIT = 5;
 
   // ── Hosted panels ──────────────────────────────────────────────────────────
   // The slot beside the column renders either a level list or one of these.
@@ -1035,9 +713,9 @@ body { position: relative; }
         return window.PetCapturePanel.mount(host, hostApi);
       },
     },
-    // Contract U, fifth panel. The read-only Tasks panel is the first piece of
-    // AIPA's main interface that lives in the menu. It only reads, so there is
-    // no write path here to keep in step with the app's.
+    // The Tasks surface, hosted in the slot behind the rollback flag. Its two
+    // tabs are the task list and the Automations panel; the task list only
+    // reads apart from Done and the due-day chooser.
     tasks: {
       id: "tasks",
       mount: function (host, hostApi) {
@@ -1045,8 +723,7 @@ body { position: relative; }
         return window.PetTasksPanel.mount(host, hostApi);
       },
     },
-    // Contract AA: the pages migrated from AIPA's main interface. All are
-    // read-only; opening a conversation or choosing "open AIPA" is a
+    // The Library's tabs. They are read-only; opening a conversation is a
     // hand-off, never a write from here.
     history: {
       id: "history",
@@ -1062,9 +739,10 @@ body { position: relative; }
         return window.PetMemoryPanel.mount(host, hostApi);
       },
     },
-    // Contract AA, third and fourth pages. Archive paints the conversations
-    // AIPA has archived; Notes paints the app's notes. Both are read-only and
-    // hand every edit or open back to the main window.
+    // The Library's Archive tab and the Plugin Center's Notes page. Archive
+    // paints the conversations AIPA has archived; Notes paints the app's
+    // notes. Both are read-only and hand every edit or open back to the main
+    // window.
     archive: {
       id: "archive",
       mount: function (host, hostApi) {
@@ -1079,9 +757,10 @@ body { position: relative; }
         return window.PetNotesPanel.mount(host, hostApi);
       },
     },
-    // Contract AB, fifth page. The scheduler's live runs and remembered
-    // history. It only reads; the retargeted `automation:changed` signal makes
-    // an open panel re-read the same two channels in place.
+    // The Automations panel, the Tasks surface's second tab. The scheduler's
+    // live runs and remembered history, plus jobs and approvals; the
+    // retargeted `automation:changed` signal makes an open panel re-read the
+    // same channels in place.
     runs: {
       id: "runs",
       mount: function (host, hostApi) {
@@ -1089,8 +768,8 @@ body { position: relative; }
         return window.PetRunPanel.mount(host, hostApi);
       },
     },
-    // Contract AC, sixth page. The installed skills, read through
-    // `skills:list` and `skills:read`. It only reads; every edit stays in AIPA.
+    // The Skill Market's Skills tab. It reads through `skills:list` and
+    // `skills:read`; every edit stays in AIPA.
     skills: {
       id: "skills",
       mount: function (host, hostApi) {
@@ -1098,9 +777,9 @@ body { position: relative; }
         return window.PetSkillsPanel.mount(host, hostApi);
       },
     },
-    // Contract AD, seventh page. The workflows, read through the same
-    // `prefs:get('workflows')` the app's workflow list reads. It only reads;
-    // every edit stays in AIPA.
+    // The Skill Market's Workflows tab. It reads through the same
+    // `prefs:get('workflows')` the app's workflow list reads; every edit stays
+    // in AIPA.
     workflows: {
       id: "workflows",
       mount: function (host, hostApi) {
@@ -1126,9 +805,9 @@ body { position: relative; }
         return window.PetSettingsPanel.mount(host, bridged);
       },
     },
-    // Contract AD, first page. The only interactive hosted panel: it talks to
-    // the same main-process bridge the renderer's chat uses and renders only
-    // text, one-line tools and a hand-off. Everything else stays in AIPA.
+    // The chat panel. It is the only interactive hosted panel: it talks to the
+    // same main-process bridge the renderer's chat uses and renders only text,
+    // one-line tools and a hand-off. Everything else stays in AIPA.
     chat: {
       id: "chat",
       mount: function (host, hostApi) {
@@ -1143,7 +822,7 @@ body { position: relative; }
   // --panel-x/--panel-gap/--panel-w variables.
   var PANEL_TOP = 14;
   var PANEL_BOTTOM = 12;
-  // The hosted floor is the column's own height (the eight-circle column is
+  // The hosted floor is the column's own height (the five-circle column is
   // 672): the last circle and the running line must fit under a panel too,
   // since the column stays visible while the slot is open. The hosted width is
   // unchanged; the ceiling follows the standalone surface's 720px band.
@@ -1157,29 +836,6 @@ body { position: relative; }
   var pendingDirective = null;
   var panelDirective = null;
   var briefShortcut = "";
-  // The factory's internal flag. False keeps the BRIEF row on the standalone
-  // window path (its old behaviour) while the panel module stays loaded.
-  var hostBrief = true;
-  // Contract T, second panel. The notice log is hosted the same way. False puts
-  // the NOTICES row back on the standalone notice-centre window, exactly as
-  // before; the module and its IPC stay loaded either way, and nothing in the
-  // notice centre's window path was deleted.
-  var hostNotices = true;
-  // Contract T, third panel. The week review is hosted the same way. False
-  // hides the REVIEW row and leaves the standalone window as the only path
-  // (the review notices and the pet's own menu still open it); the module and
-  // its IPC stay loaded either way, and nothing in the review's window path
-  // was deleted.
-  var hostReview = true;
-  // Contract T, fourth panel. The capture bar is hosted the same way. False
-  // hides the CAPTURE row and leaves the standalone bar as the only path (its
-  // chord and the tray row); the module and its IPC stay loaded either way.
-  var hostCapture = true;
-  // Contract U, fifth panel. The read-only Tasks panel is hosted the same way.
-  // False keeps it out of the nested list; the outer TASKS icon and the app's
-  // own Tasks view are unchanged either way.
-  var hostTasks = true;
-
   // Contract AH: the ring is a menu. Every surface row opens its own window
   // through `api.openSurface` instead of mounting into the slot beside the
   // column. The hosted slot is kept whole behind this flag so the old shape
@@ -1195,9 +851,9 @@ body { position: relative; }
   // which means no extra payload key and no i18n import. The REVIEW row has no
   // factory label either, so its word lives here for the same reason.
   var INLINE_LABELS = {
-    en: { running: "RUNNING", loading: "LOADING…", sessionsFailed: "Couldn't load sessions", retry: "Retry", review: "Review", capture: "Capture", tasks: "Tasks", plugins: "Plugins", pages: "AIPA Pages", library: "Library", market: "Skill Market", chat: "Chat", history: "History", memory: "Memory", archive: "Archive", runs: "Automations", skills: "Skills", workflows: "Workflows", org: "Organisation", personas: "Experts", terminal: "Terminal" },
-    zh: { running: "运行中", loading: "载入中…", sessionsFailed: "没能载入会话", retry: "重试", review: "回顾", capture: "记一笔", tasks: "任务", plugins: "插件中心", pages: "AIPA 页面", library: "资料库", market: "技能市场", chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", runs: "自动化", skills: "技能", workflows: "工作流", org: "组织结构", personas: "专家", terminal: "终端" },
-    ko: { running: "실행 중", loading: "불러오는 중…", sessionsFailed: "세션을 불러오지 못했습니다", retry: "다시 시도", review: "리뷰", capture: "기록", tasks: "작업", plugins: "플러그인", pages: "AIPA 페이지", library: "자료실", market: "스킬 마켓", chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", runs: "자동화", skills: "스킬", workflows: "워크플로", org: "조직", personas: "전문가", terminal: "터미널" }
+    en: { running: "RUNNING", plugins: "Plugins", library: "Library", market: "Skill Market" },
+    zh: { running: "运行中", plugins: "插件中心", library: "资料库", market: "技能市场" },
+    ko: { running: "실행 중", plugins: "플러그인", library: "자료실", market: "스킬 마켓" }
   };
   var CPU_ACCENT = "#3fe0c8";
   var MEM_ACCENT = "#58a6ff";
@@ -1229,31 +885,9 @@ body { position: relative; }
   // Stroke-only glyphs: the accent colour is the only fill, so one icon set
   // reads at 18px on every circle.
   var GLYPH = {
-    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4.2H4v11.6h4.6L12 20l3.4-4.2H20z"/><path d="M12 7.4v5M9.5 9.9h5"/></svg>',
-    open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 4.6H4.2v12.6h12.6v-3.4"/><path d="M11.4 12.6 20.2 3.8M14.8 3.8h5.4v5.4"/></svg>',
-    stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.6" y="5.6" width="12.8" height="12.8" rx="1.2"/><path d="M9.4 12h5.2"/></svg>',
-    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4a5.6 5.6 0 0 1 5.6 5.6v4.2l1.5 2.8H5L6.4 13.2V9A5.6 5.6 0 0 1 12 3.4z"/><path d="M9.8 18.6a2.3 2.3 0 0 0 4.4 0"/></svg>',
-    bellOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4a5.6 5.6 0 0 1 5.6 5.6v4.2l1.5 2.8H5L6.4 13.2V9A5.6 5.6 0 0 1 12 3.4z"/><path d="M9.8 18.6a2.3 2.3 0 0 0 4.4 0"/><path d="M3.4 20.6 20.6 3.4"/></svg>',
-    more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.4" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>',
+    // A checklist: the work desk's icon.
     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6.4h11M9 12h11M9 17.6h11"/><circle cx="4.4" cy="6.4" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.4" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4.4" cy="17.6" r="1.1" fill="currentColor" stroke="none"/></svg>',
-    history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.4"/><path d="M12 6.8V12l3.6 2.2"/></svg>',
-    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5"/></svg>',
-    hide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12S6.6 6.6 12 6.6 20.8 12 20.8 12s-3.4 5.4-8.8 5.4S3.2 12 3.2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4.4 19.6 19.6 4.4"/></svg>',
-    ask: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 5.4l6.2 6.6-6.2 6.6"/><path d="M12.4 18.6h7.4"/></svg>',
-    brief: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.4" y="4.6" width="13.2" height="15" rx="1.4"/><path d="M9 3.2h6v3H9z"/><path d="M9 10h6M9 13.6h6M9 17.2h3.4"/></svg>',
-    // A clock face with a counter-clockwise arrow: the week review looks back,
-    // never forward, and the same glyph marks review notices.
-    review: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 12A7.6 7.6 0 1 0 12 4.4"/><path d="M12 4.4l2.6 1.7M12 4.4l2.6-1.7"/><path d="M12 8.1V12l2.6 1.5"/></svg>',
-    // A pencil over a line: capture writes the thought down, it does not open
-    // a list the way the brief does.
-    capture: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 18.8l3.8-.8L19.2 7.8a1.9 1.9 0 0 0-2.7-2.7L6.3 15.3z"/><path d="M14.6 5.6l3.8 3.8"/><path d="M5 21h14"/></svg>',
-    // Contract AA: the eighth circle. Two overlapping sheets say "AIPA's own
-    // pages" without borrowing any one page's mark.
-    pages: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.4 3.6h8.2a1.6 1.6 0 0 1 1.6 1.6v11.2"/><rect x="4.6" y="6.6" width="9.6" height="13.2" rx="1.2"/><path d="M7.2 10.2h4.4M7.2 13.2h4.4"/></svg>',
-    // A ruled note card: a memory file is a note that is kept.
-    memory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="4.8" width="15.2" height="14.4" rx="1.4"/><path d="M8 9h8M8 12.4h8M8 15.8h4.8"/></svg>',
-    // A lidded box: the conversations moved out of the way, still kept.
-    archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.4" y="7.6" width="15.2" height="12.2" rx="1.2"/><path d="M3.4 4.2h17.2v3.4H3.4z"/><path d="M9.4 11.6h5.2"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
     // Two upright books and a leaning one: History, Memory and Archive as one
     // shelf. The first-level Library circle uses this mark.
     library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 5.2h3.4v13.6H4.4zM9.4 5.2h3.4v13.6H9.4z"/><path d="M14.6 6.4l3.2-.8 2.6 12.6-3.2.8z"/><path d="M3.4 20.4h17.2"/></svg>',
@@ -1262,100 +896,33 @@ body { position: relative; }
     // A puzzle piece slotted into its neighbour: an installed plugin is a
     // capability that was added to the app, not one of its own pages.
     plugins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.4h4v2.2a2.1 2.1 0 0 0 4.2 0V4.4h1.4v5h-2.2a2.1 2.1 0 0 0 0 4.2h2.2v5h-5v-2.2a2.1 2.1 0 0 0-4.2 0v2.2h-5v-5h2.2a2.1 2.1 0 0 0 0-4.2H4.4v-5h5z"/></svg>',
-    // Contract AB: a pulse line. Run activity is the scheduler's heartbeat,
-    // distinct from the clock that marks History's look-back.
-    runs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 12h4.2l2.2-5.4 4.2 10.8 2.2-5.4h4.4"/></svg>',
-    // Contract AC: a four-point spark over a smaller one — a capability that
-    // was learned, not another written page.
-    skills: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 3.6l1.7 4.5 4.5 1.7-4.5 1.7-1.7 4.5-1.7-4.5L4.2 9.8l4.5-1.7z"/><path d="M17.8 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>',
-    // Contract AD: three boxes on a branching path — an ordered sequence of
-    // instructions, distinct from the spark that marks a learned skill.
-    workflows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="3.6" width="6" height="5" rx="1"/><rect x="14.6" y="9.5" width="6" height="5" rx="1"/><rect x="3.4" y="15.4" width="6" height="5" rx="1"/><path d="M9.4 6.1h2.6a2 2 0 0 1 2 2v3.4M9.4 17.9h2.6a2 2 0 0 0 2-2v-3.4"/></svg>',
-    // A parent box over two children: the org tree, read-only.
-    org: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.6" width="6" height="4.4" rx="0.9"/><rect x="3.4" y="16" width="6" height="4.4" rx="0.9"/><rect x="14.6" y="16" width="6" height="4.4" rx="0.9"/><path d="M12 8v3.2M12 11.2H6.4V16M12 11.2h5.6V16"/></svg>',
-    // The persona catalogue: a bust with a spark — a specialist, not the org
-    // tree it is listed beside.
-    personas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="8.2" r="3.4"/><path d="M4.4 19.6a6.1 6.1 0 0 1 12.2 0"/><path d="M18.2 3.8l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>',
-    // A prompt in a plate: the terminal is its own window, not a plugin page.
-    terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="4.6" width="17.2" height="15.8" rx="1.6"/><path d="M7.2 9.2l3.4 2.8-3.4 2.8"/><path d="M12.6 15h4.2"/></svg>',
   };
 
-  // Fixed order = fixed shortcut numbers, even when a callback is missing and
-  // its icon is not rendered. The column stacks them top to bottom in this
-  // order; there are no angles any more.
-  // The first level is the work loop, not the settings drawer: open my desk,
-  // file one line, then a new task. Library and the Skill Market sit beside
-  // the work loop as the two grouped shelves; MORE keeps the pet controls and
-  // the pages ring keeps the three remaining app surfaces.
+  // Fixed order = fixed shortcut numbers. The column stacks them top to bottom
+  // in this order; there are no angles any more.
+  // The first level is the work loop and the shelves: the Task List, the
+  // Library, the Skill Market, the Plugin Center and Settings. New Task, Ask
+  // and Capture are reached from the pet-click chooser (Capture also keeps its
+  // global chord and tray row); the summon chord still opens chat directly.
   var PETALS = [
-    { action: "new-chat", key: "1", label: "newChat", available: "newChat", accent: "#f3af12", glyph: "chat", fallback: "New Task" },
-    { action: "tasks", key: "2", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
-    { action: "capture", key: "3", label: "capture", available: null, accent: "#f3af12", glyph: "capture", fallback: "Capture" },
+    { action: "tasks", key: "1", label: "taskList", available: "taskList", accent: "#f3af12", glyph: "list", fallback: "Task List" },
     // Library: History, Memory and Archive as one window with three tabs.
-    { action: "library", key: "4", label: "library", available: null, accent: "#f3af12", glyph: "library", fallback: "Library" },
+    { action: "library", key: "2", label: "library", available: null, accent: "#f3af12", glyph: "library", fallback: "Library" },
     // The Skill Market: Skills, Workflows and Experts as one window with three
     // tabs.
-    { action: "market", key: "5", label: "market", available: null, accent: "#f3af12", glyph: "market", fallback: "Skill Market" },
+    { action: "market", key: "3", label: "market", available: null, accent: "#f3af12", glyph: "market", fallback: "Skill Market" },
     // The Plugin Center: the installed add-ons and the one built-in page that
-    // sits with them. It is a surface of its own, like the pages ring, and is
-    // always offered (there is no app callback to gate).
-    { action: "plugins", key: "6", label: "plugins", available: null, accent: "#f3af12", glyph: "plugins", fallback: "Plugins" },
+    // sits with them. It is a surface of its own and is always offered (there
+    // is no app callback to gate).
+    { action: "plugins", key: "4", label: "plugins", available: null, accent: "#f3af12", glyph: "plugins", fallback: "Plugins" },
     // Settings is frequent enough to stand on the first level.
-    { action: "settings", key: "7", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
-    // MORE is the controls drawer; the pages ring moved into it so the first
-    // level stays at eight discs.
-    { action: "more", key: "8", label: "more", available: null, accent: "#f3af12", glyph: "more", fallback: "More" },
-  ];
-
-  // The AIPA Pages ring. Same row anatomy as every other level: glyph, label,
-  // one digit. The digits are assigned from `pagesOrder` after the bridge
-  // gates below, so removing a row can never leave a gap. History, Memory,
-  // Archive, Skills, Workflows, Experts and Chat moved to the Library and the
-  // Skill Market circles; Chat remains reachable from New Task, its summon
-  // chord and every conversation hand-off.
-  var PAGES = [
-    // Contract AB: automations. The scheduler's jobs, their held approvals
-    // and the remembered runs, kept live by the retargeted
-    // `automation:changed` signal. The page manages jobs and answers a held
-    // approval; this row is renamed to say so.
-    { action: "run-panel", key: "1", label: "runs", available: null, accent: "#f3af12", glyph: "runs", fallback: "Automations" },
-    // The terminal is the pet's own window rather than a plugin page. Opening
-    // it never touches the main window, and closing it destroys the shell it
-    // owns.
-    { action: "terminal-panel", key: "2", label: "terminal", available: null, accent: "#f3af12", glyph: "terminal", fallback: "Terminal", requiresSurface: true },
-    // The org view is read-only like the pages above it. It needs the surface
-    // bridge (its row opens a window), so a page harness with the narrower
-    // mock preload keeps its historical row set and digit map.
-    { action: "org-panel", key: "3", label: "org", available: null, accent: "#f3af12", glyph: "org", fallback: "Organisation", requiresSurface: true },
-  ];
-
-  // The list behind MORE: the app-wide commands that have no first-level
-  // circle. Notices moved out: an unread notice now shows as the lamp above
-  // the pet, and clicking it opens the notice log. Hide Pet, All
-  // Commands and Recent also left — the tray owns hiding, and Recent is the
-  // Library's conversation tab.
-  var NESTED_PETALS = [
-    // ASK opens the quick command bar: type a prompt, send it as a real Codex
-    // turn, and read the answer as a pet notice.
-    { action: "ask", key: "1", label: "ask", available: "ask", accent: "#f3af12", glyph: "ask", fallback: "Ask" },
-    // REVIEW is the week just ended.
-    { action: "review", key: "2", label: "review", available: null, accent: "#f3af12", glyph: "review", fallback: "Review" },
-    // The pages ring is a level, not a leaf: choosing this row swaps MORE for
-    // the three app surfaces (Automations, Terminal, Organisation).
-    { action: "pages", key: "3", label: "pages", available: null, accent: "#f3af12", glyph: "pages", fallback: "AIPA Pages" },
+    { action: "settings", key: "5", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
   ];
 
   var labels = {};
   var petals = [];
-  var nestedPetals = [];
-  var pagesPetals = [];
-  var sessionPetals = [];
-  // "outer" | "nested" | "pages" | "sessions" | "panel". Escape depends on it:
-  // each step goes one level back, and only the outer level closes the menu.
+  // "outer" | "panel". Escape closes the panel first, then the menu.
   var view = "outer";
-  // Which level a hosted panel returns to. Contract AA's page panels return to
-  // the Pages ring; every older panel still returns to the column.
-  var panelOrigin = "outer";
   var ready = false;
   var closing = false;
   // Instant (epoch ms) the current silence lifts, 0 when there is none. The
@@ -1366,66 +933,12 @@ body { position: relative; }
   var runningSession = null;
   // Whether STOP is live, kept so a late label can repaint the same state.
   var canStopNow = false;
-  // The sessions list is fetched on demand: listing conversations costs a walk
-  // of the session store in the main process, and that walk must not sit inside
-  // the menu's reveal budget.
-  var sessionsBuilt = false;
+  // The running line's name is fetched lazily: listing conversations costs a
+  // walk of the session store in the main process, and that walk must not sit
+  // inside the menu's reveal budget.
   var sessionsPending = false;
-  var sessionsFailed = false;
-  // The full conversation count behind the five rows, when main knows it.
-  var sessionsTotal = 0;
   // The summon chord main actually claimed, display-ready; "" names none.
   var shortcut = "";
-
-  /**
-   * The vertical centre of the icon that opened a level. MORE owns the nested
-   * list; the eighth circle owns the pages ring. Both are always drawn (neither
-   * has an availability gate), so the fallbacks only cover the standalone page
-   * before the first layout. The column starts at y82 and steps by 64, so
-   * MORE (seventh) is at 493 and Pages (eighth) at 557.
-   */
-  function petalAnchorY(action) {
-    for (var i = 0; i < petals.length; i++) {
-      if (petals[i].dataset.action === action) {
-        var r = petals[i].getBoundingClientRect();
-        var base = ring.getBoundingClientRect();
-        return r.top - base.top + r.height / 2;
-      }
-    }
-    return action === "pages" ? 557 : 493;
-  }
-
-  /**
-   * Place a level's list beside the icon column, the arrowhead aimed at the
-   * centre of the icon that opened it and the rule spanning that icon's row.
-   * The connector is a pointer, so it never stretches across the whole list.
-   * The list is centred on MORE and clamped so it never covers the footer.
-   */
-  function layoutPanel(layerEl, anchorAction, bottomLimit) {
-    var panel = layerEl.querySelector(".panel");
-    if (!panel) return;
-    var rule = layerEl.querySelector(".rule");
-    var arrow = layerEl.querySelector(".arrow");
-    var height = panel.offsetHeight;
-    // The running line starts at 594 on the 672px window (bottom-anchored at
-    // 64px), so both levels clamp six pixels above it. The nested list is 384
-    // tall and MORE is at 493: the limit lets it sit beside MORE instead of
-    // being pinned to the window's top.
-    if (bottomLimit === undefined) bottomLimit = 594 - 6;
-    var anchor = Math.round(petalAnchorY(anchorAction || "more"));
-    var top = Math.round(Math.max(PANEL_PAD, Math.min(bottomLimit - height, anchor - height / 2)));
-    panel.style.top = top + "px";
-    if (rule) {
-      // The rule matches the 54px icon row it points from, with the stylesheet
-      // fading both ends; it is evidence of the opener, not a column divider.
-      var span = 54;
-      rule.style.setProperty("--rule-top", (anchor - span / 2) + "px");
-      rule.style.setProperty("--rule-height", span + "px");
-    }
-    if (arrow) {
-      arrow.style.setProperty("--arrow-top", anchor + "px");
-    }
-  }
 
   /**
    * Point the hosted panel's connector at the panel, not at an icon row. A
@@ -1532,20 +1045,14 @@ body { position: relative; }
     }
     panel.controller = controller;
 
-    // Remember the opener before the view flips: a page panel returns to the
-    // pages ring, every other hosted panel returns to the icon column.
-    panelOrigin = view === "pages" ? "pages" : "outer";
     view = "panel";
     // The slot now starts at the list edge, so it runs over the band the
     // column footer used to occupy. The panel brings its own foot; the
     // instrument reads as one surface only if the two foots never overlap.
     document.documentElement.classList.add("is-hosting");
     // The icon column lives in the outer layer; it must stay active. Only the
-    // level lists and their connector step aside.
+    // panel connector steps aside.
     setLevel(outerLayer, true);
-    setLevel(nestedLayer, false);
-    setLevel(pagesLayer, false);
-    setLevel(sessionsLayer, false);
     setLevel(panelLayer, true);
     layoutPanelConnector();
     hint.textContent = backHint();
@@ -1558,16 +1065,11 @@ body { position: relative; }
   /**
    * Leave the hosted panel and return to the icon column. The window shrinks
    * back to the column's own aspect; a second Escape then closes the window.
-   * `restoreFocus` is false when the caller is switching straight to a level
-   * list (MORE), because that path moves focus itself.
    */
-  function closePanel(restoreFocus, forceOuter) {
+  function closePanel(restoreFocus) {
     if (view !== "panel") return;
     var current = panel;
-    var backToPages = panelOrigin === "pages" && forceOuter !== true &&
-      enabledPetals(pagesPetals).length > 0;
     panel = null;
-    panelOrigin = "outer";
     if (current && current.controller) {
       try { current.controller.destroy(); } catch (err) { /* already gone */ }
     }
@@ -1575,20 +1077,8 @@ body { position: relative; }
     document.documentElement.classList.remove("is-hosting");
     setLevel(panelLayer, false);
     setLevel(outerLayer, true);
-    setLevel(nestedLayer, false);
-    setLevel(sessionsLayer, false);
-    if (backToPages) {
-      // Contract AA: a page panel's own close (Escape or the panel's back door)
-      // peels one layer, back to the ring that opened it. The next Escape then
-      // returns to the column, and the one after closes the menu.
-      view = "pages";
-      setLevel(pagesLayer, true);
-      hint.textContent = backHint();
-    } else {
-      view = "outer";
-      setLevel(pagesLayer, false);
-      hint.textContent = closeHint();
-    }
+    view = "outer";
+    hint.textContent = closeHint();
     if (api && api.setHosted) api.setHosted(false, PANEL_MIN_HEIGHT);
     if (restoreFocus) focusRing();
   }
@@ -1610,10 +1100,10 @@ body { position: relative; }
     return openPanel(id, directive);
   }
 
-  function makePetal(meta, order, nested) {
+  function makePetal(meta, order) {
     var btn = document.createElement("button");
     btn.type = "button";
-    btn.className = nested ? "petal petal--nested" : "petal";
+    btn.className = "petal";
     btn.dataset.action = meta.action;
     btn.dataset.key = meta.key;
     btn.setAttribute("role", "menuitem");
@@ -1646,160 +1136,16 @@ body { position: relative; }
   }
 
   /**
-   * A conversation row: the nested row without a glyph, so the label gets the
-   * width, with the age as a muted suffix. The label lives in a flex child that
-   * may shrink; `overflow: hidden` + ellipsis in CSS keeps a long prompt from
-   * widening the row past the list.
-   */
-  function makeSessionPetal(meta, order) {
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "petal petal--nested petal--session" + (meta.disabled ? " petal--empty" : "");
-    btn.dataset.action = meta.action;
-    btn.setAttribute("role", "menuitem");
-    btn.style.setProperty("--i", String(order));
-    btn.style.setProperty("--accent", meta.accent);
-    if (meta.key) {
-      btn.dataset.key = meta.key;
-      btn.setAttribute("aria-keyshortcuts", meta.key);
-    }
-    btn.innerHTML =
-      '<span class="edge"></span>' +
-      '<span class="face">' +
-        '<span class="label"></span>' +
-        '<span class="when" aria-hidden="true"></span>' +
-        '<span class="key"></span>' +
-      '</span>';
-    btn.querySelector(".label").textContent = meta.label;
-    btn.querySelector(".when").textContent = meta.when || "";
-    btn.querySelector(".key").textContent = meta.key || "";
-    if (meta.disabled) {
-      // The empty state keeps its place in the list but is not an offer.
-      btn.setAttribute("aria-disabled", "true");
-    } else {
-      // The full payload label is the tooltip: truncation is visual only.
-      btn.title = meta.label;
-      btn.addEventListener("click", function (event) {
-        event.preventDefault();
-        choose(btn);
-      });
-    }
-    return btn;
-  }
-
-  /**
-   * Paint the sessions list. Newest-first order and the cap are repeated here
-   * so a stale or hand-built list can never overflow the list or repeat a
-   * thread. With nothing to show, `noteText` (or the localized empty state)
-   * claims one slot: an unexplained empty list would look broken.
-   */
-  function renderSessionChips(list, total) {
-    sessionPetalsLayer.textContent = "";
-    sessionPetals = [];
-    sessionStatus.hidden = true;
-    sessionRetry.hidden = true;
-    var sessions = Array.isArray(list) ? list : [];
-    var seen = {};
-    for (var i = 0; i < sessions.length && sessionPetals.length < SESSION_LIMIT; i++) {
-      var session = sessions[i];
-      if (!session || typeof session.id !== "string" || !session.id) continue;
-      if (seen[session.id]) continue;
-      seen[session.id] = true;
-      var chip = makeSessionPetal({
-        action: "session:" + session.id,
-        key: String(sessionPetals.length + 1),
-        label: typeof session.label === "string" && session.label ? session.label : session.id,
-        when: typeof session.when === "string" ? session.when : "",
-        accent: "#f3af12",
-      }, sessionPetals.length);
-      sessionPetalsLayer.appendChild(chip);
-      sessionPetals.push(chip);
-    }
-    sessionsTotal = typeof total === "number" && isFinite(total) && total > sessionPetals.length
-      ? Math.floor(total)
-      : sessionPetals.length;
-    paintSessionsOverflow();
-    if (!sessionPetals.length) {
-      var note = makeSessionPetal({
-        action: "none",
-        key: "",
-        label: labels.noRecentChats || "No recent chats",
-        when: "",
-        accent: "#a9c2be",
-        disabled: true,
-      }, 0);
-      sessionPetalsLayer.appendChild(note);
-      sessionPetals.push(note);
-    }
-    layoutPanel(sessionsLayer);
-  }
-
-  /**
-   * The quiet "+N" beside the heading. It disappears while the list is still
-   * loading or failed, because then there is no honest number to name.
-   */
-  function paintSessionsOverflow() {
-    var hidden = sessionsTotal <= sessionPetals.length;
-    sessionsOverflow.hidden = hidden;
-    sessionsOverflow.textContent = hidden ? "" : "+" + String(sessionsTotal - sessionPetals.length);
-    sessionsOverflow.setAttribute(
-      "aria-label",
-      hidden ? "" : (sessionsTotal - sessionPetals.length) + " / " + sessionsTotal
-    );
-    sessionsHead.hidden = false;
-  }
-
-  /**
-   * A list that cannot be read says so and offers Retry; a list still on its
-   * way says only that. Neither is a row, so nothing here looks selectable by
-   * a number key and the failure does not block the rest of the menu.
-   */
-  function renderSessionStatus(kind) {
-    sessionPetalsLayer.textContent = "";
-    sessionPetals = [];
-    sessionsTotal = 0;
-    sessionsHead.hidden = false;
-    sessionsOverflow.hidden = true;
-    sessionStatus.hidden = false;
-    sessionStatusText.textContent = kind === "failed"
-      ? inlineLabel("sessionsFailed", "Couldn't load sessions")
-      : inlineLabel("loading", "LOADING…");
-    sessionRetry.textContent = inlineLabel("retry", "Retry");
-    sessionRetry.hidden = kind !== "failed";
-    layoutPanel(sessionsLayer);
-  }
-
-  /**
-   * Ask the main process for the session list. It walks the session store, so
-   * it happens on the deliberate click into RECENT rather than when the menu
-   * opens — a right-click must never wait on the conversation history.
+   * Ask main for the conversation list only to name the running turn. The
+   * list itself has no UI here any more: the Library's Conversations tab is
+   * where conversations live. The request stays lazy because the walk costs
+   * the reveal budget.
    */
   function requestSessions() {
     if (sessionsPending) return;
+    if (!api || typeof api.requestSessions !== "function") return;
     sessionsPending = true;
-    sessionsFailed = false;
-    renderSessionStatus("loading");
-    if (api && api.requestSessions) {
-      api.requestSessions();
-      return;
-    }
-    // Standalone page: nothing will ever answer, so say "none" rather than
-    // leaving a loading line spinning forever.
-    sessionsPending = false;
-    sessionsBuilt = true;
-    renderSessionChips([]);
-  }
-
-  /** Accept the current envelope and the bare array an older main sends. */
-  function readSessionsReply(reply) {
-    if (Array.isArray(reply)) return { ok: true, list: reply, total: reply.length };
-    if (!reply || typeof reply !== "object") return { ok: false, list: [], total: 0 };
-    var list = Array.isArray(reply.list) ? reply.list : [];
-    return {
-      ok: reply.ok !== false,
-      list: list,
-      total: typeof reply.total === "number" && reply.total >= list.length ? reply.total : list.length,
-    };
+    api.requestSessions();
   }
 
   function setLevel(el, active) {
@@ -1831,18 +1177,6 @@ body { position: relative; }
     return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
   }
 
-  // Round up: 61 seconds left is "2m", not "1m". Anything under a minute is
-  // "<1m" so the icon never claims a time that has already run out.
-  function remainderText(ms) {
-    if (!(ms > 0)) return "";
-    if (ms < 60000) return "<1m";
-    var mins = Math.ceil(ms / 60000);
-    if (mins < 60) return mins + "m";
-    var hours = Math.floor(mins / 60);
-    var rest = mins % 60;
-    return rest ? hours + "h " + rest + "m" : hours + "h";
-  }
-
   /**
    * One gauge. `ratio` is 0–1 from the main process, or null/absent when the
    * sample failed or came from a payload older than this renderer. A missing
@@ -1868,33 +1202,6 @@ body { position: relative; }
     paintTelemetryBar(telemetryMem, memValue, data.mem, MEM_ACCENT);
   }
 
-  /**
-   * SILENCE while silenced: the resume label plus the time left, and a rail
-   * that empties as the deadline approaches. With no deadline in the payload
-   * (an older main process) it stays exactly the pre-countdown icon.
-   */
-  function paintSilence(btn, quiet, left) {
-    var remainder = left > 0 ? remainderText(left) : "";
-    var counting = quiet && remainder !== "";
-    btn.querySelector(".label").textContent = counting
-      ? (labels.resume || "RESUME") + " · " + remainder
-      : (quiet ? (labels.resume || "RESUME") : (labels.silence || "SILENCE"));
-    btn.classList.toggle("is-counting", counting);
-    btn.style.setProperty("--accent", quiet ? "#57d98a" : "#f3af12");
-
-    var arc = btn.querySelector(".arc");
-    if (!arc) return;
-    arc.classList.remove("is-running");
-    if (!counting) {
-      arc.style.removeProperty("--arc-ms");
-      return;
-    }
-    // Duration, not width: the rail is full at build time and reaches zero at
-    // `quietUntil`. One animation does the whole countdown.
-    arc.style.setProperty("--arc-ms", Math.max(1, Math.round(left)) + "ms");
-    arc.classList.add("is-running");
-  }
-
   function backHint() {
     return (labels.back || "Back") + "  ·  ESC";
   }
@@ -1911,7 +1218,6 @@ body { position: relative; }
     // brief has no window of its own to be told; this keeps its footer hint
     // naming a chord that works.
     briefShortcut = typeof data.briefShortcut === "string" ? data.briefShortcut : "";
-    hostBrief = data.hostBrief !== false;
     var state = data.state || {};
     // `available` lives at the top level; the older spot under `state` is still
     // honoured so a payload from a half-updated factory cannot hide the menu.
@@ -1920,13 +1226,7 @@ body { position: relative; }
     runningText.textContent = inlineLabel("running", "RUNNING");
 
     layer.textContent = "";
-    nestedLayerPetals.textContent = "";
-    pagesPetalsLayer.textContent = "";
-    sessionPetalsLayer.textContent = "";
     petals = [];
-    nestedPetals = [];
-    pagesPetals = [];
-    sessionPetals = [];
 
     var order = 0;
     for (var i = 0; i < PETALS.length; i++) {
@@ -1934,78 +1234,17 @@ body { position: relative; }
       // An icon whose AIPA callback does not exist is omitted instead of
       // throwing on click or offering an action that cannot run.
       if (meta.available && available[meta.available] === false) continue;
-      var btn = makePetal(meta, order++, false);
+      var btn = makePetal(meta, order++);
       layer.appendChild(btn);
       petals.push(btn);
     }
 
-    var nestedOrder = 0;
-    for (var j = 0; j < NESTED_PETALS.length; j++) {
-      var nested = NESTED_PETALS[j];
-      if (nested.available && available[nested.available] === false) continue;
-      // The review row exists only while the menu hosts it. With the flag off,
-      // the standalone window is the review's path (notices and the pet menu).
-      if (nested.action === "review" && !hostReview) continue;
-      // Same rule for capture: off, the chord and tray row are its only door.
-      if (nested.action === "capture" && !hostCapture) continue;
-      // Contract U: off, the read-only Tasks panel is not offered at all.
-      if (nested.action === "tasks-panel" && !hostTasks) continue;
-      var nbtn = makePetal(nested, nestedOrder++, true);
-      nestedLayerPetals.appendChild(nbtn);
-      nestedPetals.push(nbtn);
-    }
-
-    // Contract AA: the eighth circle's ring. Fixed order and fixed digits; the
-    // rows use the same anatomy as every other level. The digits are assigned
-    // from `pagesOrder` so the visible keys are always 1..N with no gap; the
-    // `key` literals in PAGES are only a reading aid.
-    //
-    // The terminal and org rows need the surface route itself. A screenshot
-    // harness with a narrower mock preload keeps its historical row set.
-    var surfaceBridge = !!(api && typeof api.openSurface === "function");
-    var pagesOrder = 0;
-    for (var p = 0; p < PAGES.length; p++) {
-      var page = PAGES[p];
-      if (page.available && available[page.available] === false) continue;
-      if (page.requiresSurface && !surfaceBridge) continue;
-      var pageMeta = {
-        action: page.action,
-        key: String(pagesOrder + 1),
-        label: page.label,
-        available: page.available,
-        accent: page.accent,
-        glyph: page.glyph,
-        fallback: page.fallback,
-      };
-      var pbtn = makePetal(pageMeta, pagesOrder++, true);
-      pagesPetalsLayer.appendChild(pbtn);
-      pagesPetals.push(pbtn);
-    }
-
-    // Third level. The live menu fetches the list when RECENT is chosen (see
-    // `requestSessions`), so the payload normally carries none; the standalone
-    // page still embeds a sample, which is painted here.
-    sessionsBuilt = false;
     sessionsPending = false;
-    sessionsFailed = false;
-    sessionsTotal = 0;
-    sessionStatus.hidden = true;
-    sessionRetry.hidden = true;
-    // The heading names the list the same way the rows name themselves; the
-    // count beside it is the only word the page adds to that line.
-    sessionsHeadLabel.textContent = labels.recent || "Recent";
-    sessionsHead.hidden = false;
-    sessionsOverflow.hidden = true;
-    var bootSessions = Array.isArray(data.sessions) ? data.sessions : [];
-    if (bootSessions.length) {
-      renderSessionChips(bootSessions, bootSessions.length);
-      sessionsBuilt = true;
-    }
 
     applyState(state);
     // The RUNNING line knows which conversation but not yet its name: naming it
     // walks the session store, which this reveal must not wait on.
-    if (runningSession && runningSession.id && !runningSession.label && !sessionsBuilt && !sessionsPending) {
+    if (runningSession && runningSession.id && !runningSession.label && !sessionsPending) {
       requestSessions();
     }
     // Absent on an older factory: both bars read as "no telemetry" and hide.
@@ -2018,24 +1257,13 @@ body { position: relative; }
       try { panel.controller.destroy(); } catch (err) { /* already gone */ }
     }
     panel = null;
-    panelOrigin = "outer";
     pendingPanel = "";
     pendingDirective = null;
     panelDirective = null;
     panelSlot.textContent = "";
     setLevel(outerLayer, true);
-    setLevel(nestedLayer, false);
-    setLevel(pagesLayer, false);
-    setLevel(sessionsLayer, false);
     setLevel(panelLayer, false);
     hint.textContent = closeHint();
-
-    // The panel positions depend on rendered heights, so they are measured
-    // once the DOM exists. They are laid out while still hidden; the menu is
-    // revealed only after this tick, so nothing ever flashes unplaced.
-    layoutPanel(nestedLayer);
-    layoutPanel(pagesLayer, "pages", 594 - 6);
-    layoutPanel(sessionsLayer);
 
     // A chord that opens "the menu with the brief" asks for the panel as part
     // of the same reveal. It is mounted before the ready handshake, so main
@@ -2158,162 +1386,17 @@ body { position: relative; }
     // The dot says "a turn is running" only while STOP is live; otherwise it
     // would claim work the user cannot stop.
     paintRunning(canStop);
-    // SILENCE now lives in MORE, so the rail must be painted there too.
-    var allPetals = petals.concat(nestedPetals);
-    for (var i = 0; i < allPetals.length; i++) {
-      var btn = allPetals[i];
-      if (btn.dataset.action === "stop") {
-        btn.setAttribute("aria-disabled", canStop ? "false" : "true");
-        btn.title = canStop ? "" : (labels.nothingRunning || "");
-      }
-      if (btn.dataset.action === "silence") {
-        paintSilence(btn, quiet, left);
-      }
-    }
   }
 
   function focusRing() {
     try { ring.focus({ preventScroll: true }); } catch (err) { ring.focus(); }
   }
 
-  function focusFirst(list) {
-    var usable = enabledPetals(list);
-    if (usable.length) { usable[0].focus(); return; }
-    focusRing();
-  }
-
-  /**
-   * MORE slides the second list out to the right of the column instead of
-   * leaving the window. Escape and 0 step back.
-   */
-  function enterNested() {
-    if (closing) return;
-    // From a hosted panel, MORE is "show me the list again": leave the panel
-    // first, then open the second level over the column. This path asks for the
-    // column explicitly, so a page panel's return-to-ring is bypassed.
-    if (view === "panel") closePanel(false, true);
-    // The column stays live on the pages ring, so MORE from there swaps rings
-    // rather than doing nothing.
-    if (view === "pages") {
-      view = "outer";
-      setLevel(pagesLayer, false);
-    }
-    if (view !== "outer") return;
-    // A second level with nothing on it is a dead end. Every nested action can
-    // be unwired except `native`; if even that is gone, hand the user the
-    // native menu rather than an empty list.
-    if (!enabledPetals(nestedPetals).length) {
-      dismiss("native");
-      return;
-    }
-    layoutPanel(nestedLayer);
-    view = "nested";
-    setLevel(nestedLayer, true);
-    setLevel(pagesLayer, false);
-    hint.textContent = backHint();
-    // The icon column is the bar and stays on screen and live while a list is
-    // open, exactly as in the reference: the list slides out beside it rather
-    // than replacing it. Focus still lands on the ring, not on the first row.
-    focusRing();
-  }
-
-  /**
-   * RECENT swaps in the conversations list the same way MORE opened the second
-   * level. Only a level change: no re-measure, no second window.
-   */
-  function enterSessions() {
-    if (view !== "nested" || closing) return;
-    if (!sessionsBuilt && !sessionsPending) requestSessions();
-    layoutPanel(sessionsLayer);
-    view = "sessions";
-    setLevel(sessionsLayer, true);
-    setLevel(pagesLayer, false);
-    hint.textContent = backHint();
-    // Same focus ordering as enterNested(): leave the RECENT row before the
-    // nested level becomes inert, or Chromium refuses the aria-hidden.
-    focusRing();
-    setLevel(nestedLayer, false);
-  }
-
-  /**
-   * The eighth circle's ring: AIPA's own pages. It is a level
-   * like MORE's, not a panel: the column stays visible, the list slides out
-   * beside it, and its rows open their surface windows.
-   */
-  function enterPages() {
-    if (closing) return;
-    // From a hosted panel, the eighth circle means "show me the pages ring":
-    // leave the panel first, then open the ring over the column.
-    if (view === "panel") closePanel(false, true);
-    if (view === "pages") return;
-    // The column stays live on the nested ring, so the eighth circle from there
-    // swaps rings rather than doing nothing.
-    if (view === "nested" || view === "sessions") {
-      view = "outer";
-      setLevel(nestedLayer, false);
-      setLevel(sessionsLayer, false);
-    }
-    if (view !== "outer") return;
-    if (!enabledPetals(pagesPetals).length) return;
-    layoutPanel(pagesLayer, "pages", 594 - 6);
-    view = "pages";
-    setLevel(pagesLayer, true);
-    setLevel(nestedLayer, false);
-    setLevel(sessionsLayer, false);
-    hint.textContent = backHint();
-    focusRing();
-  }
-
-  function stepBack() {
-    if (view !== "nested" || closing) return;
-    view = "outer";
-    hint.textContent = closeHint();
-    focusRing();
-    setLevel(nestedLayer, false);
-    // Defensive: the other levels are already inactive on this path, but a
-    // later edit must not leave two levels marked active.
-    setLevel(pagesLayer, false);
-    setLevel(sessionsLayer, false);
-  }
-
-  /** Escape / 0 from the pages ring returns to the column. */
-  function stepBackPages() {
-    if (view !== "pages" || closing) return;
-    view = "outer";
-    hint.textContent = closeHint();
-    focusRing();
-    setLevel(pagesLayer, false);
-  }
-
-  function stepBackSessions() {
-    if (view !== "sessions" || closing) return;
-    view = "nested";
-    setLevel(nestedLayer, true);
-    hint.textContent = backHint();
-    focusRing();
-    setLevel(sessionsLayer, false);
-    setLevel(pagesLayer, false);
-  }
-
   function choose(btn) {
     if (closing || !btn) return;
     if (btn.getAttribute("aria-disabled") === "true") return;
-    // MORE and RECENT are navigation, not actions: each opens the next level
-    // beside the column, and only a leaf row ends the menu.
-    if (btn.dataset.action === "more") {
-      enterNested();
-      return;
-    }
-    if (btn.dataset.action === "pages") {
-      enterPages();
-      return;
-    }
-    if (btn.dataset.action === "recent") {
-      enterSessions();
-      return;
-    }
-    // The Plugin Center is a surface of its own, opened the same way the pages
-    // ring opens its surfaces. It has no level inside this menu.
+    // The Plugin Center is a surface of its own. It has no level inside this
+    // menu.
     if (btn.dataset.action === "plugins") {
       if (requestSurface("plugins")) return;
       dismiss(null);
@@ -2332,68 +1415,10 @@ body { position: relative; }
       dismiss(null);
       return;
     }
-    // The rows behind the eighth circle each own a surface window. If a module
-    // failed to load, close the menu — there is no React window to hand off to
-    // any more, and a row that does nothing is worse than no row.
-    if (btn.dataset.action === "run-panel" && view === "pages") {
-      if (requestSurface("runs")) return;
-      dismiss(null);
-      return;
-    }
-    // The terminal is the pet's own window, not a plugin; the factory's
-    // surface route owns its one window and its one shell.
-    if (btn.dataset.action === "terminal-panel" && view === "pages") {
-      requestSurface("terminal");
-      return;
-    }
-    if (btn.dataset.action === "org-panel" && view === "pages") {
-      requestSurface("org");
-      return;
-    }
-    // BRIEF is hosted in place. If the slot cannot take it (an older build with
-    // no panel module), the legacy path — close the menu and open the
-    // standalone window — is kept. BRIEF now sits on the first level, so the
-    // route is not restricted to the nested view.
-    if (hostBrief && btn.dataset.action === "brief") {
-      if (requestSurface("brief")) return;
-    }
-    // NOTICES is hosted in place too. If the slot cannot take it (an older
-    // build with no panel module), the legacy path — close the menu and open
-    // the standalone window — is kept.
-    if (hostNotices && btn.dataset.action === "notices" && view === "nested") {
-      if (requestSurface("notices")) return;
-    }
-    // REVIEW is hosted in place too. If the slot cannot take it (a module that
-    // failed to load), the menu stays on the column rather than closing onto a
-    // standalone window it cannot ask for from here.
-    if (hostReview && btn.dataset.action === "review" && view === "nested") {
-      requestSurface("review");
-      return;
-    }
-    // CAPTURE is hosted in place too. If its module failed to load the menu
-    // stays on the column; the chord and the tray row still open the standalone
-    // bar, so there is no dead end to fall through to here.
-    if (hostCapture && btn.dataset.action === "capture") {
-      if (requestSurface("capture")) return;
-      // No surface bridge (an older page): close honestly rather than leaving
-      // a row that appears to do nothing. The global chord still works.
-      dismiss(null);
-      return;
-    }
-    // Contract U: the read-only Tasks panel. If its module failed to load the
-    // row is still an offer, so fall through to the old TASKS hand-off (AIPA's
-    // own Tasks view) rather than leaving a dead row.
-    if (hostTasks && btn.dataset.action === "tasks-panel" && view === "nested") {
-      if (requestSurface("tasks")) return;
-      // The module could not mount: fall back to the app's own Tasks view.
-      dismiss("tasks");
-      return;
-    }
-    // SETTINGS shows a read-only summary in the slot; editing still happens in
-    // AIPA's own settings window, which the panel's footer opens. A module that
-    // failed to load falls through to the old hand-off, so the row is never dead.
-    if (btn.dataset.action === "settings" && view === "nested") {
-      if (requestSurface("settings")) return;
+    // SETTINGS and TASKS own surface windows. A failed open falls through to
+    // the main-process action, so the row is never dead.
+    if (btn.dataset.action === "settings" || btn.dataset.action === "tasks") {
+      if (requestSurface(btn.dataset.action)) return;
     }
     dismiss(btn.dataset.action);
   }
@@ -2433,9 +1458,6 @@ body { position: relative; }
   }
 
   function activePetals() {
-    if (view === "sessions") return sessionPetals;
-    if (view === "pages") return pagesPetals;
-    if (view === "nested") return nestedPetals;
     var list = petals.slice();
     var runningChip = focusableRunning();
     if (runningChip) list.push(runningChip);
@@ -2445,9 +1467,6 @@ body { position: relative; }
   /** Escape / 0 move exactly one level back. */
   function stepBackOne() {
     if (view === "panel") closePanel(true);
-    else if (view === "sessions") stepBackSessions();
-    else if (view === "pages") stepBackPages();
-    else if (view === "nested") stepBack();
   }
 
   function focusStep(direction) {
@@ -2482,24 +1501,12 @@ body { position: relative; }
       event.preventDefault();
       // A held Escape must not walk the whole level stack on key repeat.
       if (event.repeat) return;
-      // Escape means "one layer up": a panel returns to the column, sessions
-      // → nested → outer, and from the outer level it closes the menu. The
-      // panel's own internal Escape layers stop the event before it gets here.
+      // Escape means "one layer up": a panel returns to the column, and from
+      // the outer level it closes the menu. The panel's own internal Escape
+      // layers stop the event before it gets here.
       if (view === "outer") dismiss(null);
       else if (view === "panel") closePanel(true);
-      else stepBackOne();
       return;
-    }
-    // The nested list's one free digit is 0, which is also the menu's "step
-    // back". The row keeps its own key while it has focus; from the ring, 0
-    // still steps back, so Escape/0/Backspace keep their documented meaning.
-    if (view === "nested" && event.key === "0" && !event.repeat) {
-      var focusedZero = document.activeElement;
-      if (focusedZero && focusedZero.dataset && focusedZero.dataset.key === "0") {
-        event.preventDefault();
-        choose(focusedZero);
-        return;
-      }
     }
     if (view !== "outer" && (event.key === "0" || event.key === "Backspace")) {
       event.preventDefault();
@@ -2538,16 +1545,14 @@ body { position: relative; }
   });
 
   // Click-away inside the window: the ring occupies the whole transparent
-  // surface, so anything that is not an icon, a row or the footer means
-  // "close". That holds on the second level too — only Escape / 0 step back.
+  // surface, so anything that is not an icon, the running line or the hosted
+  // slot means "close".
   document.addEventListener("pointerdown", function (event) {
     if (event.button !== 0 || !ready) return;
     var target = event.target;
     if (target && target.closest && (
       target.closest(".petal") ||
       target.closest(".running") ||
-      target.closest(".sessions-head") ||
-      target.closest(".session-status") ||
       target.closest("#panelSlot")
     )) return;
     dismiss(null);
@@ -2562,22 +1567,6 @@ body { position: relative; }
     event.preventDefault();
     if (closing || !running.dataset.action) return;
     dismiss(running.dataset.action);
-  });
-
-  // "+N": the five rows are the finger index, not the whole list. Pressing it
-  // closes the menu and opens AIPA where the rest of the conversations live.
-  sessionsOverflow.addEventListener("click", function (event) {
-    event.preventDefault();
-    if (closing || sessionsOverflow.hidden) return;
-    dismiss("recent-all");
-  });
-
-  // Retry is a real IPC round trip, not a repaint of the same failure. While it
-  // runs the line says "loading"; a success replaces it with the rows.
-  sessionRetry.addEventListener("click", function (event) {
-    event.preventDefault();
-    if (closing || sessionsPending) return;
-    requestSessions();
   });
 
   window.addEventListener("focus", function () {
@@ -2625,30 +1614,13 @@ body { position: relative; }
   if (api && api.onSessions) {
     api.onSessions(function (reply) {
       if (closing) return;
-      var result = readSessionsReply(reply);
       sessionsPending = false;
-      if (!result.ok) {
-        // A failed read is not an empty shelf. Say so and leave a button that
-        // asks main again; the rest of the menu is untouched by this state.
-        sessionsFailed = true;
-        sessionsBuilt = false;
-        renderSessionStatus("failed");
-        if (view === "sessions") {
-          // The line just appeared where a row used to be; make Retry the
-          // keyboard's next stop so Enter can retry without hunting for Tab.
-          try { sessionRetry.focus(); } catch (err) { focusRing(); }
-        }
-        return;
-      }
-      sessionsFailed = false;
-      sessionsBuilt = true;
-      renderSessionChips(result.list, result.total);
-      // The same reply names the running conversation, when this payload was
-      // the one that asked for it.
-      adoptRunningLabel(result.list);
-      // The list just gained its real rows. Keep the level the user is on and
-      // hand the keyboard back to the ring so arrows and number keys work.
-      if (view === "sessions") focusRing();
+      // The only use of this list now is naming the RUNNING line. A failed or
+      // empty read simply leaves the line on its plain word.
+      var list = Array.isArray(reply)
+        ? reply
+        : (reply && typeof reply === "object" && Array.isArray(reply.list) ? reply.list : []);
+      adoptRunningLabel(list);
     });
   }
 
@@ -2660,20 +1632,9 @@ body { position: relative; }
     build({
       lang: "en",
       labels: {
-        newChat: "New Task", taskList: "Task List", silence: "Silence",
-        resume: "Resume", more: "More", notices: "Notices", settings: "Settings",
-        hidePet: "Hide Pet", allCommands: "All Commands", recent: "Recent",
-        ask: "Ask", brief: "Brief",
-        noRecentChats: "No recent chats", back: "Back",
+        taskList: "Task List", settings: "Settings", back: "Back",
         close: "Close", nothingRunning: "No turn running",
       },
-      // Three rows so the third level is inspectable without the factory; the
-      // real payload comes from AIPA's Codex session reader.
-      sessions: [
-        { id: "preview-1", label: "Refactor the pet menu", when: "5m" },
-        { id: "preview-2", label: "Investigate session resume", when: "2h" },
-        { id: "preview-3", label: "Polish notification centre", when: "3d" },
-      ],
       state: { canStop: false, quiet: false },
       available: {},
       // Fixed readings so the gauges are inspectable outside Electron too.

@@ -330,14 +330,19 @@ let _aipaAttentionActivate = null;
 // the petal that would call it (see getPetMenuPayload).
 let _aipaPetMenu = null;
 let _petMenu = null;
+// The two-choice plate a plain left click opens. Lazy and destroyed on close,
+// like the ring; the page is its own window so the click does not depend on
+// the menu being open.
+let _petChooser = null;
 // Contract AH: one standalone window per surface. Lazy like the menu; the
 // manager is compiled next to it (dist/main/clawd/src/pet-surface.js).
 let _petSurface = null;
 // One standalone window per nav plugin (the Work Calendar today). Lazy like
 // the other surfaces; reopening a plugin focuses its existing window.
 let _pluginSurface = null;
-// The terminal as its own window: one window, one shell, created from the
-// pet's AIPA Pages ring and destroyed with its PTY. Lazy like the others.
+// The terminal as its own window: one window, one shell, destroyed with its
+// PTY. It has no UI route any more; the factory entry stays dormant for a
+// future caller. Lazy like the others.
 let _terminalSurface = null;
 // Lazy like the radial menu: created on first use, destroyed on close, and
 // removed with the pet on quit. The module lives one level up in the compiled
@@ -422,6 +427,7 @@ function togglePetVisibility() {
     registerPetMenuShortcut();
   } else {
     closePetMenu();
+    closePetChooser();
     win.hide();
     if (hitWin && !hitWin.isDestroyed()) hitWin.hide();
     for (const perm of pendingPermissions) {
@@ -469,6 +475,7 @@ function openQuickCommandFromShortcut() {
   // The ring and the bar both own the keyboard while up. Opening the bar from
   // the shortcut while the ring was open means "ask", so close the ring first.
   closePetMenu();
+  closePetChooser();
   try {
     getQuickCommand().open();
   } catch (err) {
@@ -1001,6 +1008,7 @@ function reapplyMacVisibility() {
   apply(_attentionBubble.getBubbleWindow());
   apply(contextMenuOwner);
   apply(_petMenu && _petMenu.getWindow());
+  apply(_petChooser && _petChooser.getWindow());
   apply(_quickCommand && _quickCommand.getWindow());
   apply(_taskCapture && _taskCapture.getWindow());
 }
@@ -1855,6 +1863,10 @@ function getTerminalSurface() {
 function openPetSurface(panelId, directive) {
   if (isQuitting || !win || win.isDestroyed()) return false;
   if (typeof panelId !== "string" || !panelId) return false;
+  // The chooser is a decision, not a host: every route that opens a surface
+  // has finished deciding, so the plate goes first. This is idempotent on the
+  // chooser's own choose path, where it has already closed itself.
+  closePetChooser();
   let opened = false;
   // The terminal is its own window manager (one window, one shell), not a
   // panel surface and not a nav plugin. It is matched before both so the id
@@ -1957,6 +1969,55 @@ function getQuickCommand() {
   // `.default`; pet-menu.js is hand-written and exports the function directly.
   if (!_quickCommand) _quickCommand = require("../../quick-command").default(_quickCommandCtx);
   return _quickCommand;
+}
+
+// The left-click chooser's slice of the factory. It anchors on the pet, speaks
+// the pet's language and skin, and hands the one decision it collects to the
+// same openers every other route uses: the chat surface with a fresh directive,
+// or the quick command bar. The chooser never opens either window itself.
+const _petChooserCtx = {
+  get win() { return win; },
+  getNearestWorkArea,
+  getHitRectScreen,
+  getLang: () => lang,
+  getMode: () => resolvePetMenuMode(
+    appTheme,
+    nativeTheme && nativeTheme.shouldUseDarkColors === true
+  ),
+  onChoose: (actionId) => handlePetChooserChoice(actionId),
+  guardAlwaysOnTop,
+  reapplyMacVisibility,
+  hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
+};
+
+function getPetChooser() {
+  if (!_petChooser) _petChooser = require("./pet-chooser")(_petChooserCtx);
+  return _petChooser;
+}
+
+/**
+ * The chooser's two decisions. NEW TASK is the same route the ring's New Task
+ * circle takes — the chat surface with `{ fresh: true }` — and QUICK ASK is the
+ * bar the ASK petal and the Q chord open. A failure is a no-op with a log: the
+ * pet must not promise a surface it cannot route.
+ */
+function handlePetChooserChoice(actionId) {
+  if (actionId === "new-task") {
+    if (openPetMenu("chat", { fresh: true })) return;
+    console.warn("Clawd: pet chooser could not open the chat surface");
+    return;
+  }
+  if (actionId === "quick-ask") {
+    try {
+      if (getQuickCommand().open()) return;
+    } catch (err) {
+      console.warn("Clawd: pet chooser could not open quick command:", err && err.message);
+      return;
+    }
+    console.warn("Clawd: pet chooser could not open quick command");
+    return;
+  }
+  console.warn("Clawd: pet chooser asked for an unknown action:", actionId);
 }
 
 // The capture bar's slice of the factory. It anchors on the pet, speaks the
@@ -2080,6 +2141,9 @@ function openPetMenu(panelId, directive) {
   if (typeof panelId === "string" && panelId) {
     return openPetSurface(panelId, directive);
   }
+  // Right-click / the ring chord is a different decision; two focusable plates
+  // over the same pet would fight for the keyboard.
+  closePetChooser();
   try {
     const menuModule = getPetMenu();
     // An already-open menu switches its panel in place, so this open will not
@@ -2117,6 +2181,18 @@ function closePetMenu() {
     _petMenu.close();
   } catch (err) {
     console.warn("Clawd: pet menu could not close:", err && err.message);
+  }
+}
+
+// The plate has no focus to restore when it is closed on someone else's
+// behalf (the pet is hidden or another surface is opening), so every internal
+// close uses `false`.
+function closePetChooser() {
+  if (!_petChooser) return;
+  try {
+    _petChooser.close(false);
+  } catch (err) {
+    console.warn("Clawd: pet chooser could not close:", err && err.message);
   }
 }
 
@@ -2899,6 +2975,24 @@ function createWindow() {
     if (typeof _aipaAttentionActivate === "function") _aipaAttentionActivate();
   });
 
+  // A plain left click on the pet. The hit page has already ruled out a drag,
+  // the badge/lamp and the attention card, so this is exactly the gesture the
+  // chooser belongs to. Main decides open vs. close; the click that dismissed
+  // the plate by blurring it is recognised by the module and does not reopen.
+  ipcMain.on("pet-chooser-toggle", (event) => {
+    if (!hitWin || hitWin.isDestroyed() || event.sender !== hitWin.webContents) return;
+    if (isQuitting || petHidden || !win || win.isDestroyed()) {
+      closePetChooser();
+      console.warn("Clawd: pet chooser ignored while the pet is hidden or gone");
+      return;
+    }
+    try {
+      getPetChooser().toggle();
+    } catch (err) {
+      console.warn("Clawd: pet chooser could not open:", err && err.message);
+    }
+  });
+
   initFocusHelper();
   startMainTick();
   startHttpServer();
@@ -3178,6 +3272,10 @@ module.exports = function createClawdIntegration(aipaContext) {
       _petMenu.cleanup();
       _petMenu = null;
     }
+    if (_petChooser) {
+      _petChooser.cleanup();
+      _petChooser = null;
+    }
     if (_petSurface) {
       _petSurface.cleanup();
       _petSurface = null;
@@ -3312,7 +3410,12 @@ module.exports = function createClawdIntegration(aipaContext) {
       // activity strip repaints every few seconds, and closing the menu on
       // each refresh would make the STOP petal impossible to click — the one
       // thing the menu exists for while a turn runs.
-      if (requireAction) closePetMenu();
+      if (requireAction) {
+        closePetMenu();
+        // A card that wants an answer is the surface that owns the moment; a
+        // chooser still up behind it would compete for the same click.
+        closePetChooser();
+      }
       // A hidden pet stays hidden: the user asked it to go away, so a
       // background alert must not resurrect it.
       if (win && !win.isDestroyed() && !petHidden) win.showInactive();

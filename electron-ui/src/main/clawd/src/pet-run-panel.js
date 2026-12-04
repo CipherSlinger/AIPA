@@ -1,7 +1,7 @@
 /**
- * pet-run-panel.js — the Automations page, hosted in the pet menu.
+ * pet-run-panel.js — the Automations panel, the Tasks surface's second tab.
  *
- * The sixth circle's fifth page. It began as a read-only Run Activity view:
+ * It began as a read-only Run Activity view:
  * what has the scheduler been doing? That history is still here, unchanged, but
  * with the React main window retired this page is now the place a user manages
  * automation jobs and answers the one permission request an unattended run is
@@ -25,9 +25,9 @@
  * bare `pet-menu-runs-updated` signal; the panel re-reads the same channels, so
  * there is one source of truth and no payload shape to keep in sync.
  *
- * It follows the other page guests: a shadow tree, the menu's tokens,
+ * It follows the other tab guests: a shadow tree, the surface's tokens,
  * `data-mode` for light/dark, `hostOptions.reportHeight` for the window, and
- * `hostOptions.close` (Escape / the back door) to return to its ring.
+ * `hostOptions.close` (Escape / the back door) to close the surface.
  */
 (function () {
   "use strict";

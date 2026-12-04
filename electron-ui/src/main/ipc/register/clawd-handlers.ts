@@ -16,6 +16,7 @@ import {
 import { clearClawdNotices, listClawdNotices } from '../../clawd-notifications'
 import { openClawdNoticeCenter } from '../../clawd-notice-center'
 import { showClawdTestNotice } from '../../clawd-notice-sources'
+import { readOrgStore } from '../../org/org-store'
 import { createLogger } from '../../utils/logger'
 import { safeHandle } from './safe-handle'
 
@@ -152,6 +153,29 @@ export function registerClawdHandlers(): void {
       keyCount = 0
     }
 
+    // The Organisation section is a two-line summary: how many departments the
+    // chart holds and which one is active. The tree itself is edited in the
+    // org surface; Settings never duplicates it.
+    let orgDepartmentCount = 0
+    let orgActiveDepartment = ''
+    try {
+      const { document } = readOrgStore()
+      const nodes = Array.isArray(document.departments) ? document.departments : []
+      for (const node of nodes) {
+        if (!node || typeof node !== 'object') continue
+        // The store normalises a missing kind to 'department'.
+        if (node.kind === 'department') orgDepartmentCount += 1
+      }
+      const activeId = document.activeDepartmentId
+      if (activeId) {
+        const active = nodes.find(node => node && node.id === activeId)
+        orgActiveDepartment = active ? cleanText(active.name, 120) : ''
+      }
+    } catch {
+      orgDepartmentCount = 0
+      orgActiveDepartment = ''
+    }
+
     const petPrefs = readPetPrefsFile()
     const rawFontSize = getPref('fontSize' as any)
     const fontSize = typeof rawFontSize === 'number' && Number.isFinite(rawFontSize)
@@ -182,6 +206,9 @@ export function registerClawdHandlers(): void {
       // DND is runtime state, not a persisted pref: the live pet is the truth.
       petDoNotDisturb: isClawdDoNotDisturb(),
       launchAtLogin: booleanPref(petPrefs.openAtLogin, false),
+      // Read-only org summary. The org surface owns the tree.
+      orgDepartmentCount,
+      orgActiveDepartment,
     }
   })
 

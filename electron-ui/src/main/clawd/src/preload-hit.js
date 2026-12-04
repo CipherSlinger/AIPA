@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld("hitAPI", {
   exitMiniMode: () => ipcRenderer.send("exit-mini-mode"),
   showSessionMenu: () => ipcRenderer.send("show-session-menu"),
   openAttention: () => ipcRenderer.send("attention-open"),
+  // The two-choice plate a plain left click opens. Main owns the window and
+  // treats a second click as "close", so the hit page stays stateless about it.
+  toggleChooser: () => ipcRenderer.send("pet-chooser-toggle"),
   openTaskBrief: () => ipcRenderer.send("pet-badge-open-brief"),
   // A click on the notice lamp. Same shape as the task-brief send: opening is
   // main's decision (menu-hosted notice log vs. standalone window).

@@ -1,17 +1,25 @@
 /**
- * pet-tasks-panel.js — the read-only Tasks panel, hosted in the pet menu's slot.
+ * pet-tasks-panel.js — the Tasks surface: Tasks | Automations | Review.
  *
- * This is the first step of moving AIPA's main interface into the pet menu: a
- * list of the task desk and one task's record, painted from the same
- * `tasks:list` the brief and the Tasks page read. It is read-only apart from
- * the two reversible row gestures readers reach for first — Done and the
- * due-day chooser. Both speak the brief's existing `task-brief:action` shapes
- * (`{ type: 'done' | 'defer' | 'undo', id, dueOn }`) through the preload
- * surface; there is no create, rename, note, material, archive, delete, move,
- * route or link call here or in its preload surface. A conversation opens
- * through the pet chat surface; there is no hand-off to a React window.
+ * The first tab is the task desk: a list of the task list and one task's
+ * record, painted from the same `tasks:list` the brief and the Tasks page
+ * read. It is read-only apart from the two reversible row gestures readers
+ * reach for first — Done and the due-day chooser. Both speak the brief's
+ * existing `task-brief:action` shapes (`{ type: 'done' | 'defer' | 'undo', id,
+ * dueOn }`) through the preload surface; there is no create, rename, note,
+ * material, archive, delete, move, route or link call here or in its preload
+ * surface. A conversation opens through the pet chat surface; there is no
+ * hand-off to a React window.
  *
- * The panel follows the four existing guests:
+ * The second tab mounts the existing Automations panel (`pet-run-panel.js`)
+ * unchanged, so job CRUD, run now, approvals, budgets, pause-all and the live
+ * `automation:changed` refresh all stay in one place. The third mounts the
+ * existing week Review (`pet-review-panel.js`), which used to be a row in the
+ * menu's More level. The tab shell follows `pet-library-panel.js`: a rail, one
+ * host per tab, per-tab scroll and focus, and the active child's height
+ * forwarded to the window.
+ *
+ * The task panel follows the four existing guests:
  *   - it lives in a shadow tree so its ids and styles cannot leak into the menu;
  *   - it reads the menu's custom-property tokens and follows `data-mode` for
  *     light/dark, not the pet's separate skins;
@@ -449,7 +457,14 @@
     },
   };
 
-  function mount(host, options) {
+  function langOf() {
+    var code = (document.documentElement.lang || "en").toLowerCase();
+    if (code.indexOf("zh") === 0) return "zh";
+    if (code.indexOf("ko") === 0) return "ko";
+    return "en";
+  }
+
+  function mountTasks(host, options) {
     var hostOptions = options || {};
     var sh = host.attachShadow({ mode: "open" });
     sh.innerHTML = '<link rel="stylesheet" href="pet-tasks-panel.css">' + TEMPLATE;
@@ -2273,6 +2288,352 @@
 
     return {
       focus: focusPanel,
+      destroy: destroy,
+      applyDirective: applyDirective,
+    };
+  }
+
+  // ── Tab shell ─────────────────────────────────────────────────────────────
+  // The Tasks surface is one window with three views. The first is the task
+  // list above (unchanged, mounted into its own host); the second is the
+  // existing Automations panel (`pet-run-panel.js`), which keeps its jobs,
+  // approvals, budgets, pause-all and live `automation:changed` refresh; the
+  // third is the existing week Review (`pet-review-panel.js`), which used to
+  // be a row in More. This shell owns only the rail, the three hosts and the
+  // height contract, exactly as `pet-library-panel.js` owns Library's tabs.
+  //
+  // Each child is mounted once and keeps its own header, filters, scrolling
+  // and keyboard handling. Inactive hosts are hidden with `display:none`;
+  // their scroll positions are captured before the hide and restored after
+  // the show so a tab survives a round trip. Height is reported per tab: the
+  // shell forwards the ACTIVE tab's content height plus the rail through the
+  // outer `options.reportHeight`, so the window resizes when a tab is chosen
+  // and when that tab's content loads.
+  var SHELL_STRINGS = {
+    en: {
+      list: "Tasks sections",
+      tabs: ["Tasks", "Automations", "Review"],
+      unavailable: "This section is unavailable.",
+    },
+    zh: {
+      list: "任务分区",
+      tabs: ["任务", "自动化", "回顾"],
+      unavailable: "此分区不可用。",
+    },
+    ko: {
+      list: "작업 섹션",
+      tabs: ["작업", "자동화", "리뷰"],
+      unavailable: "이 섹션을 사용할 수 없습니다.",
+    },
+  };
+
+  var SHELL_TEMPLATE =
+    '<div class="shell" id="shell">' +
+      '<div class="tabs" id="tabs" role="tablist"></div>' +
+      '<div class="panes" id="panes"></div>' +
+    '</div>';
+
+  function mount(host, options) {
+    var hostOptions = options || {};
+    var sh = host.attachShadow({ mode: "open" });
+    sh.innerHTML = '<link rel="stylesheet" href="pet-tasks-shell.css">' + SHELL_TEMPLATE;
+
+    var mode = hostOptions.mode === "light" ? "light" : "dark";
+    host.dataset.mode = mode;
+
+    var copy = SHELL_STRINGS[langOf()] || SHELL_STRINGS.en;
+    var tabBar = sh.getElementById("tabs");
+    var panesEl = sh.getElementById("panes");
+    var buttons = [];
+    var panes = [];
+    var mounted = [];
+    var heights = [];
+    var scrollMemory = [];
+    var active = 0;
+    var destroyed = false;
+    var resizeObserver = null;
+    var currentMeasureTimer = null;
+
+    // A one-shot instruction. The taskId reveal must select the list tab, so
+    // the shell resolves that before it hands the directive to the child.
+    var initialDirective = hostOptions.directive && typeof hostOptions.directive === "object"
+      ? hostOptions.directive
+      : null;
+
+    tabBar.setAttribute("aria-label", copy.list);
+
+    function forwardHeight() {
+      if (destroyed) return;
+      if (typeof hostOptions.reportHeight !== "function") return;
+      var bar = 0;
+      try { bar = tabBar.getBoundingClientRect().height; } catch (err) { /* not laid out */ }
+      hostOptions.reportHeight(Math.ceil(bar + (heights[active] || 0)));
+    }
+
+    function applyActiveHeight() {
+      if (destroyed) return;
+      var pane = panes[active];
+      var natural = heights[active] || 0;
+      if (!pane || !(natural > 0)) return;
+      var available = panesEl.clientHeight;
+      var height = natural;
+      if (available > 0 && natural > available) height = available;
+      var next = height + "px";
+      if (pane.style.height !== next) pane.style.height = next;
+    }
+
+    // Measure the active child at its natural height. The child's `.panel` is
+    // `height:100%`; against an `auto` host that percentage resolves to auto,
+    // so the read is the whole content rather than the window's current
+    // height. That is what lets the window shrink when the shorter tab is
+    // chosen (a constrained child alone would only report the stale height).
+    function measureActive(index, report) {
+      if (destroyed) return;
+      var pane = panes[index];
+      if (!pane) return;
+      pane.style.height = "auto";
+      var natural = 0;
+      try { natural = Math.ceil(pane.getBoundingClientRect().height); } catch (err) { /* hidden */ }
+      if (natural > 0) heights[index] = natural;
+      applyActiveHeight();
+      if (report) forwardHeight();
+    }
+
+    function scheduleMeasure(index, delay) {
+      if (currentMeasureTimer) clearTimeout(currentMeasureTimer);
+      currentMeasureTimer = setTimeout(function () {
+        currentMeasureTimer = null;
+        if (destroyed || active !== index) return;
+        measureActive(index, true);
+        restoreScroll(index);
+      }, delay);
+    }
+
+    function captureScroll(index) {
+      var pane = panes[index];
+      var root = pane && pane.shadowRoot;
+      if (!root) return;
+      var saved = [];
+      var nodes;
+      try { nodes = root.querySelectorAll("*"); } catch (err) { return; }
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (el.scrollTop || el.scrollLeft) saved.push([el, el.scrollTop, el.scrollLeft]);
+      }
+      scrollMemory[index] = saved;
+    }
+
+    function restoreScroll(index) {
+      var saved = scrollMemory[index];
+      if (!saved || !saved.length) return;
+      for (var i = 0; i < saved.length; i++) {
+        var el = saved[i][0];
+        if (!el || el.isConnected === false) continue;
+        try {
+          el.scrollTop = saved[i][1];
+          el.scrollLeft = saved[i][2];
+        } catch (err) { /* the row may be gone */ }
+      }
+    }
+
+    function paintTabs() {
+      for (var i = 0; i < buttons.length; i++) {
+        var on = i === active;
+        buttons[i].setAttribute("aria-selected", on ? "true" : "false");
+        buttons[i].tabIndex = on ? 0 : -1;
+      }
+    }
+
+    function focusActive() {
+      var child = mounted[active];
+      if (child && typeof child.focus === "function") {
+        try { child.focus(); return; } catch (err) { /* fall through */ }
+      }
+      try { buttons[active].focus(); } catch (err) { /* gone */ }
+    }
+
+    function activate(index, focusChild) {
+      if (destroyed) return;
+      index = Math.max(0, Math.min(buttons.length - 1, index));
+      var changed = index !== active;
+      if (changed) {
+        captureScroll(active);
+        active = index;
+        for (var i = 0; i < panes.length; i++) {
+          if (i === index) {
+            panes[i].hidden = false;
+            panes[i].style.height = "auto";
+          } else {
+            panes[i].hidden = true;
+          }
+        }
+        paintTabs();
+        measureActive(index, true);
+      }
+      if (focusChild) focusActive();
+      if (changed) {
+        restoreScroll(index);
+        scheduleMeasure(index, 160);
+      }
+    }
+
+    function makeReporter(index) {
+      return function (contentHeight) {
+        if (destroyed) return;
+        var value = typeof contentHeight === "number" && isFinite(contentHeight)
+          ? Math.ceil(contentHeight)
+          : 0;
+        if (!(value > 0)) return;
+        heights[index] = value;
+        if (index !== active) return;
+        applyActiveHeight();
+        forwardHeight();
+      };
+    }
+
+    for (var t = 0; t < copy.tabs.length; t++) {
+      (function (index) {
+        var id = index === 0 ? "tasks" : index === 1 ? "automations" : "review";
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tab";
+        btn.id = "tab-" + id;
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-controls", "pane-" + id);
+        btn.setAttribute("aria-selected", index === active ? "true" : "false");
+        btn.tabIndex = index === active ? 0 : -1;
+        btn.textContent = copy.tabs[index] || id;
+        tabBar.appendChild(btn);
+        buttons.push(btn);
+
+        var pane = document.createElement("div");
+        pane.className = "pane";
+        pane.id = "pane-" + id;
+        pane.setAttribute("role", "tabpanel");
+        pane.setAttribute("aria-labelledby", "tab-" + id);
+        pane.dataset.mode = mode;
+        if (index !== active) pane.hidden = true;
+        panesEl.appendChild(pane);
+        panes.push(pane);
+        heights.push(0);
+        scrollMemory.push(null);
+
+        var subOptions = {
+          mode: mode,
+          shortcut: typeof hostOptions.shortcut === "string" ? hostOptions.shortcut : "",
+          // The directive belongs to the task list only; the Automations tab
+          // must not receive a taskId it will never use.
+          directive: index === 0 ? initialDirective : null,
+          reportHeight: makeReporter(index),
+          close: typeof hostOptions.close === "function" ? hostOptions.close : function () {},
+        };
+        var controller = null;
+        try {
+          if (index === 0) {
+            controller = mountTasks(pane, subOptions);
+          } else if (index === 1 && window.PetRunPanel &&
+            typeof window.PetRunPanel.mount === "function") {
+            controller = window.PetRunPanel.mount(pane, subOptions);
+          } else if (index === 2 && window.PetReviewPanel &&
+            typeof window.PetReviewPanel.mount === "function") {
+            controller = window.PetReviewPanel.mount(pane, subOptions);
+          }
+        } catch (err) {
+          console.warn("Clawd: Tasks tab failed to mount:", id, err && err.message);
+          controller = null;
+        }
+        if (!controller) {
+          pane.classList.add("is-unavailable");
+          pane.textContent = copy.unavailable;
+        }
+        mounted.push(controller || null);
+      })(t);
+    }
+
+    tabBar.addEventListener("click", function (event) {
+      var target = event.target;
+      var btn = target && typeof target.closest === "function" ? target.closest(".tab") : null;
+      if (!btn) return;
+      event.preventDefault();
+      activate(buttons.indexOf(btn), true);
+    });
+
+    tabBar.addEventListener("keydown", function (event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      var key = event.key;
+      if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
+      event.preventDefault();
+      var focused = sh.activeElement;
+      var current = buttons.indexOf(focused);
+      if (current < 0) current = active;
+      var next;
+      if (key === "Home") next = 0;
+      else if (key === "End") next = buttons.length - 1;
+      else if (key === "ArrowRight") next = (current + 1) % buttons.length;
+      else next = (current - 1 + buttons.length) % buttons.length;
+      activate(next, true);
+    });
+
+    var cssLink = sh.querySelector("link");
+    if (cssLink) {
+      cssLink.addEventListener("load", function () {
+        if (!destroyed) measureActive(active, true);
+      });
+      cssLink.addEventListener("error", function () {
+        if (!destroyed) measureActive(active, true);
+      });
+    }
+
+    function onResize() {
+      applyActiveHeight();
+    }
+    if (typeof ResizeObserver === "function") {
+      resizeObserver = new ResizeObserver(onResize);
+      resizeObserver.observe(panesEl);
+    } else {
+      window.addEventListener("resize", onResize);
+    }
+
+    measureActive(active, true);
+    scheduleMeasure(active, 180);
+
+    function applyDirective(next) {
+      if (!next || typeof next !== "object") return;
+      if (typeof next.taskId !== "string" || !next.taskId) return;
+      // A reveal is always a list gesture: select the Tasks tab first, then
+      // let the panel apply the reveal in place.
+      activate(0, false);
+      var child = mounted[0];
+      if (child && typeof child.applyDirective === "function") {
+        try { child.applyDirective(next); } catch (err) {
+          console.warn("Clawd: Tasks reveal failed:", err && err.message);
+        }
+      }
+      focusActive();
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      if (currentMeasureTimer) {
+        clearTimeout(currentMeasureTimer);
+        currentMeasureTimer = null;
+      }
+      if (resizeObserver) {
+        try { resizeObserver.disconnect(); } catch (err) { /* gone */ }
+        resizeObserver = null;
+      }
+      window.removeEventListener("resize", onResize);
+      for (var i = 0; i < mounted.length; i++) {
+        if (!mounted[i] || typeof mounted[i].destroy !== "function") continue;
+        try { mounted[i].destroy(); } catch (err) { /* already gone */ }
+      }
+      mounted = [];
+      try { sh.innerHTML = ""; } catch (err) { /* gone */ }
+    }
+
+    return {
+      focus: focusActive,
       destroy: destroy,
       applyDirective: applyDirective,
     };

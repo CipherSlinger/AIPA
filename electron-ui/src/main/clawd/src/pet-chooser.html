@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- Local-only page: no image, font, fetch or media sources. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+/* The left-click chooser is the pet's smallest instrument: the same SAO plate
+   as the ring and the quick bar — near-opaque glass, clipped corners, one 1px
+   hairline plus a lit inner rim, amber interaction, uppercase mono chrome. The
+   window is transparent; only this plate draws. Light mode is the ring's own
+   daylight skin, driven by <html data-mode>. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+/* Author `display` rules outrank the UA [hidden] rule; keep the attribute
+   authoritative. */
+[hidden] { display: none !important; }
+html, body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tokens are the menu's own (pet-menu.html :root / [data-mode="light"]), so
+   the plate and the ring read as one instrument. Amber is the interaction
+   colour; --accent-ink is the amber that clears its floor as small type in
+   each skin. */
+:root {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --amber: #f3af12;
+  --amber-fill: rgb(222, 166, 32);
+  --ink: #241a05;
+  --text: #eaf6f4;
+  --muted: #a9c2be;
+  --faint: #708684;
+  --accent-ink: #f3af12;
+  --row-bg: rgba(12, 24, 28, 0.94);
+  --head-bg: rgba(12, 24, 28, 0.97);
+  --row-text: #eaf6f4;
+  --row-muted: #a9c2be;
+  --col-border: rgba(158, 172, 176, 0.38);
+  --col-rim: rgba(214, 232, 230, 0.08);
+  --field-border: rgba(158, 172, 176, 0.38);
+  --row-line: rgba(214, 232, 230, 0.14);
+  --panel-line: rgba(214, 232, 230, 0.14);
+  --hint: #b8cbc8;
+  --surface-drop:
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.30))
+    drop-shadow(0 8px 18px rgba(0, 0, 0, 0.26))
+    drop-shadow(0 24px 48px rgba(0, 0, 0, 0.22));
+}
+
+/* Daylight: pale glass, white rows, the same amber fill with the fixed ink.
+   Type deepens so 8-9px uppercase still clears 4.5:1 on white. */
+:root[data-mode="light"] {
+  --text: #202a2f;
+  --muted: #48565c;
+  --faint: #66757b;
+  --accent-ink: #8a5b00;
+  --row-bg: rgba(255, 255, 255, 0.94);
+  --head-bg: rgba(255, 255, 255, 0.97);
+  --row-text: #202a2f;
+  --row-muted: #4b565c;
+  --col-border: rgba(108, 118, 122, 0.60);
+  --col-rim: rgba(255, 255, 255, 0.60);
+  --field-border: rgba(108, 118, 122, 0.50);
+  --row-line: rgba(82, 94, 96, 0.26);
+  --panel-line: rgba(82, 94, 96, 0.26);
+  --hint: #4a555c;
+  --surface-drop:
+    drop-shadow(0 1px 2px rgba(16, 42, 46, 0.12))
+    drop-shadow(0 8px 18px rgba(16, 42, 46, 0.14))
+    drop-shadow(0 24px 48px rgba(16, 42, 46, 0.10));
+}
+
+/* Six px of transparent gutter on each side carries the plate's shadow into
+   the desktop rather than clipping it inside an opaque body. */
+body { padding: 6px; }
+
+/* ── Plate ──────────────────────────────────────────────────────────────────
+   The same gradient slab, silhouette and rim every hosted pet surface draws.
+   The shadow lives on the plate's filter so the clipped silhouette still casts
+   it into the transparent gutter; no rounded app-window corners. */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 8px 10px;
+  color: var(--text);
+  background: linear-gradient(180deg, var(--head-bg), var(--row-bg));
+  box-shadow:
+    inset 0 0 0 1px var(--col-border),
+    inset 0 1px 0 var(--col-rim),
+    inset 0 -1px 0 var(--col-rim);
+  clip-path: polygon(
+    0 9px, 9px 0,
+    calc(100% - 11px) 0, 100% 11px,
+    100% calc(100% - 7px), calc(100% - 7px) 100%,
+    7px 100%, 0 calc(100% - 7px)
+  );
+  filter: var(--surface-drop);
+  opacity: 0;
+  transform: translateY(5px) scale(0.985);
+  transition: opacity 0.15s linear, transform 0.19s var(--ease);
+}
+.panel.visible { opacity: 1; transform: none; }
+
+/* ── Head ─────────────────────────────────────────────────────────────────── */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 0 1px 5px;
+  border-bottom: 1px solid var(--panel-line);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.eyebrow::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: var(--amber);
+  flex: none;
+}
+.spacer { flex: 1; }
+.chord {
+  flex: none;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+/* ── Options ────────────────────────────────────────────────────────────────
+   Two rows, one decision each: glyph, label, and the digit that also fires
+   it. The selected row (first by default) is the amber plate; hover moves the
+   selection, so the mouse and the keyboard describe the same state. */
+.options {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  margin-top: 4px;
+}
+.option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-bottom: 1px solid var(--row-line);
+  background: transparent;
+  color: var(--row-text);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  animation: optionIn 150ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 26ms);
+  transition: background 110ms linear, color 110ms linear;
+}
+.option:last-child { border-bottom: 0; }
+.option:hover,
+.option:focus-visible,
+.option[aria-selected="true"] { background: var(--amber-fill); color: var(--ink); }
+.option:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: -1px;
+}
+.glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--accent-ink);
+}
+.option:hover .glyph,
+.option:focus-visible .glyph,
+.option[aria-selected="true"] .glyph { color: var(--ink); }
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.key {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--field-border);
+  border-radius: 2px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--row-muted);
+}
+.option:hover .key,
+.option:focus-visible .key,
+.option[aria-selected="true"] .key {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+@keyframes optionIn {
+  from { opacity: 0; transform: translateX(-5px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ── Footer ─────────────────────────────────────────────────────────────────
+   The instrument's foot, exactly the quick bar's hint row: uppercase mono,
+   keycaps as hairlines. */
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  margin-top: auto;
+  padding: 3px 1px 0;
+  border-top: 1px solid var(--panel-line);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hint);
+}
+.hint { display: inline-flex; align-items: center; gap: 4px; }
+kbd {
+  font: inherit;
+  font-size: 8px;
+  padding: 0 3px;
+  border: 1px solid var(--field-border);
+  border-radius: 2px;
+  color: var(--row-text);
+}
+.aipa { margin-left: auto; color: var(--faint); }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  .option { animation: none; transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="panel" id="panel" role="menu" aria-label="Choose what the pet should do">
+  <div class="head">
+    <span class="eyebrow" id="eyebrow">NEXT</span>
+    <span class="spacer"></span>
+    <span class="chord">1 · 2</span>
+  </div>
+  <div class="options" role="none">
+    <button class="option" id="newTaskRow" type="button" role="menuitem"
+            data-action="new-task" aria-selected="true" tabindex="-1" style="--i:0">
+      <span class="glyph" aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor"
+             stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter">
+          <path d="M2.5 3h11v7.5H7l-3.8 2.8V10.5H2.5z"/>
+          <path d="M8 4.7v4.1M5.95 6.75h4.1"/>
+        </svg>
+      </span>
+      <span class="label" id="newTaskLabel">New Task</span>
+      <span class="key" aria-hidden="true">1</span>
+    </button>
+    <button class="option" id="quickAskRow" type="button" role="menuitem"
+            data-action="quick-ask" aria-selected="false" tabindex="-1" style="--i:1">
+      <span class="glyph" aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor"
+             stroke-width="1.35" stroke-linecap="square" stroke-linejoin="miter">
+          <path d="M9.2 1.6 3.4 9h3.3l-.9 5.4L11.9 6.8H8.6z"/>
+        </svg>
+      </span>
+      <span class="label" id="quickAskLabel">Quick Ask</span>
+      <span class="key" aria-hidden="true">2</span>
+    </button>
+  </div>
+  <div class="foot">
+    <span class="hint"><kbd>↑↓</kbd><span id="moveHint">Choose</span></span>
+    <span class="hint"><kbd>Esc</kbd><span id="closeHint">Close</span></span>
+    <span class="aipa">AIPA</span>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+
+  var api = window.petChooserAPI || null;
+  var panel = document.getElementById("panel");
+  var eyebrow = document.getElementById("eyebrow");
+  var newTaskRow = document.getElementById("newTaskRow");
+  var quickAskRow = document.getElementById("quickAskRow");
+  var newTaskLabel = document.getElementById("newTaskLabel");
+  var quickAskLabel = document.getElementById("quickAskLabel");
+  var moveHint = document.getElementById("moveHint");
+  var closeHint = document.getElementById("closeHint");
+  var rows = [newTaskRow, quickAskRow];
+
+  // The plate's own copy, in the pet's three languages. Deliberately inline:
+  // the chooser is a pet surface, not an AIPA string table, and these two words
+  // must travel with the page that draws them.
+  var STRINGS = {
+    en: {
+      eyebrow: "Next",
+      newTask: "New Task",
+      quickAsk: "Quick Ask",
+      choose: "Choose what the pet should do",
+      move: "Choose",
+      close: "Close"
+    },
+    zh: {
+      eyebrow: "下一步",
+      newTask: "新任务",
+      quickAsk: "快速提问",
+      choose: "选择宠物的下一步动作",
+      move: "选择",
+      close: "关闭"
+    },
+    ko: {
+      eyebrow: "다음",
+      newTask: "새 작업",
+      quickAsk: "빠른 질문",
+      choose: "펫이 할 일을 선택하세요",
+      move: "선택",
+      close: "닫기"
+    }
+  };
+
+  // The plate's base height is the window's creation height (pet-chooser.js
+  // HEIGHT). The page only asks for more when its content genuinely overflows.
+  var BASE_HEIGHT = 128;
+  var selected = 0;
+  var chosen = false;
+  var lastHeight = -1;
+  var copy = STRINGS.en;
+
+  function applyCopy(lang, mode) {
+    copy = STRINGS[lang] || STRINGS.en;
+    document.documentElement.lang = STRINGS[lang] ? lang : "en";
+    document.documentElement.dataset.mode = mode === "light" ? "light" : "dark";
+    eyebrow.textContent = copy.eyebrow;
+    newTaskLabel.textContent = copy.newTask;
+    quickAskLabel.textContent = copy.quickAsk;
+    moveHint.textContent = copy.move;
+    closeHint.textContent = copy.close;
+    panel.setAttribute("aria-label", copy.choose);
+  }
+
+  function applySelection() {
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].setAttribute("aria-selected", i === selected ? "true" : "false");
+    }
+  }
+
+  function setSelected(index) {
+    selected = Math.max(0, Math.min(rows.length - 1, index));
+    applySelection();
+  }
+
+  function choose(action) {
+    if (chosen) return;
+    chosen = true;
+    if (api) api.choose(action);
+  }
+
+  /**
+   * Ask main for exactly the space the content occupies. A plate that fits
+   * sends the base height; only a wrapped translation grows it. Once grown it
+   * never shrinks back inside a visit, so a fit measured against the grown
+   * window cannot start a resize loop.
+   */
+  function requestHeight() {
+    var desired = BASE_HEIGHT;
+    if (panel.scrollHeight > panel.clientHeight + 1) {
+      var style = window.getComputedStyle(document.body);
+      var pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      desired = Math.ceil(panel.scrollHeight + pad + 2);
+    } else if (lastHeight > BASE_HEIGHT) {
+      return;
+    }
+    if (desired === lastHeight) return;
+    lastHeight = desired;
+    if (api) api.resize(desired);
+  }
+
+  function show(payload) {
+    var data = payload || {};
+    chosen = false;
+    selected = 0;
+    lastHeight = -1;
+    applyCopy(data.lang, data.mode);
+    applySelection();
+    panel.classList.add("visible");
+    requestHeight();
+    window.setTimeout(function () {
+      if (api) api.ready();
+    }, 0);
+  }
+
+  for (var i = 0; i < rows.length; i++) {
+    (function (row, index) {
+      row.addEventListener("mouseenter", function () { setSelected(index); });
+      row.addEventListener("click", function (event) {
+        event.preventDefault();
+        choose(row.getAttribute("data-action"));
+      });
+    })(rows[i], i);
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (api) api.close();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setSelected(selected + (event.key === "ArrowDown" ? 1 : -1));
+      return;
+    }
+    if (event.key === "1") {
+      event.preventDefault();
+      choose("new-task");
+      return;
+    }
+    if (event.key === "2") {
+      event.preventDefault();
+      choose("quick-ask");
+      return;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      choose(rows[selected].getAttribute("data-action"));
+    }
+  });
+
+  if (api) {
+    api.onShow(show);
+  } else {
+    // Loaded outside Electron (screenshot harness): the plate is the finished
+    // surface, with the language and skin taken from the query string.
+    var query = new URLSearchParams(window.location.search);
+    show({
+      lang: query.get("lang") || document.documentElement.lang || "en",
+      mode: query.get("mode") || "dark"
+    });
+  }
+})();
+</script>
+</body>
+</html>

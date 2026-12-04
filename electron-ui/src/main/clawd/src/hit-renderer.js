@@ -4,18 +4,6 @@
 
 const area = document.getElementById("hit-area");
 
-// ── Theme config (injected via preload-hit.js additionalArguments) ──
-let tc = window.hitThemeConfig || {};
-let _reactions = (tc && tc.reactions) || {};
-
-// Theme switch: IPC push overrides additionalArguments
-if (window.hitAPI && window.hitAPI.onThemeConfig) {
-  window.hitAPI.onThemeConfig((cfg) => {
-    tc = cfg || {};
-    _reactions = (tc && tc.reactions) || {};
-  });
-}
-
 // --- State synced from main ---
 let currentSvg = null;
 let currentState = null;
@@ -197,13 +185,10 @@ let dragRAF = null;
 const DRAG_THRESHOLD = 3;
 
 // --- Reaction state (tracked here to gate input) ---
-let isReacting = false;
 let isDragReacting = false;
 
 // Cancel signal from main (e.g. state change)
 window.hitAPI.onCancelReaction(() => {
-  if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; clickCount = 0; firstClickDir = null; }
-  isReacting = false;
   isDragReacting = false;
 });
 
@@ -290,7 +275,7 @@ document.addEventListener("pointerup", (e) => {
       } else if (e.ctrlKey || e.metaKey) {
         window.hitAPI.showSessionMenu();
       } else {
-        handleClick(e.clientX);
+        handleClick();
       }
     }
   }
@@ -300,94 +285,31 @@ area.addEventListener("pointercancel", () => stopDrag());
 area.addEventListener("lostpointercapture", () => { if (isDragging) stopDrag(); });
 window.addEventListener("blur", stopDrag);
 
-// --- Click reaction logic (2-click = poke, 4-click = flail) ---
-const CLICK_WINDOW_MS = 400;
-
-let clickCount = 0;
-let clickTimer = null;
-let firstClickDir = null;
-
-function _getReaction(name) {
-  return _reactions[name] || null;
-}
-
-function handleClick(clientX) {
+// --- Left click: the pet's two-choice plate --------------------------------
+// A plain click (a drag and the badge/lamp were ruled out by the pointer
+// handlers above) opens the chooser. Main owns that window and answers a
+// second click with a close, so this page keeps no state about it.
+//
+// Priority is the user's: mini mode is a tap-to-wake gesture, and an attention
+// card that is already asking for an answer owns the click. Only when neither
+// is true does the pet offer the next step.
+function handleClick() {
   if (miniMode) {
     window.hitAPI.exitMiniMode();
     return;
   }
-  // One click on a pet that is showing attention is a navigation gesture.
   if (attentionActive) {
     window.hitAPI.openAttention();
     return;
   }
-  if (isReacting || isDragReacting) return;
-
-  // Non-idle: focus terminal, no reaction
-  if (currentState !== "idle") {
-    window.hitAPI.focusTerminal();
-    return;
-  }
-
-  clickCount++;
-  if (clickCount === 1) {
-    firstClickDir = clientX < area.offsetWidth / 2 ? "left" : "right";
-    window.hitAPI.focusTerminal();
-  }
-
-  if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
-
-  const doubleReact = _getReaction("double");
-  const annoyedReact = _getReaction("annoyed");
-  const leftReact = _getReaction("clickLeft");
-  const rightReact = _getReaction("clickRight");
-
-  if (clickCount >= 4 && doubleReact) {
-    clickCount = 0;
-    firstClickDir = null;
-    const files = doubleReact.files || [doubleReact.file];
-    const file = files[Math.floor(Math.random() * files.length)];
-    playReaction(file, doubleReact.duration || 3500);
-  } else if (clickCount >= 2) {
-    clickTimer = setTimeout(() => {
-      clickTimer = null;
-      clickCount = 0;
-      if (annoyedReact && Math.random() < 0.5) {
-        firstClickDir = null;
-        playReaction(annoyedReact.file, annoyedReact.duration || 3500);
-      } else if (leftReact && rightReact) {
-        const react = firstClickDir === "left" ? leftReact : rightReact;
-        firstClickDir = null;
-        playReaction(react.file, react.duration || 2500);
-      } else {
-        firstClickDir = null;
-      }
-    }, CLICK_WINDOW_MS);
-  } else {
-    clickTimer = setTimeout(() => {
-      clickTimer = null;
-      clickCount = 0;
-      firstClickDir = null;
-    }, CLICK_WINDOW_MS);
-  }
-}
-
-function playReaction(svg, duration) {
-  if (!svg) return;
-  isReacting = true;
-  window.hitAPI.playClickReaction(svg, duration);
-  // Local timer to ungate input after duration
-  setTimeout(() => { isReacting = false; }, duration);
+  if (isDragReacting) return;
+  window.hitAPI.toggleChooser();
 }
 
 // --- Drag reaction ---
 function startDragReaction() {
   if (isDragReacting) return;
   if (dndEnabled) return;
-
-  if (isReacting) {
-    isReacting = false;
-  }
 
   isDragReacting = true;
   window.hitAPI.startDragReaction();

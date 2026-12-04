@@ -1,4 +1,4 @@
-/* pet-tasks-panel.css — the read-only Tasks panel, hosted in the pet menu.
+/* pet-tasks-panel.css — the Tasks tab, hosted in the Tasks surface.
  *
  * The menu's surface is the panel's surface: no plate, no frame, no cut
  * corners. It is a shadow tree, so these selectors cannot leak into the menu,

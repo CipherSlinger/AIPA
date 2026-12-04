@@ -1,7 +1,8 @@
 /**
  * pet-market-panel.js — Skill Market: one surface, three tabs.
  *
- * Skills, Workflows and Experts used to be three rows in the AIPA Pages ring.
+ * Skills, Workflows and Experts used to be three rows in the pet menu's former
+ * page ring.
  * They are one catalogue surface now: a tab rail over the same three modules
  * the menu and the surface page already host. This shell owns only the rail,
  * the three child hosts and the height contract; it never rewrites a panel.

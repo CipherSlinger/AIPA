@@ -451,7 +451,7 @@ function isZhMenu(): boolean {
  * id against its own registry (`PET_SURFACE_IDS` plus the terminal id), so
  * these are real routes even when the compile-time union has not caught up.
  */
-type PetRoutePanel = ClawdPetMenuPanel | 'settings' | 'runs' | 'terminal'
+type PetRoutePanel = ClawdPetMenuPanel | 'settings' | 'runs'
 
 /**
  * Open one pet surface. Returns false when the pet is off, hidden, or the
@@ -517,12 +517,6 @@ function openAutomationsSettings(): void {
 function openPetSettingsSurface(): void {
   if (openPetPanel('settings')) return
   log.warn('Settings: the pet settings surface is not routable')
-}
-
-/** View → Toggle Terminal. The terminal is its own pet surface window. */
-function openPetTerminalSurface(): void {
-  if (openPetPanel('terminal')) return
-  log.warn('Terminal: the pet terminal surface is not routable')
 }
 
 /**
@@ -697,11 +691,9 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
         // front. This row is the fallback when another app owns every chord.
         { label: showAipaMenuLabel(isZh), click: () => showAipaFromMenu() },
         { type: 'separator' },
-        // Toggle Terminal has a pet surface of its own. Sidebar, Command
-        // Palette (its quick-command bar has no main-process route), Focus
-        // Mode and Always on Top are React-window-only, so they are omitted.
-        { label: 'Toggle Terminal', accelerator: 'CmdOrCtrl+`', click: () => openPetTerminalSurface() },
-        { type: 'separator' },
+        // Sidebar, Command Palette (its quick-command bar has no main-process
+        // route), Toggle Terminal, Focus Mode and Always on Top are omitted:
+        // the terminal surface is dormant and has no UI route.
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },

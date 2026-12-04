@@ -1,5 +1,5 @@
 /**
- * pet-review-panel.js — the week review, hosted in the pet menu's panel slot.
+ * pet-review-panel.js — the week review, the Tasks surface's third tab.
  *
  * This is week-review.html's render path moved behind a mount seam, not a new
  * surface: the same stat tiles (with the pressable Past-due tile), the
@@ -13,10 +13,10 @@
  * The hosting seams are explicit:
  *   - height reports go to the menu's slot (`hostOptions.reportHeight`) rather
  *     than resizing a window of its own;
- *   - the panel's last close returns to the icon column (`hostOptions.close`),
- *     so the menu's second Escape still closes the window;
+ *   - the panel's last close closes the host (`hostOptions.close`); in a tab
+ *     shell that is the surface window, not a return to a ring;
  *   - the standalone window's own frame, scan sweep and close button are gone:
- *     the column is the close affordance, and the panel paints no plate.
+ *     the host is the close affordance, and the panel paints no plate.
  *
  * The Escape order is the card's own and is preserved exactly: the Past-due
  * filter peels first, then the day filter, then the panel. The panel consumes

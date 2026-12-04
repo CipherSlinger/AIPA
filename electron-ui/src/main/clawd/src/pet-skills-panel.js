@@ -1,7 +1,7 @@
 /**
  * pet-skills-panel.js — the read-only Skills page, hosted in the pet menu.
  *
- * The sixth row of the AIPA pages ring. It paints the same list AIPA's own
+ * The Skills tab of the Skill Market. It paints the same list AIPA's own
  * Skills page paints (`skills:list`) and shows one skill's body through
  * `skills:read`. Both are pure reads: this module and its preload surface have
  * no way to create, change, move or remove a skill — there is no editor and no
