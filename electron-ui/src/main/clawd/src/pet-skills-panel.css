@@ -581,6 +581,34 @@
   overflow-wrap: anywhere;
 }
 .stat-note.is-locked { color: var(--error); }
+/* Strengths / lacks: the click-inspection copy. The label is a small caps
+   tag; the body carries the reading weight. */
+.stat-note.is-good,
+.stat-note.is-lacks {
+  display: block;
+  padding-left: 7px;
+  border-left: 1px solid var(--key-border);
+}
+.stat-note.is-good { border-left-color: color-mix(in srgb, var(--good) 56%, transparent); }
+.stat-note.is-lacks { border-left-color: color-mix(in srgb, var(--muted) 42%, transparent); }
+.stat-note-label {
+  display: inline-block;
+  margin-right: 5px;
+  font-size: 6.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.stat-note.is-good .stat-note-label { color: color-mix(in srgb, var(--good) 70%, var(--text)); }
+.stat-note-body {
+  font-size: 8.5px;
+  line-height: 12px;
+  color: var(--text);
+}
+.stat-note.is-lacks .stat-note-body {
+  color: color-mix(in srgb, var(--text) 72%, var(--muted));
+}
 .stat-meta {
   display: flex;
   flex-wrap: wrap;
@@ -711,6 +739,18 @@
 }
 .card:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: -1px; }
 .card:active { transform: translateY(1px); }
+/* The engine card the last click selected. Hover never sets this: the stat
+   panel explains a card only after the user chooses it. */
+.card[data-kind="engine"][data-selected="true"] {
+  border-color: color-mix(in srgb, var(--accent) 68%, var(--hairline));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
+    0 0 10px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.card[data-kind="engine"][data-selected="true"]::before { opacity: 0.55; }
+.card[data-kind="engine"][data-selected="true"] .card-tag {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  color: var(--accent-ink);
+}
 .card[data-equipped="true"] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rarity) 62%, transparent),
     0 0 10px var(--rarity-glow);

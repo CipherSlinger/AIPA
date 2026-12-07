@@ -54,6 +54,22 @@
     qwen: "engineQwenDesc",
     deepseek: "engineDeepseekDesc",
   };
+  // The stat panel explains an engine on click: what it is best at, and the
+  // one thing it does not do. Both are per-engine copy, not registry fields.
+  var ENGINE_STRENGTHS_KEY = {
+    codex: "engineCodexStrengths",
+    claude: "engineClaudeStrengths",
+    gemini: "engineGeminiStrengths",
+    qwen: "engineQwenStrengths",
+    deepseek: "engineDeepseekStrengths",
+  };
+  var ENGINE_LACKS_KEY = {
+    codex: "engineCodexLacks",
+    claude: "engineClaudeLacks",
+    gemini: "engineGeminiLacks",
+    qwen: "engineQwenLacks",
+    deepseek: "engineDeepseekLacks",
+  };
   // Fixed grades: an engine's identity should not change its border between
   // launches. Skills keep the deterministic hash.
   var ENGINE_RARITY = {
@@ -147,6 +163,22 @@
       engineQwenDesc: "Qwen Code CLI. Streams text and tools over its headless stream-json mode.",
       engineDeepseek: "DeepSeek",
       engineDeepseekDesc: "DeepSeek API. Text-only turns over an OpenAI-compatible endpoint.",
+      engineCodexStrengths: "Fastest at code edits and tool calls; strong approvals and sandbox controls; runs on your OpenAI key.",
+      engineCodexLacks: "Paid API key required; no local or offline mode.",
+      engineClaudeStrengths: "Long context and careful multi-file edits; mature tools, hooks and approval flow.",
+      engineClaudeLacks: "Needs an Anthropic key or plan; heavier startup than Codex.",
+      engineGeminiStrengths: "Very large context for reading a whole repo; free tier and fast streaming.",
+      engineGeminiLacks: "Needs the Gemini CLI installed; approval controls are simpler than Codex.",
+      engineQwenStrengths: "Strong Chinese input and output; cheap tokens; long context for coding.",
+      engineQwenLacks: "Needs the Qwen Code CLI installed; smaller tool ecosystem.",
+      engineDeepseekStrengths: "Cheapest per token; good Chinese reasoning; text turns over an OpenAI-compatible endpoint.",
+      engineDeepseekLacks: "Text only: no local file tools or approvals in this build.",
+      strengthsLabel: "STRENGTHS",
+      lacksLabel: "LACKS",
+      equipLabel: "EQUIP",
+      engineInstalled: "Installed",
+      engineNeedsInstall: "Needs install",
+      engineNeedsKey: "Needs key",
       engineAvailable: "Available",
       engineNotInstalled: "Not installed",
       engineKeyMissing: "Key missing",
@@ -199,7 +231,7 @@
       rarityEpic: "EPIC",
       rarityLegendary: "LEGENDARY",
       hint: "Drag to a slot · double-click to equip · Enter equips · Delete unequips",
-      inspectHint: "Hover or focus a card to inspect it.",
+      inspectHint: "Click or focus a card to inspect it.",
       source: "SOURCE",
       skillId: "SKILL ID",
       modelId: "MODEL ID",
@@ -261,6 +293,22 @@
       engineQwenDesc: "Qwen Code CLI，通过无头 stream-json 模式输出文本与工具调用。",
       engineDeepseek: "DeepSeek",
       engineDeepseekDesc: "DeepSeek API，通过 OpenAI 兼容端点进行纯文本回合。",
+      engineCodexStrengths: "改代码与工具调用最快；审批与沙箱控制完善；使用你的 OpenAI 密钥。",
+      engineCodexLacks: "需要付费 API 密钥；没有本地或离线模式。",
+      engineClaudeStrengths: "长上下文，擅长多文件精细修改；工具、钩子与审批流程成熟。",
+      engineClaudeLacks: "需要 Anthropic 密钥或订阅；启动比 Codex 重。",
+      engineGeminiStrengths: "超长上下文，适合整库阅读；有免费额度，输出速度快。",
+      engineGeminiLacks: "需要安装 Gemini CLI；审批控制比 Codex 简单。",
+      engineQwenStrengths: "中文理解与生成强；token 便宜；长上下文适合写代码。",
+      engineQwenLacks: "需要安装 Qwen Code CLI；工具生态较小。",
+      engineDeepseekStrengths: "每 token 最便宜；中文推理好；通过 OpenAI 兼容端点进行纯文本回合。",
+      engineDeepseekLacks: "纯文本：此版本没有本地文件工具与审批。",
+      strengthsLabel: "优势",
+      lacksLabel: "短板",
+      equipLabel: "装备",
+      engineInstalled: "已安装",
+      engineNeedsInstall: "需要安装",
+      engineNeedsKey: "需要密钥",
       engineAvailable: "可用",
       engineNotInstalled: "未安装",
       engineKeyMissing: "缺少密钥",
@@ -313,7 +361,7 @@
       rarityEpic: "史诗",
       rarityLegendary: "传说",
       hint: "拖到槽位 · 双击装备 · Enter 装备 · Delete 卸下",
-      inspectHint: "将鼠标移到卡片上或聚焦卡片查看。",
+      inspectHint: "点击或聚焦卡片查看详情。",
       source: "来源",
       skillId: "技能 ID",
       modelId: "模型 ID",
@@ -375,6 +423,22 @@
       engineQwenDesc: "Qwen Code CLI입니다. 헤드리스 stream-json 모드로 텍스트와 도구 호출을 출력합니다.",
       engineDeepseek: "DeepSeek",
       engineDeepseekDesc: "DeepSeek API입니다. OpenAI 호환 엔드포인트로 텍스트 전용 턴을 실행합니다.",
+      engineCodexStrengths: "코드 수정과 도구 호출이 가장 빠르고, 승인·샌드박스 제어가 탄탄합니다. OpenAI 키로 실행합니다.",
+      engineCodexLacks: "유료 API 키 필요, 로컬·오프라인 모드 없음.",
+      engineClaudeStrengths: "긴 컨텍스트로 여러 파일을 꼼꼼히 수정하고, 도구·훅·승인 흐름이 성숙합니다.",
+      engineClaudeLacks: "Anthropic 키나 플랜 필요, Codex보다 시작이 무겁습니다.",
+      engineGeminiStrengths: "초장문 컨텍스트로 저장소 전체를 읽기 좋고, 무료 한도와 빠른 출력이 있습니다.",
+      engineGeminiLacks: "Gemini CLI 설치 필요, 승인 제어는 Codex보다 단순합니다.",
+      engineQwenStrengths: "중국어 이해·생성에 강하고 토큰이 저렴하며, 긴 컨텍스트로 코딩에 적합합니다.",
+      engineQwenLacks: "Qwen Code CLI 설치 필요, 도구 생태계가 작습니다.",
+      engineDeepseekStrengths: "토큰당 가장 저렴하고 중국어 추론이 좋으며, OpenAI 호환 엔드포인트로 텍스트 턴을 실행합니다.",
+      engineDeepseekLacks: "텍스트 전용: 이 빌드에는 로컬 파일 도구와 승인이 없습니다.",
+      strengthsLabel: "강점",
+      lacksLabel: "아쉬운 점",
+      equipLabel: "장착",
+      engineInstalled: "설치됨",
+      engineNeedsInstall: "설치 필요",
+      engineNeedsKey: "키 필요",
       engineAvailable: "사용 가능",
       engineNotInstalled: "설치되지 않음",
       engineKeyMissing: "키 없음",
@@ -427,7 +491,7 @@
       rarityEpic: "영웅",
       rarityLegendary: "전설",
       hint: "슬롯으로 끌기 · 더블클릭 장착 · Enter 장착 · Delete 해제",
-      inspectHint: "카드에 마우스를 올리거나 포커스해 확인하세요.",
+      inspectHint: "카드를 클릭하거나 포커스해 확인하세요.",
       source: "출처",
       skillId: "스킬 ID",
       modelId: "모델 ID",
@@ -703,6 +767,11 @@
       query: "",
       scope: "all",
       inspect: null,
+      // The engine card the last pointer click selected. Hover never sets it;
+      // a click selects (and explains) a card, and only a click on the already
+      // selected engine card equips it.
+      selectedEngineCard: "",
+      clickEquip: null,
       drag: null,
       seal: null,
       pendingFocus: "",
@@ -823,6 +892,17 @@
       return t().engineAvailable;
     }
 
+    // The stat panel states an engine's availability in plain terms so the
+    // copy and the registry can never drift apart: installed, needs install,
+    // needs key, or unsupported.
+    function engineStatusLabel(card) {
+      if (!card || card.available) return t().engineInstalled;
+      if (card.reason === "not_installed") return t().engineNeedsInstall;
+      if (card.reason === "key_missing" || card.reason === "not_authenticated") return t().engineNeedsKey;
+      if (card.reason === "unsupported") return t().engineUnsupported;
+      return t().engineNeedsInstall;
+    }
+
     function engineCards() {
       var copy = t();
       var out = [];
@@ -859,6 +939,11 @@
         id: id,
         name: copy[ENGINE_NAME_KEY[id]] || status.label || id,
         description: copy[ENGINE_DESC_KEY[id]] || status.degradedNotice || t().noDescription,
+        // The stat panel's strengths/lacks copy is per fix engine id, not a
+        // registry field: the registry knows availability, not what an engine
+        // is good at. Missing copy falls back to the one-line description.
+        strengths: copy[ENGINE_STRENGTHS_KEY[id]] || "",
+        lacks: copy[ENGINE_LACKS_KEY[id]] || "",
         available: available,
         ghost: !available,
         reason: status.reason || (available ? "ok" : "not_installed"),
@@ -1201,6 +1286,20 @@
       return row;
     }
 
+    function appendStatNote(labelText, bodyText, modifier) {
+      var note = document.createElement("div");
+      note.className = "stat-note" + (modifier ? " " + modifier : "");
+      var label = document.createElement("span");
+      label.className = "stat-note-label";
+      label.textContent = labelText;
+      var body = document.createElement("span");
+      body.className = "stat-note-body";
+      body.textContent = bodyText;
+      note.appendChild(label);
+      note.appendChild(body);
+      statEl.appendChild(note);
+    }
+
     function paintStatForCard(card) {
       statEl.textContent = "";
       if (!card) {
@@ -1233,6 +1332,14 @@
       desc.className = "stat-desc";
       desc.textContent = card.description;
       statEl.appendChild(desc);
+
+      // Engines get a strengths line and a one-line "what it lacks", written
+      // for the click-inspection flow. Other cards keep their description and
+      // notes.
+      if (card.kind === "engine" && (card.strengths || card.lacks)) {
+        if (card.strengths) appendStatNote(t().strengthsLabel, card.strengths, "is-good");
+        if (card.lacks) appendStatNote(t().lacksLabel, card.lacks, "is-lacks");
+      }
 
       if (card.ghost) {
         var ghostNote = document.createElement("div");
@@ -1268,15 +1375,18 @@
         }
       } else {
         meta.appendChild(statRow(t().engineId, card.id));
-        meta.appendChild(statRow(t().engineAvailable, card.ghost
-          ? engineReasonText(card) : t().engineAvailable));
+        meta.appendChild(statRow(t().status, engineStatusLabel(card)));
+        meta.appendChild(statRow(t().equipLabel,
+          isEquipped(card) ? t().equipped : t().notEquipped));
         if (card.ghost && card.installPackage) {
           meta.appendChild(statRow(t().installLabel, card.installPackage));
         }
       }
-      meta.appendChild(statRow(t().status, card.ghost
-        ? engineReasonText(card)
-        : isEquipped(card) ? t().equipped : t().notEquipped));
+      if (card.kind !== "engine") {
+        meta.appendChild(statRow(t().status, card.ghost
+          ? engineReasonText(card)
+          : isEquipped(card) ? t().equipped : t().notEquipped));
+      }
       statEl.appendChild(meta);
     }
 
@@ -1321,6 +1431,31 @@
       paintStatForCard(null);
     }
 
+    // The engine card the user last clicked wears a quiet marker, so the stat
+    // panel and the card it describes stay legibly paired.
+    function markSelectedEngine() {
+      var cards = sh.querySelectorAll(".card[data-kind='engine']");
+      for (var i = 0; i < cards.length; i += 1) {
+        var on = cards[i].dataset.id === state.selectedEngineCard;
+        cards[i].dataset.selected = on ? "true" : "false";
+        cards[i].setAttribute("aria-pressed", on ? "true" : "false");
+      }
+    }
+
+    // The stat panel is the panel's own detail area, not a tooltip. A click
+    // scrolls the body just enough to bring it fully on screen; it is never
+    // hover-only or hidden below the task list.
+    function revealStat() {
+      if (typeof requestAnimationFrame !== "function") return;
+      requestAnimationFrame(function () {
+        if (state.closing) return;
+        var bodyRect = bodyEl.getBoundingClientRect();
+        var statRect = statEl.getBoundingClientRect();
+        if (statRect.top >= bodyRect.top && statRect.bottom <= bodyRect.bottom) return;
+        bodyEl.scrollTop += statRect.top - bodyRect.top - 8;
+      });
+    }
+
     // ── Inventory ──────────────────────────────────────────────────────────
     function makeCardElement(card) {
       var install = installStateOf(card.id);
@@ -1335,6 +1470,11 @@
       el.dataset.equipped = isEquipped(card) ? "true" : "false";
       el.dataset.locked = card.locked ? "true" : "false";
       el.dataset.ghost = card.ghost ? "true" : "false";
+      if (card.kind === "engine") {
+        var selected = state.selectedEngineCard === card.id;
+        el.dataset.selected = selected ? "true" : "false";
+        el.setAttribute("aria-pressed", selected ? "true" : "false");
+      }
       if (card.ghost) el.dataset.action = card.action || "hint";
       if (installing) {
         el.classList.add("is-installing");
@@ -1421,15 +1561,43 @@
 
       el.addEventListener("click", function (event) {
         event.preventDefault();
+        // An engine explains itself on click, never on hover. The first click
+        // selects it (the stat panel shows strengths + status); a click on the
+        // already-selected card equips it. A ghost's click still opens its
+        // install/key path because that dialog is the only consent boundary.
+        var wasSelected = card.kind === "engine" && state.selectedEngineCard === card.id;
         state.inspect = { card: { kind: card.kind, id: card.id } };
+        if (card.kind === "engine") {
+          state.selectedEngineCard = card.id;
+          markSelectedEngine();
+          paintInspect();
+          revealStat();
+          if (card.ghost) {
+            openGhostAction(card);
+            return;
+          }
+          if (wasSelected && !isEquipped(card)) {
+            // A double-click delivers click, click, dblclick. The second click
+            // equips; the dblclick handler below sees this marker and stays
+            // out of the way instead of toggling the fresh equip away.
+            state.clickEquip = { id: card.id, at: Date.now() };
+            equip(card.kind, card.id);
+            revealStat();
+          }
+          return;
+        }
         paintInspect();
         if (card.ghost) openGhostAction(card);
       });
       el.addEventListener("focus", function () {
+        // Keyboard focus may still fill the stat panel; only hover is mute.
         state.inspect = { card: { kind: card.kind, id: card.id } };
         paintInspect();
       });
       el.addEventListener("mouseenter", function () {
+        // Engine cards stay quiet on hover: the click is what explains them.
+        // Other cards keep the old inspect-on-hover affordance.
+        if (card.kind === "engine") return;
         state.inspect = { card: { kind: card.kind, id: card.id } };
         paintInspect();
       });
@@ -1441,6 +1609,12 @@
         if (card.ghost) {
           state.inspect = { card: { kind: card.kind, id: card.id } };
           paintInspect();
+          return;
+        }
+        if (card.kind === "engine" && state.clickEquip &&
+            state.clickEquip.id === card.id &&
+            Date.now() - state.clickEquip.at < 700) {
+          state.clickEquip = null;
           return;
         }
         toggleCard(card);
@@ -2224,6 +2398,13 @@
           else if (cardEl.locked) showStatus(cardLockText(cardEl), true);
           else if (isEquipped(cardEl)) showStatus(t().alreadyEquipped, false);
           else equip(cardEl.kind, cardEl.id);
+          if (cardEl.kind === "engine") {
+            state.selectedEngineCard = cardEl.id;
+            markSelectedEngine();
+            state.inspect = { card: { kind: "engine", id: cardEl.id } };
+            paintInspect();
+            revealStat();
+          }
           return;
         }
         if (slotEl) {
