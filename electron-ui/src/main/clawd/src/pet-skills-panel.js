@@ -13,11 +13,16 @@
  *   - arrow keys move geometrically between inventory cards and slots.
  *
  * The loadout is durable main-process state (`userData/skill-loadout.json`,
- * `skills:loadout:load` / `skills:loadout:save`). Equipping a model also applies
- * it through the existing `model` preference, so the next turn uses it.
- * Equipping an engine is fixed to Codex: this build has no writable engine
- * preference, so Claude Code is shown as a labelled legacy card that cannot be
- * equipped rather than a control that does nothing.
+ * `skills:loadout:load` / `skills:loadout:save`). Equipping a model applies it
+ * through the `model` preference and equipping an engine applies it through the
+ * `engine` preference, so the next turn uses both. Every registry engine is an
+ * equipment card; an engine that is not installed (or has no key) is a
+ * focusable ghost card. A ghost CLI card opens the shared SAO confirm dialog
+ * and only an explicit confirm runs `engine:install` (npm, one known package
+ * per engine). A DeepSeek ghost without a key opens Settings instead.
+ *
+ * Emptying the engine slot is equipment-only: it never clears the persisted
+ * `engine` preference, so the last selected engine keeps running turns.
  *
  * Everything here is inline en/zh/ko. The panel never imports i18n.js or a
  * locale JSON file, and it uses no external assets or fonts.
@@ -26,6 +31,30 @@
   "use strict";
 
   var SLOT_COUNT = 4;
+  var ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
+  var ENGINE_NAME_KEY = {
+    codex: "engineCodex",
+    claude: "engineClaude",
+    gemini: "engineGemini",
+    qwen: "engineQwen",
+    deepseek: "engineDeepseek",
+  };
+  var ENGINE_DESC_KEY = {
+    codex: "engineCodexDesc",
+    claude: "engineClaudeDesc",
+    gemini: "engineGeminiDesc",
+    qwen: "engineQwenDesc",
+    deepseek: "engineDeepseekDesc",
+  };
+  // Fixed grades: an engine's identity should not change its border between
+  // launches. Skills keep the deterministic hash.
+  var ENGINE_RARITY = {
+    codex: "legendary",
+    claude: "epic",
+    gemini: "rare",
+    qwen: "uncommon",
+    deepseek: "rare",
+  };
 
   var TEMPLATE = `
   <div class="panel" id="panel" role="dialog" tabindex="-1" aria-label="Skills">
@@ -76,8 +105,9 @@
       </section>
     </div>
     <footer class="foot">
-      <span class="foot-note" id="footNote"></span>
+      <span class="foot-note" id="footNote" role="status" aria-live="polite"></span>
     </footer>
+    <div class="dialog-layer" id="dialogLayer" hidden></div>
   </div>`;
 
   var STRINGS = {
@@ -102,7 +132,40 @@
       engineCodex: "Codex",
       engineCodexDesc: "Primary engine. Runs each turn through the Codex app-server.",
       engineClaude: "Claude Code",
-      engineClaudeDesc: "Legacy fallback engine. This build cannot equip it.",
+      engineClaudeDesc: "Claude Code CLI. Runs each turn through the legacy CLI bridge.",
+      engineGemini: "Gemini CLI",
+      engineGeminiDesc: "Gemini CLI. Streams text and tools over its headless stream-json mode.",
+      engineQwen: "Qwen Code",
+      engineQwenDesc: "Qwen Code CLI. Streams text and tools over its headless stream-json mode.",
+      engineDeepseek: "DeepSeek",
+      engineDeepseekDesc: "DeepSeek API. Text-only turns over an OpenAI-compatible endpoint.",
+      engineAvailable: "Available",
+      engineNotInstalled: "Not installed",
+      engineKeyMissing: "Key missing",
+      engineUnsupported: "Unsupported",
+      engineTag: "ENGINE",
+      ghostTag: "GHOST",
+      clickToInstall: "click to install",
+      installLine: "Not installed · click to install",
+      keyLine: "Key missing · click to add a key",
+      installingLine: "Installing {pkg}…",
+      installFailedLine: "Install failed · {error}",
+      addKey: "Add key",
+      addKeyTitle: "Add a {name} key",
+      addKeyBody: "{name} needs an API key before it can run. Settings → Engine has the key field and the Base URL.",
+      openSettings: "Open Settings",
+      openingSettings: "Opening Settings → Engine…",
+      installTitle: "Install {name}",
+      installBody: "This runs npm install -g {pkg}. The package installs globally for your user and downloads from the network.",
+      installConfirm: "Install",
+      installCancel: "Cancel",
+      installingStatus: "Installing {pkg}…",
+      installedStatus: "Installed {name}. The card is ready to equip.",
+      installFailedStatus: "Install failed: {error}",
+      installNotDetected: "{name} was installed but the CLI was not found on PATH. Restart AIPA or check your PATH.",
+      npmMissing: "npm was not found. Install Node.js (which includes npm), then try again.",
+      engineRemoved: "Engine removed from the loadout. The last selected engine is still in use.",
+      engineHint: "Equipping an engine also selects it for the next turn.",
       legacy: "LEGACY",
       fixed: "FIXED",
       modelDesc: "Runs the next turn on this model.",
@@ -168,7 +231,40 @@
       engineCodex: "Codex",
       engineCodexDesc: "主引擎，每一轮通过 Codex app-server 运行。",
       engineClaude: "Claude Code",
-      engineClaudeDesc: "旧版后备引擎，此版本无法装备。",
+      engineClaudeDesc: "Claude Code CLI，每一轮通过旧版 CLI 桥运行。",
+      engineGemini: "Gemini CLI",
+      engineGeminiDesc: "Gemini CLI，通过无头 stream-json 模式输出文本与工具调用。",
+      engineQwen: "Qwen Code",
+      engineQwenDesc: "Qwen Code CLI，通过无头 stream-json 模式输出文本与工具调用。",
+      engineDeepseek: "DeepSeek",
+      engineDeepseekDesc: "DeepSeek API，通过 OpenAI 兼容端点进行纯文本回合。",
+      engineAvailable: "可用",
+      engineNotInstalled: "未安装",
+      engineKeyMissing: "缺少密钥",
+      engineUnsupported: "不支持",
+      engineTag: "引擎",
+      ghostTag: "待安装",
+      clickToInstall: "点击安装",
+      installLine: "未安装 · 点击安装",
+      keyLine: "缺少密钥 · 点击添加",
+      installingLine: "正在安装 {pkg}…",
+      installFailedLine: "安装失败 · {error}",
+      addKey: "添加密钥",
+      addKeyTitle: "添加 {name} 密钥",
+      addKeyBody: "{name} 需要 API 密钥才能运行。设置 → 引擎 中有密钥与 Base URL 输入框。",
+      openSettings: "打开设置",
+      openingSettings: "正在打开 设置 → 引擎…",
+      installTitle: "安装 {name}",
+      installBody: "将执行 npm install -g {pkg}。该包会全局安装到你的用户目录，并从网络下载。",
+      installConfirm: "安装",
+      installCancel: "取消",
+      installingStatus: "正在安装 {pkg}…",
+      installedStatus: "已安装 {name}，卡片可以装备了。",
+      installFailedStatus: "安装失败：{error}",
+      installNotDetected: "{name} 已安装，但在 PATH 中找不到该 CLI。请重启 AIPA 或检查 PATH。",
+      npmMissing: "找不到 npm。请先安装 Node.js（包含 npm）后重试。",
+      engineRemoved: "已从装备中卸下引擎。最后选择的引擎仍在使用。",
+      engineHint: "装备引擎同时会把它设为下一轮使用的引擎。",
       legacy: "旧版",
       fixed: "固定",
       modelDesc: "下一轮使用此模型运行。",
@@ -234,7 +330,40 @@
       engineCodex: "Codex",
       engineCodexDesc: "기본 엔진입니다. 각 턴을 Codex app-server로 실행합니다.",
       engineClaude: "Claude Code",
-      engineClaudeDesc: "레거시 대체 엔진입니다. 이 빌드에서는 장착할 수 없습니다.",
+      engineClaudeDesc: "Claude Code CLI입니다. 각 턴을 레거시 CLI 브리지로 실행합니다.",
+      engineGemini: "Gemini CLI",
+      engineGeminiDesc: "Gemini CLI입니다. 헤드리스 stream-json 모드로 텍스트와 도구 호출을 출력합니다.",
+      engineQwen: "Qwen Code",
+      engineQwenDesc: "Qwen Code CLI입니다. 헤드리스 stream-json 모드로 텍스트와 도구 호출을 출력합니다.",
+      engineDeepseek: "DeepSeek",
+      engineDeepseekDesc: "DeepSeek API입니다. OpenAI 호환 엔드포인트로 텍스트 전용 턴을 실행합니다.",
+      engineAvailable: "사용 가능",
+      engineNotInstalled: "설치되지 않음",
+      engineKeyMissing: "키 없음",
+      engineUnsupported: "지원되지 않음",
+      engineTag: "엔진",
+      ghostTag: "설치 대기",
+      clickToInstall: "클릭하여 설치",
+      installLine: "설치되지 않음 · 클릭하여 설치",
+      keyLine: "키 없음 · 클릭하여 추가",
+      installingLine: "{pkg} 설치 중…",
+      installFailedLine: "설치 실패 · {error}",
+      addKey: "키 추가",
+      addKeyTitle: "{name} 키 추가",
+      addKeyBody: "{name}을(를) 실행하려면 API 키가 필요합니다. 설정 → 엔진에 키와 Base URL 입력란이 있습니다.",
+      openSettings: "설정 열기",
+      openingSettings: "설정 → 엔진 여는 중…",
+      installTitle: "{name} 설치",
+      installBody: "npm install -g {pkg}를 실행합니다. 패키지는 사용자 전역에 설치되며 네트워크에서 다운로드됩니다.",
+      installConfirm: "설치",
+      installCancel: "취소",
+      installingStatus: "{pkg} 설치 중…",
+      installedStatus: "{name} 설치 완료. 카드를 장착할 수 있습니다.",
+      installFailedStatus: "설치 실패: {error}",
+      installNotDetected: "{name}이(가) 설치되었지만 PATH에서 CLI를 찾지 못했습니다. AIPA를 재시작하거나 PATH를 확인하세요.",
+      npmMissing: "npm을 찾지 못했습니다. Node.js(npm 포함)를 설치한 뒤 다시 시도하세요.",
+      engineRemoved: "장비에서 엔진을 해제했습니다. 마지막으로 선택한 엔진은 계속 사용됩니다.",
+      engineHint: "엔진을 장착하면 다음 턴의 엔진으로도 선택됩니다.",
       legacy: "레거시",
       fixed: "고정",
       modelDesc: "다음 턴을 이 모델로 실행합니다.",
@@ -307,6 +436,19 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6.2" y="6.2" width="11.6" height="11.6" rx="1.2"/><path d="M9.4 9.4h5.2v5.2H9.4z"/><path d="M9 3.4v2.8M15 3.4v2.8M9 17.8v2.8M15 17.8v2.8M3.4 9h2.8M17.8 9h2.8M3.4 15h2.8M17.8 15h2.8"/></svg>';
   var CLAUDE_MARK =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.8" y="4.6" width="16.4" height="14.8" rx="1.4"/><path d="M7.4 9.2l3 2.8-3 2.8M12.6 14.8h4"/></svg>';
+  var GEMINI_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 14.2 9.8 20.8 12l-6.6 2.2L12 20.8 9.8 14.2 3.2 12l6.6-2.2z"/></svg>';
+  var QWEN_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.6"/><path d="M12 4.4v15.2M4.4 12h15.2"/><path d="M7.4 7.4l9.2 9.2"/></svg>';
+  var DEEPSEEK_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 12c2.4-4.4 5.3-6.6 8.6-6.6s6.2 2.2 8.6 6.6c-2.4 4.4-5.3 6.6-8.6 6.6S5.8 16.4 3.4 12z"/><circle cx="12" cy="12" r="2.4"/></svg>';
+  var ENGINE_MARKS = {
+    codex: ANVIL_MARK,
+    claude: CLAUDE_MARK,
+    gemini: GEMINI_MARK,
+    qwen: QWEN_MARK,
+    deepseek: DEEPSEEK_MARK,
+  };
 
   function langOf() {
     var code = (document.documentElement.lang || "en").toLowerCase();
@@ -405,7 +547,10 @@
   function normalizeLoadout(raw) {
     var out = emptyLoadout();
     if (!raw || typeof raw !== "object") return out;
-    if (raw.engine === "codex") out.engine = "codex";
+    if (raw.engine === null) out.engine = null;
+    else if (typeof raw.engine === "string" && ENGINE_IDS.indexOf(raw.engine) !== -1) {
+      out.engine = raw.engine;
+    }
     if (typeof raw.model === "string" && raw.model) out.model = raw.model;
     var seen = Object.create(null);
     if (Array.isArray(raw.skills)) {
@@ -431,7 +576,7 @@
   }
 
   function markFor(kind, id) {
-    if (kind === "engine") return id === "claude" ? CLAUDE_MARK : ANVIL_MARK;
+    if (kind === "engine") return ENGINE_MARKS[id] || ANVIL_MARK;
     if (kind === "model") return MODEL_MARK;
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
       SKILL_RUNES[hashId(id) % SKILL_RUNES.length] + "</svg>";
@@ -450,7 +595,8 @@
   function mount(host, options) {
     var hostOptions = options || {};
     var sh = host.attachShadow({ mode: "open" });
-    sh.innerHTML = '<link rel="stylesheet" href="pet-skills-panel.css">' + TEMPLATE;
+    sh.innerHTML = '<link rel="stylesheet" href="pet-skills-panel.css">' +
+      '<link rel="stylesheet" href="sao-dialog.css">' + TEMPLATE;
     if (hostOptions.mode) host.dataset.mode = hostOptions.mode;
 
     var api = window.skillsPanelAPI || null;
@@ -475,6 +621,7 @@
     var modelGroup = sh.getElementById("modelGroup");
     var skillGroup = sh.getElementById("skillGroup");
     var footNoteEl = sh.getElementById("footNote");
+    var dialogLayer = sh.getElementById("dialogLayer");
     var slotEls = [
       sh.getElementById("slotEngine"),
       sh.getElementById("slotModel"),
@@ -487,6 +634,9 @@
     var state = {
       rows: [],
       models: [],
+      engines: [],
+      installPackages: {},
+      installs: {},
       loadout: emptyLoadout(),
       query: "",
       scope: "all",
@@ -496,6 +646,8 @@
       pendingFocus: "",
       saveSeq: 0,
       saveChain: Promise.resolve(),
+      dialog: null,
+      dialogTimer: null,
       closing: false,
       booted: false,
       heightFrame: null,
@@ -503,8 +655,15 @@
       statusText: "",
       statusError: false,
       sealTimer: null,
+      unsubscribeInstall: null,
     };
     var observer = null;
+
+    if (api && typeof api.onInstallProgress === "function") {
+      try { state.unsubscribeInstall = api.onInstallProgress(onInstallProgress); } catch (err) {
+        state.unsubscribeInstall = null;
+      }
+    }
 
     function t() { return STRINGS[langOf()] || STRINGS.en; }
 
@@ -532,28 +691,117 @@
       return fmt(t().unavailableStatus, { missing: missingText(card) });
     }
 
+    function engineStatusById(id) {
+      for (var i = 0; i < state.engines.length; i += 1) {
+        if (state.engines[i] && state.engines[i].id === id) return state.engines[i];
+      }
+      return null;
+    }
+
+    function fallbackEngineStatus(id) {
+      // Before the first load (or against an older main process) paint the
+      // registry vocabulary, with only the bundled engines usable.
+      var available = id === "codex" || id === "claude";
+      return {
+        id: id,
+        available: available,
+        reason: available ? "ok" : "not_installed",
+        installHint: "",
+        hasKey: available,
+      };
+    }
+
+    function engineReasonText(status) {
+      var reason = status && status.reason;
+      if (reason === "not_installed") return t().engineNotInstalled;
+      if (reason === "key_missing" || reason === "not_authenticated") return t().engineKeyMissing;
+      if (reason === "unsupported") return t().engineUnsupported;
+      return t().engineAvailable;
+    }
+
     function engineCards() {
       var copy = t();
-      return [
-        {
-          kind: "engine",
-          id: "codex",
-          name: copy.engineCodex,
-          description: copy.engineCodexDesc,
-          selectable: true,
-          fixed: true,
-          rarity: "legendary",
-        },
-        {
-          kind: "engine",
-          id: "claude",
-          name: copy.engineClaude,
-          description: copy.engineClaudeDesc,
-          selectable: false,
-          legacy: true,
-          rarity: "common",
-        },
-      ];
+      var out = [];
+      var seen = Object.create(null);
+      for (var i = 0; i < state.engines.length; i += 1) {
+        var status = state.engines[i];
+        if (!status || typeof status.id !== "string" || seen[status.id]) continue;
+        if (ENGINE_IDS.indexOf(status.id) === -1) continue;
+        seen[status.id] = true;
+        out.push(engineCard(status));
+      }
+      if (!out.length) {
+        for (var j = 0; j < ENGINE_IDS.length; j += 1) out.push(engineCard(fallbackEngineStatus(ENGINE_IDS[j])));
+      }
+      out.sort(function (a, b) {
+        return ENGINE_IDS.indexOf(a.id) - ENGINE_IDS.indexOf(b.id);
+      });
+      return out;
+    }
+
+    function engineCard(status) {
+      var copy = t();
+      var id = status.id;
+      var available = status.available === true;
+      var pkg = state.installPackages[id] || "";
+      var action = "";
+      if (!available) {
+        if (status.reason === "not_installed" && pkg) action = "install";
+        else if (status.reason === "key_missing" || status.reason === "not_authenticated") action = "add-key";
+        else action = "hint";
+      }
+      return {
+        kind: "engine",
+        id: id,
+        name: copy[ENGINE_NAME_KEY[id]] || status.label || id,
+        description: copy[ENGINE_DESC_KEY[id]] || status.degradedNotice || t().noDescription,
+        available: available,
+        ghost: !available,
+        reason: status.reason || (available ? "ok" : "not_installed"),
+        installPackage: pkg,
+        installHint: typeof status.installHint === "string" ? status.installHint : "",
+        action: action,
+        hasKey: status.hasKey === true,
+        // Ghost cards stay selectable so they are real buttons: focusable,
+        // clickable and inspectable. `ghost` is what forbids drag/equip.
+        selectable: true,
+        rarity: ENGINE_RARITY[id] || rarityOf("engine:" + id),
+      };
+    }
+
+    function installStateOf(id) {
+      return state.installs[id] || null;
+    }
+
+    function ghostLineText(card) {
+      if (!card || !card.ghost) return "";
+      var install = installStateOf(card.id);
+      if (install && install.phase === "installing") {
+        return fmt(t().installingLine, { pkg: install.pkg || card.installPackage || card.name });
+      }
+      if (install && install.phase === "failed") {
+        return fmt(t().installFailedLine, { error: install.error || t().engineNotInstalled });
+      }
+      if (card.action === "install") return t().installLine;
+      if (card.action === "add-key") return t().keyLine;
+      if (card.reason === "not_installed") return t().engineNotInstalled;
+      return engineReasonText(card) + (card.installHint ? " · " + card.installHint : "");
+    }
+
+    function ghostActionLabel(card) {
+      var install = installStateOf(card.id);
+      if (install && install.phase === "installing") {
+        var status = fmt(t().installingLine, { pkg: install.pkg || card.installPackage || card.name });
+        return install.detail ? status + " " + install.detail : status;
+      }
+      if (install && install.phase === "failed") {
+        return fmt(t().installFailedLine, { error: install.error || t().engineNotInstalled });
+      }
+      if (card.action === "install") {
+        return t().installLine + (card.installPackage ? " (" + card.installPackage + ")" : "");
+      }
+      if (card.action === "add-key") return t().keyLine;
+      return ghostLineText(card);
     }
 
     function skillCards() {
@@ -751,17 +999,18 @@
         var card = id ? cardByKey(kind, id) : null;
         var label = slotLabel(el);
         el.textContent = "";
+        var cardLocked = !!card && (card.locked === true || card.ghost === true);
         el.classList.remove("is-sealing", "is-drop-ok", "is-drop-bad", "is-locked");
         el.setAttribute("aria-label", card
-          ? label + ": " + card.name + ". " + (card.locked
-            ? unavailableText(card) + " " + t().replaceHint
+          ? label + ": " + card.name + ". " + (cardLocked
+            ? (card.ghost ? ghostLineText(card) : unavailableText(card) + " " + t().replaceHint)
             : t().unequipHint)
           : t().emptySlotTitle + " — " + label);
         if (card) {
           el.dataset.occupied = "true";
           el.dataset.rarity = card.rarity;
-          el.dataset.locked = card.locked ? "true" : "false";
-          if (card.locked) el.classList.add("is-locked");
+          el.dataset.locked = cardLocked ? "true" : "false";
+          if (cardLocked) el.classList.add("is-locked");
           var mark = document.createElement("span");
           mark.className = "slot-mark";
           mark.innerHTML = markFor(card.kind, card.id);
@@ -774,8 +1023,10 @@
           meta.className = "slot-meta";
           meta.textContent = card.locked
             ? fmt(t().requires, { missing: missingText(card) })
-            : card.kind === "skill" && card.row.source === "project"
-              ? t().project : rarityText(card.rarity);
+            : card.ghost
+              ? engineReasonText(card)
+              : card.kind === "skill" && card.row.source === "project"
+                ? t().project : rarityText(card.rarity);
           body.appendChild(name);
           body.appendChild(meta);
           el.appendChild(mark);
@@ -858,7 +1109,12 @@
       desc.textContent = card.description;
       statEl.appendChild(desc);
 
-      if (card.locked) {
+      if (card.ghost) {
+        var ghostNote = document.createElement("div");
+        ghostNote.className = "stat-note is-locked";
+        ghostNote.textContent = ghostLineText(card);
+        statEl.appendChild(ghostNote);
+      } else if (card.locked) {
         var lockNote = document.createElement("div");
         lockNote.className = "stat-note is-locked";
         lockNote.textContent = unavailableText(card) + " " + t().replaceHint;
@@ -881,8 +1137,15 @@
         meta.appendChild(statRow(t().modelId, card.id));
       } else {
         meta.appendChild(statRow(t().engineId, card.id));
+        meta.appendChild(statRow(t().engineAvailable, card.ghost
+          ? engineReasonText(card) : t().engineAvailable));
+        if (card.ghost && card.installPackage) {
+          meta.appendChild(statRow(t().installLabel, card.installPackage));
+        }
       }
-      meta.appendChild(statRow(t().status, isEquipped(card) ? t().equipped : t().notEquipped));
+      meta.appendChild(statRow(t().status, card.ghost
+        ? engineReasonText(card)
+        : isEquipped(card) ? t().equipped : t().notEquipped));
       statEl.appendChild(meta);
     }
 
@@ -929,8 +1192,10 @@
 
     // ── Inventory ──────────────────────────────────────────────────────────
     function makeCardElement(card) {
-      var el = document.createElement(card.selectable ? "button" : "div");
-      if (card.selectable) el.type = "button";
+      var install = installStateOf(card.id);
+      var installing = !!install && install.phase === "installing";
+      var el = document.createElement("button");
+      el.type = "button";
       el.className = "card";
       el.dataset.kind = card.kind;
       el.dataset.id = card.id;
@@ -938,24 +1203,32 @@
       el.dataset.focusKey = "card:" + card.kind + ":" + card.id;
       el.dataset.equipped = isEquipped(card) ? "true" : "false";
       el.dataset.locked = card.locked ? "true" : "false";
-      if (!card.selectable) {
-        el.classList.add("is-legacy");
-        el.setAttribute("aria-disabled", "true");
-        el.tabIndex = -1;
+      el.dataset.ghost = card.ghost ? "true" : "false";
+      if (card.ghost) el.dataset.action = card.action || "hint";
+      if (installing) {
+        el.classList.add("is-installing");
+        el.setAttribute("aria-busy", "true");
+      }
+      if (card.ghost) {
+        // A ghost is a real button — focusable, clickable and announced — but
+        // it can never be dragged or equipped. Its click opens the consent
+        // dialog; the install itself only starts from that dialog's confirm.
+        el.classList.add("is-ghost", "is-locked");
+        el.draggable = false;
+        el.setAttribute("aria-label",
+          card.kind + " " + card.name + ". " + ghostActionLabel(card));
+      } else if (card.locked) {
+        // Locked is not the same as disabled: the card stays focusable so
+        // Enter and double-click can explain the missing requirement, but it
+        // cannot be dragged to a slot.
+        el.classList.add("is-locked");
+        el.draggable = false;
+        el.setAttribute("aria-label",
+          card.kind + " " + card.name + ". " + unavailableText(card) + " " + t().replaceHint);
       } else {
-        if (card.locked) {
-          // Locked is not the same as disabled: the card stays focusable so
-          // Enter and double-click can explain the missing requirement, but it
-          // cannot be dragged to a slot.
-          el.classList.add("is-locked");
-          el.draggable = false;
-          el.setAttribute("aria-label",
-            card.kind + " " + card.name + ". " + unavailableText(card) + " " + t().replaceHint);
-        } else {
-          el.draggable = true;
-          el.setAttribute("aria-label",
-            card.kind + " " + card.name + ". " + (isEquipped(card) ? t().equipped : t().notEquipped));
-        }
+        el.draggable = true;
+        el.setAttribute("aria-label",
+          card.kind + " " + card.name + ". " + (isEquipped(card) ? t().equipped : t().notEquipped));
       }
 
       var mark = document.createElement("span");
@@ -971,13 +1244,11 @@
       titleLine.appendChild(title);
       var tag = document.createElement("span");
       tag.className = "card-tag"
-        + (card.legacy ? " is-legacy-tag" : "")
+        + (card.ghost ? " is-lock-tag" : "")
         + (card.locked ? " is-lock-tag" : "");
-      tag.textContent = card.locked
-        ? t().locked
-        : card.legacy
-          ? t().legacy
-          : card.fixed ? t().fixed : (t()[card.kind] || card.kind);
+      tag.textContent = card.ghost
+        ? t().ghostTag
+        : card.kind === "engine" ? t().engineTag : (t()[card.kind] || card.kind);
       titleLine.appendChild(tag);
       var desc = document.createElement("span");
       desc.className = "card-desc";
@@ -987,63 +1258,76 @@
       meta.textContent = rarityText(card.rarity);
       body.appendChild(titleLine);
       body.appendChild(desc);
-      if (card.locked) {
+      if (card.ghost) {
+        var ghostLine = document.createElement("span");
+        ghostLine.className = "card-ghost-line"
+          + (install && install.phase === "failed" ? " is-error" : "")
+          + (installing ? " is-busy" : "");
+        ghostLine.textContent = ghostLineText(card);
+        body.appendChild(ghostLine);
+      } else if (card.locked) {
         var requires = document.createElement("span");
         requires.className = "card-requires";
         requires.textContent = fmt(t().requires, { missing: missingText(card) });
         body.appendChild(requires);
         if (card.installHint) {
-          var install = document.createElement("span");
-          install.className = "card-install";
-          install.textContent = card.installHint;
-          body.appendChild(install);
+          var hint = document.createElement("span");
+          hint.className = "card-install";
+          hint.textContent = card.installHint;
+          body.appendChild(hint);
         }
       }
       body.appendChild(meta);
       el.appendChild(mark);
       el.appendChild(body);
 
-      if (card.selectable) {
-        el.addEventListener("click", function (event) {
+      el.addEventListener("click", function (event) {
+        event.preventDefault();
+        state.inspect = { card: { kind: card.kind, id: card.id } };
+        paintInspect();
+        if (card.ghost) openGhostAction(card);
+      });
+      el.addEventListener("focus", function () {
+        state.inspect = { card: { kind: card.kind, id: card.id } };
+        paintInspect();
+      });
+      el.addEventListener("mouseenter", function () {
+        state.inspect = { card: { kind: card.kind, id: card.id } };
+        paintInspect();
+      });
+      el.addEventListener("dblclick", function (event) {
+        event.preventDefault();
+        // A ghost never starts anything from a double-click: the first click
+        // already opened the dialog (or the key path), and installs require
+        // that dialog's explicit confirm.
+        if (card.ghost) {
+          state.inspect = { card: { kind: card.kind, id: card.id } };
+          paintInspect();
+          return;
+        }
+        toggleCard(card);
+      });
+      el.addEventListener("dragstart", function (event) {
+        if (card.ghost || card.locked) {
           event.preventDefault();
-          state.inspect = { card: { kind: card.kind, id: card.id } };
-          paintInspect();
-        });
-        el.addEventListener("focus", function () {
-          state.inspect = { card: { kind: card.kind, id: card.id } };
-          paintInspect();
-        });
-        el.addEventListener("mouseenter", function () {
-          state.inspect = { card: { kind: card.kind, id: card.id } };
-          paintInspect();
-        });
-        el.addEventListener("dblclick", function (event) {
-          event.preventDefault();
-          toggleCard(card);
-        });
-        el.addEventListener("dragstart", function (event) {
-          state.drag = { kind: card.kind, id: card.id };
-          state.inspect = { card: { kind: card.kind, id: card.id } };
-          paintInspect();
-          el.classList.add("is-dragging");
-          if (event.dataTransfer) {
-            try {
-              event.dataTransfer.effectAllowed = "move";
-              event.dataTransfer.setData("text/plain", card.kind + ":" + card.id);
-            } catch (err) { /* a synthetic drag may have no store */ }
-          }
-        });
-        el.addEventListener("dragend", function () {
-          state.drag = null;
-          el.classList.remove("is-dragging");
-          clearDropClasses();
-        });
-      } else {
-        el.addEventListener("mouseenter", function () {
-          state.inspect = { card: { kind: card.kind, id: card.id } };
-          paintInspect();
-        });
-      }
+          return;
+        }
+        state.drag = { kind: card.kind, id: card.id };
+        state.inspect = { card: { kind: card.kind, id: card.id } };
+        paintInspect();
+        el.classList.add("is-dragging");
+        if (event.dataTransfer) {
+          try {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("text/plain", card.kind + ":" + card.id);
+          } catch (err) { /* a synthetic drag may have no store */ }
+        }
+      });
+      el.addEventListener("dragend", function () {
+        state.drag = null;
+        el.classList.remove("is-dragging");
+        clearDropClasses();
+      });
       return el;
     }
 
@@ -1123,8 +1407,10 @@
     function equip(kind, id, slotIndex) {
       var card = cardByKey(kind, id);
       if (!card) return;
-      if (!card.selectable) {
-        showStatus(t().legacyHint, true);
+      if (card.ghost) {
+        // A ghost is never equip-able. A drop or a programmatic equip explains
+        // the state instead of silently installing anything.
+        showStatus(ghostActionLabel(card), true);
         return;
       }
       if (card.locked) {
@@ -1134,10 +1420,10 @@
       var changed = false;
       if (kind === "engine") {
         if (state.loadout.engine === id) {
-          showStatus(t().engineFixed, false);
+          showStatus(t().alreadyEquipped, false);
           return;
         }
-        state.loadout.engine = "codex";
+        state.loadout.engine = id;
         state.pendingFocus = "slot:engine";
         sealSlot("engine", 0);
         changed = true;
@@ -1178,15 +1464,24 @@
       if (!changed) return;
       render();
       persist();
-      showStatus(fmt(t().equippedStatus, { name: card.name }), false);
+      showStatus(fmt(t().equippedStatus, { name: card.name }) +
+        (kind === "engine" ? " " + t().engineHint : ""), false);
     }
 
     function unequip(kind, index) {
+      var removedId = "";
       if (kind === "engine") {
-        showStatus(t().engineFixed, true);
+        if (!state.loadout.engine) return;
+        removedId = state.loadout.engine;
+        // Equipment only: the persisted `engine` pref keeps the last engine,
+        // so removing the card never changes which engine runs the next turn.
+        state.loadout.engine = null;
+        state.pendingFocus = "card:engine:" + removedId;
+        render();
+        persist();
+        showStatus(t().engineRemoved, false);
         return;
       }
-      var removedId = "";
       if (kind === "model") {
         if (!state.loadout.model) return;
         removedId = state.loadout.model;
@@ -1205,8 +1500,11 @@
     }
 
     function toggleCard(card) {
-      if (!card || !card.selectable) {
-        showStatus(t().legacyHint, true);
+      if (!card) return;
+      if (card.ghost) {
+        // Double-click on a ghost only inspects it (the click handler already
+        // opened the consent path). It never starts an install by itself.
+        showStatus(ghostActionLabel(card), false);
         return;
       }
       if (card.locked) {
@@ -1226,8 +1524,287 @@
         else equip("model", card.id);
         return;
       }
-      if (state.loadout.engine === card.id) showStatus(t().engineFixed, false);
+      if (state.loadout.engine === card.id) unequip("engine");
       else equip("engine", card.id);
+    }
+
+    // ── Engine ghosts: consent dialog and install ──────────────────────────
+    function makeEl(tag, className) {
+      var node = document.createElement(tag);
+      if (className) node.className = className;
+      return node;
+    }
+
+    function openDialog(options) {
+      if (state.dialogTimer) {
+        clearTimeout(state.dialogTimer);
+        state.dialogTimer = null;
+      }
+      var opener = sh.activeElement || document.activeElement;
+      state.dialog = {
+        title: options.title || "",
+        body: options.body || "",
+        note: options.note || "",
+        confirm: options.confirm || t().installConfirm,
+        cancel: options.cancel || t().installCancel,
+        onConfirm: options.onConfirm,
+        opener: opener && opener !== sh ? opener : null,
+      };
+      paintDialog();
+    }
+
+    function paintDialog() {
+      dialogLayer.textContent = "";
+      var dialog = state.dialog;
+      if (!dialog) {
+        dialogLayer.hidden = true;
+        return;
+      }
+      dialogLayer.hidden = false;
+      dialogLayer.classList.remove("is-closing");
+
+      var box = makeEl("div", "dialog sao-dialog is-confirm");
+      box.setAttribute("role", "dialog");
+      box.setAttribute("aria-modal", "true");
+      box.setAttribute("aria-labelledby", "skillDialogTitle");
+
+      var titleBand = makeEl("div", "sao-band sao-band-title");
+      var title = makeEl("h2", "dialog-title sao-title");
+      title.id = "skillDialogTitle";
+      title.textContent = dialog.title;
+      titleBand.appendChild(title);
+      box.appendChild(titleBand);
+
+      var bodyBand = makeEl("div", "sao-band sao-band-body");
+      var body = makeEl("p", "dialog-body");
+      body.textContent = dialog.body;
+      bodyBand.appendChild(body);
+      if (dialog.note) {
+        var note = makeEl("p", "dialog-note");
+        note.textContent = dialog.note;
+        bodyBand.appendChild(note);
+      }
+      box.appendChild(bodyBand);
+
+      var actions = makeEl("div", "sao-band sao-band-actions dialog-actions");
+      var cancel = makeEl("button", "btn");
+      cancel.type = "button";
+      cancel.id = "skillDialogCancel";
+      cancel.textContent = dialog.cancel;
+      cancel.setAttribute("aria-label", dialog.cancel);
+      cancel.addEventListener("click", function (event) {
+        event.preventDefault();
+        closeDialog(true);
+      });
+      var confirm = makeEl("button", "btn primary");
+      confirm.type = "button";
+      confirm.id = "skillDialogConfirm";
+      confirm.textContent = dialog.confirm;
+      confirm.setAttribute("aria-label", dialog.confirm);
+      confirm.addEventListener("click", function (event) {
+        event.preventDefault();
+        confirmDialog();
+      });
+      actions.appendChild(cancel);
+      actions.appendChild(confirm);
+      box.appendChild(actions);
+
+      dialogLayer.appendChild(box);
+      try {
+        confirm.focus({ preventScroll: true });
+      } catch (err) {
+        try { confirm.focus(); } catch (err2) { /* gone */ }
+      }
+    }
+
+    function confirmDialog() {
+      var action = state.dialog ? state.dialog.onConfirm : null;
+      closeDialog(false);
+      if (typeof action === "function") action();
+    }
+
+    function closeDialog(restoreFocus) {
+      var opener = state.dialog ? state.dialog.opener : null;
+      state.dialog = null;
+      var box = dialogLayer.querySelector(".sao-dialog");
+      var reduced = false;
+      try { reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) { reduced = false; }
+      if (!reduced && box) {
+        box.classList.add("is-closing");
+        dialogLayer.classList.add("is-closing");
+        state.dialogTimer = setTimeout(function () {
+          state.dialogTimer = null;
+          dialogLayer.hidden = true;
+          dialogLayer.textContent = "";
+          dialogLayer.classList.remove("is-closing");
+        }, 180);
+      } else {
+        dialogLayer.hidden = true;
+        dialogLayer.textContent = "";
+      }
+      if (restoreFocus && opener && opener.isConnected && typeof opener.focus === "function") {
+        try { opener.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      } else if (restoreFocus) {
+        focusPanel();
+      }
+    }
+
+    function dialogButtons() {
+      var nodes = dialogLayer.querySelectorAll(".btn");
+      return Array.prototype.slice.call(nodes);
+    }
+
+    function onDialogKeydown(event) {
+      if (!state.dialog) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeDialog(true);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      var buttons = dialogButtons();
+      if (!buttons.length) return;
+      var current = sh.activeElement;
+      var index = buttons.indexOf(current);
+      var next = event.shiftKey
+        ? (index <= 0 ? buttons.length - 1 : index - 1)
+        : (index < 0 || index === buttons.length - 1 ? 0 : index + 1);
+      event.preventDefault();
+      event.stopPropagation();
+      try { buttons[next].focus({ preventScroll: true }); } catch (err) { /* gone */ }
+    }
+    dialogLayer.addEventListener("keydown", onDialogKeydown);
+
+    function openSettingsPanel(name) {
+      showStatus(t().openingSettings, false);
+      var surface = window.petSurfaceAPI;
+      if (surface && typeof surface.openSurface === "function") {
+        surface.openSurface("settings");
+      } else {
+        showStatus(t().addKeyBody.replace("{name}", name), true);
+      }
+    }
+
+    function openGhostAction(card) {
+      if (!card || !card.ghost) return;
+      var install = installStateOf(card.id);
+      if (install && install.phase === "installing") {
+        showStatus(fmt(t().installingStatus, { pkg: install.pkg || card.installPackage }), false);
+        return;
+      }
+      if (card.action === "install") {
+        openInstallDialog(card);
+        return;
+      }
+      if (card.action === "add-key") {
+        openDialog({
+          title: fmt(t().addKeyTitle, { name: card.name }),
+          body: fmt(t().addKeyBody, { name: card.name }),
+          confirm: t().openSettings,
+          cancel: t().installCancel,
+          onConfirm: function () { openSettingsPanel(card.name); },
+        });
+        return;
+      }
+      showStatus(ghostLineText(card) || t().engineNotInstalled, true);
+    }
+
+    function openInstallDialog(card) {
+      if (!card.installPackage) {
+        showStatus(ghostLineText(card) || t().engineNotInstalled, true);
+        return;
+      }
+      openDialog({
+        title: fmt(t().installTitle, { name: card.name }),
+        body: fmt(t().installBody, { pkg: card.installPackage }),
+        confirm: t().installConfirm,
+        cancel: t().installCancel,
+        // The dialog is the consent boundary. Nothing before this callback
+        // spawns npm; a drag, double-click or Escape can never reach it.
+        onConfirm: function () { startInstall(card); },
+      });
+    }
+
+    function adoptEngineStatuses(list) {
+      if (!Array.isArray(list) || !list.length) return;
+      state.engines = list.filter(function (row) {
+        return row && typeof row === "object" && typeof row.id === "string";
+      });
+    }
+
+    function installErrorMessage(result, name) {
+      if (result && result.code === "npm_missing") return t().npmMissing;
+      if (result && result.code === "not_detected") {
+        return fmt(t().installNotDetected, { name: name });
+      }
+      return (result && typeof result.error === "string" && result.error) ||
+        t().installFailedStatus.replace("{error}", "");
+    }
+
+    function startInstall(card) {
+      if (!api || typeof api.installEngine !== "function") {
+        showStatus(t().saveFailed, true);
+        return;
+      }
+      var id = card.id;
+      var pkg = card.installPackage;
+      state.installs[id] = { phase: "installing", pkg: pkg, error: "" };
+      state.inspect = { card: { kind: "engine", id: id } };
+      // Return focus to the card so its accessible name announces the new
+      // installing / failed state after the dialog closes.
+      state.pendingFocus = "card:engine:" + id;
+      render();
+      showStatus(fmt(t().installingStatus, { pkg: pkg }), false);
+      api.installEngine(id).then(function (result) {
+        if (state.closing) return;
+        adoptEngineStatuses(result && result.engines);
+        if (result && result.ok === true && result.installed !== false) {
+          delete state.installs[id];
+          state.pendingFocus = "card:engine:" + id;
+          render();
+          showStatus(fmt(t().installedStatus, { name: card.name }), false);
+          return;
+        }
+        var name = card.name;
+        var message = installErrorMessage(result, name);
+        var availability = result && result.availability;
+        if (result && result.code === "not_detected" && availability && availability.label) {
+          message = fmt(t().installNotDetected, { name: name });
+        }
+        state.installs[id] = { phase: "failed", pkg: pkg, error: message };
+        state.pendingFocus = "card:engine:" + id;
+        render();
+        showStatus(fmt(t().installFailedStatus, { error: message }), true);
+      }).catch(function () {
+        if (state.closing) return;
+        state.installs[id] = { phase: "failed", pkg: pkg, error: t().installFailedStatus };
+        render();
+        showStatus(t().installFailedStatus.replace("{error}", ""), true);
+      });
+    }
+
+    function onInstallProgress(event) {
+      if (!event || typeof event.engine !== "string") return;
+      if (event.phase === "installing") {
+        var current = state.installs[event.engine];
+        var detail = typeof event.tail === "string" ? event.tail.trim().slice(0, 120) : "";
+        state.installs[event.engine] = {
+          phase: "installing",
+          pkg: (current && current.pkg) || state.installPackages[event.engine] || "",
+          error: "",
+          detail: detail || (current && current.detail) || "",
+        };
+        // Only the engine cards need repainting; the full render keeps focus
+        // and the stat panel on the card the user is watching.
+        paintInventory();
+        paintInspect();
+        if (detail) {
+          showStatus(fmt(t().installingStatus, {
+            pkg: state.installs[event.engine].pkg || t().installConfirm,
+          }) + " · " + detail, false);
+        }
+      }
     }
 
     // ── Drag and drop ────────────────────────────────────────────────────────
@@ -1290,7 +1867,7 @@
         event.preventDefault();
         var kind = slotKind(el);
         if (kind === "engine") {
-          showStatus(t().engineFixed, true);
+          if (state.loadout.engine) unequip("engine");
           return;
         }
         if (kind === "model") {
@@ -1420,6 +1997,17 @@
     sh.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
 
+      // The dialog owns the keyboard while it is open. Escape cancels before
+      // any install starts; the dialog layer handles Tab trapping itself.
+      if (state.dialog) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeDialog(true);
+        }
+        return;
+      }
+
       // The menu's document handler steps back on 0/Backspace before it
       // consults the editable target; in the search field those are text.
       if (isEditable(event.target) && (event.key === "Backspace" || event.key === "0")) {
@@ -1458,7 +2046,8 @@
         if (cardEl) {
           event.preventDefault();
           event.stopPropagation();
-          if (cardEl.locked) showStatus(unavailableText(cardEl), true);
+          if (cardEl.ghost) openGhostAction(cardEl);
+          else if (cardEl.locked) showStatus(unavailableText(cardEl), true);
           else if (isEquipped(cardEl)) showStatus(t().alreadyEquipped, false);
           else equip(cardEl.kind, cardEl.id);
           return;
@@ -1467,8 +2056,9 @@
           event.preventDefault();
           event.stopPropagation();
           var kind = slotKind(slotEl);
-          if (kind === "engine") showStatus(t().engineFixed, true);
-          else if (kind === "model" && state.loadout.model) unequip("model");
+          if (kind === "engine") {
+            if (state.loadout.engine) unequip("engine");
+          } else if (kind === "model" && state.loadout.model) unequip("model");
           else if (kind === "skill" && state.loadout.skills[slotIndex(slotEl)]) {
             unequip("skill", slotIndex(slotEl));
           }
@@ -1484,14 +2074,14 @@
             : cardEl.kind === "model" && state.loadout.model === cardEl.id ? 0 : -1;
           if (cardEl.kind === "skill" && at >= 0) unequip("skill", at);
           else if (cardEl.kind === "model" && at >= 0) unequip("model");
-          else if (cardEl.kind === "engine") showStatus(t().engineFixed, true);
+          else if (cardEl.kind === "engine" && state.loadout.engine === cardEl.id) unequip("engine");
           return;
         }
         if (slotEl) {
           event.preventDefault();
           event.stopPropagation();
           var slotKindValue = slotKind(slotEl);
-          if (slotKindValue === "engine") showStatus(t().engineFixed, true);
+          if (slotKindValue === "engine" && state.loadout.engine) unequip("engine");
           else if (slotKindValue === "model" && state.loadout.model) unequip("model");
           else if (slotKindValue === "skill" && state.loadout.skills[slotIndex(slotEl)]) {
             unequip("skill", slotIndex(slotEl));
@@ -1616,9 +2206,15 @@
         var answer = pair[1];
         if (answer && answer.ok === true) {
           adoptModels(answer.models);
+          adoptEngineStatuses(answer.engines);
+          state.installPackages = answer.installPackages && typeof answer.installPackages === "object"
+            ? answer.installPackages
+            : {};
           state.loadout = normalizeLoadout(answer.loadout);
         } else {
           adoptModels([]);
+          adoptEngineStatuses([]);
+          state.installPackages = {};
           state.loadout = emptyLoadout();
         }
         render();
@@ -1627,6 +2223,8 @@
         if (state.closing) return;
         adoptSkills([]);
         adoptModels([]);
+        adoptEngineStatuses([]);
+        state.installPackages = {};
         state.loadout = emptyLoadout();
         render();
         focusPanel();
@@ -1650,6 +2248,14 @@
       if (state.sealTimer) {
         clearTimeout(state.sealTimer);
         state.sealTimer = null;
+      }
+      if (state.dialogTimer) {
+        clearTimeout(state.dialogTimer);
+        state.dialogTimer = null;
+      }
+      if (typeof state.unsubscribeInstall === "function") {
+        try { state.unsubscribeInstall(); } catch (err) { /* gone */ }
+        state.unsubscribeInstall = null;
       }
       if (observer) {
         try { observer.disconnect(); } catch (err) { /* gone */ }

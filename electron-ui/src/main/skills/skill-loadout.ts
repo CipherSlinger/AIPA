@@ -12,9 +12,13 @@
  *     `project:my-skill`; the dir is `''` for a root-level SKILL.md). The id is
  *     shape-checked here; existence is checked against the live catalogue by
  *     the IPC handler before a write.
- *   - the engine is `codex`. This build has no writable engine preference
- *     (`config/engine.ts` derives the engine from credentials), so the slot is
- *     fixed. The id is stored anyway so the file describes the whole loadout.
+ *   - the engine is any `EngineId` from the multi-engine registry (Codex,
+ *     Claude Code, Gemini CLI, Qwen Code, DeepSeek). It is stored here so the
+ *     file describes the whole loadout; the handler also applies it as the
+ *     persisted `engine` preference, which is what the turn dispatcher reads.
+ *     `null` means the engine slot was explicitly emptied: equipment state,
+ *     not a preference change. Removing the engine keeps the last `engine`
+ *     preference selected.
  *   - the model is an id from the persisted `availableModels` catalogue (plus
  *     the current `model` pref). The handler applies it through
  *     `prefs:set('model')`.
@@ -27,22 +31,32 @@ import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import { createLogger } from '../utils/logger'
+import { ENGINE_IDS, type EngineId } from '../engines/types'
 
 const log = createLogger('skills:loadout')
 
 export const SKILL_LOADOUT_VERSION = 1
 export const MAX_EQUIPPED_SKILLS = 4
-export const SKILL_ENGINE_CODEX = 'codex'
+/** The default engine when a loadout has never been written. */
+export const SKILL_ENGINE_CODEX: EngineId = 'codex'
 
-export type SkillLoadoutEngine = typeof SKILL_ENGINE_CODEX
+export type SkillLoadoutEngine = EngineId
 export type SkillLoadoutSkills = Array<string | null>
 
 export interface SkillLoadout {
   version: typeof SKILL_LOADOUT_VERSION
-  engine: SkillLoadoutEngine
+  /**
+   * `null` is a deliberately emptied slot. It never clears the persisted
+   * `engine` preference, so the next turn keeps using the last engine.
+   */
+  engine: EngineId | null
   model: string | null
   skills: SkillLoadoutSkills
   updatedAt: number
+}
+
+export function isKnownEngine(value: unknown): value is EngineId {
+  return typeof value === 'string' && (ENGINE_IDS as readonly string[]).includes(value)
 }
 
 export interface SkillIdParts {
@@ -111,9 +125,10 @@ export function normalizeSkillLoadout(raw: unknown): SkillLoadout {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
   const record = raw as Record<string, unknown>
 
-  // The only engine this build can run. A future engine list would validate
-  // here against the same known set the IPC handler uses.
-  if (record.engine === SKILL_ENGINE_CODEX) out.engine = SKILL_ENGINE_CODEX
+  // A stored `null` is an explicit unequip and must survive a reload; an
+  // unknown id falls back to the default rather than poisoning the file.
+  if (record.engine === null) out.engine = null
+  else if (isKnownEngine(record.engine)) out.engine = record.engine
 
   out.model = cleanModel(record.model)
 

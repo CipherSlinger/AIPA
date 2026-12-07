@@ -1079,10 +1079,16 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
 // against its own live catalogue and applies an equipped model through
 // `prefs:set('model')`.
 var SKILL_LOADOUT_MAX_ID = 256;
+// The engine vocabulary the equipment slot may send. Main validates it again
+// against the registry; this copy only keeps an arbitrary string off the IPC.
+var SKILL_ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
 function skillLoadoutId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= SKILL_LOADOUT_MAX_ID
     ? value
     : null;
+}
+function skillEngineId(value) {
+  return typeof value === "string" && SKILL_ENGINE_IDS.indexOf(value) !== -1 ? value : "";
 }
 function skillLoadoutPayload(raw) {
   var source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
@@ -1091,10 +1097,10 @@ function skillLoadoutPayload(raw) {
   var model = typeof source.model === "string" && source.model.trim()
     ? source.model.trim().slice(0, 200)
     : null;
+  // `null` is an explicit unequip; anything else must name a known engine.
+  var engine = source.engine === null ? null : skillEngineId(source.engine) || "codex";
   return {
-    // Codex is the only engine this build can equip; main refuses anything
-    // else rather than letting the renderer invent an engine id.
-    engine: "codex",
+    engine: engine,
     model: model,
     skills: skills,
   };
@@ -1108,11 +1114,17 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
   }),
   loadLoadout: () => ipcRenderer.invoke("skills:loadout:load").then(function (result) {
     if (!result || result.ok !== true || !result.loadout) {
-      return { ok: false, loadout: null, models: [], engine: "codex", engineWritable: false };
+      return {
+        ok: false, loadout: null, models: [], engines: [], installPackages: {},
+        engine: "codex", engineWritable: true,
+      };
     }
     return result;
   }).catch(function () {
-    return { ok: false, loadout: null, models: [], engine: "codex", engineWritable: false };
+    return {
+      ok: false, loadout: null, models: [], engines: [], installPackages: {},
+      engine: "codex", engineWritable: true,
+    };
   }),
   saveLoadout: (loadout) => ipcRenderer.invoke("skills:loadout:save", skillLoadoutPayload(loadout))
     .then(function (result) {
@@ -1121,6 +1133,19 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
     }).catch(function () {
       return { ok: false, code: "write_failed" };
     }),
+  // Installing a ghost card's CLI. The payload is an engine id only; main
+  // looks the npm package up in its own table and never trusts the renderer.
+  installEngine: (engine) => {
+    var id = skillEngineId(engine);
+    if (!id) return Promise.resolve({ ok: false, code: "invalid_engine" });
+    return ipcRenderer.invoke("engine:install", { engine: id }).then(function (result) {
+      if (!result || typeof result !== "object") return { ok: false, code: "bad_answer" };
+      return result;
+    }).catch(function () {
+      return { ok: false, code: "install_failed" };
+    });
+  },
+  onInstallProgress: (cb) => subscribe("engine:installProgress", cb),
   read: (dirPath) => {
     var target = typeof dirPath === "string" ? dirPath : "";
     if (!target) return Promise.resolve({ ok: false, error: "no_path" });
@@ -1845,7 +1870,7 @@ function settingsSetModel(value) {
 // The engine picker is a fixed vocabulary. Per-engine keys are write-only:
 // main answers presence, never the key. Gemini keys do not match the Codex
 // `sk-` shape, so this validator only refuses whitespace/control characters.
-var SETTINGS_ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
+var SETTINGS_ENGINE_IDS = SKILL_ENGINE_IDS;
 var SETTINGS_ENGINE_KEY_RE = /^[^\s\u0000-\u001F\u007F]{1,512}$/;
 var SETTINGS_ENGINE_MODEL_RE = /^[A-Za-z0-9._:/+-]{1,120}$/;
 

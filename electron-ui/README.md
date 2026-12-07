@@ -102,6 +102,9 @@ AIPA is not a simple chat UI wrapper. The Claude Code CLI is the true execution 
 - Category marketplace: productivity, writing, code, research, creative, devops, design
 - Create custom skills (name + system prompt, saved as `.md` files)
 - One-click activate skill into chat input
+- **Engine equipment**: every registry engine (Codex, Claude Code, Gemini CLI, Qwen Code, DeepSeek) is a card; equipping one also selects it for the next turn
+- **Ghost cards**: a missing CLI appears as a dashed, focusable card; clicking it opens a consent dialog and installs its one known npm package (`@google/gemini-cli`, `@qwen-code/qwen-code`) — DeepSeek without a key opens Settings instead
+- **Loadout honesty**: emptying the engine slot never clears the persisted engine preference; the last selected engine keeps running turns
 
 ### Tasks & Reminders
 

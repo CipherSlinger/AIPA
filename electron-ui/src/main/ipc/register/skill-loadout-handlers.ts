@@ -9,21 +9,30 @@
  *
  * The surface never sends a path or a preference key. A skill id must name a
  * row the live catalogue still has; a model id must be in the persisted
- * `availableModels` catalogue (or be the current `model` pref). The engine has
- * no writable preference in this build (`config/engine.ts` derives it from
- * credentials), so `codex` is the only accepted value and the bridge reports
- * the slot as fixed.
+ * `availableModels` catalogue (or be the current `model` pref); an engine id
+ * must be known to the multi-engine registry. The load answer carries the live
+ * registry statuses and the install-package table so the surface can paint real
+ * cards, ghost cards and the exact npm package a ghost would install.
  *
  * Equipping a model is not a visual-only change: a successful save applies the
  * id through `setPref('model')`, the same value the next pet turn's assembly
- * reads. Equipped skills are read by `turns/turn-context.ts` and injected into
- * the system prefix.
+ * reads. Equipping an engine is the same: a non-null engine is applied through
+ * `setSelectedEngineId`, the pref the turn dispatcher reads. A `null` engine
+ * only empties the equipment slot; it never clears that pref (the last engine
+ * stays selected). Equipped skills are read by `turns/turn-context.ts` and
+ * injected into the system prefix.
  */
 import { getPref, setPref } from '../../config/config-manager'
+import { ENGINE_INSTALL_PACKAGES } from '../../engines/install'
+import {
+  getSelectedEngineId,
+  isEngineId,
+  listEngineStatuses,
+  setSelectedEngineId,
+} from '../../engines/registry'
 import { listSkills } from '../skills-handlers'
 import {
   MAX_EQUIPPED_SKILLS,
-  SKILL_ENGINE_CODEX,
   makeSkillId,
   normalizeSkillLoadout,
   parseSkillId,
@@ -50,6 +59,19 @@ interface SaveResult {
   code?: string
   loadout?: SkillLoadout
   models?: SkillLoadoutModel[]
+  engine?: string
+}
+
+/** The load answer the Skills surface paints from. */
+export interface SkillLoadoutView {
+  ok: boolean
+  loadout: SkillLoadout
+  models: SkillLoadoutModel[]
+  engines: ReturnType<typeof listEngineStatuses>
+  installPackages: typeof ENGINE_INSTALL_PACKAGES
+  /** The persisted engine pref (independent of the equipment slot). */
+  engine: string
+  engineWritable: boolean
 }
 
 const MAX_MODEL_ID = 200
@@ -101,16 +123,25 @@ function liveSkillIds(): Set<string> {
 
 /**
  * Validate and shape one save request. A refusal happens before any write, so a
- * malformed payload cannot become a durable loadout or a model-pref change.
+ * malformed payload cannot become a durable loadout or a pref change.
+ *
+ * `engine === undefined` keeps the current equipment; `null` empties it while
+ * leaving the persisted preference alone; any other value must be a registry
+ * id. Availability is deliberately not re-checked here: an engine can be
+ * equipped and later lose its binary/key, and the next skill save must not
+ * fail just because the equipment is stale (the slot is painted as locked).
  */
-function validateSave(raw: SavePayload, modelIds: Set<string>, knownSkillIds: Set<string>):
-  { ok: true; loadout: SkillLoadout } | { ok: false; code: string } {
-  // The engine is fixed in this build. Refuse rather than silently rewriting an
-  // unknown id: a future multi-engine build should make the surface offer the
-  // real choice, not inherit a dead control.
-  if (raw.engine !== undefined && raw.engine !== SKILL_ENGINE_CODEX) {
-    return { ok: false, code: 'unknown_engine' }
-  }
+function validateSave(
+  raw: SavePayload,
+  currentEngine: SkillLoadout['engine'],
+  modelIds: Set<string>,
+  knownSkillIds: Set<string>,
+): { ok: true; loadout: SkillLoadout } | { ok: false; code: string } {
+  let engine: SkillLoadout['engine']
+  if (raw.engine === undefined) engine = currentEngine
+  else if (raw.engine === null) engine = null
+  else if (isEngineId(raw.engine)) engine = raw.engine
+  else return { ok: false, code: 'unknown_engine' }
 
   let model: string | null = null
   if (raw.model !== undefined && raw.model !== null && raw.model !== '') {
@@ -144,7 +175,7 @@ function validateSave(raw: SavePayload, modelIds: Set<string>, knownSkillIds: Se
     ok: true,
     loadout: normalizeSkillLoadout({
       version: 1,
-      engine: SKILL_ENGINE_CODEX,
+      engine,
       model,
       skills,
       updatedAt: Date.now(),
@@ -152,61 +183,90 @@ function validateSave(raw: SavePayload, modelIds: Set<string>, knownSkillIds: Se
   }
 }
 
+/**
+ * Exported body of `skills:loadout:load` so the engine harness can prove the
+ * registry statuses, the install table and the engine slot agree without
+ * standing up an ipcRenderer.
+ */
+export function buildSkillLoadoutView(): SkillLoadoutView {
+  const loadout = readSkillLoadout()
+  const known = liveSkillIds()
+
+  // A skill deleted since the last launch is dropped from its slot rather
+  // than painted as a ghost or handed to a turn that cannot read it. The
+  // pruned list is written back so the next read agrees.
+  let pruned = false
+  for (let i = 0; i < loadout.skills.length; i += 1) {
+    const id = loadout.skills[i]
+    if (id !== null && !known.has(id)) {
+      loadout.skills[i] = null
+      pruned = true
+    }
+  }
+  if (pruned) writeSkillLoadout(loadout)
+
+  const models = modelCatalogue()
+  const modelIds = new Set(models.map(model => model.id))
+  if (loadout.model && !modelIds.has(loadout.model)) {
+    // The model card is gone (key removed, catalogue replaced). Keep the slot
+    // honest: no card is equipped; the stored `model` pref is left untouched.
+    loadout.model = null
+    writeSkillLoadout(loadout)
+  }
+
+  const selected = getSelectedEngineId()
+  // The pref is what the dispatcher actually runs, so the slot follows it when
+  // the file and the pref disagree (an old fixed-Codex loadout, or Settings
+  // changed the engine). An explicit unequip (`engine: null`) is equipment-only
+  // and is left untouched: the last pref still runs turns.
+  if (loadout.engine !== null && isEngineId(selected)) loadout.engine = selected
+
+  return {
+    ok: true,
+    loadout,
+    models,
+    engines: listEngineStatuses(),
+    installPackages: ENGINE_INSTALL_PACKAGES,
+    engine: selected,
+    engineWritable: true,
+  }
+}
+
+/**
+ * Exported body of `skills:loadout:save`. Applies the model pref and then the
+ * engine pref (when the slot is non-null) before the durable loadout write.
+ */
+export function applySkillLoadoutSave(raw: SavePayload): SaveResult {
+  const payload = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
+  const models = modelCatalogue()
+  const modelIds = new Set(models.map(model => model.id))
+  const checked = validateSave(payload, readSkillLoadout().engine, modelIds, liveSkillIds())
+  if (!checked.ok) return { ok: false, code: checked.code }
+
+  // Apply the preferences first: if a store write fails, the loadout file must
+  // not claim an engine/model the next turn will not use. A null engine is an
+  // equipment-only change and never clears the last selected engine.
+  try {
+    if (checked.loadout.model) setPref('model', checked.loadout.model)
+    if (checked.loadout.engine) setSelectedEngineId(checked.loadout.engine)
+  } catch {
+    return { ok: false, code: 'pref_write_failed' }
+  }
+
+  if (!writeSkillLoadout(checked.loadout)) {
+    return { ok: false, code: 'write_failed' }
+  }
+  return {
+    ok: true,
+    loadout: checked.loadout,
+    models,
+    engine: getSelectedEngineId(),
+  }
+}
+
 export function registerSkillLoadoutHandlers(): void {
-  safeHandle('skills:loadout:load', () => {
-    const loadout = readSkillLoadout()
-    const known = liveSkillIds()
-
-    // A skill deleted since the last launch is dropped from its slot rather
-    // than painted as a ghost or handed to a turn that cannot read it. The
-    // pruned list is written back so the next read agrees.
-    let pruned = false
-    for (let i = 0; i < loadout.skills.length; i += 1) {
-      const id = loadout.skills[i]
-      if (id !== null && !known.has(id)) {
-        loadout.skills[i] = null
-        pruned = true
-      }
-    }
-    if (pruned) writeSkillLoadout(loadout)
-
-    const models = modelCatalogue()
-    const modelIds = new Set(models.map(model => model.id))
-    if (loadout.model && !modelIds.has(loadout.model)) {
-      // The model card is gone (key removed, catalogue replaced). Keep the slot
-      // honest: no card is equipped; the stored `model` pref is left untouched.
-      loadout.model = null
-      writeSkillLoadout(loadout)
-    }
-
-    return {
-      ok: true,
-      loadout,
-      models,
-      engine: SKILL_ENGINE_CODEX,
-      engineWritable: false,
-    }
-  })
-
+  safeHandle('skills:loadout:load', () => buildSkillLoadoutView())
   safeHandle('skills:loadout:save', (_event, raw: SavePayload): SaveResult => {
-    const payload = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
-    const models = modelCatalogue()
-    const modelIds = new Set(models.map(model => model.id))
-    const checked = validateSave(payload, modelIds, liveSkillIds())
-    if (!checked.ok) return { ok: false, code: checked.code }
-
-    // Apply the model first: if the store write fails, the loadout file must
-    // not claim a model the next turn will not use. The write below is the
-    // durable record either way; a successful save answers only after both.
-    try {
-      if (checked.loadout.model) setPref('model', checked.loadout.model)
-    } catch {
-      return { ok: false, code: 'model_write_failed' }
-    }
-
-    if (!writeSkillLoadout(checked.loadout)) {
-      return { ok: false, code: 'write_failed' }
-    }
-    return { ok: true, loadout: checked.loadout, models }
+    return applySkillLoadoutSave(raw)
   })
 }
