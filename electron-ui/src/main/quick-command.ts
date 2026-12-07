@@ -28,7 +28,7 @@ import path from 'path'
 import os from 'os'
 import { getPref } from './config/config-manager'
 import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
-import { registerCodexSendMessage } from './ipc/register/cli/send-message'
+import { dispatchEngineTurn } from './engines/dispatch'
 import { abortCliTurn } from './ipc/register/cli/register-cli-handlers'
 import { openClawdSessionRoute, showClawdNotice } from './clawd-integration'
 import { resolveQuickCommandTarget, type QuickCommandTarget } from './active-session'
@@ -507,15 +507,22 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         // card. Anything but an explicit light is dark.
         mode: ctx.getMode() === 'light' ? 'light' : 'dark',
         labels,
-        busy: busyNow(),
+        // The bar opens in NEW mode when a turn is already running, so a
+        // blanket "busy" banner would contradict the enabled send button.
+        // Continuations are refused at submit time instead.
+        busy: false,
         // Newest first, all of them: the page shows five and recalls the rest.
         history: history.map(entry => ({ text: entry.text, at: entry.at })),
         // One word for the decision, one human name for what it will touch.
         // The page never sends an id back; it only says which half of the chip
         // the user chose, and main resolves that against this captured target.
         target: {
-          canContinue: !!target,
-          mode: target ? 'continue' : 'new',
+          // A busy conversation cannot be continued: the bar cannot name the
+          // live turn, so it would answer the wrong conversation. Offer NEW
+          // instead, which is an independent thread and works while another
+          // turn runs.
+          canContinue: !!target && !busyNow(),
+          mode: target && !busyNow() ? 'continue' : 'new',
           label: target ? (target.label || target.id.slice(0, 8)) : '',
         },
       })
@@ -707,11 +714,6 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       showBarError(ctx.getLabels().empty, 'empty')
       return
     }
-    if (busyNow()) {
-      showBarError(ctx.getLabels().busy, 'busy')
-      return
-    }
-
     // The page names the choice it displayed. Anything else (a stale page, a
     // malformed payload) falls back to what this bar opened with.
     const rawMode = payload?.mode
@@ -719,9 +721,18 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       ? rawMode
       : (target ? 'continue' : 'new')
     const continueId = mode === 'continue' ? target?.id ?? null : null
-    if (mode === 'continue' && !continueId) {
-      showBarError(ctx.getLabels().continueUnavailable, 'error')
-      return
+    if (mode === 'continue') {
+      if (!continueId) {
+        showBarError(ctx.getLabels().continueUnavailable, 'error')
+        return
+      }
+      // Only a continuation is refused while something is running; NEW starts
+      // its own thread and must stay available, including from a task
+      // conversation whose turn is in flight.
+      if (busyNow()) {
+        showBarError(ctx.getLabels().busy, 'busy')
+        return
+      }
     }
 
     let cwd = ''
@@ -749,7 +760,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
 
     let result: { success: boolean; sessionId?: string; error?: string }
     try {
-      result = await registerCodexSendMessage(
+      result = await dispatchEngineTurn(
         {
           prompt,
           cwd,
@@ -764,8 +775,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         makeSink(attempt),
         // Internal: no renderer-facing event stream, no approval/elicitation
         // surface that cannot be answered. The thread is persisted above.
-        true,
-        { requireAuth: true },
+        { internal: true, requireAuth: true },
       )
     } catch (err) {
       result = { success: false, error: cleanErrorText(err) }

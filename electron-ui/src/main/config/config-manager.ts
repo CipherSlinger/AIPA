@@ -122,6 +122,23 @@ interface StoreSchema {
    * runs a structural pass. Default 5; a daily pass runs regardless.
    */
   orgOrganiserCompletionEvery: number
+  /**
+   * The engine every user-facing and hidden turn runs on. `codex` is the
+   * primary/default. Selection is authoritative: a turn is never silently
+   * routed to a different engine, even when the selected one is unavailable.
+   */
+  engine: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
+  // Per-engine credentials for the engines that do not use Codex's key pool.
+  // Each is safeStorage-encrypted exactly like `apiKeyEncrypted`; only a
+  // presence boolean ever crosses the renderer boundary.
+  engineDeepseekKeyEncrypted: string
+  engineDeepseekBaseUrl: string
+  engineDeepseekModel: string
+  engineGeminiKeyEncrypted: string
+  engineGeminiModel: string
+  engineQwenKeyEncrypted: string
+  engineQwenBaseUrl: string
+  engineQwenModel: string
 }
 
 const store = new Store<StoreSchema>({
@@ -159,6 +176,15 @@ const store = new Store<StoreSchema>({
     pluginAiModels: {},
     availableModels: [],
     orgOrganiserCompletionEvery: 5,
+    engine: 'codex',
+    engineDeepseekKeyEncrypted: '',
+    engineDeepseekBaseUrl: 'https://api.deepseek.com',
+    engineDeepseekModel: 'deepseek-chat',
+    engineGeminiKeyEncrypted: '',
+    engineGeminiModel: '',
+    engineQwenKeyEncrypted: '',
+    engineQwenBaseUrl: '',
+    engineQwenModel: '',
   },
   // Removed hardcoded encryptionKey — API key is now encrypted via safeStorage
 })
@@ -199,6 +225,19 @@ function decryptApiKey(encrypted: string): string {
     // Could be old plaintext stored before migration — return as-is
     return encrypted
   }
+}
+
+/**
+ * Encrypt/decrypt any per-engine secret with the same safeStorage policy the
+ * app API key uses. Exported so the engine subsystem can persist its own keys
+ * without a second encryption implementation or a second failure mode.
+ */
+export function encryptSecret(plaintext: string): string {
+  return encryptApiKey(plaintext)
+}
+
+export function decryptSecret(encrypted: string): string {
+  return decryptApiKey(encrypted)
 }
 
 /**

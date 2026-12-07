@@ -16,7 +16,12 @@ import {
 import { loadSession as loadCodexSession } from '../../../codex/codex-session-reader'
 import { loadSession as loadClaudeSession } from '../../../sessions/session-reader'
 import { streamBridgeManager } from '../../../pty/stream-bridge'
-import { resolveAuxiliaryEngine } from '../../../llm/auxiliary-engine'
+import { dispatchEngineTurn, genericCliBridgeManager, deepSeekBridgeManager } from '../../../engines/dispatch'
+import {
+  engineAvailability,
+  engineCapabilities,
+  getSelectedEngineId,
+} from '../../../engines/registry'
 import { getPref, getRawPref } from '../../../config/config-manager'
 import { activeApiKeyEntry } from '../../../config/api-key-pool'
 import { getActiveSessionId } from '../../../active-session'
@@ -32,7 +37,6 @@ import { dreamNoteTurnCancelled } from '../../../memory/dream-runtime'
 import { clearTaskPlan } from '../../../tasks/task-store'
 import { markBridgeAborted, sessionForBridge } from './bridge-state'
 import { codexProbeEnv, resolveCodexProbeCwd } from './bridge-wiring'
-import { registerCodexSendMessage, registerLegacySendMessage } from './send-message'
 import { runInternalTurn } from './internal-turns'
 import {
   clearPetPendingForBridge,
@@ -81,6 +85,14 @@ export function abortCliTurn(sessionId: string): boolean {
   const streamBridge = streamBridgeManager.get(sessionId)
   if (streamBridge) {
     streamBridgeManager.abort(sessionId)
+    return true
+  }
+  if (genericCliBridgeManager.get(sessionId)) {
+    genericCliBridgeManager.abort(sessionId)
+    return true
+  }
+  if (deepSeekBridgeManager.get(sessionId)) {
+    deepSeekBridgeManager.abort(sessionId)
     return true
   }
   return false
@@ -223,18 +235,30 @@ function petChatEnv(key: PetChatKey): Record<string, string> {
   return env
 }
 
-/** The engine the panel's next turn would run on; a cheap credential probe. */
-function petChatEngineStatus(): { available: boolean; kind: 'codex' | 'claude' | 'none'; reason?: string } {
+/**
+ * The engine the panel's next turn would run on. Mirrors the dispatcher: the
+ * persisted selection is authoritative and an unavailable one is reported,
+ * never swapped for Codex.
+ */
+function petChatEngineStatus(): {
+  available: boolean
+  kind: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none'
+  reason?: string
+  capabilities?: ReturnType<typeof engineCapabilities>
+  notice?: string
+} {
   try {
-    // A usable pool key makes the renderer choose the Codex transport (it sends
-    // both key names, and `cli:sendMessage` takes Codex when OPENAI_API_KEY is
-    // present). Mirror that decision here rather than probing a different key.
-    if (petChatKey().key) return { available: true, kind: 'codex' }
-    const engine = resolveAuxiliaryEngine()
-    if (engine.kind === 'none') {
-      return { available: false, kind: 'none', reason: engine.reason || 'no_authenticated_engine' }
+    const id = getSelectedEngineId()
+    const status = engineAvailability(id)
+    if (!status.available) {
+      return { available: false, kind: 'none', reason: status.reason }
     }
-    return { available: true, kind: engine.kind }
+    return {
+      available: true,
+      kind: id,
+      capabilities: status.capabilities,
+      ...(status.degradedNotice ? { notice: status.degradedNotice } : {}),
+    }
   } catch {
     return { available: false, kind: 'none', reason: 'probe_failed' }
   }
@@ -335,17 +359,14 @@ export function registerCliHandlers(send: SendFn): void {
       return { success: false, error: String(err) }
     }
 
-    // ── CodexBridge path (primary) ──
-    // Use CodexBridge when OPENAI_API_KEY is set or no explicit ANTHROPIC key
-    const useCodex = !args.env?.ANTHROPIC_API_KEY || args.env?.OPENAI_API_KEY
+    // Engine selection is the persisted preference, never inferred from the
+    // key env the renderer happens to send. `dispatchEngineTurn` refuses an
+    // unavailable selection instead of falling back to Codex.
     const sink = (channel: string, data: Record<string, unknown>) => send(channel, data)
-
-    if (useCodex) {
-      return registerCodexSendMessage(args, sink)
-    }
-
-    // ── Legacy StreamBridge fallback ──
-    return registerLegacySendMessage(args, sink)
+    // The renderer's assembled system prefix travels separately so the
+    // DeepSeek adapter can send it as a system message rather than as prose.
+    const systemPrefix = typeof args.systemPrefix === 'string' ? args.systemPrefix : ''
+    return dispatchEngineTurn(args, sink, { systemPrefix })
   })
 
   // Background work (memory extraction, away summary) runs a real CLI turn but
@@ -412,6 +433,8 @@ export function registerCliHandlers(send: SendFn): void {
     }
     const bridge = streamBridgeManager.get(sessionId)
     if (bridge) bridge.endSession()
+    genericCliBridgeManager.get(sessionId)?.endSession()
+    deepSeekBridgeManager.get(sessionId)?.endSession()
   })
 
   // Codex-specific: steer an in-progress turn.
@@ -475,22 +498,28 @@ export function registerCliHandlers(send: SendFn): void {
   })
 
   // ── Engine routing ──────────────────────────────────
-  // The model picker may only offer what the engine that will run the next
-  // turn actually accepts: Codex's own catalog on a Codex profile, the
-  // built-in Claude models otherwise. `resolveAuxiliaryEngine` answers from
-  // credentials and installed binaries, so it is a cheap read with no spawn.
-  // Its `env` is deliberately dropped here — it carries the API key and has
-  // no business crossing the context bridge — and a failed probe reports
-  // "none" instead of throwing into the renderer.
+  // The persisted selection is authoritative. The renderer gets the selected
+  // id, whether it can run, the capability matrix and a one-line degradation
+  // notice — never a credential. An unavailable selection reports `none` so a
+  // Codex-only picker does not probe an engine that cannot run.
   safeHandle('engine:getActive', () => {
     try {
-      const engine = resolveAuxiliaryEngine()
-      if (engine.kind === 'codex') return { kind: 'codex' as const }
-      if (engine.kind === 'claude') return { kind: 'claude' as const, source: engine.source }
-      return { kind: 'none' as const, reason: engine.reason }
+      const id = getSelectedEngineId()
+      const status = engineAvailability(id)
+      return {
+        kind: status.available ? id : 'none' as const,
+        selected: id,
+        available: status.available,
+        source: id === 'claude' ? 'legacy' as const : undefined,
+        ...(status.available ? {} : { reason: status.reason }),
+        installHint: status.installHint,
+        hasKey: status.hasKey,
+        capabilities: status.capabilities,
+        degradedNotice: status.degradedNotice,
+      }
     } catch (err) {
       log.warn('engine:getActive error:', String(err))
-      return { kind: 'none' as const, reason: 'probe_failed' }
+      return { kind: 'none' as const, selected: 'codex', available: false, reason: 'probe_failed' }
     }
   })
 
@@ -706,27 +735,15 @@ export function registerCliHandlers(send: SendFn): void {
       state.bridgeId = null
     }
 
-    // Assemble the same `env` the renderer's `sendArgs` would, then apply the
-    // same engine decision `cli:sendMessage` uses. This is what keeps a pool
-    // key and its relay endpoint working from the panel.
-    const key = petChatKey()
-    const env = petChatEnv(key)
-    let useCodex: boolean
-    if (env.OPENAI_API_KEY || env.ANTHROPIC_API_KEY) {
-      useCodex = !env.ANTHROPIC_API_KEY || Boolean(env.OPENAI_API_KEY)
-    } else {
-      let probe: ReturnType<typeof resolveAuxiliaryEngine>
-      try {
-        probe = resolveAuxiliaryEngine()
-      } catch {
-        probe = { kind: 'none', reason: 'probe_failed' }
-      }
-      if (probe.kind === 'none') {
-        return { success: false, error: probe.reason || 'no_authenticated_engine' }
-      }
-      useCodex = probe.kind === 'codex'
-      if (probe.kind === 'claude') Object.assign(env, probe.env)
+    // The panel runs exactly the engine selected in Settings, like every other
+    // surface. The env below still carries the pool credential for Codex and
+    // Claude; the other adapters use their own pref keys.
+    const engineId = getSelectedEngineId()
+    const availability = engineAvailability(engineId)
+    if (!availability.available) {
+      return { success: false, error: `engine_unavailable: ${engineId} (${availability.reason})` }
     }
+    const env = petChatEnv(petChatKey())
 
     // The per-conversation persona/model/effort the chat renderer would use:
     // its localStorage records, plus any explicit payload (kept for harness
@@ -809,12 +826,16 @@ export function registerCliHandlers(send: SendFn): void {
       model: assembly.model,
       ...(assembly.effort ? { effort: assembly.effort } : {}),
       ...(typeof permissionMode === 'string' ? { permissionMode } : {}),
+      // Kept separately so DeepSeek can put it in the system role; the CLI
+      // engines already receive it prepended to `prompt`.
+      systemPrefix: assembly.systemPrefix,
     }
 
     try {
-      const result = useCodex
-        ? await registerCodexSendMessage({ ...args, env }, sink, false, { requireAuth: true })
-        : await registerLegacySendMessage({ ...args, env }, sink, false)
+      const result = await dispatchEngineTurn({ ...args, env }, sink, {
+        systemPrefix: assembly.systemPrefix,
+        requireAuth: true,
+      })
       if (result.success && typeof result.sessionId === 'string' && result.sessionId) {
         state.bridgeId = result.sessionId
         // Stop was pressed while the app-server was starting; nothing the user

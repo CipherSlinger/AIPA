@@ -47,7 +47,7 @@ AIPA starts from the other direction. Launch it and no application window appear
 ### Settings
 
 - **Plugin Center** lists the installed add-ons and the built-in Notes page. Drag a plugin out of the window — or press **Pin to desktop** — to keep it on the desktop as a widget; each widget can lock its position, take 40/60/80/100% opacity and choose whether hovering focuses it, and pinned widgets reopen on the next launch.
-- **Settings** covers engine and model, the API-key pool, permission mode, allowed folders, behaviour, pet, appearance, plugins, MCP and snippets.
+- **Settings** covers the engine (Codex, Claude Code, Gemini CLI, Qwen Code or DeepSeek), per-engine keys and models, the Codex API-key pool, permission mode, allowed folders, behaviour, pet, appearance, plugins, MCP and snippets.
 - Text snippets expand from `::keyword` in the composer instead of retyping boilerplate.
 - Pet size, theme and language are edited in the same surface.
 
@@ -109,7 +109,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 - **Pet-only boot.** `app.whenReady` starts the tray, registers global chords and brings up the pet. `CREATE_MAIN_WINDOW_AT_LAUNCH` is `false`; no product route creates the React window, which survives only as a debug rollback.
 - **Menu and windows.** The ring's column is Task List, Library, Skills, Plugins and Settings; there is no secondary ring and no footer band. Library and Skills are grouped surfaces with three tabs each, and the Tasks window carries Tasks, Automations and Review as three tabs. A left click on the pet opens a two-choice popup: New Task (a fresh chat) or Quick Ask. Notices light a lamp above the sprite; Capture, Brief, Silence and Recent keep their chords, tray rows or Library tabs.
 - **Surfaces.** Panel surfaces open in a 550px window centred on the work area; later panels peek 26px so a stack stays distinguishable. Terminal and plugin surfaces take the extra width they need. One window per surface: reopening focuses it.
-- **Engine.** Codex is the primary engine. The bridge spawns `codex app-server --stdio`, sends `initialize`, `thread/start` (or `thread/resume`) and `turn/start`, and reads newline-delimited JSON-RPC. The legacy Claude CLI remains a fallback.
+- **Engine.** Codex is the primary engine: the bridge spawns `codex app-server --stdio`, sends `initialize`, `thread/start` (or `thread/resume`) and `turn/start`, and reads newline-delimited JSON-RPC. Settings can switch to Claude Code (legacy CLI), Gemini CLI or Qwen Code (their non-interactive JSON modes, only when installed) or DeepSeek (OpenAI-compatible streaming API, key only). Each engine reports what it cannot do — approvals, Guardian, plan progress, native skills and resume degrade honestly.
 - **IPC.** Channels are grouped as `pty:*`, `cli:*`, `session:*`, `config:*`, `prefs:*`, `fs:*` and `menu:*`, alongside task, automation, memory, organisation and plugin channels.
 - **Plugins.** Bundled plugins live in `src/main/plugins/builtin/`; Work Calendar is copied to `~/.aipa/plugins` when its bundled version rises.
 - **Startup parity.** Trash purges, presets, the onboarding flag and organisation handbook/budget snapshots run in main, so a pet-only launch reaches the same durable state as the old renderer startup.

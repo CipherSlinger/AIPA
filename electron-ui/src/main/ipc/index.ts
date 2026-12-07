@@ -34,6 +34,7 @@ import { registerDiagnosticsHandlers } from './diagnostics-handlers'
 import { registerBackupHandlers } from './backup-handlers'
 import { registerSpeculationHandlers } from './register/speculation-handlers'
 import { registerClawdHandlers } from './register/clawd-handlers'
+import { registerEngineHandlers } from '../engines/ipc'
 import { registerRecruitHandlers } from './register/recruit-handlers'
 import { registerNavPluginHandlers } from './register/nav-plugin-handlers'
 import { registerAutomationHandlers } from './automation-handlers'
@@ -151,6 +152,7 @@ export function registerAllHandlers(
     registerBackupHandlers(send)
     registerSpeculationHandlers()
     registerClawdHandlers()
+    registerEngineHandlers()
     registerRecruitHandlers(send)
     registerNavPluginHandlers(getLiveWindow, send)
     registerAutomationHandlers()

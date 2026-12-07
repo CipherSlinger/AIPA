@@ -98,6 +98,25 @@
       apiKey: "API key",
       configured: "Configured",
       notConfigured: "Not configured",
+      engineAvailable: "Available",
+      engineNotInstalled: "Not installed",
+      engineKeyMissing: "Key missing",
+      engineInstall: "Install",
+      engineNote: "Note",
+      engineDeepseekKey: "DeepSeek API key",
+      engineGeminiKey: "Gemini API key (optional)",
+      engineQwenKey: "Qwen API key (optional)",
+      engineBaseUrl: "Base URL",
+      engineModel: "Model",
+      engineSave: "Save",
+      engineClear: "Clear",
+      engineSaved: "Engine saved.",
+      engineKeySaved: "Key saved.",
+      engineKeyCleared: "Key cleared.",
+      engineKeyRequired: "Enter a key first.",
+      engineConfigInvalid: "Check the base URL and model.",
+      engineUsesMainKey: "This engine uses the main API key above.",
+      engineSelected: "Selected engine",
       workingDir: "Working directory",
       path: "Path",
       appearanceLanguage: "Appearance & language",
@@ -360,6 +379,25 @@
       apiKey: "API 密钥",
       configured: "已配置",
       notConfigured: "未配置",
+      engineAvailable: "可用",
+      engineNotInstalled: "未安装",
+      engineKeyMissing: "缺少密钥",
+      engineInstall: "安装",
+      engineNote: "说明",
+      engineDeepseekKey: "DeepSeek API 密钥",
+      engineGeminiKey: "Gemini API 密钥（可选）",
+      engineQwenKey: "Qwen API 密钥（可选）",
+      engineBaseUrl: "基础 URL",
+      engineModel: "模型",
+      engineSave: "保存",
+      engineClear: "清除",
+      engineSaved: "引擎已保存。",
+      engineKeySaved: "密钥已保存。",
+      engineKeyCleared: "密钥已清除。",
+      engineKeyRequired: "请先输入密钥。",
+      engineConfigInvalid: "请检查基础 URL 和模型。",
+      engineUsesMainKey: "此引擎使用上方的全局 API 密钥。",
+      engineSelected: "所选引擎",
       workingDir: "工作目录",
       path: "路径",
       appearanceLanguage: "外观与语言",
@@ -622,6 +660,25 @@
       apiKey: "API 키",
       configured: "설정됨",
       notConfigured: "설정 안 됨",
+      engineAvailable: "사용 가능",
+      engineNotInstalled: "설치되지 않음",
+      engineKeyMissing: "키 없음",
+      engineInstall: "설치",
+      engineNote: "안내",
+      engineDeepseekKey: "DeepSeek API 키",
+      engineGeminiKey: "Gemini API 키(선택)",
+      engineQwenKey: "Qwen API 키(선택)",
+      engineBaseUrl: "기본 URL",
+      engineModel: "모델",
+      engineSave: "저장",
+      engineClear: "지우기",
+      engineSaved: "엔진이 저장되었습니다.",
+      engineKeySaved: "키가 저장되었습니다.",
+      engineKeyCleared: "키가 지워졌습니다.",
+      engineKeyRequired: "먼저 키를 입력하세요.",
+      engineConfigInvalid: "기본 URL과 모델을 확인하세요.",
+      engineUsesMainKey: "이 엔진은 위의 기본 API 키를 사용합니다.",
+      engineSelected: "선택된 엔진",
       workingDir: "작업 폴더",
       path: "경로",
       appearanceLanguage: "모양 및 언어",
@@ -948,6 +1005,11 @@
       keyDraft: "",
       keyError: "",
       keyOk: "",
+      // Engine selector + per-engine key/config drafts (write-only keys).
+      engineKeyDraft: "",
+      engineBaseUrlDraft: "",
+      engineModelDraft: "",
+      engineDraftFor: "",
       note: "",
       noteTone: "",
       mode: initialMode,
@@ -1060,6 +1122,15 @@
         keyCount: 0,
         appVersion: "",
         engine: "",
+        engineStatus: [],
+        engineKeys: { deepseek: false, gemini: false, qwen: false },
+        engineConfig: {
+          deepseek: { baseUrl: "", model: "" },
+          gemini: { baseUrl: "", model: "" },
+          qwen: { baseUrl: "", model: "" },
+        },
+        engineCapabilities: {},
+        engineNotice: "",
         fontSize: 0,
         permissionMode: "",
         notifySound: null,
@@ -1072,6 +1143,60 @@
         orgActiveDepartment: "",
       };
     }
+    var ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
+
+    // Engine status from main is another process's data: only these fields,
+    // coerced to primitives. A key has no field here to land in.
+    function normalizeEngineStatus(rows) {
+      var out = [];
+      if (!Array.isArray(rows)) return out;
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (!row || typeof row !== "object") continue;
+        var id = textValue(row.id);
+        if (ENGINE_IDS.indexOf(id) === -1) continue;
+        out.push({
+          id: id,
+          label: textValue(row.label) || id,
+          available: row.available === true,
+          reason: textValue(row.reason) || "ok",
+          installHint: textValue(row.installHint),
+          hasKey: row.hasKey === true,
+          requiresKey: row.requiresKey === true,
+        });
+      }
+      return out;
+    }
+
+    function normalizeEngineConfig(raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      function one(id) {
+        var row = source[id] && typeof source[id] === "object" ? source[id] : {};
+        return { baseUrl: textValue(row.baseUrl), model: textValue(row.model) };
+      }
+      return { deepseek: one("deepseek"), gemini: one("gemini"), qwen: one("qwen") };
+    }
+
+    function normalizeEngineKeys(raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      return {
+        deepseek: source.deepseek === true,
+        gemini: source.gemini === true,
+        qwen: source.qwen === true,
+      };
+    }
+
+    function normalizeCapabilities(raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      var out = {};
+      for (var key in source) {
+        if (Object.prototype.hasOwnProperty.call(source, key) && typeof source[key] === "boolean") {
+          out[key] = source[key];
+        }
+      }
+      return out;
+    }
+
     function normalize(raw) {
       var source = raw && typeof raw === "object" ? raw : {};
       var rawSize = source.fontSize;
@@ -1083,7 +1208,13 @@
         hasApiKey: typeof source.hasApiKey === "boolean" ? source.hasApiKey : null,
         keyCount: typeof source.keyCount === "number" && source.keyCount > 0 ? source.keyCount : 0,
         appVersion: textValue(source.appVersion),
-        engine: textValue(source.engine),
+        engine: ENGINE_IDS.indexOf(textValue(source.engine)) !== -1
+          ? textValue(source.engine) : "codex",
+        engineStatus: normalizeEngineStatus(source.engineStatus),
+        engineKeys: normalizeEngineKeys(source.engineKeys),
+        engineConfig: normalizeEngineConfig(source.engineConfig),
+        engineCapabilities: normalizeCapabilities(source.engineCapabilities),
+        engineNotice: textValue(source.engineNotice),
         fontSize: typeof rawSize === "number" && isFinite(rawSize) && rawSize > 0
           ? Math.max(10, Math.min(32, Math.round(rawSize))) : 0,
         permissionMode: PERMISSION_MODES.indexOf(textValue(source.permissionMode)) !== -1
@@ -1736,12 +1867,193 @@
       return value;
     }
 
+    function engineEntry(id) {
+      var rows = state.summary.engineStatus || [];
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].id === id) return rows[i];
+      }
+      return null;
+    }
+
+    function engineStatusLabel(entry, copy) {
+      if (!entry) return copy.missing;
+      if (entry.available) return "✓ " + copy.engineAvailable;
+      if (entry.reason === "not_installed") return copy.engineNotInstalled;
+      if (entry.reason === "key_missing") return copy.engineKeyMissing;
+      return entry.reason || copy.missing;
+    }
+
+    /**
+     * The engine selector. Status, install hint and the one-line capability
+     * notice are drawn beside it so an unavailable engine is never a silent
+     * selection that fails on the next send.
+     */
     function engineRow() {
       var copy = t();
       var made = makeRow(copy.engine);
-      var value = state.summary.engine || copy.missing;
-      made.control.appendChild(readOnlyValue(value, { missing: !state.summary.engine }));
+      var select = document.createElement("select");
+      select.className = "control select";
+      select.id = "engine-select";
+      select.setAttribute("aria-label", copy.engineSelected);
+      select.disabled = !!state.busy || !canWrite();
+      var selected = state.summary.engine || "codex";
+      var rows = state.summary.engineStatus || [];
+      if (!rows.length) {
+        for (var i = 0; i < ENGINE_IDS.length; i++) {
+          var bare = document.createElement("option");
+          bare.value = ENGINE_IDS[i];
+          bare.textContent = ENGINE_IDS[i];
+          select.appendChild(bare);
+        }
+      } else {
+        for (var j = 0; j < rows.length; j++) {
+          var option = document.createElement("option");
+          option.value = rows[j].id;
+          option.textContent = rows[j].label || rows[j].id;
+          select.appendChild(option);
+        }
+      }
+      select.value = selected;
+      select.addEventListener("change", function () {
+        writeEngine(select.value);
+      });
+      var wrap = document.createElement("div");
+      wrap.className = "select-wrap";
+      wrap.appendChild(select);
+      made.control.appendChild(wrap);
+
+      var entry = engineEntry(selected);
+      var status = document.createElement("span");
+      status.className = "field-value key-status";
+      if (entry && entry.available) status.classList.add("is-ok");
+      else status.classList.add("is-missing");
+      status.textContent = engineStatusLabel(entry, copy);
+      made.control.appendChild(status);
+
+      if (entry && !entry.available && entry.installHint) {
+        made.control.appendChild(noteNode(copy.engineInstall + ": " + entry.installHint, ""));
+      }
+      if (selected !== "codex" && state.summary.engineNotice) {
+        made.control.appendChild(noteNode(copy.engineNote + ": " + state.summary.engineNotice, ""));
+      }
+      if (selected === "codex" || selected === "claude") {
+        made.control.appendChild(noteNode(copy.engineUsesMainKey, ""));
+      }
       return made.row;
+    }
+
+    function ensureEngineDrafts(id) {
+      if (state.engineDraftFor === id) return;
+      state.engineDraftFor = id;
+      state.engineKeyDraft = "";
+      var cfg = (state.summary.engineConfig || {})[id] || { baseUrl: "", model: "" };
+      state.engineBaseUrlDraft = cfg.baseUrl || "";
+      state.engineModelDraft = cfg.model || "";
+    }
+
+    function textFieldRow(labelText, id, value, placeholder, onInput) {
+      var made = makeRow(labelText);
+      var input = document.createElement("input");
+      input.className = "control";
+      input.id = id;
+      input.type = "text";
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.placeholder = placeholder || "";
+      input.value = value || "";
+      input.disabled = !!state.busy || !canWrite();
+      input.addEventListener("input", function () {
+        onInput(input.value);
+        state.note = "";
+      });
+      made.control.appendChild(input);
+      return made.row;
+    }
+
+    /**
+     * Per-engine credentials. Keys are write-only: the status is a boolean from
+     * the summary, and the input is cleared after a successful save.
+     */
+    function engineKeyRow(id, label) {
+      var copy = t();
+      var made = makeRow(label);
+      var hasKey = !!(state.summary.engineKeys && state.summary.engineKeys[id]);
+      var status = document.createElement("span");
+      status.className = "field-value key-status";
+      if (hasKey) { status.classList.add("is-ok"); status.textContent = "✓ " + copy.configured; }
+      else { status.classList.add("is-missing"); status.textContent = copy.notConfigured; }
+      made.control.appendChild(status);
+
+      var entry = document.createElement("div");
+      entry.className = "key-entry";
+      var input = document.createElement("input");
+      input.className = "control";
+      input.id = "engine-key-" + id;
+      input.type = "password";
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.placeholder = copy.keyPlaceholder;
+      input.setAttribute("aria-label", label);
+      input.value = state.engineKeyDraft;
+      input.disabled = !!state.busy || !canWrite();
+      input.addEventListener("input", function () {
+        state.engineKeyDraft = input.value;
+        state.note = "";
+      });
+      entry.appendChild(input);
+
+      var save = document.createElement("button");
+      save.className = "action";
+      save.id = "engine-key-save-" + id;
+      save.textContent = copy.engineSave;
+      save.disabled = !!state.busy || !canWrite();
+      save.addEventListener("click", function () { writeEngineKey(id); });
+      entry.appendChild(save);
+
+      var clear = document.createElement("button");
+      clear.className = "action";
+      clear.id = "engine-key-clear-" + id;
+      clear.textContent = copy.engineClear;
+      clear.disabled = !!state.busy || !canWrite() || !hasKey;
+      clear.addEventListener("click", function () { writeEngineKey(id, true); });
+      entry.appendChild(clear);
+      made.control.appendChild(entry);
+      return made.row;
+    }
+
+    function engineConfigSaveRow(id) {
+      var copy = t();
+      var made = makeRow("");
+      var save = document.createElement("button");
+      save.className = "action";
+      save.id = "engine-config-save-" + id;
+      save.textContent = copy.engineSave;
+      save.disabled = !!state.busy || !canWrite();
+      save.addEventListener("click", function () { writeEngineConfig(id); });
+      made.control.appendChild(save);
+      return made.row;
+    }
+
+    function engineConfigRows() {
+      var id = state.summary.engine || "codex";
+      if (id !== "deepseek" && id !== "gemini" && id !== "qwen") return [];
+      ensureEngineDrafts(id);
+      var copy = t();
+      var rows = [];
+      var keyLabel = id === "deepseek" ? copy.engineDeepseekKey
+        : id === "gemini" ? copy.engineGeminiKey : copy.engineQwenKey;
+      rows.push(engineKeyRow(id, keyLabel));
+      if (id !== "gemini") {
+        rows.push(textFieldRow(copy.engineBaseUrl, "engine-base-url",
+          state.engineBaseUrlDraft, id === "deepseek" ? "https://api.deepseek.com" : "",
+          function (value) { state.engineBaseUrlDraft = value; }));
+      }
+      rows.push(textFieldRow(copy.engineModel, "engine-model",
+        state.engineModelDraft,
+        id === "deepseek" ? "deepseek-chat" : (id === "gemini" ? "gemini-2.5-pro" : "qwen3-coder-plus"),
+        function (value) { state.engineModelDraft = value; }));
+      rows.push(engineConfigSaveRow(id));
+      return rows;
     }
 
     function modelRow() {
@@ -4680,7 +4992,10 @@
       state.pathEl = null;
 
       var defs = [
-        { navKey: "navEngine", title: copy.engineModel, rows: [engineRow(), modelRow(), keyRow()] },
+        {
+          navKey: "navEngine", title: copy.engineModel,
+          rows: [engineRow()].concat(engineConfigRows(), [modelRow(), keyRow()]),
+        },
         { navKey: "navPool", title: copy.keyPool, rows: [poolListRow(), poolAddRow()] },
         { navKey: "navFolder", title: copy.workingDir, rows: [dirRow()] },
         {
@@ -4813,6 +5128,84 @@
     }
 
     // ── Writes ───────────────────────────────────────────────────────────────
+    function writeEngine(id) {
+      if (state.busy || ENGINE_IDS.indexOf(id) === -1 || !canWrite()) return;
+      state.busy = "engine";
+      setNote("", "");
+      call("setEngine", [id]).then(function (result) {
+        state.busy = "";
+        if (!result || result.ok !== true) {
+          setNote(t().saveFailed, "error");
+        } else {
+          state.summary.engine = id;
+          state.engineDraftFor = "";
+          state.focusKey = "engine-select";
+          setNote(t().engineSaved, "ok");
+        }
+        render();
+      }).catch(function (err) {
+        state.busy = "";
+        setNote(errorText(err), "error");
+        render();
+      });
+    }
+
+    function writeEngineKey(id, clear) {
+      if (state.busy || !canWrite()) return;
+      var copy = t();
+      var draft = clear === true ? "" : state.engineKeyDraft;
+      if (clear !== true && !String(draft || "").trim()) {
+        setNote(copy.engineKeyRequired, "error");
+        return;
+      }
+      state.busy = "engine-key";
+      setNote("", "");
+      call("setEngineKey", [id, draft]).then(function (result) {
+        state.busy = "";
+        if (!result || result.ok !== true) {
+          setNote(result && result.code === "invalid_key"
+            ? copy.keyInvalid : copy.saveFailed, "error");
+        } else {
+          if (!state.summary.engineKeys) state.summary.engineKeys = {};
+          state.summary.engineKeys[id] = result.hasKey === true;
+          state.engineKeyDraft = "";
+          state.focusKey = "engine-key-" + id;
+          setNote(clear === true ? copy.engineKeyCleared : copy.engineKeySaved, "ok");
+        }
+        render();
+      }).catch(function (err) {
+        state.busy = "";
+        setNote(errorText(err), "error");
+        render();
+      });
+    }
+
+    function writeEngineConfig(id) {
+      if (state.busy || !canWrite()) return;
+      var copy = t();
+      state.busy = "engine-config";
+      setNote("", "");
+      call("setEngineConfig", [id, state.engineBaseUrlDraft, state.engineModelDraft]).then(function (result) {
+        state.busy = "";
+        if (!result || result.ok !== true) {
+          setNote(copy.engineConfigInvalid, "error");
+        } else {
+          if (!state.summary.engineConfig) state.summary.engineConfig = {};
+          state.summary.engineConfig[id] = {
+            baseUrl: result.baseUrl || "",
+            model: result.model || "",
+          };
+          state.focusKey = "engine-config-save-" + id;
+          setNote(copy.engineSaved, "ok");
+        }
+        render();
+      }).catch(function (err) {
+        state.busy = "";
+        setNote(errorText(err), "error");
+        render();
+      });
+    }
+
     function writeModel(modelId) {
       if (state.busy || !modelId) return;
       state.busy = "model";
@@ -5057,6 +5450,10 @@
       state.keyDraft = "";
       state.keyError = "";
       state.keyOk = "";
+      state.engineKeyDraft = "";
+      state.engineBaseUrlDraft = "";
+      state.engineModelDraft = "";
+      state.engineDraftFor = "";
       state.pool = [];
       state.poolActiveId = "";
       state.poolLoaded = false;

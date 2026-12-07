@@ -82,7 +82,7 @@ export function resolveCodexProbeCwd(input: unknown): string {
  * Registered only for user-facing bridges (after the `internal` early return):
  * a background turn must not drive the single strip the user is reading.
  */
-function wirePetActivity(bridge: EventEmitter, bridgeId: string): void {
+export function wirePetActivity(bridge: EventEmitter, bridgeId: string): void {
   bridge.on('messageStart', () => notePetActivity({ type: 'turn-start', bridgeId }))
   bridge.on('textDelta', () => notePetActivity({ type: 'thinking', bridgeId }))
   bridge.on('thinkingDelta', () => notePetActivity({ type: 'thinking', bridgeId }))

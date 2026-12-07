@@ -16,9 +16,9 @@ import { pickOpenableSessionId } from '../../openable-session'
 import {
   isInternalBridgeId,
   pickModelForEngine,
-  registerCodexSendMessage,
-  registerLegacySendMessage,
 } from './send-message'
+import { dispatchEngineTurn } from '../../../engines/dispatch'
+import type { EngineId } from '../../../engines/types'
 import type { BridgeSink } from '../types'
 
 /**
@@ -132,34 +132,18 @@ export async function runInternalTurn(
   }
 
   const explicitEnv = (args.env as Record<string, string>) || {}
-  // Explicit Claude credentials mean the caller meant the Claude engine.
-  // Testing the API key for truthiness sent gateway configs (empty key + auth
-  // token) to Codex, which then failed auth or rejected the read-only sandbox.
-  const hasClaudeCredentials = 'ANTHROPIC_API_KEY' in explicitEnv || 'ANTHROPIC_AUTH_TOKEN' in explicitEnv
-  let useCodex: boolean
-  let engineEnv: Record<string, string> = explicitEnv
-  let engineKind: 'codex' | 'claude'
-  if (hasClaudeCredentials) {
-    useCodex = Boolean(explicitEnv.OPENAI_API_KEY)
-    engineKind = useCodex ? 'codex' : 'claude'
-  } else {
-    // No engine hint from the caller: pick the engine this profile can
-    // actually authenticate with. Defaulting to Codex used to break
-    // legacy-only profiles; defaulting to the legacy CLI (the old behaviour
-    // for these callers) spent the wrong account on Codex profiles.
-    const engine = resolveAuxiliaryEngine()
-    if (engine.kind === 'none') {
-      noteAuxiliaryEngineUnavailable(engine.reason)
-      return { success: false, error: `No authenticated engine: ${engine.reason}` }
-    }
-    engineKind = engine.kind
-    useCodex = engine.kind === 'codex'
-    if (engine.kind === 'claude') {
-      // The resolved engine's credentials must reach the child. They are also
-      // passed explicitly so the bridge cannot fall back to the other engine.
-      engineEnv = { ...explicitEnv, ...engine.env }
-    }
+  // The selected engine is authoritative for hidden turns too. The old
+  // credential-sniffing fallback is gone: if the selected engine cannot run,
+  // the turn refuses instead of spending a different account's quota.
+  const engine = resolveAuxiliaryEngine()
+  if (engine.kind === 'none') {
+    noteAuxiliaryEngineUnavailable(engine.reason)
+    return { success: false, error: `No authenticated engine: ${engine.reason}` }
   }
+  const engineKind: EngineId = engine.kind
+  const engineEnv: Record<string, string> = engine.kind === 'claude'
+    ? { ...explicitEnv, ...engine.env }
+    : explicitEnv
 
   const sendArgs: Record<string, unknown> = {
     prompt,
@@ -173,8 +157,9 @@ export async function runInternalTurn(
     // Codex gets an `always` (wire `untrusted`) approval policy from
     // `registerCodexSendMessage`, so every command it tries raises a request its
     // internal sink denies; a read-only sandbox alone still executed shell
-    // commands silently. The Claude CLI needs the empty tool list.
-    flags: args.answerOnly === true && !useCodex ? ['--tools', ''] : [],
+    // commands silently. The Claude CLI needs the empty tool list. The generic
+    // CLIs receive `--approval-mode plan`, which is their read-only posture.
+    flags: args.answerOnly === true && engineKind === 'claude' ? ['--tools', ''] : [],
     // Read-only turns: a memory extraction must not be able to edit the repo.
     permissionMode: 'plan',
     // Background work is not a conversation: do not persist a rollout that
@@ -192,9 +177,10 @@ export async function runInternalTurn(
 
   let launched: { success: boolean; sessionId?: string; error?: string }
   try {
-    launched = useCodex
-      ? await registerCodexSendMessage(sendArgs, sink, true, requireAuth ? { requireAuth: true } : {})
-      : await registerLegacySendMessage(sendArgs, sink, true)
+    launched = await dispatchEngineTurn(sendArgs, sink, {
+      internal: true,
+      ...(requireAuth ? { requireAuth: true } : {}),
+    })
   } catch (err) {
     return { success: false, error: String(err) }
   }
@@ -241,7 +227,10 @@ export async function runInternalTurn(
   // Captured before the bridge is reaped: for Codex only the live bridge knows
   // the persisted thread id. The helper returns null rather than the internal
   // bridge id when neither engine reported one.
-  const openableSessionId = visible
+  // Only Codex and Claude write a transcript the archive can open. The adapter
+  // engines have no native session store in this app, so they report none
+  // rather than a bridge id that would open nothing.
+  const openableSessionId = visible && (engineKind === 'codex' || engineKind === 'claude')
     ? pickOpenableSessionId(engineKind, {
         codexThreadId: () => codexBridgeManager.get(bridgeId)?.getThreadId(),
         claudeSessionId: envelopeSessionId,
@@ -281,11 +270,9 @@ export async function runInternalTurn(
  * the engine this profile can authenticate with. A continuation is refused
  * when this engine cannot resume the conversation's engine.
  */
-export function pluginAskTargetEngine(env: Record<string, string> | undefined): 'codex' | 'claude' | null {
-  const explicitEnv = env ?? {}
-  if ('ANTHROPIC_API_KEY' in explicitEnv || 'ANTHROPIC_AUTH_TOKEN' in explicitEnv) {
-    return explicitEnv.OPENAI_API_KEY ? 'codex' : 'claude'
-  }
+export function pluginAskTargetEngine(_env: Record<string, string> | undefined): EngineId | null {
+  // The persisted selection decides hidden turns now; an explicit env can only
+  // supply credentials for that same engine.
   const engine = resolveAuxiliaryEngine()
   return engine.kind === 'none' ? null : engine.kind
 }

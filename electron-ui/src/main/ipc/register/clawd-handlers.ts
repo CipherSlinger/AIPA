@@ -17,6 +17,12 @@ import { clearClawdNotices, listClawdNotices } from '../../clawd-notifications'
 import { openClawdNoticeCenter } from '../../clawd-notice-center'
 import { showClawdTestNotice } from '../../clawd-notice-sources'
 import { readOrgStore } from '../../org/org-store'
+import {
+  engineAvailability,
+  getSelectedEngineId,
+  listEngineStatuses,
+} from '../../engines/registry'
+import { getEngineBaseUrl, getEngineModel, hasEngineKey } from '../../engines/keys'
 import { createLogger } from '../../utils/logger'
 import { safeHandle } from './safe-handle'
 
@@ -186,6 +192,52 @@ export function registerClawdHandlers(): void {
       ? storedMode
       : (getPref('skipPermissions' as any) === true ? 'bypassPermissions' : 'default')
 
+    // Engine status for the selector. Presence booleans only; no key material.
+    let engine = 'codex'
+    let engineStatus: Array<Record<string, unknown>> = []
+    let engineCaps: Record<string, boolean> = {}
+    let engineNotice = ''
+    try {
+      engine = getSelectedEngineId()
+      engineStatus = listEngineStatuses().map(status => ({
+        id: status.id,
+        label: status.label,
+        transport: status.transport,
+        available: status.available,
+        reason: status.reason,
+        installHint: status.installHint,
+        hasKey: status.hasKey,
+        requiresKey: status.requiresKey,
+      }))
+      const active = engineAvailability(getSelectedEngineId())
+      engineCaps = { ...active.capabilities }
+      engineNotice = active.degradedNotice
+    } catch {
+      engineStatus = []
+      engineCaps = {}
+      engineNotice = ''
+    }
+    const engineKeys = {
+      deepseek: (() => { try { return hasEngineKey('deepseek') } catch { return false } })(),
+      gemini: (() => { try { return hasEngineKey('gemini') } catch { return false } })(),
+      qwen: (() => { try { return hasEngineKey('qwen') } catch { return false } })(),
+    }
+    const engineConfig = (() => {
+      try {
+        return {
+          deepseek: { baseUrl: getEngineBaseUrl('deepseek'), model: getEngineModel('deepseek') },
+          gemini: { baseUrl: '', model: getEngineModel('gemini') },
+          qwen: { baseUrl: getEngineBaseUrl('qwen'), model: getEngineModel('qwen') },
+        }
+      } catch {
+        return {
+          deepseek: { baseUrl: '', model: '' },
+          gemini: { baseUrl: '', model: '' },
+          qwen: { baseUrl: '', model: '' },
+        }
+      }
+    })()
+
     return {
       model: cleanText(getPref('model' as any), 120),
       workingDir: cleanText(getPref('workingDir' as any), 400),
@@ -194,7 +246,12 @@ export function registerClawdHandlers(): void {
       hasApiKey,
       keyCount,
       appVersion: app.getVersion(),
-      engine: 'codex',
+      engine,
+      engineStatus,
+      engineKeys,
+      engineConfig,
+      engineCapabilities: engineCaps,
+      engineNotice,
       // AIPA prefs (read-only here; edited in AIPA Settings).
       fontSize,
       permissionMode,

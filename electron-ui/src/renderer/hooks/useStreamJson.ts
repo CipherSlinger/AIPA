@@ -418,6 +418,9 @@ export function useStreamJson() {
         permissionMode: (useChatStore.getState().isPlanMode && prefs.permissionMode !== 'bypassPermissions')
           ? 'plan'
           : (prefs.permissionMode || 'default'),
+        // Kept separately for the DeepSeek system message; the CLI engines
+        // already see it prepended to the prompt above.
+        ...(systemPrefix ? { systemPrefix } : {}),
       }
     }
     let result: { success?: boolean; sessionId?: string; error?: string } | undefined

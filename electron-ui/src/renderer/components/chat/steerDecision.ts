@@ -39,10 +39,10 @@ export interface SteerDecisionInput {
  * steering exists. `none` is still "some other path", never Codex.
  */
 export function engineFromActiveEngine(
-  kind: 'codex' | 'claude' | 'none' | null | undefined,
+  kind: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none' | null | undefined,
 ): SteerEngine {
   if (kind === 'codex') return 'codex'
-  if (kind === 'claude') return 'other'
+  if (kind === 'claude' || kind === 'gemini' || kind === 'qwen' || kind === 'deepseek') return 'other'
   return 'unknown'
 }
 

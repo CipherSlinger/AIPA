@@ -248,6 +248,11 @@ export function registerNavPluginHandlers(getWin: () => BrowserWindow | null, se
     // toolbar shows, so `chat.ask` and `ai.generate` do not silently disagree.
     const target = resolvePluginTurnTarget(getPluginAiModel(pluginId).model)
     const requestedSessionId = typeof args?.sessionId === 'string' ? args.sessionId.trim() : ''
+    // Plugin continuations only exist for transcripts the archive can open
+    // (Codex/Claude). The adapter engines answer, but a visible plugin chat on
+    // them reports no openable session, so it cannot offer CONTINUE.
+    const askEngine = pluginAskTargetEngine(target?.env)
+    const continuationEngine = askEngine === 'codex' || askEngine === 'claude' ? askEngine : null
     const answer = await askPluginChat(pluginId, args, (turn) => runInternalTurn({
       prompt: turn.prompt,
       cwd: turn.cwd,
@@ -258,7 +263,7 @@ export function registerNavPluginHandlers(getWin: () => BrowserWindow | null, se
       ...(turn.sessionId ? { resumeSessionId: turn.sessionId } : {}),
       ...(target ? { model: target.model, env: target.env } : {}),
     }), {
-      targetEngine: pluginAskTargetEngine(target?.env),
+      targetEngine: continuationEngine,
       evidence: pluginChatContinuationEvidence,
     })
     // askPluginChat only returns a sessionId for a visible turn whose id the

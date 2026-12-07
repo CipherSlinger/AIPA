@@ -34,6 +34,9 @@ import { buildCodexTurnArgs } from '../codex/codex-turn-args'
 import { resolveAuxiliaryEngine } from '../llm/auxiliary-engine'
 import type { AuxiliaryEngine } from '../llm/auxiliary-engine'
 import { streamBridgeManager } from '../pty/stream-bridge'
+import { GenericCliBridge, genericCliBridgeManager } from '../engines/cli-adapter'
+import { DeepSeekBridge, deepSeekBridgeManager } from '../engines/deepseek-adapter'
+import { resolveEngineModel } from '../engines/keys'
 import { buildMemorySnapshotForTurn, prefixWithMemoryContext } from '../sessions/memory-context'
 import { createLogger } from '../utils/logger'
 import { createChangedFilesCollector } from './changed-files'
@@ -76,6 +79,8 @@ export function abortAutomationRun(jobId: string): void {
   // engine lookup that could disagree with the one the runner actually chose.
   codexBridgeManager.abort(bridgeId)
   streamBridgeManager.abort(bridgeId)
+  genericCliBridgeManager.abort(bridgeId)
+  deepSeekBridgeManager.abort(bridgeId)
 }
 
 function summarize(text: string): string | undefined {
@@ -651,6 +656,134 @@ function createClaudeRun(
   }
 }
 
+// ── Generic CLI / DeepSeek ───────────────────────────
+
+type AdapterEngineId = 'gemini' | 'qwen' | 'deepseek'
+
+interface AdapterBridge extends EventEmitter {
+  abort(): void
+}
+
+/**
+ * One run on an adapter engine (Gemini/Qwen CLI or DeepSeek HTTP).
+ *
+ * These transports have no approval channel, so the run inherits the app's
+ * write-allowed posture (`acceptEdits` → the CLI's `auto_edit` / yolo mapping)
+ * and the capability matrix states that no request is put to the user. They
+ * also have no openable native session id, so `lastSessionId` stays null
+ * rather than pointing at an id the archive cannot read. Conversation
+ * continuity is kept in-memory by the adapter for a multi-prompt job.
+ */
+function createAdapterRun(
+  req: AutomationRunRequest,
+  bridgeId: string,
+  engine: AdapterEngineId,
+): EngineRun {
+  const bridge: AdapterBridge = engine === 'deepseek'
+    ? deepSeekBridgeManager.create(bridgeId)
+    : genericCliBridgeManager.create(bridgeId, engine)
+  const changedFiles = createChangedFilesCollector()
+  const detachFileEdits = observeFileEdits(bridge, changedFiles)
+  let streamed = ''
+  let resultText = ''
+  let first = true
+  const slot: TurnSlot = { timer: null }
+
+  const collectText = (data: { text?: string }) => {
+    if (typeof data?.text === 'string') streamed += data.text
+  }
+  bridge.on('textDelta', collectText)
+
+  return {
+    async send(prompt: string, timeoutMs: number): Promise<TurnResult> {
+      streamed = ''
+      resultText = ''
+      return new Promise<TurnResult>((resolve) => {
+        let settled = false
+        let turnError = ''
+        let usage: TurnUsage | undefined
+        let timer: TurnTimer | null = null
+
+        const finish = (result: TurnResult) => {
+          if (settled) return
+          settled = true
+          timer?.stop()
+          if (slot.timer === timer) slot.timer = null
+          slot.onEnd?.()
+          bridge.off('result', onResult)
+          bridge.off('apiError', onApiError)
+          bridge.off('processExit', onExit)
+          resolve(usage ? { ...result, usage } : result)
+        }
+
+        const onResult = (data: {
+          subtype?: string
+          usage?: unknown
+          event?: Record<string, unknown>
+        }) => {
+          if (typeof data?.event?.result === 'string' && data.event.result) {
+            resultText = data.event.result
+          }
+          usage = readTurnUsage(data?.usage) ?? usage
+          const subtype = typeof data?.subtype === 'string' ? data.subtype : 'success'
+          finish(subtype === 'success'
+            ? { ok: true, usage }
+            : { ok: false, error: turnError || `Turn ended with ${subtype}`, usage })
+        }
+        const onApiError = (data: { message?: string }) => {
+          if (data?.message) turnError = String(data.message)
+        }
+        const onExit = (data: { code?: number }) => {
+          finish({ ok: false, error: turnError || `Engine exited (code ${data?.code ?? '?'})` })
+        }
+
+        bridge.on('result', onResult)
+        bridge.on('apiError', onApiError)
+        bridge.on('processExit', onExit)
+
+        timer = createTurnTimer(timeoutMs, () => {
+          try { bridge.abort() } catch { /* already gone */ }
+          finish({ ok: false, error: `Turn timed out after ${Math.round(timeoutMs / 1000)}s` })
+        })
+        slot.timer = timer
+
+        const start = first
+          ? (engine === 'deepseek'
+            ? (bridge as DeepSeekBridge).sendMessage({
+                prompt,
+                model: resolveEngineModel('deepseek', req.model, id => /^deepseek/i.test(id)),
+                timeoutMs,
+              })
+            : (bridge as GenericCliBridge).sendMessage({
+                prompt,
+                cwd: req.cwd,
+                ...(req.model ? { model: req.model } : {}),
+                permissionMode: 'acceptEdits',
+                timeoutMs,
+              }))
+          : engine === 'deepseek'
+            ? (bridge as DeepSeekBridge).sendFollowUp(prompt)
+            : (bridge as GenericCliBridge).sendFollowUp(prompt)
+        first = false
+        Promise.resolve().then(() => start).catch((err) => finish({ ok: false, error: String(err) }))
+      })
+    },
+    // Adapter engines do not expose a native session id the archive can open.
+    sessionId: () => undefined,
+    lastText: () => resultText || streamed,
+    changedFiles: () => changedFiles.summary(),
+    approvals: () => undefined,
+    dispose: () => {
+      bridge.off('textDelta', collectText)
+      detachFileEdits()
+      try {
+        if (engine === 'deepseek') deepSeekBridgeManager.abort(bridgeId)
+        else genericCliBridgeManager.abort(bridgeId)
+      } catch { /* already stopped */ }
+    },
+  }
+}
+
 // ── Entry point ──────────────────────────────────────
 
 export async function runAutomation(req: AutomationRunRequest): Promise<AutomationRunOutcome> {
@@ -672,7 +805,9 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
   const codexModel = engine.kind === 'codex' ? filterModelForEngine(req.model, 'codex') : undefined
   const run = engine.kind === 'codex'
     ? createCodexRun(req, bridgeId, codexModel)
-    : createClaudeRun(req, bridgeId, engine)
+    : engine.kind === 'claude'
+      ? createClaudeRun(req, bridgeId, engine)
+      : createAdapterRun(req, bridgeId, engine.kind)
   // Spend is accumulated across the job's prompts: every turn is one result in
   // the same conversation, and a failure after N turns must still report them.
   const usage = new RunUsageAccumulator()

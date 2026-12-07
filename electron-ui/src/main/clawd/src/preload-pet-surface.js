@@ -1841,6 +1841,71 @@ function settingsSetModel(value) {
   });
 }
 
+// ── Engine selection / per-engine credentials ───────────────────────────────
+// The engine picker is a fixed vocabulary. Per-engine keys are write-only:
+// main answers presence, never the key. Gemini keys do not match the Codex
+// `sk-` shape, so this validator only refuses whitespace/control characters.
+var SETTINGS_ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
+var SETTINGS_ENGINE_KEY_RE = /^[^\s\u0000-\u001F\u007F]{1,512}$/;
+var SETTINGS_ENGINE_MODEL_RE = /^[A-Za-z0-9._:/+-]{1,120}$/;
+
+function settingsEngineId(value) {
+  return typeof value === "string" && SETTINGS_ENGINE_IDS.indexOf(value) !== -1 ? value : "";
+}
+
+function settingsSetEngine(value) {
+  var id = settingsEngineId(value);
+  if (!id) return Promise.resolve({ ok: false, code: "invalid" });
+  return ipcRenderer.invoke("engine:set", id).then(function (result) {
+    if (!result || result.ok !== true) return { ok: false, code: "rejected" };
+    return { ok: true, selected: id };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsSetEngineKey(engine, value) {
+  var id = settingsEngineId(engine);
+  if (id !== "deepseek" && id !== "gemini" && id !== "qwen") {
+    return Promise.resolve({ ok: false, code: "invalid_engine" });
+  }
+  var key = typeof value === "string" ? value.trim() : "";
+  if (key && !SETTINGS_ENGINE_KEY_RE.test(key)) {
+    return Promise.resolve({ ok: false, code: "invalid_key" });
+  }
+  return ipcRenderer.invoke("engine:setKey", { engine: id, key: key }).then(function (result) {
+    if (!result || result.ok !== true) return { ok: false, code: "rejected" };
+    return { ok: true, hasKey: result.hasKey === true };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
+function settingsSetEngineConfig(engine, baseUrl, model) {
+  var id = settingsEngineId(engine);
+  if (id !== "deepseek" && id !== "gemini" && id !== "qwen") {
+    return Promise.resolve({ ok: false, code: "invalid_engine" });
+  }
+  var url = typeof baseUrl === "string" ? baseUrl.trim() : "";
+  if (url && (url.length > 300 || !/^https?:\/\/[^\s]+$/.test(url))) {
+    return Promise.resolve({ ok: false, code: "invalid_base_url" });
+  }
+  var name = typeof model === "string" ? model.trim() : "";
+  if (name && !SETTINGS_ENGINE_MODEL_RE.test(name)) {
+    return Promise.resolve({ ok: false, code: "invalid_model" });
+  }
+  return ipcRenderer.invoke("engine:setConfig", {
+    engine: id,
+    baseUrl: url,
+    model: name,
+  }).then(function (result) {
+    if (!result || result.ok !== true) return { ok: false, code: "rejected" };
+    return { ok: true, baseUrl: url, model: name };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: settingsError(err) };
+  });
+}
+
 function settingsSetTheme(value) {
   var theme = settingsText(value, 20);
   if (SETTINGS_THEMES.indexOf(theme) === -1) return Promise.resolve({ ok: false, code: "invalid" });
@@ -3304,6 +3369,11 @@ contextBridge.exposeInMainWorld("settingsPanelAPI", {
   listModels: (cwd) => settingsListModels(cwd),
   setModel: (value) => settingsSetModel(value),
   setApiKey: (value) => settingsSetApiKey(value),
+  // Engine selection + per-engine credentials (write-only keys; presence out).
+  setEngine: (value) => settingsSetEngine(value),
+  setEngineKey: (engine, value) => settingsSetEngineKey(engine, value),
+  setEngineConfig: (engine, baseUrl, model) =>
+    settingsSetEngineConfig(engine, baseUrl, model),
   chooseFolder: (defaultPath) => settingsChooseFolder(defaultPath),
   setTheme: (value) => settingsSetTheme(value),
   setLanguage: (value) => settingsSetLanguage(value),

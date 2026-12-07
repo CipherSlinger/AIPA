@@ -69,7 +69,9 @@ export function checkImageCandidate(candidate: ImageCandidate, currentCount: num
  * Images may only ride a turn the Codex bridge will run — it is the only send
  * path that accepts `localImage` input.
  */
-export function canSendCodexImages(engineKind: 'codex' | 'claude' | 'none'): boolean {
+export function canSendCodexImages(
+  engineKind: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none',
+): boolean {
   return engineKind === 'codex'
 }
 

@@ -640,12 +640,33 @@ export interface CodexHookListGroupData {
  * the main process). Deliberately omits the Claude `env`: it carries the API
  * key, which must stay out of the renderer.
  */
+/** One row of the engine selector (`engine:list` / Settings summary). */
+export interface EngineStatusData {
+  id: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
+  label: string
+  transport: 'app-server' | 'cli-bridge' | 'cli' | 'http'
+  available: boolean
+  reason: string
+  installHint: string
+  hasKey: boolean
+  requiresKey: boolean
+}
+
 export interface ActiveEngineData {
-  kind: 'codex' | 'claude' | 'none'
+  /** The runnable engine, or `none` when the selection cannot run. */
+  kind: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none'
+  /** The persisted selection, even when it is unavailable. */
+  selected?: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
+  available?: boolean
   /** `claude` only: the legacy Anthropic login / app API key. */
   source?: 'legacy'
-  /** `none` only: why no engine can authenticate. */
+  /** `none` only: why no engine can authenticate / is installed. */
   reason?: string
+  installHint?: string
+  hasKey?: boolean
+  capabilities?: Record<string, boolean>
+  /** One sentence naming Codex-only features that degrade on this engine. */
+  degradedNotice?: string
 }
 
 /** A saved composer image, as the main process reports it back. */
@@ -1975,6 +1996,12 @@ export interface CliSendMessageArgsData {
   env?: Record<string, string>
   flags?: string[]
   permissionMode?: string
+  /**
+   * The assembled system prefix, when the renderer kept it separate. Only the
+   * DeepSeek adapter uses it as a system message; the CLI engines already
+   * receive it prepended to `prompt`.
+   */
+  systemPrefix?: string
 }
 
 // ── File-browser directory watching ────────────────────────────────────────
@@ -2517,6 +2544,27 @@ const electronAPI = {
   // credentials, so the model picker can offer that engine's real catalogue.
   engineGetActive: () =>
     ipcRenderer.invoke('engine:getActive') as Promise<ActiveEngineData>,
+  /** The selector's data: selected id plus every engine's availability. */
+  engineList: () =>
+    ipcRenderer.invoke('engine:list') as Promise<{
+      selected: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
+      engines: EngineStatusData[]
+    }>,
+  engineSet: (id: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek') =>
+    ipcRenderer.invoke('engine:set', id) as Promise<{ ok: boolean; selected?: string; code?: string }>,
+  engineSetKey: (engine: 'deepseek' | 'gemini' | 'qwen', key: string) =>
+    ipcRenderer.invoke('engine:setKey', { engine, key }) as Promise<{
+      ok: boolean
+      hasKey?: boolean
+      code?: string
+    }>,
+  engineSetConfig: (engine: 'deepseek' | 'gemini' | 'qwen', config: { baseUrl?: string; model?: string }) =>
+    ipcRenderer.invoke('engine:setConfig', { engine, ...config }) as Promise<{
+      ok: boolean
+      baseUrl?: string
+      model?: string
+      code?: string
+    }>,
 
   // ── Codex read-only protocol probes ───────────
   // Backed by `model/list`, `account/usage/read`, `account/rateLimits/read`

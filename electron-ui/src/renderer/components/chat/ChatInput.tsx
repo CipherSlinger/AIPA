@@ -129,7 +129,8 @@ export default function ChatInput({
   // the model picker uses; never infer it from the model id or a setting here.
   // The same answer decides whether a send during streaming can steer the
   // running turn, so keep the kind rather than only the boolean.
-  const [activeEngineKind, setActiveEngineKind] = useState<'codex' | 'claude' | 'none' | null>(null)
+  const [activeEngineKind, setActiveEngineKind] =
+    useState<'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none' | null>(null)
   const imagesEnabled = activeEngineKind === 'codex'
   useEffect(() => {
     let cancelled = false

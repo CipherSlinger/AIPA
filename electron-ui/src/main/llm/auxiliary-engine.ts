@@ -1,33 +1,18 @@
 /**
  * Which engine may run a small, hidden LLM turn?
  *
- * Prompt suggestions, "while you were away" recaps and speculative execution
- * used to spawn the legacy Claude CLI unconditionally. That was written when
- * the CLI was the only engine; today Codex is the primary engine and the
- * legacy CLI is only a fallback. On a Codex-only profile the old code either
- * failed silently or spent a *different* account's quota on prompts the user
- * never sent.
+ * The persisted `engine` selection is authoritative for every turn, including
+ * suggestions, recaps, speculation, automations and the tutorial probe. This
+ * module is the thin compatibility surface older callers use: it reports the
+ * selected engine when it can run, and `none` with an honest reason when it
+ * cannot. It never falls back to a different engine.
  *
- * The rule below is deliberately credential-driven, not binary-driven: the
- * legacy CLI is still shipped in `resources/cli`, so "the file exists" says
- * nothing about whether the user is on that engine. A profile is on an engine
- * only when it has something that engine can authenticate with.
- *
- * Order matters:
- *   1. Codex — the primary engine. A Settings key (the one the chat path
- *      forwards as OPENAI_API_KEY), an OPENAI_API_KEY in the environment, or
- *      Codex's own ChatGPT login.
- *   2. Legacy Claude CLI — the Anthropic key entered at the top of Settings, an
- *      Anthropic key/token in the environment, or a Claude Code login.
- *   3. Nothing — the feature stays off rather than spawning a process that
- *      cannot authenticate.
+ * Codex remains the default. Claude keeps its legacy env assembly because the
+ * StreamBridge needs credentials in the child environment.
  */
-import fs from 'fs'
-import os from 'os'
-import path from 'path'
 import { getApiKey } from '../config/config-manager'
-import { getCodexPath } from '../codex/codex-resolver'
-import { tryGetCliPath } from '../utils/cli-path'
+import { engineAvailability, getSelectedEngineId } from '../engines/registry'
+import type { EngineId } from '../engines/types'
 import { createLogger } from '../utils/logger'
 
 const log = createLogger('aux-engine')
@@ -36,78 +21,40 @@ export type AuxiliaryEngine =
   | { kind: 'codex' }
   /** The legacy Claude CLI, authenticated by an Anthropic key or a Claude login. */
   | { kind: 'claude'; source: 'legacy'; env: Record<string, string> }
+  /** Gemini/Qwen run through the generic CLI adapter; DeepSeek through HTTP. */
+  | { kind: 'gemini' }
+  | { kind: 'qwen' }
+  | { kind: 'deepseek' }
   | { kind: 'none'; reason: string }
 
 let loggedUnavailableFor: string | null = null
 
-/** Absolute path to Codex's own login state (`~/.codex/auth.json`). */
-function codexAuthFile(): string {
-  const home = process.env.CODEX_HOME || path.join(os.homedir(), '.codex')
-  return path.join(home, 'auth.json')
-}
-
-/** Absolute path to Claude Code's OAuth credentials file. */
-function claudeCredentialsFile(): string {
-  const dir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')
-  return path.join(dir, '.credentials.json')
-}
-
-function fileExists(filePath: string): boolean {
-  try {
-    return fs.existsSync(filePath)
-  } catch {
-    return false
+/** The credentials the legacy Claude bridge must place in its child env. */
+function claudeEnv(): Record<string, string> {
+  const env: Record<string, string> = {}
+  if (process.env.ANTHROPIC_API_KEY) {
+    env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY
+  } else if (process.env.ANTHROPIC_AUTH_TOKEN) {
+    env.ANTHROPIC_AUTH_TOKEN = process.env.ANTHROPIC_AUTH_TOKEN
+  } else {
+    const key = (() => { try { return getApiKey() } catch { return '' } })()
+    if (key.startsWith('sk-ant-')) env.ANTHROPIC_API_KEY = key
+    // OAuth login: the CLI reads its own credentials file. The empty key is a
+    // marker, not a credential.
+    else env.ANTHROPIC_API_KEY = ''
   }
-}
-
-/**
- * `getCodexPath()` falls back to the bare name `codex` for a PATH-resolved
- * install. We cannot cheaply verify that without spawning, so treat the bare
- * name as "maybe" and let the spawn fail cleanly. An absolute path, however,
- * can be checked — a missing npm package should not be mistaken for a usable
- * engine (and would otherwise turn into a failed spawn per assistant turn).
- */
-function codexCliExists(): boolean {
-  const resolved = getCodexPath()
-  return path.isAbsolute(resolved) ? fileExists(resolved) : true
+  return env
 }
 
 export function resolveAuxiliaryEngine(): AuxiliaryEngine {
-  const key = getApiKey()
-  const keyIsAnthropic = key.startsWith('sk-ant-')
-  // OpenAI project keys are `sk-proj-…`; older/user keys are `sk-…`. Anything
-  // else (a gateway token, a bare hex key) is not evidence of a Codex login.
-  const keyLooksOpenai = key.startsWith('sk-') && !keyIsAnthropic
-  const hasOpenAiEnv = Boolean(process.env.OPENAI_API_KEY)
-  const hasAnthropicEnv = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN)
-
-  if (codexCliExists() && (keyLooksOpenai || hasOpenAiEnv || fileExists(codexAuthFile()))) {
-    return { kind: 'codex' }
+  const id: EngineId = getSelectedEngineId()
+  const status = engineAvailability(id)
+  if (!status.available) {
+    return { kind: 'none', reason: status.reason || 'engine_unavailable' }
   }
-
-  // Claude is the only fallback transport, so a missing binary means the
-  // feature is off rather than an HTTP call the app has no implementation for.
-  const claudeLoggedIn = fileExists(claudeCredentialsFile())
-  if ((hasAnthropicEnv || keyIsAnthropic || claudeLoggedIn) && tryGetCliPath()) {
-    // Presence of the key (even an empty string for an OAuth-only login) is
-    // what forces `runInternalTurn` onto the Claude bridge: registerLegacy-
-    // SendMessage treats "key exists in env" as an explicit engine choice.
-    const env: Record<string, string> = {}
-    if (hasAnthropicEnv && process.env.ANTHROPIC_API_KEY) {
-      env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY
-    } else if (hasAnthropicEnv && process.env.ANTHROPIC_AUTH_TOKEN) {
-      env.ANTHROPIC_AUTH_TOKEN = process.env.ANTHROPIC_AUTH_TOKEN
-    } else if (keyIsAnthropic) {
-      env.ANTHROPIC_API_KEY = key
-    } else {
-      // OAuth login: the CLI reads its own credentials file. The empty key is
-      // a marker, not a credential.
-      env.ANTHROPIC_API_KEY = ''
-    }
-    return { kind: 'claude', source: 'legacy', env }
-  }
-
-  return { kind: 'none', reason: 'no_authenticated_engine' }
+  if (id === 'codex') return { kind: 'codex' }
+  if (id === 'claude') return { kind: 'claude', source: 'legacy', env: claudeEnv() }
+  return { kind: id }
 }
 
 /**

@@ -41,11 +41,15 @@ export function isInternalBridgeId(id: unknown): boolean {
  */
 export function pickModelForEngine(
   model: string | undefined,
-  engine: 'codex' | 'claude',
+  engine: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek',
 ): string | undefined {
   if (!model) return undefined
   const looksClaude = /^claude[-:]/i.test(model)
-  if (engine === 'codex' && looksClaude) return undefined
+  if (engine === 'codex') return looksClaude ? undefined : model
+  if (engine === 'gemini') return /^gemini/i.test(model) ? model : undefined
+  if (engine === 'qwen') return /^qwen/i.test(model) ? model : undefined
+  if (engine === 'deepseek') return /^deepseek/i.test(model) ? model : undefined
+  // The legacy CLI may understand ids outside the Codex catalogue.
   return model
 }
 
@@ -55,7 +59,7 @@ export function pickModelForEngine(
  * dropped rather than letting a quick ask continue the wrong thread. Internal
  * turns own no conversation and never call this.
  */
-function noteTurnConversation(args: Record<string, unknown>, activeBridgeId: string | null): void {
+export function noteTurnConversation(args: Record<string, unknown>, activeBridgeId: string | null): void {
   const provided = typeof args.sessionId === 'string' && args.sessionId.trim()
     ? args.sessionId.trim()
     : ''
