@@ -8,11 +8,16 @@
 
 const path = require("path");
 const { BrowserWindow, nativeTheme, ipcMain, screen } = require("electron");
+const { createInferenceProbe } = require("./tutorial-inference-probe");
 
 const DEFAULT_WIDTH = 720;
 const DEFAULT_HEIGHT = 700;
 const MIN_WIDTH = 560;
 const MIN_HEIGHT = 600;
+
+// One bounded probe: short enough that a dead relay does not hold the wizard,
+// long enough for a real model turn on a slow connection.
+const INFERENCE_TIMEOUT_MS = 20_000;
 
 function getBackgroundColor() {
   // Match tutorial.html's dark-mode palette to avoid a white flash before the
@@ -44,6 +49,10 @@ function computeCenteredBounds() {
 module.exports = function initTutorial(ctx = {}) {
   let win = null;
   let ipcReady = false;
+  // The single in-flight "Test the assistant" probe. Created with the IPC
+  // handlers; aborted by `close()` so a dismissed tutorial never leaves a turn
+  // running.
+  let inferenceProbe = null;
   // Re-entrancy guard: when the tutorial's own language picker calls
   // ctx.setLang, the settings-controller effect fires syncLocalization
   // synchronously inside that call. The picker handler sends fresh state
@@ -54,6 +63,23 @@ module.exports = function initTutorial(ctx = {}) {
 
   function t(key) {
     return typeof ctx.t === "function" ? ctx.t(key) : key;
+  }
+
+  // What the test step may display: the configured model name and whether a
+  // previous probe succeeded. Never the key or the relay URL.
+  function inferenceInfo() {
+    let info = {};
+    try {
+      if (typeof ctx.getInferenceInfo === "function") info = ctx.getInferenceInfo() || {};
+    } catch (err) {
+      console.warn("Clawd: tutorial getInferenceInfo failed:", err && err.message);
+    }
+    const model = typeof info.model === "string" && info.model.trim() ? info.model.trim() : "default";
+    const verifiedAt = Number(info.verifiedAt);
+    return {
+      model,
+      verifiedAt: Number.isFinite(verifiedAt) && verifiedAt > 0 ? Math.round(verifiedAt) : 0,
+    };
   }
 
   // The full payload the renderer needs to draw every step. Pushed on load and
@@ -76,6 +102,7 @@ module.exports = function initTutorial(ctx = {}) {
       platform: process.platform,
       shortcuts: typeof ctx.getShortcutsSummary === "function" ? ctx.getShortcutsSummary() : [],
       agents,
+      inference: inferenceInfo(),
     };
   }
 
@@ -114,12 +141,61 @@ module.exports = function initTutorial(ctx = {}) {
     try { win.webContents.setZoomFactor(scale); } catch {}
   }
 
+  // Only the tutorial's own renderer may spend a probe. The channel is a
+  // narrow, side-effecting surface, so both the webContents identity and the
+  // originating frame are checked; any other caller gets a generic failure.
+  function isTrustedTutorialSender(event) {
+    if (!win || win.isDestroyed() || !win.webContents || win.webContents.isDestroyed()) {
+      return false;
+    }
+    if (!event || event.sender !== win.webContents) return false;
+    const frame = event.senderFrame;
+    if (frame && typeof frame.url === "string" && frame.url) {
+      try {
+        const pathname = new URL(frame.url).pathname.replace(/\\/g, "/");
+        if (!/\/tutorial\.html$/.test(pathname)) return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function createInferenceRunner() {
+    return createInferenceProbe({
+      timeoutMs: INFERENCE_TIMEOUT_MS,
+      runTurn: (args, signal) => {
+        if (typeof ctx.runInferenceTurn !== "function") {
+          return { success: false, error: "inference probe not wired" };
+        }
+        return ctx.runInferenceTurn(args, signal);
+      },
+      getModel: () => inferenceInfo().model,
+      onVerified: () => {
+        // Success is the only thing that records a verification time. The
+        // write belongs to the host's app prefs, not this window.
+        if (typeof ctx.recordInferenceVerified === "function") ctx.recordInferenceVerified();
+      },
+    });
+  }
+
   function registerIpcOnce() {
     if (ipcReady) return;
     ipcReady = true;
+    if (!inferenceProbe) inferenceProbe = createInferenceRunner();
     // handle() throws if a stale handler lingers (tests/HMR) — clear first.
     ipcMain.removeHandler("tutorial:get-state");
     ipcMain.handle("tutorial:get-state", () => buildState());
+
+    // One bounded, tool-free turn: returns { ok, model, latencyMs, error }.
+    // The prompt and the engine's raw error text never cross this boundary.
+    ipcMain.removeHandler("tutorial:test-inference");
+    ipcMain.handle("tutorial:test-inference", async (event) => {
+      if (!isTrustedTutorialSender(event)) {
+        return { ok: false, model: inferenceInfo().model, latencyMs: 0, error: "unknown" };
+      }
+      return inferenceProbe.test();
+    });
 
     ipcMain.removeHandler("tutorial:install-agent");
     ipcMain.handle("tutorial:install-agent", async (_e, agentId) => {
@@ -240,7 +316,12 @@ module.exports = function initTutorial(ctx = {}) {
     });
     // Any dismissal — Finish, Skip, or the OS window close button — counts as
     // "seen", so the tutorial never auto-reopens once the user has closed it.
-    win.on("close", () => { markSeen(); });
+    win.on("close", () => {
+      // The window is going away; no probe it started may keep spending the
+      // user's quota. `cancel()` is the probe's only public abort handle.
+      if (inferenceProbe) inferenceProbe.cancel();
+      markSeen();
+    });
     win.on("closed", () => {
       win = null;
     });

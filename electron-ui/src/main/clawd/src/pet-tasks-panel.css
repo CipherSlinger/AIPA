@@ -518,6 +518,84 @@
   outline-offset: 1px;
 }
 
+/* ── Plan progress (row + detail) ─────────────────────────────────────────── */
+/* One extra line, only when the engine reported a plan. The bar is a thin
+   segmented meter: a completed segment is the accent solid, the running one is
+   the accent at half strength, a pending one is the hairline. The numeric
+   `2/5 · current step` line beside it is the readable value. */
+.progress-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.progress-bar {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  width: 64px;
+  height: 3px;
+}
+.progress-seg {
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--hairline);
+}
+.progress-seg.is-completed { background: var(--accent); }
+.progress-seg.is-in_progress {
+  background: color-mix(in srgb, var(--accent) 52%, transparent);
+}
+.progress-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8.5px;
+  line-height: 13px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.detail .progress-explanation {
+  margin-bottom: 5px;
+  color: var(--muted);
+}
+.plan { list-style: none; }
+.plan-step {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.plan-step:last-child { border-bottom: 0; }
+.plan-mark {
+  flex: none;
+  width: 11px;
+  text-align: center;
+  font-size: 9px;
+  line-height: 14px;
+  color: var(--muted);
+}
+.plan-step.is-in_progress .plan-mark { color: var(--accent-ink); }
+.plan-step.is-completed .plan-mark { color: var(--k-ready); }
+.plan-step.is-in_progress .plan-step-text {
+  color: var(--text);
+  font-weight: 600;
+}
+.plan-step.is-pending {
+  color: var(--muted);
+}
+.plan-step-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Done: the row's trailing affordance, quiet until the row is live. The icon
    is the brief's; the hit target matches the panel's row density. */
 .done {

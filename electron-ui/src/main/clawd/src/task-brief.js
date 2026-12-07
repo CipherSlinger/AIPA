@@ -184,6 +184,17 @@
       // is dropped rather than formatted into a date that was never stored.
       dueOn: typeof value.dueOn === "string" && parseDueDay(value.dueOn) ? value.dueOn : "",
       sessionId: typeof value.sessionId === "string" ? value.sessionId : "",
+      // Locale-neutral `2/5 · current` summary; main already bounded it.
+      progress: value.progress && typeof value.progress === "object" &&
+        typeof value.progress.done === "number" && isFinite(value.progress.done) &&
+        typeof value.progress.total === "number" && isFinite(value.progress.total) &&
+        value.progress.total > 0
+        ? {
+            done: Math.max(0, Math.min(value.progress.done, value.progress.total)),
+            total: value.progress.total,
+            current: typeof value.progress.current === "string" ? value.progress.current : "",
+          }
+        : null,
     };
   }
 
@@ -999,6 +1010,16 @@
       reason.className = "reason";
       reason.textContent = task.reason;
       body.appendChild(reason);
+    }
+
+    // The latest turn's plan, one dim line. Progress, not status.
+    if (task.progress) {
+      var progress = document.createElement("span");
+      progress.className = "progress";
+      progress.textContent = task.progress.done + "/" + task.progress.total +
+        (task.progress.current ? " · " + task.progress.current : "");
+      progress.title = progress.textContent;
+      body.appendChild(progress);
     }
 
     var age = document.createElement("span");

@@ -129,6 +129,21 @@ export interface TaskSessionRefData {
   personaId?: string
 }
 
+/** The engine's plan snapshot, bounded and advisory (never a status). */
+export type TaskPlanStepStatusData = 'pending' | 'in_progress' | 'completed'
+
+export interface TaskPlanStepData {
+  step: string
+  status: TaskPlanStepStatusData
+}
+
+export interface TaskPlanProgressData {
+  turnId?: string
+  explanation?: string
+  steps: TaskPlanStepData[]
+  updatedAt: number
+}
+
 export type TaskEventKindData =
   | 'created'
   | 'material_added'
@@ -179,6 +194,8 @@ export interface TaskRecordData {
   materials: TaskMaterialData[]
   /** Conversations that ran in this task, oldest first. */
   sessions: TaskSessionRefData[]
+  /** The latest turn's plan, when one was reported; advisory only. */
+  progress?: TaskPlanProgressData
   history: TaskEventData[]
   createdAt: number
   updatedAt: number
@@ -383,6 +400,24 @@ export interface SkillInfoData {
   sourceConversation?: string
   sourceTitle?: string
   createdAt?: string
+  /**
+   * Whether this skill's declared requirements are satisfied on this machine.
+   * Always present; a skill that declares none is available. `missing` names
+   * the unsatisfied requirements (`bin:gh`, `env:KEY`, `os:linux`, `config:path`).
+   */
+  available: boolean
+  missing: string[]
+  /** The declared requirements, when the SKILL.md declared any. */
+  requires?: {
+    bins: string[]
+    anyBins: string[]
+    env: string[]
+    config: string[]
+  }
+  /** The declared platform allowlist, when any. */
+  os?: string[]
+  /** A short installation suggestion, when any. */
+  installHint?: string
 }
 
 /**
@@ -1201,6 +1236,23 @@ export interface MemorySourceData {
   omitted: boolean
   deletable: boolean
   console: boolean
+}
+
+/**
+ * One event-conditioned reminder as main stores it. Mirrors
+ * `main/memory/standing-intents.ts`; the renderer only reads and creates these
+ * through the narrow `intents:*` channels.
+ */
+export interface StandingIntentData {
+  id: string
+  text: string
+  keywords: string[]
+  cooldownMs: number
+  maxFires: number
+  expiresAt: number
+  lastFiredAt: number | null
+  fires: number
+  createdAt: number
 }
 
 /** Mirrors main's `AutomationChangedFileKind`. */
@@ -3345,6 +3397,32 @@ const electronAPI = {
       truncated: string[]
       unreadable: MemoryUnreadableData[]
       sources: MemorySourceData[]
+    }>,
+
+  // ── Standing intents (event-conditioned reminders) ───────────────────────
+  intentsList: () =>
+    ipcRenderer.invoke('intents:list') as Promise<StandingIntentData[]>,
+  intentsCreate: (input: {
+    text: string
+    keywords: string[]
+    expiresAt?: number
+    cooldownMs?: number
+    maxFires?: number
+  }) =>
+    ipcRenderer.invoke('intents:create', input) as Promise<
+      | { ok: true; intent: StandingIntentData }
+      | { ok: false; code: string }
+    >,
+  intentsDelete: (id: string) =>
+    ipcRenderer.invoke('intents:delete', { id }) as Promise<{ ok: boolean; code?: string }>,
+  /**
+   * Match a raw prompt against the stored intents. Main records the fire
+   * atomically, so the returned block and the fire budget can never disagree.
+   */
+  intentsMatch: (prompt: string) =>
+    ipcRenderer.invoke('intents:match', { prompt }) as Promise<{
+      text: string
+      matched: Array<{ id: string; text: string; fires: number; maxFires: number }>
     }>,
 
   // ── Dream consolidation (background memory passes) ───────────────────────

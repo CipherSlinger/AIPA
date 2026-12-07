@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld("tutorialAPI", {
   // tutorial:state push so the list re-renders with the new install state.
   installAgent: (agentId) => ipcRenderer.invoke("tutorial:install-agent", agentId),
   uninstallAgent: (agentId) => ipcRenderer.invoke("tutorial:uninstall-agent", agentId),
+  // One bounded, tool-free turn proving the configured key/model/relay answers.
+  // Resolves to { ok, model, latencyMs, error } — never the prompt or key.
+  testInference: () => ipcRenderer.invoke("tutorial:test-inference"),
   // Step 3 shortcut edits use the same command path as Settings, including
   // validation and conflict reporting.
   registerShortcut: (payload) => ipcRenderer.invoke("tutorial:register-shortcut", payload),

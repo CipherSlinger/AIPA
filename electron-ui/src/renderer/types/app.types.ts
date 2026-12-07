@@ -298,7 +298,7 @@ export interface FileEntry {
   path: string
 }
 
-export type PermissionMode = 'default' | 'acceptEdits' | 'dontAsk' | 'plan' | 'bypassPermissions'
+export type PermissionMode = 'default' | 'acceptEdits' | 'autoReview' | 'dontAsk' | 'plan' | 'bypassPermissions'
 
 /** Codex approval policy — maps to Codex CLI's approval modes */
 export type ApprovalMode = 'suggest' | 'auto-edit' | 'full-auto'

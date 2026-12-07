@@ -857,6 +857,106 @@
   color: var(--muted);
 }
 
+/* ── Live plan checklist ─────────────────────────────────────────────────── */
+/* It sits above the composer because it is the work of the running turn. The
+   header is the whole collapsed state: count, the step the engine says is
+   running, and a chevron. The list scrolls inside a bounded card so a verbose
+   plan never pushes the composer off the panel. */
+.plan-card {
+  flex: none;
+  margin: 6px 10px 0;
+  border: 1px solid var(--hairline);
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 4%, transparent), color-mix(in srgb, var(--accent) 4%, transparent)),
+    var(--row-bg);
+}
+.plan-head {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.plan-head:hover,
+.plan-head:focus-visible {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.plan-head:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: -1px; }
+.plan-eyebrow {
+  flex: none;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.plan-count {
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 10px;
+  letter-spacing: 0.04em;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.plan-current {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8.5px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.plan-chev {
+  flex: none;
+  font-size: 9px;
+  line-height: 10px;
+  color: var(--muted);
+}
+.plan-steps {
+  list-style: none;
+  max-height: 132px;
+  padding: 0 8px 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.plan-step {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.plan-mark {
+  flex: none;
+  width: 10px;
+  text-align: center;
+  font-size: 8.5px;
+  color: var(--muted);
+}
+.plan-step.is-completed { color: var(--muted); }
+.plan-step.is-completed .plan-mark { color: var(--ok); }
+.plan-step.is-in_progress { color: var(--text); font-weight: 600; }
+.plan-step.is-in_progress .plan-mark { color: var(--accent-ink); }
+.plan-step-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ── Composer ─────────────────────────────────────────────────────────────── */
 .composer {
   padding: 8px 10px 6px;

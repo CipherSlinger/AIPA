@@ -2,18 +2,99 @@
 
 // Renderer for the first-run onboarding tutorial window (tutorial.html). Receives
 // a state payload from main (i18n, language list, product icon, detected
-// agents, shortcuts), draws a 5-step wizard, and routes selected
+// agents, shortcuts), draws a 6-step wizard, and routes selected
 // actions back through window.tutorialAPI. No inline scripts (CSP).
 
 (function () {
   const api = window.tutorialAPI || {};
 
-  const STEPS = ["welcome", "agents", "shortcuts", "features", "done"];
+  const STEPS = ["welcome", "test", "agents", "shortcuts", "features", "done"];
   let STATE = {
     i18n: {}, lang: "en", langs: [], heroSrc: "", doneHeroSvg: "", platform: "",
     agents: { install: [], cleanup: [], active: [] }, shortcuts: [],
+    inference: { model: "default", verifiedAt: 0 },
   };
   let step = 0;
+  // The "Test the assistant" step owns one probe at a time. `result` is the
+  // IPC payload ({ ok, model, latencyMs, error }); no key or relay URL is ever
+  // part of it, and no copy is derived from raw engine text.
+  let inference = { status: "idle", result: null };
+
+  // Inline copy for the connection-test step. Kept here rather than in the
+  // shared dictionaries: this window must read correctly on an older main
+  // build, and only en/zh/ko are required. Every other language falls back to
+  // en, which is what the rest of the wizard already does for missing keys.
+  const TEST_COPY = {
+    en: {
+      title: "Test the assistant",
+      sub: "Send one tiny message to make sure your key, model, and relay actually answer.",
+      modelLabel: "Model",
+      testButton: "Test the assistant",
+      note: "This sends one short message and may use a little of your quota.",
+      running: "Testing…",
+      success: "The assistant replied in {ms} ms.",
+      prevVerified: "Verified on a previous run.",
+      failTitle: "The assistant did not answer.",
+      failAuth: "The key was refused. Check the API key in Settings, then try again.",
+      failModel: "This model is not available to your account. Pick another model in Settings, then try again.",
+      failRelay: "Could not reach the relay endpoint. Check the base URL and your network, then try again.",
+      failTimeout: "The assistant did not reply in time. Check the relay and your network, then try again.",
+      failUnknown: "Something went wrong. Check your key, model, and relay, then try again.",
+      retry: "Retry",
+      skipStep: "Skip this step",
+    },
+    zh: {
+      title: "测试助手",
+      sub: "发送一条很小的消息，确认密钥、模型和转发地址真的能收到回复。",
+      modelLabel: "模型",
+      testButton: "测试助手",
+      note: "这会发送一条很短的消息，可能会用掉少量额度。",
+      running: "正在测试…",
+      success: "助手在 {ms} 毫秒内回复了。",
+      prevVerified: "上次运行已通过测试。",
+      failTitle: "助手没有回复。",
+      failAuth: "密钥被拒绝了。请在设置中检查 API 密钥，然后重试。",
+      failModel: "当前账户无法使用这个模型。请在设置中换一个模型，然后重试。",
+      failRelay: "无法连接到转发地址。请检查地址和网络，然后重试。",
+      failTimeout: "助手没有及时回复。请检查转发地址和网络，然后重试。",
+      failUnknown: "出了点问题。请检查密钥、模型和转发地址，然后重试。",
+      retry: "重试",
+      skipStep: "跳过这一步",
+    },
+    ko: {
+      title: "어시스턴트 테스트",
+      sub: "아주 짧은 메시지를 보내 키, 모델, 릴레이가 실제로 응답하는지 확인합니다.",
+      modelLabel: "모델",
+      testButton: "어시스턴트 테스트",
+      note: "짧은 메시지 하나를 보내므로 소량의 할당량이 사용될 수 있습니다.",
+      running: "테스트 중…",
+      success: "어시스턴트가 {ms}ms 만에 응답했습니다.",
+      prevVerified: "이전 실행에서 확인되었습니다.",
+      failTitle: "어시스턴트가 응답하지 않았습니다.",
+      failAuth: "키가 거부되었습니다. 설정에서 API 키를 확인한 뒤 다시 시도하세요.",
+      failModel: "현재 계정에서 이 모델을 사용할 수 없습니다. 설정에서 다른 모델을 선택한 뒤 다시 시도하세요.",
+      failRelay: "릴레이 주소에 연결할 수 없습니다. 주소와 네트워크를 확인한 뒤 다시 시도하세요.",
+      failTimeout: "어시스턴트가 제때 응답하지 않았습니다. 릴레이와 네트워크를 확인한 뒤 다시 시도하세요.",
+      failUnknown: "문제가 발생했습니다. 키, 모델, 릴레이를 확인한 뒤 다시 시도하세요.",
+      retry: "다시 시도",
+      skipStep: "이 단계 건너뛰기",
+    },
+  };
+
+  const TEST_FAIL_KEYS = {
+    auth: "failAuth",
+    model: "failModel",
+    relay: "failRelay",
+    timeout: "failTimeout",
+    unknown: "failUnknown",
+  };
+
+  function testCopy(key) {
+    const raw = STATE && typeof STATE.lang === "string" ? STATE.lang : "en";
+    const lang = raw === "zh-TW" ? "zh" : raw;
+    const table = TEST_COPY[lang] || TEST_COPY.en;
+    return table[key] || TEST_COPY.en[key] || key;
+  }
   // agentIds with an in-flight connect/disconnect action, so we can show a
   // scoped busy state and block double-clicks.
   const busy = new Set();
@@ -78,6 +159,12 @@
     out.agents.cleanup = out.agents.cleanup || [];
     out.agents.active = out.agents.active || [];
     out.shortcuts = out.shortcuts || [];
+    out.inference = out.inference && typeof out.inference === "object" ? out.inference : {};
+    out.inference.model = typeof out.inference.model === "string" && out.inference.model
+      ? out.inference.model
+      : "default";
+    const verifiedAt = Number(out.inference.verifiedAt);
+    out.inference.verifiedAt = Number.isFinite(verifiedAt) && verifiedAt > 0 ? verifiedAt : 0;
     return out;
   }
 
@@ -722,6 +809,100 @@
     return wrap;
   }
 
+  // ── Connection test ──
+  // One click = one probe. Nothing here retries automatically: a failure waits
+  // for an explicit Retry, and Skip always moves on.
+  async function runInferenceTest() {
+    if (inference.status === "running") return;
+    inference = { status: "running", result: null };
+    render();
+    let result = null;
+    try {
+      result = typeof api.testInference === "function"
+        ? await api.testInference()
+        : { ok: false, error: "unknown" };
+    } catch (_) {
+      result = { ok: false, error: "unknown" };
+    }
+    if (result && result.ok === true) {
+      inference = { status: "success", result };
+    } else if (result && result.error === "cancelled") {
+      // The window closed mid-probe; the renderer is going away anyway.
+      inference = { status: "idle", result: null };
+    } else if (result && result.error === "busy") {
+      // A probe is already in flight. Leave that probe's spinner alone instead
+      // of reporting an error for a request that never ran.
+      return;
+    } else {
+      inference = {
+        status: "error",
+        result: result && typeof result === "object" ? result : { ok: false, error: "unknown" },
+      };
+    }
+    render();
+  }
+
+  function modelRowNode() {
+    return el("div", { class: "test-model-row" },
+      el("span", { class: "test-model-label" }, testCopy("modelLabel")),
+      el("span", { class: "test-model" }, (STATE.inference && STATE.inference.model) || "default"));
+  }
+
+  function renderTest() {
+    const wrap = el("div", { class: "test-step" });
+    wrap.appendChild(el("h2", { class: "step-title" }, testCopy("title")));
+    wrap.appendChild(el("p", { class: "step-sub" }, testCopy("sub")));
+
+    const card = el("section", { class: "test-card" });
+    card.appendChild(modelRowNode());
+
+    if (inference.status === "running") {
+      card.appendChild(el("div", {
+        class: "test-status test-running",
+        role: "status",
+        "aria-live": "polite",
+      },
+        el("span", { class: "test-spinner", "aria-hidden": "true" }),
+        el("span", {}, testCopy("running"))));
+      card.appendChild(el("p", { class: "test-note" }, testCopy("note")));
+    } else if (inference.status === "success") {
+      const ms = Math.max(0, Math.round(Number(inference.result && inference.result.latencyMs) || 0));
+      card.appendChild(el("div", {
+        class: "test-status test-success",
+        role: "status",
+        "aria-live": "polite",
+      },
+        el("span", { class: "test-check", "aria-hidden": "true", html: "&#10003;" }),
+        el("span", {}, testCopy("success").replace("{ms}", String(ms)))));
+    } else if (inference.status === "error") {
+      const code = inference.result && inference.result.error;
+      const key = TEST_FAIL_KEYS[code] || TEST_FAIL_KEYS.unknown;
+      card.appendChild(el("div", {
+        class: "test-status test-error",
+        role: "status",
+        "aria-live": "polite",
+      },
+        el("span", { class: "test-error-title" }, testCopy("failTitle")),
+        el("span", { class: "test-error-body" }, testCopy(key))));
+      card.appendChild(el("div", { class: "test-actions" },
+        el("button", { class: "btn btn-primary", onclick: () => runInferenceTest() }, testCopy("retry")),
+        // Skip is never blocked by a failure: it simply advances the wizard.
+        el("button", { class: "btn btn-ghost", onclick: () => setStep(step + 1) }, testCopy("skipStep"))));
+    } else {
+      if (STATE.inference && STATE.inference.verifiedAt > 0) {
+        card.appendChild(el("div", { class: "test-prev" },
+          el("span", { class: "test-check", "aria-hidden": "true", html: "&#10003;" }),
+          el("span", {}, testCopy("prevVerified"))));
+      }
+      card.appendChild(el("div", { class: "test-actions" },
+        el("button", { class: "btn btn-primary", onclick: () => runInferenceTest() }, testCopy("testButton"))));
+      card.appendChild(el("p", { class: "test-note" }, testCopy("note")));
+    }
+
+    wrap.appendChild(card);
+    return wrap;
+  }
+
   function renderDone() {
     const wrap = el("div", { class: "done" });
     wrap.appendChild(heroNode("hero-art hero-sm hero-svg", "done"));
@@ -736,6 +917,7 @@
 
   const BODY_RENDERERS = {
     welcome: renderWelcome,
+    test: renderTest,
     agents: renderAgents,
     shortcuts: renderShortcuts,
     features: renderFeatures,

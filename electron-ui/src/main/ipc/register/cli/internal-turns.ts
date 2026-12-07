@@ -48,6 +48,11 @@ export async function runInternalTurn(
   // it later. Everything else about the turn — the internal bridge tag, the
   // private sink, `plan` mode, deny-everything approvals — stays the same.
   const visible = args.visible === true
+  // A caller that has just written a credential can ask the engine to fail
+  // fast through `account/read` instead of spawning a turn that only reports
+  // "not signed in" later. The first-run connection test uses this to tell an
+  // auth failure from a model/relay failure.
+  const requireAuth = args.requireAuth === true
   // A plugin continuation names an existing conversation. It is honoured only
   // when the plugin handler has already checked the origin ledger; all other
   // internal callers leave it unset, and `cli:runInternal` strips it.
@@ -176,7 +181,9 @@ export async function runInternalTurn(
     // would show up in the sidebar/archive with quoted private text. A visible
     // plugin turn is the one exception — its whole point is a persisted
     // conversation — but it keeps the read-only mode and private sink above.
-    ephemeral: !visible,
+    // An explicit `ephemeral` from the caller can only strengthen this: no
+    // caller may opt a hidden turn into persistence through this field.
+    ephemeral: args.ephemeral === true || !visible,
     // Codex resumes via `threadId`, the legacy bridge via `--resume`; these two
     // fields are where each one reads the id. An empty pair keeps the turn new.
     ...(resumeSessionId ? { sessionId: resumeSessionId, resumeSessionId } : {}),
@@ -186,7 +193,7 @@ export async function runInternalTurn(
   let launched: { success: boolean; sessionId?: string; error?: string }
   try {
     launched = useCodex
-      ? await registerCodexSendMessage(sendArgs, sink, true)
+      ? await registerCodexSendMessage(sendArgs, sink, true, requireAuth ? { requireAuth: true } : {})
       : await registerLegacySendMessage(sendArgs, sink, true)
   } catch (err) {
     return { success: false, error: String(err) }

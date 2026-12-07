@@ -123,6 +123,163 @@
   white-space: nowrap;
 }
 
+/* ── Header note ──────────────────────────────────────────────────────────── */
+.head-note {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  padding: 5px 10px 6px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--head-bg);
+  font-size: 8.5px;
+  line-height: 12px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+/* ── Standing intents ─────────────────────────────────────────────────────── */
+.intents {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  padding: 7px 10px 8px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--head-bg);
+}
+.intents-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.intents-title {
+  flex: none;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.intents-count {
+  min-width: 16px;
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 10px;
+  text-align: center;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.intents-count[data-zero="true"] { color: var(--muted); border-color: var(--hairline); }
+.intent-add {
+  padding: 3px 7px;
+  font-size: 8px;
+}
+.intents-list {
+  max-height: 182px;
+  margin-top: 5px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.intents-list::-webkit-scrollbar { width: 6px; }
+.intents-list::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.intents-empty {
+  margin-top: 4px;
+  font-size: 8.5px;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.intent-row {
+  position: relative;
+  padding: 5px 6px 5px 8px;
+  border: 1px solid var(--hairline);
+  border-left: 2px solid color-mix(in srgb, var(--accent-ink) 68%, transparent);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 68%),
+    var(--row-bg);
+}
+.intent-row + .intent-row { margin-top: 3px; }
+.intent-row-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.intent-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 9.5px;
+  line-height: 13px;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.intent-del {
+  appearance: none;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid var(--key-border);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+}
+.intent-del:hover,
+.intent-del:focus-visible { color: var(--error); border-color: var(--error); }
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+.chip {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  font-size: 7.5px;
+  line-height: 10px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.intent-meta {
+  margin-top: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.intent-meta .is-state { color: var(--error); font-weight: 700; }
+.intents-form {
+  margin-top: 6px;
+  padding-top: 2px;
+  border-top: 1px dashed var(--hairline);
+}
+.intents-form .field { margin-top: 6px; gap: 3px; }
+.intents-form .field-input { padding: 4px 6px; font-size: 9px; }
+.intents-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 7px;
+}
+
 /* ── Tools ────────────────────────────────────────────────────────────────── */
 .tools {
   display: flex;
@@ -233,7 +390,10 @@
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-height: 0;
+  /* The empty state needs room for its title and two-line hint. Without a
+     floor, the fixed reminder section can squeeze the body to zero on the
+     pet surface's minimum height and push the hint through the footer. */
+  min-height: 84px;
 }
 .list {
   display: block;

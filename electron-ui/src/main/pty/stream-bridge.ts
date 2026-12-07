@@ -7,7 +7,7 @@ import { createLogger } from '../utils/logger'
 
 const log = createLogger('stream-bridge')
 
-export type PermissionMode = 'default' | 'acceptEdits' | 'dontAsk' | 'plan' | 'bypassPermissions'
+export type PermissionMode = 'default' | 'acceptEdits' | 'autoReview' | 'dontAsk' | 'plan' | 'bypassPermissions'
 
 export interface CliSendMessageArgs {
   prompt: string
@@ -35,7 +35,11 @@ export class StreamBridge extends EventEmitter {
 
   async sendMessage(args: CliSendMessageArgs): Promise<void> {
     // Resolve effective permission mode (permissionMode takes precedence over legacy skipPermissions)
-    const effectiveMode: PermissionMode = args.permissionMode
+    // The Codex guardian mode has no Claude CLI equivalent. The legacy fallback
+    // must not pass an unknown `--permission-mode` value, so it degrades to the
+    // human-approval default rather than guessing.
+    const requestedMode = args.permissionMode === 'autoReview' ? 'default' : args.permissionMode
+    const effectiveMode: PermissionMode = requestedMode
       ?? (args.skipPermissions ? 'bypassPermissions' : 'default')
 
     // session mode: keep stdin open so we can send follow-ups

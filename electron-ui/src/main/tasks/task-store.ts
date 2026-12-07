@@ -40,6 +40,30 @@ export type { TaskRepeat } from './task-repeat'
 
 const log = createLogger('task-store')
 
+/**
+ * A main-process notification hook for writers outside the task IPC.
+ *
+ * Plan snapshots are written by the bridge wiring while a turn streams, not by
+ * a `tasks:*` handler, so the panel and the renderer have no other way to hear
+ * that the desk changed. `registerTaskHandlers` installs its own
+ * `tasks:changed` broadcaster here; a harness that loads the store alone leaves
+ * it null and nothing is pushed.
+ */
+let taskStoreChangeListener: (() => void) | null = null
+
+export function setTaskStoreChangeListener(listener: (() => void) | null): void {
+  taskStoreChangeListener = typeof listener === 'function' ? listener : null
+}
+
+function notifyTaskStoreChanged(): void {
+  if (!taskStoreChangeListener) return
+  try {
+    taskStoreChangeListener()
+  } catch (err) {
+    log.warn('Task change listener failed:', err)
+  }
+}
+
 export const TASK_STORE_VERSION = 1
 export const TASK_SCHEMA_VERSION = 1
 
@@ -89,6 +113,37 @@ export interface TaskSessionRef {
   startedAt: number
   purpose: 'dispatch' | 'followup'
   personaId?: string
+}
+
+/**
+ * A durable snapshot of the engine's plan for a task's latest turn.
+ *
+ * This is advisory progress, never completion: the task's status is still
+ * whatever the user or the store's own rules last set. The snapshot exists so
+ * the desk can say "2/5 · write the parser" after the pet chat window is gone,
+ * without asking the conversation for it again.
+ *
+ * Bounds are enforced at this one gate: 20 steps, a 500-character explanation,
+ * and a 300-character step label. Statuses are the three the engine can mean;
+ * anything else (a new engine word, a hand edit) is a pending step rather than
+ * a fourth state.
+ */
+export type TaskPlanStepStatus = 'pending' | 'in_progress' | 'completed'
+
+export interface TaskPlanStep {
+  step: string
+  status: TaskPlanStepStatus
+}
+
+export interface TaskPlanProgress {
+  /** The engine turn this plan belongs to, when it named one. */
+  turnId?: string
+  /** One bounded line explaining the plan, when the engine sent one. */
+  explanation?: string
+  /** At most 20 ordered rows. Never empty (an empty plan persists nothing). */
+  steps: TaskPlanStep[]
+  /** Main-process clock at the moment this snapshot was written. */
+  updatedAt: number
 }
 
 export type TaskEventKind =
@@ -164,6 +219,12 @@ export interface TaskRecord {
   materials: TaskMaterial[]
   /** Conversations that ran in this task, in the order they started. */
   sessions: TaskSessionRef[]
+  /**
+   * The engine's last plan for this task's latest turn, bounded and advisory.
+   * Absent means no plan was reported (or it was dropped because the turn
+   * failed or was stopped). Never drives `status`.
+   */
+  progress?: TaskPlanProgress
   history: TaskEvent[]
   createdAt: number
   updatedAt: number
@@ -238,6 +299,21 @@ export const MAX_STATUS_NOTE_CHARS = 200
 
 /** A task brief is a sentence or two, not a document. */
 export const MAX_TASK_BRIEF_CHARS = 2000
+/**
+ * Plan snapshots are a progress line, not a transcript. The engine can stream
+ * a plan in deltas and can send a long explanation; the record keeps only what
+ * a row or a detail checklist can honestly show.
+ */
+export const MAX_TASK_PLAN_STEPS = 20
+export const MAX_TASK_PLAN_EXPLANATION_CHARS = 500
+export const MAX_TASK_PLAN_STEP_CHARS = 300
+/**
+ * Plan events can arrive every 150 ms while a delta streams. Persistence is
+ * coalesced on this trailing delay so one plan does not rewrite tasks.json on
+ * every chunk; the chat surface still renders every event live. A cancel or a
+ * new turn flushes/drops the pending snapshot immediately.
+ */
+export const TASK_PLAN_FLUSH_DELAY_MS = 250
 /** Labels are short kind names, like a department's expertise chips. */
 export const MAX_TASK_LABELS = 12
 export const MAX_TASK_LABEL_CHARS = 40
@@ -646,6 +722,67 @@ export function normalizeLabels(value: unknown): string[] {
 }
 
 /**
+ * The one gate for a plan snapshot, used for both the live event and a
+ * persisted record.
+ *
+ * It accepts both shapes that reach main — the bridge's
+ * `{ plan: [{ content, status }] }` and the stored `{ steps: [{ step, status }] }`
+ * — so callers never have to translate and a hand-edited record is held to the
+ * same bounds as the wire. An empty plan is not a snapshot: planless chats must
+ * persist nothing, so this returns null rather than an empty object.
+ *
+ * `updatedAt` is the main-process clock on a new snapshot. A persisted value
+ * keeps its own day so a read never makes an old plan look freshly written.
+ */
+export function normalizeTaskPlanProgress(raw: unknown, now: number = Date.now()): TaskPlanProgress | null {
+  if (!raw || typeof raw !== 'object') return null
+  const source = raw as Record<string, unknown>
+  const rows = Array.isArray(source.steps)
+    ? source.steps
+    : Array.isArray(source.plan)
+      ? source.plan
+      : []
+  const steps: TaskPlanStep[] = []
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue
+    const item = row as Record<string, unknown>
+    const text = typeof item.step === 'string'
+      ? item.step
+      : typeof item.content === 'string' ? item.content : ''
+    // One line: a plan row is a label, not a paragraph. Whitespace is
+    // collapsed so a multi-line engine string still reads on one row.
+    const step = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TASK_PLAN_STEP_CHARS).trim()
+    if (!step) continue
+    const rawStatus = item.status
+    const status: TaskPlanStepStatus = rawStatus === 'completed'
+      ? 'completed'
+      : rawStatus === 'in_progress' || rawStatus === 'inProgress'
+        ? 'in_progress'
+        : 'pending'
+    steps.push({ step, status })
+    if (steps.length >= MAX_TASK_PLAN_STEPS) break
+  }
+  if (steps.length === 0) return null
+
+  const explanation = typeof source.explanation === 'string' && source.explanation.trim()
+    ? source.explanation.replace(/\s+/g, ' ').trim().slice(0, MAX_TASK_PLAN_EXPLANATION_CHARS).trim()
+    : undefined
+  const turnId = nonEmptyString(source.turnId)
+  const updatedAt = finiteNumber(source.updatedAt) ?? now
+  return {
+    ...(turnId ? { turnId: turnId.slice(0, 200) } : {}),
+    ...(explanation ? { explanation } : {}),
+    steps,
+    updatedAt,
+  }
+}
+
+/** True when the value can be read back as a plan snapshot. */
+function readPlanProgress(value: unknown): TaskPlanProgress | undefined {
+  return normalizeTaskPlanProgress(value) ?? undefined
+}
+
+/**
  * The single validator for a persisted task. Exported so a future importer or
  * trash reader uses exactly the same whitelist as the live store.
  */
@@ -667,6 +804,9 @@ export function normalizeTask(raw: unknown): TaskRecord | null {
   const dueOn = readDueOn(task.dueOn)
   const repeat = readRepeat(task.repeat)
   const repeatEvery = readRepeatEvery(task.repeatEvery, repeat)
+  // A persisted plan is advisory and is dropped on its own when malformed;
+  // the task itself stays valid.
+  const progress = readPlanProgress(task.progress)
 
   const brief = typeof task.brief === 'string' && task.brief.trim()
     ? task.brief.trim().slice(0, MAX_TASK_BRIEF_CHARS)
@@ -697,6 +837,7 @@ export function normalizeTask(raw: unknown): TaskRecord | null {
       ? task.materials.map(normalizeMaterial).filter((m): m is TaskMaterial => m !== null)
       : [],
     sessions: normalizeSessions(task.sessions),
+    ...(progress ? { progress } : {}),
     history: normalizeHistory(task.history),
     createdAt,
     updatedAt,
@@ -885,6 +1026,185 @@ export function findTaskBySessionId(sessionId: unknown): { id: string; title: st
     }
   }
   return null
+}
+
+// ── Durable plan progress ───────────────────────────────────────────────────
+//
+// The engine's plan is advisory: it is shown, never used to change a task's
+// status. The rules below are the whole lifecycle:
+//
+//   persist  a plan update replaces the task's snapshot (bounded, coalesced);
+//   replace  a new turn's `messageStart` drops the previous turn's snapshot;
+//   clear    a failed, stopped or exited turn drops it (no stale "in progress");
+//   link     a plan that arrived before the task knew its session is attached
+//            in the same store write that records the session.
+//
+// A planless chat writes nothing. A session that belongs to no task writes
+// nothing and stays untouched.
+
+/** A coalesced snapshot waiting for its task write. `timer` is null once the
+ *  flush found no linked task; a later plan event retries the flush. */
+interface PendingPlanWrite {
+  progress: TaskPlanProgress
+  timer: NodeJS.Timeout | null
+}
+
+const pendingPlanWrites = new Map<string, PendingPlanWrite>()
+/** Bound the unlinked buffer: a plan whose task never links must not grow main's heap. */
+const MAX_PENDING_PLAN_WRITES = 64
+
+/** The fields a snapshot's identity depends on; `updatedAt` is deliberately not one. */
+function planSignature(progress: TaskPlanProgress | undefined): string {
+  if (!progress) return ''
+  return JSON.stringify({
+    turnId: progress.turnId ?? '',
+    explanation: progress.explanation ?? '',
+    steps: progress.steps.map(step => [step.step, step.status]),
+  })
+}
+
+/**
+ * Write one snapshot (or remove it) without touching `updatedAt`.
+ *
+ * A plan change is not activity on the task: it must not reorder the desk or
+ * move the row's "updated 2m ago" line every time a step flips. The snapshot's
+ * own `updatedAt` is where its age lives.
+ */
+function saveTaskPlan(
+  store: TaskStore,
+  current: TaskRecord,
+  progress: TaskPlanProgress | undefined,
+): boolean {
+  const next: TaskRecord = { ...current }
+  if (progress) next.progress = progress
+  else delete next.progress
+  replaceTask(store, next)
+  if (!writeTaskStore(store)) return false
+  writeTaskMirror(next)
+  return true
+}
+
+function dropPendingPlan(sessionId: string): TaskPlanProgress | null {
+  const pending = pendingPlanWrites.get(sessionId)
+  if (!pending) return null
+  if (pending.timer) clearTimeout(pending.timer)
+  pendingPlanWrites.delete(sessionId)
+  return pending.progress
+}
+
+function capPendingPlanWrites(): void {
+  while (pendingPlanWrites.size > MAX_PENDING_PLAN_WRITES) {
+    const oldest = pendingPlanWrites.keys().next().value
+    if (oldest === undefined) break
+    dropPendingPlan(oldest)
+  }
+}
+
+function flushPendingPlan(sessionId: string): boolean {
+  const pending = pendingPlanWrites.get(sessionId)
+  if (!pending) return false
+  const store = readTaskStore()
+  const current = store.tasks.find(task =>
+    task.status !== 'archived' && task.sessions.some(session => session.sessionId === sessionId))
+  if (!current) {
+    // The task does not know this conversation yet (a first dispatch links only
+    // after the turn). Keep the snapshot so `linkTaskSession` can attach it.
+    pending.timer = null
+    capPendingPlanWrites()
+    return false
+  }
+  if (planSignature(current.progress) === planSignature(pending.progress)) {
+    pendingPlanWrites.delete(sessionId)
+    return true
+  }
+  const ok = saveTaskPlan(store, current, pending.progress)
+  if (ok) {
+    pendingPlanWrites.delete(sessionId)
+    notifyTaskStoreChanged()
+  } else {
+    // Leave it buffered; the next plan event retries rather than losing the
+    // only copy of a plan the user is watching.
+    pending.timer = null
+    capPendingPlanWrites()
+  }
+  return ok
+}
+
+/**
+ * Record the engine's plan for a conversation. `sessionId` is the openable
+ * thread id (the value a task's `sessions[]` row carries), not a bridge id.
+ *
+ * Returns true when the snapshot was accepted (which includes "buffered until
+ * the conversation is linked"); a malformed or empty plan is refused and
+ * writes nothing.
+ */
+export function persistTaskPlan(sessionId: unknown, raw: unknown): boolean {
+  const id = nonEmptyString(sessionId)
+  if (!id) return false
+  const progress = normalizeTaskPlanProgress(raw)
+  if (!progress) return false
+  const existing = pendingPlanWrites.get(id)
+  if (existing && existing.timer) {
+    // Coalesce: the latest snapshot within the window wins.
+    existing.progress = progress
+    return true
+  }
+  const timer = setTimeout(() => { flushPendingPlan(id) }, TASK_PLAN_FLUSH_DELAY_MS)
+  timer.unref?.()
+  pendingPlanWrites.set(id, { progress, timer })
+  return true
+}
+
+/** Flush every coalesced snapshot now. Used by a stop/shutdown and harnesses. */
+export function flushTaskPlanWrites(): void {
+  for (const sessionId of Array.from(pendingPlanWrites.keys())) {
+    const pending = pendingPlanWrites.get(sessionId)
+    if (!pending || !pending.timer) continue
+    clearTimeout(pending.timer)
+    flushPendingPlan(sessionId)
+  }
+}
+
+/**
+ * Drop a conversation's snapshot because its turn is over or was stopped.
+ *
+ * A failed or cancelled turn leaves no plan: an in-progress row would be a
+ * claim that the work is still moving when nothing is. A plan that merely
+ * finished is kept (successful turns call nothing here).
+ */
+export function clearTaskPlan(sessionId: unknown): boolean {
+  const id = nonEmptyString(sessionId)
+  if (!id) return false
+  dropPendingPlan(id)
+  const store = readTaskStore()
+  const current = store.tasks.find(task =>
+    task.status !== 'archived' && task.sessions.some(session => session.sessionId === id))
+  if (!current || !current.progress) return false
+  if (!saveTaskPlan(store, current, undefined)) return false
+  notifyTaskStoreChanged()
+  return true
+}
+
+/**
+ * A new turn started on a conversation. The previous turn's plan belongs to a
+ * turn that is over, so it is dropped before the new plan arrives. A turn id
+ * that matches the stored snapshot (a retry/reconnect of the same turn) keeps
+ * it. An absent turn id cannot prove the turn is new, so nothing is dropped.
+ */
+export function startTaskPlanTurn(sessionId: unknown, turnId: unknown): boolean {
+  const id = nonEmptyString(sessionId)
+  if (!id) return false
+  dropPendingPlan(id)
+  const turn = nonEmptyString(turnId)
+  if (!turn) return false
+  const store = readTaskStore()
+  const current = store.tasks.find(task =>
+    task.status !== 'archived' && task.sessions.some(session => session.sessionId === id))
+  if (!current || !current.progress) return false
+  if (current.progress.turnId === turn) return false
+  if (!saveTaskPlan(store, current, undefined)) return false
+  notifyTaskStoreChanged()
+  return true
 }
 
 export function getTask(id: unknown): TaskView | null {
@@ -1409,7 +1729,19 @@ export function linkTaskSession(id: unknown, input: TaskSessionLinkInput): TaskM
   const current = store.tasks.find(task => task.id === id)
   if (!current) return failure('not_found', 'Unknown task')
   if (current.sessions.some(session => session.sessionId === sessionId)) {
-    return { ok: true, task: taskView(current) }
+    // A result echo for an already-recorded conversation. There is no new
+    // turn, so the existing plan is left alone; a buffered plan for this id
+    // (the event raced the link) is attached here rather than lost.
+    const pending = dropPendingPlan(sessionId)
+    if (!pending || planSignature(current.progress) === planSignature(pending)) {
+      return { ok: true, task: taskView(current) }
+    }
+    const withPlan: TaskRecord = { ...current, progress: pending }
+    replaceTask(store, withPlan)
+    if (!writeTaskStore(store)) return failure('write_failed', 'The task could not be saved')
+    writeTaskMirror(withPlan)
+    notifyTaskStoreChanged()
+    return { ok: true, task: taskView(withPlan) }
   }
 
   const session: TaskSessionRef = {
@@ -1418,14 +1750,20 @@ export function linkTaskSession(id: unknown, input: TaskSessionLinkInput): TaskM
     purpose,
     ...(personaId ? { personaId } : {}),
   }
-  const next = appendEvent({
-    ...current,
-    sessions: [...current.sessions, session],
-  }, 'session_started', purpose)
+  // A newly linked conversation is a new turn on this task. Its plan (arrived
+  // while the session was still unknown) becomes the snapshot; without one the
+  // previous turn's snapshot is dropped, so a planless follow-up never leaves
+  // the old progress line behind.
+  const pendingPlan = dropPendingPlan(sessionId)
+  const base: TaskRecord = { ...current, sessions: [...current.sessions, session] }
+  if (pendingPlan) base.progress = pendingPlan
+  else delete base.progress
+  const next = appendEvent(base, 'session_started', purpose)
 
   replaceTask(store, next)
   if (!writeTaskStore(store)) return failure('write_failed', 'The task could not be saved')
   writeTaskMirror(next)
+  if (pendingPlan) notifyTaskStoreChanged()
   return { ok: true, task: taskView(next) }
 }
 

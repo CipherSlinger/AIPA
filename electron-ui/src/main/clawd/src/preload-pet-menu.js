@@ -326,6 +326,15 @@ contextBridge.exposeInMainWorld("memoryPanelAPI", {
     ipcRenderer.send("pet-menu-action", "open-aipa");
     return true;
   },
+  // Standing intents are reminders, not files. This read-only host may show the
+  // list; creation and deletion stay on the surface that owns the write bridge.
+  intents: {
+    list: () => ipcRenderer.invoke("intents:list").then(function (rows) {
+      return Array.isArray(rows) ? rows : [];
+    }).catch(function () {
+      return [];
+    }),
+  },
 });
 
 // Contract AA, third page: Archive. `session:list` already carries every

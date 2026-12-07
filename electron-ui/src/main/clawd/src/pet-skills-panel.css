@@ -438,6 +438,24 @@
   border-color: var(--error);
   animation: slotShake 260ms ease-in-out;
 }
+/* An equipped skill that can no longer run stays in its slot, but the slot is
+   drawn as a locked, dashed outline instead of a rarity-lit one. */
+.slot.is-locked,
+.slot[data-locked="true"] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--error) 52%, var(--hairline));
+  background:
+    repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--error) 7%, transparent) 5px 6px),
+    var(--row-bg);
+  box-shadow: none;
+}
+.slot.is-locked:hover,
+.slot.is-locked:focus-visible {
+  border-color: var(--error);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--error) 30%, transparent);
+}
+.slot.is-locked .slot-mark { opacity: 0.55; filter: none; }
+.slot.is-locked .slot-meta { color: var(--error); }
 .slot.is-sealing::after {
   content: "";
   position: absolute;
@@ -556,6 +574,13 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.stat-note {
+  margin-top: 3px;
+  font-size: 8px;
+  line-height: 12px;
+  overflow-wrap: anywhere;
+}
+.stat-note.is-locked { color: var(--error); }
 .stat-meta {
   display: flex;
   flex-wrap: wrap;
@@ -711,6 +736,21 @@
   cursor: default;
 }
 .card.is-legacy:hover { border-color: var(--hairline); box-shadow: none; }
+/* Unavailable: dimmed, lock-tagged and visibly not equippable, while the
+   requires line and the stat panel explain exactly what is missing. */
+.card.is-locked {
+  opacity: 0.58;
+  border-left-style: dashed;
+  cursor: default;
+}
+.card.is-locked:hover,
+.card.is-locked:focus-visible {
+  border-color: color-mix(in srgb, var(--error) 55%, var(--hairline));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--error) 16%, transparent);
+}
+.card.is-locked:active { transform: none; }
+.card.is-locked .card-name { color: var(--muted); }
+.card.is-locked .card-mark { color: var(--muted); filter: none; opacity: 0.8; }
 .card.is-dragging { opacity: 0.42; transform: scale(0.98); }
 .card-mark {
   position: relative;
@@ -760,6 +800,10 @@
   color: var(--error);
   border-color: color-mix(in srgb, var(--error) 46%, transparent);
 }
+.card-tag.is-lock-tag {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 46%, transparent);
+}
 .card-desc {
   display: block;
   min-width: 0;
@@ -770,6 +814,18 @@
   letter-spacing: 0.02em;
   color: var(--muted);
 }
+.card-requires,
+.card-install {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 7px;
+  letter-spacing: 0.03em;
+}
+.card-requires { color: var(--error); }
+.card-install { color: var(--muted); opacity: 0.9; }
 .card-meta {
   margin-top: 1px;
   font-size: 6.5px;

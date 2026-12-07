@@ -33,12 +33,42 @@
       <span class="spacer"></span>
       <span class="scope" id="scope"></span>
     </header>
+    <div class="head-note" id="headNote" hidden></div>
     <div class="tools" id="tools">
       <div class="filter" id="filter" role="search">
         <span class="filter-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.4" cy="10.4" r="6.4"/><path d="m15.4 15.4 5.1 5.1"/></svg></span>
         <input class="filter-input" id="searchInput" type="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Search memory" placeholder="Search memory" title="Search memory" />
         <button class="filter-clear" id="searchClear" type="button" aria-label="Clear search" title="Clear search">×</button>
         <span class="filter-hint" aria-hidden="true">/</span>
+      </div>
+    </div>
+    <div class="intents" id="intentsPanel" hidden>
+      <div class="intents-head">
+        <span class="intents-title" id="intentsTitle"></span>
+        <span class="intents-count" id="intentsCount" data-zero="true" aria-live="polite">0</span>
+        <span class="spacer"></span>
+        <button class="ghost intent-add" id="intentAddBtn" type="button"></button>
+      </div>
+      <div class="intents-list" id="intentsList"></div>
+      <div class="intents-empty" id="intentsEmpty" hidden></div>
+      <div class="intents-form" id="intentForm" hidden>
+        <label class="field">
+          <span class="field-label" id="intentTextLabel"></span>
+          <input class="field-input" id="intentTextInput" type="text" maxlength="300" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="field">
+          <span class="field-label" id="intentKeywordsLabel"></span>
+          <input class="field-input" id="intentKeywordsInput" type="text" maxlength="400" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="field">
+          <span class="field-label" id="intentExpiryLabel"></span>
+          <input class="field-input" id="intentExpiryInput" type="date" />
+        </label>
+        <div class="intents-form-actions">
+          <button class="act" id="intentCancelBtn" type="button"></button>
+          <button class="act is-primary" id="intentCreateBtn" type="button"></button>
+        </div>
+        <span class="save-status" id="intentStatus"></span>
       </div>
     </div>
     <div class="body" id="body">
@@ -140,6 +170,39 @@
       projectRequired: "Choose a project with a memory folder.",
       noProjectFolder: "No project folder",
       nameFromFile: "name: {name}",
+      intentNote: "Reminders fire when the topic comes up in a chat — not on a schedule.",
+      intentsTitle: "REMIND ME WHEN…",
+      intentEmpty: "No reminders yet.",
+      intentAdd: "Add",
+      intentTextLabel: "Reminder",
+      intentTextPlaceholder: "e.g. Confirm the rollback owner",
+      intentKeywordsLabel: "Keywords (comma-separated)",
+      intentKeywordsPlaceholder: "release candidate, rollback",
+      intentExpiryLabel: "Expires (optional)",
+      intentCreate: "Create",
+      intentCancel: "Cancel",
+      intentDelete: "Delete reminder",
+      intentFires: "{n}/{max} fires",
+      intentCooldown: "every {value}",
+      intentExpiry: "until {date}",
+      intentExpired: "expired",
+      intentDone: "done",
+      intentDeleteTitle: "Delete this reminder?",
+      intentDeleteBody: "“{text}” will stop firing. This cannot be undone.",
+      intentDeleteConfirm: "Delete reminder",
+      intentInvalid: "Add a reminder and at least one keyword.",
+      intentTextTooLong: "A reminder is limited to 300 characters.",
+      intentKeywordsTooLong: "Up to 8 keywords, each at most 40 characters.",
+      intentTooMany: "The store already holds 50 reminders.",
+      intentInvalidExpiry: "Choose a future expiry within one year.",
+      intentSaveFailed: "Could not save the reminder.",
+      intentDeleteFailed: "Could not delete the reminder.",
+      intentCreated: "Reminder created",
+      intentDeleted: "Reminder deleted",
+      intentCooldownNone: "no cooldown",
+      intentCooldownDays: "{n}d",
+      intentCooldownHours: "{n}h",
+      intentCooldownMinutes: "{n}m",
     },
     zh: {
       eyebrow: "记忆",
@@ -226,6 +289,39 @@
       projectRequired: "请选择一个拥有记忆文件夹的项目。",
       noProjectFolder: "没有项目文件夹",
       nameFromFile: "名称：{name}",
+      intentNote: "提醒会在对话中出现相关话题时触发，不会按时间表触发。",
+      intentsTitle: "当…时提醒我",
+      intentEmpty: "还没有提醒。",
+      intentAdd: "添加",
+      intentTextLabel: "提醒内容",
+      intentTextPlaceholder: "例如：确认回滚负责人",
+      intentKeywordsLabel: "关键词（用逗号分隔）",
+      intentKeywordsPlaceholder: "发布候选版本, 回滚",
+      intentExpiryLabel: "到期时间（可选）",
+      intentCreate: "创建",
+      intentCancel: "取消",
+      intentDelete: "删除提醒",
+      intentFires: "已触发 {n}/{max} 次",
+      intentCooldown: "每 {value}",
+      intentExpiry: "至 {date}",
+      intentExpired: "已过期",
+      intentDone: "已完成",
+      intentDeleteTitle: "删除这个提醒？",
+      intentDeleteBody: "“{text}”将不再触发，无法恢复。",
+      intentDeleteConfirm: "删除提醒",
+      intentInvalid: "请填写提醒内容并至少添加一个关键词。",
+      intentTextTooLong: "提醒内容最多 300 个字符。",
+      intentKeywordsTooLong: "最多 8 个关键词，每个不超过 40 个字符。",
+      intentTooMany: "最多只能保存 50 个提醒。",
+      intentInvalidExpiry: "请选择一个一年内的未来到期时间。",
+      intentSaveFailed: "无法保存提醒。",
+      intentDeleteFailed: "无法删除提醒。",
+      intentCreated: "提醒已创建",
+      intentDeleted: "提醒已删除",
+      intentCooldownNone: "无冷却",
+      intentCooldownDays: "{n}天",
+      intentCooldownHours: "{n}小时",
+      intentCooldownMinutes: "{n}分钟",
     },
     ko: {
       eyebrow: "기억",
@@ -312,6 +408,39 @@
       projectRequired: "기억 폴더가 있는 프로젝트를 선택하세요.",
       noProjectFolder: "프로젝트 폴더 없음",
       nameFromFile: "이름: {name}",
+      intentNote: "알림은 대화에서 관련 주제가 나올 때 발생하며, 일정에 따라 발생하지 않습니다.",
+      intentsTitle: "이럴 때 알려줘…",
+      intentEmpty: "아직 알림이 없습니다.",
+      intentAdd: "추가",
+      intentTextLabel: "알림 내용",
+      intentTextPlaceholder: "예: 롤백 담당자 확인",
+      intentKeywordsLabel: "키워드(쉼표로 구분)",
+      intentKeywordsPlaceholder: "출시 후보, 롤백",
+      intentExpiryLabel: "만료일(선택)",
+      intentCreate: "만들기",
+      intentCancel: "취소",
+      intentDelete: "알림 삭제",
+      intentFires: "{n}/{max}회 발생",
+      intentCooldown: "{value}마다",
+      intentExpiry: "{date}까지",
+      intentExpired: "만료됨",
+      intentDone: "완료",
+      intentDeleteTitle: "이 알림을 삭제할까요?",
+      intentDeleteBody: "“{text}” 알림이 더 이상 발생하지 않습니다. 되돌릴 수 없습니다.",
+      intentDeleteConfirm: "알림 삭제",
+      intentInvalid: "알림 내용과 키워드를 하나 이상 입력하세요.",
+      intentTextTooLong: "알림 내용은 300자까지 가능합니다.",
+      intentKeywordsTooLong: "키워드는 최대 8개, 각 40자까지 가능합니다.",
+      intentTooMany: "알림은 최대 50개까지 저장할 수 있습니다.",
+      intentInvalidExpiry: "1년 이내의 미래 만료일을 선택하세요.",
+      intentSaveFailed: "알림을 저장하지 못했습니다.",
+      intentDeleteFailed: "알림을 삭제하지 못했습니다.",
+      intentCreated: "알림이 생성되었습니다",
+      intentDeleted: "알림이 삭제되었습니다",
+      intentCooldownNone: "쿨다운 없음",
+      intentCooldownDays: "{n}일",
+      intentCooldownHours: "{n}시간",
+      intentCooldownMinutes: "{n}분",
     },
   };
 
@@ -328,12 +457,35 @@
     var api = window.memoryPanelAPI || null;
     var editable = !!(api && typeof api.create === "function" &&
       typeof api.write === "function" && typeof api.remove === "function");
+    // Standing intents ride on the same bridge object but are independent of
+    // file editing: a read-only host may list them, while create/delete are
+    // offered only where the surface can write.
+    var intentsApi = api && api.intents && typeof api.intents.list === "function" ? api.intents : null;
+    var intentsEditable = !!(intentsApi &&
+      typeof intentsApi.create === "function" && typeof intentsApi.remove === "function");
 
     var panel = sh.getElementById("panel");
     var eyebrowEl = sh.getElementById("eyebrow");
     var countEl = sh.getElementById("count");
     var scopeEl = sh.getElementById("scope");
+    var headNoteEl = sh.getElementById("headNote");
     var toolsEl = sh.getElementById("tools");
+    var intentsPanel = sh.getElementById("intentsPanel");
+    var intentsTitleEl = sh.getElementById("intentsTitle");
+    var intentsCountEl = sh.getElementById("intentsCount");
+    var intentsListEl = sh.getElementById("intentsList");
+    var intentsEmptyEl = sh.getElementById("intentsEmpty");
+    var intentAddBtn = sh.getElementById("intentAddBtn");
+    var intentFormEl = sh.getElementById("intentForm");
+    var intentTextLabelEl = sh.getElementById("intentTextLabel");
+    var intentTextInput = sh.getElementById("intentTextInput");
+    var intentKeywordsLabelEl = sh.getElementById("intentKeywordsLabel");
+    var intentKeywordsInput = sh.getElementById("intentKeywordsInput");
+    var intentExpiryLabelEl = sh.getElementById("intentExpiryLabel");
+    var intentExpiryInput = sh.getElementById("intentExpiryInput");
+    var intentCreateBtn = sh.getElementById("intentCreateBtn");
+    var intentCancelBtn = sh.getElementById("intentCancelBtn");
+    var intentStatusEl = sh.getElementById("intentStatus");
     var filterEl = sh.getElementById("filter");
     var searchInput = sh.getElementById("searchInput");
     var searchClear = sh.getElementById("searchClear");
@@ -368,6 +520,16 @@
         saving: false,
       },
       notice: null,
+      intents: [],
+      intentFormOpen: false,
+      intentDraft: {
+        text: "",
+        keywords: "",
+        expiry: "",
+        error: "",
+        inflight: false,
+      },
+      intentSaveTimer: null,
       loadToken: 0,
       booted: false,
       closing: false,
@@ -452,6 +614,29 @@
           return a.name.localeCompare(b.name);
         });
     }
+    function normalizeIntent(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      if (typeof raw.id !== "string" || !raw.id) return null;
+      if (typeof raw.text !== "string" || !raw.text) return null;
+      var keywords = asArray(raw.keywords).filter(function (keyword) {
+        return typeof keyword === "string" && keyword.length > 0;
+      });
+      return {
+        id: raw.id,
+        text: raw.text,
+        keywords: keywords,
+        cooldownMs: typeof raw.cooldownMs === "number" && isFinite(raw.cooldownMs) ? raw.cooldownMs : 0,
+        maxFires: typeof raw.maxFires === "number" && isFinite(raw.maxFires) ? raw.maxFires : 3,
+        expiresAt: typeof raw.expiresAt === "number" && isFinite(raw.expiresAt) ? raw.expiresAt : 0,
+        lastFiredAt: typeof raw.lastFiredAt === "number" && isFinite(raw.lastFiredAt) ? raw.lastFiredAt : null,
+        fires: typeof raw.fires === "number" && isFinite(raw.fires) ? raw.fires : 0,
+        createdAt: typeof raw.createdAt === "number" && isFinite(raw.createdAt) ? raw.createdAt : 0,
+      };
+    }
+    function adoptIntents(rows) {
+      state.intents = asArray(rows).map(normalizeIntent).filter(function (intent) { return intent !== null; })
+        .sort(function (a, b) { return b.createdAt - a.createdAt; });
+    }
     function fileByPath(filePath) {
       for (var i = 0; i < state.files.length; i++) {
         if (state.files[i].filePath === filePath) return state.files[i];
@@ -474,6 +659,33 @@
       var date = new Date(ms);
       return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate()) +
         " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes());
+    }
+    function formatDate(ms) {
+      if (!ms) return "—";
+      var date = new Date(ms);
+      return date.getFullYear() + "-" + pad2(date.getMonth() + 1) + "-" + pad2(date.getDate());
+    }
+    function formatDateInput(ms) {
+      if (!ms) return "";
+      return formatDate(ms);
+    }
+    function expiryValueToMs(value) {
+      var text = asText(value).trim();
+      var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+      if (!match) return undefined;
+      var date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59, 999);
+      var ms = date.getTime();
+      return isFinite(ms) ? ms : undefined;
+    }
+    function formatCooldown(ms) {
+      var value = typeof ms === "number" && isFinite(ms) && ms > 0 ? ms : 0;
+      if (value <= 0) return t().intentCooldownNone;
+      var day = 24 * 60 * 60 * 1000;
+      var hour = 60 * 60 * 1000;
+      var minute = 60 * 1000;
+      if (value >= day) return fmt(t().intentCooldownDays, { n: Math.round(value / day) });
+      if (value >= hour) return fmt(t().intentCooldownHours, { n: Math.round(value / hour) });
+      return fmt(t().intentCooldownMinutes, { n: Math.max(1, Math.round(value / minute)) });
     }
     function formatBytes(size) {
       var n = typeof size === "number" && isFinite(size) && size >= 0 ? size : 0;
@@ -504,6 +716,15 @@
       if (code === "too_large") return t().tooLarge;
       if (code === "write_failed") return t().writeFailed;
       return t().saveFailed;
+    }
+    function intentErrorText(code) {
+      if (code === "text_too_long") return t().intentTextTooLong;
+      if (code === "invalid_keywords") return t().intentKeywordsTooLong;
+      if (code === "too_many") return t().intentTooMany;
+      if (code === "invalid_expiry") return t().intentInvalidExpiry;
+      if (code === "invalid_text" || code === "invalid_request") return t().intentInvalid;
+      if (code === "not_found" || code === "invalid_id") return t().intentDeleteFailed;
+      return t().intentSaveFailed;
     }
 
     // ── Frontmatter ──────────────────────────────────────────────────────────
@@ -656,6 +877,11 @@
       filterEl.classList.toggle("has-query", state.query.length > 0);
       if (searchInput.value !== state.query) searchInput.value = state.query;
       toolsEl.hidden = state.view === "editor";
+      // The note is the page's one explanation of what an intent is: it fires
+      // on a topic, not on a clock. It belongs to the list view, where the
+      // reminder section and the file list share the page.
+      headNoteEl.textContent = copy.intentNote;
+      headNoteEl.hidden = !intentsApi || state.view !== "list";
       // The surface's preload can write, so New is the real action there. An
       // older menu bridge only reads; the same button becomes the one honest
       // hand-off, and only in that host.
@@ -716,11 +942,217 @@
       return btn;
     }
 
+    // ── Standing intents ─────────────────────────────────────────────────────
+    function makeIntentRow(intent) {
+      var copy = t();
+      var row = div("intent-row");
+      var top = div("intent-row-top");
+      top.appendChild(span("intent-text", intent.text));
+      if (intentsEditable) {
+        var remove = button("intent-del", "×", function () { confirmIntentDelete(intent); });
+        remove.setAttribute("aria-label", copy.intentDelete);
+        remove.title = copy.intentDelete;
+        top.appendChild(remove);
+      }
+      row.appendChild(top);
+
+      if (intent.keywords.length) {
+        var chips = div("chips");
+        for (var k = 0; k < intent.keywords.length; k++) {
+          chips.appendChild(span("chip", intent.keywords[k]));
+        }
+        row.appendChild(chips);
+      }
+
+      var meta = div("intent-meta");
+      meta.appendChild(span("", fmt(copy.intentFires, { n: intent.fires, max: intent.maxFires })));
+      appendSep(meta);
+      meta.appendChild(span("", fmt(copy.intentCooldown, { value: formatCooldown(intent.cooldownMs) })));
+      appendSep(meta);
+      if (intent.expiresAt && Date.now() >= intent.expiresAt) {
+        meta.appendChild(span("is-state", copy.intentExpired));
+      } else if (intent.fires >= intent.maxFires) {
+        meta.appendChild(span("is-state", copy.intentDone));
+      } else {
+        meta.appendChild(span("", fmt(copy.intentExpiry, { date: formatDate(intent.expiresAt) })));
+      }
+      row.appendChild(meta);
+      return row;
+    }
+
+    function paintIntentStatus() {
+      if (!intentStatusEl) return;
+      var copy = t();
+      var message = state.intentDraft.error || (state.intentDraft.inflight ? copy.saving : "");
+      intentStatusEl.textContent = message;
+      intentStatusEl.classList.toggle("is-error", !!state.intentDraft.error);
+      intentStatusEl.classList.toggle("is-ok", false);
+    }
+
+    function paintIntentForm() {
+      var copy = t();
+      var draft = state.intentDraft;
+      intentTextLabelEl.textContent = copy.intentTextLabel;
+      intentKeywordsLabelEl.textContent = copy.intentKeywordsLabel;
+      intentExpiryLabelEl.textContent = copy.intentExpiryLabel;
+      intentTextInput.placeholder = copy.intentTextPlaceholder;
+      intentKeywordsInput.placeholder = copy.intentKeywordsPlaceholder;
+      if (intentTextInput.value !== draft.text) intentTextInput.value = draft.text;
+      if (intentKeywordsInput.value !== draft.keywords) intentKeywordsInput.value = draft.keywords;
+      if (intentExpiryInput.value !== draft.expiry) intentExpiryInput.value = draft.expiry;
+      intentExpiryInput.min = formatDate(Date.now());
+      intentCreateBtn.textContent = copy.intentCreate;
+      intentCancelBtn.textContent = copy.intentCancel;
+      intentCreateBtn.disabled = draft.inflight;
+      intentCancelBtn.disabled = draft.inflight;
+      paintIntentStatus();
+    }
+
+    function paintIntents() {
+      if (!intentsApi) {
+        intentsPanel.hidden = true;
+        return;
+      }
+      var copy = t();
+      intentsPanel.hidden = false;
+      intentsTitleEl.textContent = copy.intentsTitle;
+      intentsCountEl.textContent = String(state.intents.length);
+      intentsCountEl.setAttribute("data-zero", state.intents.length === 0 ? "true" : "false");
+      intentsListEl.textContent = "";
+      for (var i = 0; i < state.intents.length; i++) {
+        intentsListEl.appendChild(makeIntentRow(state.intents[i]));
+      }
+      intentsEmptyEl.textContent = copy.intentEmpty;
+      intentsEmptyEl.hidden = state.intents.length > 0;
+      intentAddBtn.textContent = copy.intentAdd;
+      intentAddBtn.hidden = !intentsEditable || state.intentFormOpen;
+      intentFormEl.hidden = !(intentsEditable && state.intentFormOpen);
+      if (!intentFormEl.hidden) paintIntentForm();
+    }
+
+    function resetIntentDraft() {
+      state.intentDraft = { text: "", keywords: "", expiry: "", error: "", inflight: false };
+    }
+
+    function openIntentForm() {
+      if (!intentsEditable) return;
+      state.intentFormOpen = true;
+      resetIntentDraft();
+      paintIntents();
+      reportHeight();
+      state.focusRequest = { selector: "#intentTextInput" };
+      applyFocus();
+    }
+
+    function closeIntentForm() {
+      if (!state.intentFormOpen) return;
+      state.intentFormOpen = false;
+      resetIntentDraft();
+      paintIntents();
+      reportHeight();
+      state.focusRequest = { selector: "#intentAddBtn" };
+      applyFocus();
+    }
+
+    function keywordsFromInput(value) {
+      return asText(value).split(/[,，]/).map(function (part) { return part.trim(); })
+        .filter(function (part) { return part.length > 0; });
+    }
+
+    function submitIntent() {
+      if (!intentsEditable || state.intentDraft.inflight) return;
+      var copy = t();
+      var draft = state.intentDraft;
+      var text = asText(draft.text).replace(/\s+/g, " ").trim();
+      var keywords = keywordsFromInput(draft.keywords);
+
+      if (!text || keywords.length === 0) {
+        draft.error = copy.intentInvalid;
+        paintIntentStatus();
+        return;
+      }
+      if (text.length > 300) {
+        draft.error = copy.intentTextTooLong;
+        paintIntentStatus();
+        return;
+      }
+      if (keywords.length > 8 || keywords.some(function (keyword) { return keyword.length > 40; })) {
+        draft.error = copy.intentKeywordsTooLong;
+        paintIntentStatus();
+        return;
+      }
+      var now = Date.now();
+      var expiresAt = expiryValueToMs(draft.expiry);
+      if (draft.expiry && (expiresAt === undefined || expiresAt <= now || expiresAt > now + 365 * 24 * 60 * 60 * 1000)) {
+        draft.error = copy.intentInvalidExpiry;
+        paintIntentStatus();
+        return;
+      }
+
+      draft.error = "";
+      draft.inflight = true;
+      paintIntentStatus();
+      var payload = { text: text, keywords: keywords };
+      if (expiresAt !== undefined) payload.expiresAt = expiresAt;
+      Promise.resolve(intentsApi.create(payload)).then(function (result) {
+        if (state.closing) return;
+        state.intentDraft.inflight = false;
+        if (result && result.ok === true && result.intent) {
+          var created = normalizeIntent(result.intent);
+          if (created) state.intents.unshift(created);
+          state.intentFormOpen = false;
+          resetIntentDraft();
+          setNotice(copy.intentCreated, false);
+          paintIntents();
+          reportHeight();
+          state.focusRequest = { selector: "#intentAddBtn" };
+          applyFocus();
+          return;
+        }
+        state.intentDraft.error = intentErrorText(result && result.code);
+        paintIntentStatus();
+      }).catch(function () {
+        if (state.closing) return;
+        state.intentDraft.inflight = false;
+        state.intentDraft.error = copy.intentSaveFailed;
+        paintIntentStatus();
+      });
+    }
+
+    function confirmIntentDelete(intent) {
+      openDialog({
+        title: t().intentDeleteTitle,
+        body: fmt(t().intentDeleteBody, { text: intent.text }),
+        confirm: t().intentDeleteConfirm,
+        cancel: t().cancel,
+        danger: true,
+        onConfirm: function () { deleteIntent(intent); },
+      });
+    }
+
+    function deleteIntent(intent) {
+      if (!intentsEditable) return;
+      Promise.resolve(intentsApi.remove(intent.id)).then(function (result) {
+        if (state.closing) return;
+        if (result && result.ok === true) {
+          state.intents = state.intents.filter(function (row) { return row.id !== intent.id; });
+          setNotice(t().intentDeleted, false);
+          paintIntents();
+          reportHeight();
+          return;
+        }
+        setNotice(t().intentDeleteFailed, true);
+      }).catch(function () {
+        if (!state.closing) setNotice(t().intentDeleteFailed, true);
+      });
+    }
+
     function hideAllViews() {
       listEl.hidden = true;
       emptyEl.hidden = true;
       detailEl.hidden = true;
       editorEl.hidden = true;
+      intentsPanel.hidden = true;
       listEl.textContent = "";
       emptyEl.textContent = "";
       detailEl.textContent = "";
@@ -731,6 +1163,7 @@
       hideAllViews();
       listEl.hidden = false;
       paintChrome(visibleFiles());
+      paintIntents();
       var files = visibleFiles();
       if (!files.length) {
         listEl.hidden = true;
@@ -1690,22 +2123,31 @@
     }
 
     // ── Loading ──────────────────────────────────────────────────────────────
+    function loadIntents() {
+      if (!intentsApi) return Promise.resolve([]);
+      return Promise.resolve(intentsApi.list()).then(function (rows) {
+        return asArray(rows);
+      }).catch(function () {
+        // The file list must still paint when the reminder read fails.
+        return [];
+      });
+    }
+
     function reload(callback) {
-      if (state.closing || !api || typeof api.load !== "function") {
-        adopt([]);
-        render();
-        if (typeof callback === "function") callback();
-        return;
-      }
       var token = ++state.loadToken;
-      Promise.resolve(api.load()).then(function (files) {
+      var filesPromise = api && typeof api.load === "function"
+        ? Promise.resolve(api.load()).catch(function () { return []; })
+        : Promise.resolve([]);
+      Promise.all([filesPromise, loadIntents()]).then(function (results) {
         if (state.closing || token !== state.loadToken) return;
-        adopt(files);
+        adopt(results[0]);
+        adoptIntents(results[1]);
         render();
         if (typeof callback === "function") callback();
       }).catch(function () {
         if (state.closing || token !== state.loadToken) return;
         adopt([]);
+        adoptIntents([]);
         render();
         if (typeof callback === "function") callback();
       });
@@ -1758,7 +2200,11 @@
         var hiddenByScroll = scroller
           ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
           : 0;
-        hostOptions.reportHeight(Math.ceil(rect.height + hiddenByScroll));
+        // A fixed section (the reminder list) can squeeze the body below its
+        // floor on a short window. The panel is height:100%, so that overflow
+        // is not in `rect`; report it too or the footer covers the empty hint.
+        var overflow = Math.max(0, panel.scrollHeight - panel.clientHeight);
+        hostOptions.reportHeight(Math.ceil(rect.height + hiddenByScroll + overflow));
       });
     }
 
@@ -1785,7 +2231,49 @@
       if (!editable) return;
       openCreate();
     });
+
+    // ── Standing-intent events ───────────────────────────────────────────────
+    intentAddBtn.addEventListener("click", function (event) {
+      event.preventDefault();
+      openIntentForm();
+    });
+    intentCancelBtn.addEventListener("click", function (event) {
+      event.preventDefault();
+      closeIntentForm();
+    });
+    intentCreateBtn.addEventListener("click", function (event) {
+      event.preventDefault();
+      submitIntent();
+    });
+    intentTextInput.addEventListener("input", function () {
+      state.intentDraft.text = intentTextInput.value;
+      state.intentDraft.error = "";
+      paintIntentStatus();
+    });
+    intentKeywordsInput.addEventListener("input", function () {
+      state.intentDraft.keywords = intentKeywordsInput.value;
+      state.intentDraft.error = "";
+      paintIntentStatus();
+    });
+    intentExpiryInput.addEventListener("change", function () {
+      state.intentDraft.expiry = intentExpiryInput.value;
+      state.intentDraft.error = "";
+      paintIntentStatus();
+    });
+    function intentEnterSubmits(input) {
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.isComposing) {
+          event.preventDefault();
+          event.stopPropagation();
+          submitIntent();
+        }
+      });
+    }
+    intentEnterSubmits(intentTextInput);
+    intentEnterSubmits(intentKeywordsInput);
+
     listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
+    intentsListEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     editorEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     dialogLayer.addEventListener("click", function (event) {
@@ -1832,6 +2320,13 @@
       // consults the editable target; in a field those are text.
       if (isEditable(event.target) && (event.key === "Backspace" || event.key === "0")) {
         event.stopPropagation();
+        return;
+      }
+
+      if (event.key === "Escape" && state.view === "list" && state.intentFormOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeIntentForm();
         return;
       }
 

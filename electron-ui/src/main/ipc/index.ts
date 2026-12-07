@@ -40,6 +40,7 @@ import { registerAutomationHandlers } from './automation-handlers'
 import { registerTaskHandlers } from './task-handlers'
 import { registerUsageHandlers } from './usage-handlers'
 import { registerOrgHandlers } from './org-handlers'
+import { registerStandingIntentHandlers } from './standing-intents-handlers'
 import { broadcastToPetSurfaces } from './pet-surface-push'
 
 export { INTERNAL_BRIDGE_PREFIX } from './register/cli/send-message'
@@ -160,6 +161,10 @@ export function registerAllHandlers(
     // The org chart document (departments, active node, manual filings) lives
     // in userData now; these are its only IPC channels.
     registerOrgHandlers()
+    // Event-conditioned reminders. Deliberately separate from the automation
+    // scheduler: these fire when a topic appears in an interactive turn, not
+    // when a clock time arrives.
+    registerStandingIntentHandlers()
 
     // Background memory consolidation ("dream"). Created even while the
     // preference is off: the console must be able to show its state and turn

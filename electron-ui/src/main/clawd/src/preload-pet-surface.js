@@ -435,6 +435,13 @@ var MEMORY_PANEL_MAX_DESC = 500;
 var MEMORY_PANEL_MAX_BODY = 256 * 1024;
 var MEMORY_PANEL_TYPES = ["user", "feedback", "project", "reference"];
 var MEMORY_PANEL_SHA = /^[a-f0-9]{64}$/;
+var INTENTS_PANEL_MAX_TEXT = 300;
+var INTENTS_PANEL_MAX_KEYWORDS = 8;
+var INTENTS_PANEL_MAX_KEYWORD = 40;
+
+function intentsPanelInvalid(code) {
+  return Promise.resolve({ ok: false, code: code || "invalid_request" });
+}
 
 function memoryPanelInvalid(code) {
   return Promise.resolve({ ok: false, code: code || "invalid_request", message: "Invalid memory request" });
@@ -573,6 +580,70 @@ contextBridge.exposeInMainWorld("memoryPanelAPI", {
     return ipcRenderer.invoke("memory:delete", { filePath: target }).catch(function () {
       return { success: false, error: "Could not delete the memory file" };
     });
+  },
+  // Event-conditioned reminders. They are not memory files and never travel
+  // through `memory:write`; the four bounds below are the same ones main
+  // enforces. Main stays the authority — this is the second gate an injected
+  // page cannot skip.
+  intents: {
+    list: () => ipcRenderer.invoke("intents:list").then(function (rows) {
+      return Array.isArray(rows) ? rows : [];
+    }).catch(function () {
+      return [];
+    }),
+    create: (input) => {
+      var raw = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+      if (typeof raw.text !== "string") return intentsPanelInvalid("invalid_text");
+      var text = raw.text.replace(/\s+/g, " ").trim();
+      if (!text || text.length > INTENTS_PANEL_MAX_TEXT) return intentsPanelInvalid("invalid_text");
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) {
+        return intentsPanelInvalid("invalid_text");
+      }
+      if (!Array.isArray(raw.keywords) || raw.keywords.length < 1 ||
+          raw.keywords.length > INTENTS_PANEL_MAX_KEYWORDS) {
+        return intentsPanelInvalid("invalid_keywords");
+      }
+      var keywords = [];
+      for (var i = 0; i < raw.keywords.length; i++) {
+        if (typeof raw.keywords[i] !== "string") return intentsPanelInvalid("invalid_keywords");
+        var keyword = raw.keywords[i].replace(/\s+/g, " ").trim();
+        if (!keyword || keyword.length > INTENTS_PANEL_MAX_KEYWORD) {
+          return intentsPanelInvalid("invalid_keywords");
+        }
+        keywords.push(keyword);
+      }
+      var payload = { text: text, keywords: keywords };
+      if (raw.expiresAt !== undefined && raw.expiresAt !== null) {
+        if (typeof raw.expiresAt !== "number" || !isFinite(raw.expiresAt)) {
+          return intentsPanelInvalid("invalid_expiry");
+        }
+        payload.expiresAt = raw.expiresAt;
+      }
+      if (raw.cooldownMs !== undefined && raw.cooldownMs !== null) {
+        if (typeof raw.cooldownMs !== "number" || !isFinite(raw.cooldownMs) || raw.cooldownMs < 0) {
+          return intentsPanelInvalid("invalid_cooldown");
+        }
+        payload.cooldownMs = raw.cooldownMs;
+      }
+      if (raw.maxFires !== undefined && raw.maxFires !== null) {
+        if (typeof raw.maxFires !== "number" || !isFinite(raw.maxFires) || raw.maxFires < 1) {
+          return intentsPanelInvalid("invalid_max_fires");
+        }
+        payload.maxFires = raw.maxFires;
+      }
+      return ipcRenderer.invoke("intents:create", payload).catch(function () {
+        return { ok: false, code: "write_failed" };
+      });
+    },
+    remove: (id) => {
+      var target = typeof id === "string" ? id.trim() : "";
+      if (!target || target.length > 120 || /[\u0000-\u001f\u007f]/.test(target)) {
+        return Promise.resolve({ ok: false, code: "invalid_id" });
+      }
+      return ipcRenderer.invoke("intents:delete", { id: target }).catch(function () {
+        return { ok: false, code: "write_failed" };
+      });
+    },
   },
 });
 
@@ -1861,7 +1932,7 @@ function settingsSetApiKey(value) {
 var SETTINGS_FONT_SIZE_MIN = 12;
 var SETTINGS_FONT_SIZE_MAX = 20;
 var SETTINGS_PERMISSION_MODES = [
-  "default", "acceptEdits", "dontAsk", "plan", "bypassPermissions",
+  "default", "acceptEdits", "autoReview", "dontAsk", "plan", "bypassPermissions",
 ];
 // AIPA-side preferences, written through the channel the renderer already uses.
 var SETTINGS_APP_PREF_KEYS = [

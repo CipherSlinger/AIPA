@@ -150,6 +150,7 @@
       open: "Open",
       modeDefault: "Default",
       modeAcceptEdits: "Accept Edits",
+      modeAutoReview: "Auto Review",
       modeDontAsk: "Don't Ask",
       modePlan: "Plan Only",
       modeBypass: "Bypass",
@@ -411,6 +412,7 @@
       open: "打开",
       modeDefault: "默认",
       modeAcceptEdits: "接受编辑",
+      modeAutoReview: "自动复核",
       modeDontAsk: "不再询问",
       modePlan: "仅计划",
       modeBypass: "跳过",
@@ -672,6 +674,7 @@
       open: "열기",
       modeDefault: "기본",
       modeAcceptEdits: "편집 허용",
+      modeAutoReview: "자동 검토",
       modeDontAsk: "묻지 않음",
       modePlan: "계획만",
       modeBypass: "권한 우회",
@@ -880,7 +883,7 @@
   var LANGUAGES = ["en", "zh-CN"];
   // The ids SettingsAdvanced.tsx writes; anything else is shown as missing.
   var PERMISSION_MODES = [
-    "default", "acceptEdits", "dontAsk", "plan", "bypassPermissions",
+    "default", "acceptEdits", "autoReview", "dontAsk", "plan", "bypassPermissions",
   ];
   // `permissions.defaultMode` in the Claude CLI settings file uses the same six
   // ids PermissionsSettingsPanel.tsx offers. Kept apart from the AIPA pref above
@@ -2441,6 +2444,7 @@
       var copy = t();
       if (id === "acceptEdits") return copy.modeAcceptEdits;
       if (id === "autoEdit") return copy.modeAutoEdit;
+      if (id === "autoReview") return copy.modeAutoReview;
       if (id === "dontAsk") return copy.modeDontAsk;
       if (id === "plan") return copy.modePlan;
       if (id === "bypassPermissions") return copy.modeBypass;

@@ -31,6 +31,7 @@ import {
   removeMaterial,
   restoreTask,
   routeTask,
+  setTaskStoreChangeListener,
   updateTask,
   type RouteTaskOptions,
 } from '../tasks/task-store'
@@ -44,6 +45,10 @@ export function registerTaskHandlers(send: Send): void {
   const changed = () => {
     try { send('tasks:changed') } catch (err) { log.warn('tasks:changed broadcast failed:', String(err)) }
   }
+  // Plan snapshots are written by the bridge wiring, not by a `tasks:*`
+  // handler. This is the same broadcaster every mutation above uses, so the
+  // open Tasks panel and the renderer repaint a live progress line in place.
+  setTaskStoreChangeListener(changed)
 
   safeHandle('tasks:list', () => {
     try {

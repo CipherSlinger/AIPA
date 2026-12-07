@@ -74,6 +74,12 @@ export interface ComposeSystemPromptInput {
   /** Pre-assembled, already-budgeted memory block ('' when none). */
   memoryContext: string
   /**
+   * The bounded `<standing_intents>` reminders this prompt triggered ('' when
+   * nothing matched). They follow memory: both are context about the user and
+   * their work, and neither is a capability or a permission.
+   */
+  standingIntents?: string
+  /**
    * Pre-built `<department_handbook>` block for this turn ('' when none).
    * Already wrapped and cut by `buildDeptHandbookTurn`; this function only
    * decides where it sits in the envelope.
@@ -90,10 +96,10 @@ export interface ComposeSystemPromptInput {
 /**
  * Build the system-prompt parts that are prepended to the user message.
  * Order matters: presence, persona/custom prompt, output style, memory,
- * department handbook, appended prompt.
+ * standing-intent reminders, department handbook, appended prompt.
  */
 export function composeSystemPromptParts(input: ComposeSystemPromptInput): string[] {
-  const { prefs, persona, memoryContext, departmentHandbook, cwd, appendSystemPrompt } = input
+  const { prefs, persona, memoryContext, standingIntents, departmentHandbook, cwd, appendSystemPrompt } = input
   const parts: string[] = []
 
   if (prefs.systemPresence !== false) {
@@ -131,6 +137,12 @@ export function composeSystemPromptParts(input: ComposeSystemPromptInput): strin
 
   if (memoryContext.trim()) {
     parts.push(memoryContext.trim())
+  }
+
+  // Event-conditioned reminders follow memory and precede the desk handbook.
+  // The matcher only returns intents whose trigger appeared in this prompt.
+  if (standingIntents?.trim()) {
+    parts.push(standingIntents.trim())
   }
 
   // The desk's standing rules follow the memory block: both are context about

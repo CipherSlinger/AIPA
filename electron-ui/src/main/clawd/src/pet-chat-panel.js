@@ -52,6 +52,19 @@
         </div>
       </div>
     </div>
+    <!-- The engine's live plan. It sits above the composer because it is the
+         work the turn is doing, not a message in the conversation. It is
+         rendered from the live planUpdated event only; the task desk reads
+         the persisted snapshot and is a separate surface. -->
+    <div class="plan-card" id="planCard" hidden>
+      <button class="plan-head" id="planHead" type="button" aria-expanded="true">
+        <span class="plan-eyebrow" id="planEyebrow">PLAN</span>
+        <span class="plan-count" id="planCount"></span>
+        <span class="plan-current" id="planCurrent"></span>
+        <span class="plan-chev" id="planChev" aria-hidden="true">▾</span>
+      </button>
+      <ol class="plan-steps" id="planSteps"></ol>
+    </div>
     <div class="composer" id="composer">
       <div class="composer-field">
         <textarea id="input" rows="2" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
@@ -144,6 +157,14 @@
       turnChanges: "Turn changes",
       diffTruncated: "… diff truncated by the engine",
       freshBusy: "Finish or stop the current turn before starting this task.",
+      // Live plan checklist above the composer. The numeric `2/5` is
+      // locale-neutral; these are the words around it.
+      planLabel: "PLAN",
+      planStepDone: "Done",
+      planStepCurrent: "In progress",
+      planStepPending: "Pending",
+      planShow: "Show the plan",
+      planHide: "Hide the plan",
     },
     zh: {
       eyebrow: "对话",
@@ -219,6 +240,12 @@
       turnChanges: "本轮改动",
       diffTruncated: "… 差异已被引擎截断",
       freshBusy: "请先完成或停止当前这一轮，再开始这个任务。",
+      planLabel: "计划",
+      planStepDone: "已完成",
+      planStepCurrent: "进行中",
+      planStepPending: "待开始",
+      planShow: "展开计划",
+      planHide: "收起计划",
     },
     ko: {
       eyebrow: "대화",
@@ -294,6 +321,12 @@
       turnChanges: "이번 턴 변경",
       diffTruncated: "… 엔진이 변경 내용을 잘랐습니다",
       freshBusy: "이 작업을 시작하려면 현재 턴을 끝내거나 중지하세요.",
+      planLabel: "계획",
+      planStepDone: "완료",
+      planStepCurrent: "진행 중",
+      planStepPending: "대기 중",
+      planShow: "계획 펼치기",
+      planHide: "계획 접기",
     },
   };
 
@@ -337,6 +370,13 @@
     var composerHint = sh.getElementById("composerHint");
     var composerCount = sh.getElementById("composerCount");
     var footNote = sh.getElementById("footNote");
+    var planCard = sh.getElementById("planCard");
+    var planHead = sh.getElementById("planHead");
+    var planEyebrow = sh.getElementById("planEyebrow");
+    var planCount = sh.getElementById("planCount");
+    var planCurrent = sh.getElementById("planCurrent");
+    var planChev = sh.getElementById("planChev");
+    var planStepsEl = sh.getElementById("planSteps");
 
     var state = {
       closing: false,
@@ -379,6 +419,11 @@
       userScrolled: false,
       programmaticScroll: false,
       unsub: null,
+      // The live plan checklist above the composer. It is rendered from the
+      // engine's `planUpdated` event only and is never persisted here; a task
+      // desk reads main's snapshot instead. `collapsed` survives updates
+      // within one turn and resets when a new plan opens.
+      plan: null,
     };
     var observer = null;
 
@@ -1991,7 +2036,109 @@
       // dead button that would write into a finished turn.
       settlePendingAnswers(t().requestEnded);
       pruneEmptyAssistant();
+      // The checklist describes the turn that just ended. Nothing is in
+      // progress any more, so the card goes away with the turn.
+      clearPlan();
       updateComposer();
+    }
+
+    // ── Live plan checklist ────────────────────────────────────────────────────
+    // One card above the composer, updated in place from `planUpdated`, cleared
+    // with the turn. The conversation's own text is not touched: the plan is a
+    // status of the work, not a message.
+    function normalizePlan(payload) {
+      var rows = Array.isArray(payload.plan) ? payload.plan : [];
+      var steps = [];
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (!isObject(row)) continue;
+        var text = typeof row.content === "string"
+          ? row.content
+          : typeof row.step === "string" ? row.step : "";
+        text = text.replace(/\s+/g, " ").trim();
+        if (!text) continue;
+        steps.push({
+          step: text.length > 300 ? text.slice(0, 300) + "…" : text,
+          status: row.status === "completed" ? "completed"
+            : row.status === "in_progress" ? "in_progress" : "pending",
+        });
+        if (steps.length >= 20) break;
+      }
+      if (!steps.length) return null;
+      return {
+        steps: steps,
+        explanation: typeof payload.explanation === "string" ? payload.explanation : "",
+      };
+    }
+    function planSummary(plan) {
+      var done = 0;
+      var current = "";
+      for (var i = 0; i < plan.steps.length; i++) {
+        var step = plan.steps[i];
+        if (step.status === "completed") done++;
+        else if (!current && step.status === "in_progress") current = step.step;
+      }
+      if (!current) {
+        for (var j = 0; j < plan.steps.length; j++) {
+          if (plan.steps[j].status !== "completed") { current = plan.steps[j].step; break; }
+        }
+      }
+      return { done: done, total: plan.steps.length, current: current };
+    }
+    function clearPlan() {
+      if (!state.plan && planCard.hidden) return;
+      state.plan = null;
+      planCard.hidden = true;
+      planStepsEl.textContent = "";
+      reportHeight();
+    }
+    function renderPlan() {
+      var plan = state.plan;
+      if (!plan) {
+        planCard.hidden = true;
+        return;
+      }
+      var copy = t();
+      var summary = planSummary(plan);
+      var collapsed = plan.collapsed === true;
+      planEyebrow.textContent = copy.planLabel;
+      planCount.textContent = summary.done + "/" + summary.total;
+      planCurrent.textContent = summary.current || "";
+      planCurrent.title = summary.current || "";
+      planHead.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      planHead.setAttribute("aria-label", collapsed ? copy.planShow : copy.planHide);
+      planChev.textContent = collapsed ? "▸" : "▾";
+      planStepsEl.hidden = collapsed;
+      planStepsEl.textContent = "";
+      for (var i = 0; i < plan.steps.length; i++) {
+        var step = plan.steps[i];
+        var row = make("li", "plan-step is-" + step.status);
+        row.title = step.status === "completed" ? copy.planStepDone
+          : step.status === "in_progress" ? copy.planStepCurrent
+          : copy.planStepPending;
+        var mark = make("span", "plan-mark");
+        mark.setAttribute("aria-hidden", "true");
+        mark.textContent = step.status === "completed" ? "✓"
+          : step.status === "in_progress" ? "●" : "○";
+        row.appendChild(mark);
+        row.appendChild(make("span", "plan-step-text", step.step));
+        planStepsEl.appendChild(row);
+      }
+      planCard.hidden = false;
+      reportHeight();
+    }
+    function applyPlan(payload) {
+      var plan = normalizePlan(payload);
+      // An empty plan is not a state: it never clears a checklist a live turn
+      // is still showing. The turn's end is what clears it.
+      if (!plan) return;
+      var wasShowing = !!state.plan;
+      state.plan = {
+        steps: plan.steps,
+        explanation: plan.explanation,
+        collapsed: wasShowing ? state.plan.collapsed === true : false,
+      };
+      renderPlan();
     }
     function errorFromResult(data) {
       if (typeof data.error === "string" && data.error) return data.error;
@@ -2214,6 +2361,7 @@
       // "New session" from the panel is not a task dispatch: drop the task
       // folder the composer may have been carrying.
       state.turnCwd = "";
+      clearPlan();
       state.errorNotice = null;
       state.infoNotice = null;
       state.sawResult = false;
@@ -2232,7 +2380,14 @@
       switch (event) {
         case "messageStart":
           noteTurnActivity();
+          // A new turn owns the checklist slot; the previous turn's plan is not
+          // this turn's state even when the engine has not sent a new one yet.
+          clearPlan();
           onMessageStart();
+          break;
+        case "planUpdated":
+          noteTurnActivity();
+          applyPlan(payload);
           break;
         case "assistantText":
           noteTurnActivity();
@@ -2374,6 +2529,13 @@
         if (typeof hostOptions.close === "function") hostOptions.close();
       }
     });
+    planHead.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!state.plan) return;
+      state.plan.collapsed = state.plan.collapsed !== true;
+      renderPlan();
+    });
     sendBtn.addEventListener("click", function (event) {
       event.preventDefault();
       sendPrompt();
@@ -2449,6 +2611,7 @@
       state.current = null;
       state.sessionId = "";
       state.pendingNew = true;
+      clearPlan();
       state.errorNotice = null;
       state.infoNotice = null;
       state.sawResult = false;

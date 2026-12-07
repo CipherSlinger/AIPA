@@ -559,6 +559,20 @@
   color: var(--muted);
   opacity: 0.82;
 }
+/* The plan summary is one dim line, the same weight as the reason line; the
+   numeric prefix is the readable value, the step trails it. */
+.progress {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8.5px;
+  line-height: 1.35;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
 .age {
   padding-top: 2px;
   font-size: 8.5px;

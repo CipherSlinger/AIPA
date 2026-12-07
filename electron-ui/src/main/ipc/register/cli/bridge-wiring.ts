@@ -19,9 +19,12 @@ import {
 import { dreamNoteTurnEnd, dreamNoteTurnCancelled } from '../../../memory/dream-runtime'
 import { notifyClawdState } from '../../../clawd-bridge'
 import { raiseAttention, resolveAttention } from '../../../clawd-attention'
+import { getClawdLanguage, showClawdNotice } from '../../../clawd-integration'
+import { buildGuardianPetNotice } from '../../../codex/guardian-notice'
 import { notePetActivity } from '../../../pet-activity'
 import { noteCompletedTurn } from '../../../usage/usage-store'
 import { getActiveSessionId, noteActiveSession } from '../../../active-session'
+import { clearTaskPlan, persistTaskPlan, startTaskPlanTurn } from '../../../tasks/task-store'
 import {
   clipDetail,
   forgetBridge,
@@ -136,6 +139,46 @@ function wirePetActivity(bridge: EventEmitter, bridgeId: string): void {
   bridge.on('mcpElicitation', () => notePetActivity({ type: 'awaiting', bridgeId }))
   bridge.on('serverRequestResolved', () => notePetActivity({ type: 'thinking', bridgeId }))
   bridge.on('processExit', () => notePetActivity({ type: 'reset', bridgeId }))
+}
+
+/**
+ * Persist the engine's plan on the task that owns this conversation.
+ *
+ * Bridge events carry the bridge id; a task's `sessions[]` carries the
+ * openable thread id. `sessionForBridge` is the mapping the bridge fills from
+ * `thread/started` (or from the resume id at creation), so every listener here
+ * resolves the same id a task can actually be found by.
+ *
+ * The plan is advisory: it never changes a task's status. Its only lifecycle
+ * is persist / replace-on-new-turn / clear-on-failure-or-stop. A conversation
+ * that belongs to no task writes nothing.
+ */
+export function wireTaskProgress(bridge: EventEmitter, bridgeId: string): void {
+  const threadId = (): string => sessionForBridge(bridgeId) ?? bridgeId
+  bridge.on('planUpdated', (d: Record<string, unknown>) => {
+    persistTaskPlan(threadId(), d)
+  })
+  bridge.on('messageStart', (d: { turnId?: unknown }) => {
+    // A new turn drops the previous turn's snapshot before its own plan
+    // arrives; a reconnect of the same turn keeps it.
+    startTaskPlanTurn(threadId(), d?.turnId)
+  })
+  bridge.on('result', (d: { outcome?: string; subtype?: string }) => {
+    // A successful turn's plan is the durable card the desk shows. A failed,
+    // interrupted or unknown turn has no work left running, so the plan is
+    // dropped rather than left claiming an "in progress" step.
+    if (d?.outcome === 'success' || d?.subtype === 'success') return
+    clearTaskPlan(threadId())
+  })
+  bridge.on('turnError', (d: { willRetry?: boolean }) => {
+    if (d?.willRetry) return
+    clearTaskPlan(threadId())
+  })
+  bridge.on('processExit', (d: { code?: number }) => {
+    // A process that died mid-turn cannot still be progressing. A clean exit
+    // after a successful result keeps the snapshot.
+    if (typeof d?.code === 'number' && d.code !== 0) clearTaskPlan(threadId())
+  })
 }
 
 /** One token reading from the wire, normalized to plain numbers. */
@@ -303,6 +346,9 @@ export function wireCodexBridge(
   // The pet's live activity strip. User-facing bridges only, like the state
   // notifications below: a background turn has no place on the strip.
   wirePetActivity(bridge, bridgeId)
+  // The engine's plan becomes a durable snapshot on the task that owns this
+  // conversation. A background turn returned above and owns no task desk.
+  wireTaskProgress(bridge, bridgeId)
   // Spend accounting follows the same user-facing turns, and by the same rule a
   // private background turn is not part of any conversation the user can open.
   wireUsageLedger(bridge, bridgeId)
@@ -323,7 +369,15 @@ export function wireCodexBridge(
   // though its private sink would drop the channels anyway. `skills/changed`
   // still invalidates the bridge's cache for every bridge — that happens in
   // the bridge before this point.
-  bridge.on('engineWarning', (d) => sink('cli:engineWarning', d))
+  bridge.on('engineWarning', (d) => {
+    sink('cli:engineWarning', d)
+    // A guardian warning is the engine's only sentence about an approval its
+    // automatic reviewer handled on its own. The composer notice keeps the
+    // text too; the pet says the same sentence beside the user. Built from the
+    // payload, so an engine that sent no warning produces no card.
+    const notice = buildGuardianPetNotice(d, getClawdLanguage())
+    if (notice) showClawdNotice(notice)
+  })
   bridge.on('modelRerouted', (d) => sink('cli:modelRerouted', d))
   // Hook runs. A blocked user-prompt-submit hook produces a turn with no
   // model answer; the renderer needs the completed run to explain that gap.

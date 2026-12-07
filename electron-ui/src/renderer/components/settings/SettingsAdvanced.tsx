@@ -67,12 +67,19 @@ const ALL_TOOL_NAMES = TOOL_GROUP_DEFS.flatMap(g => g.tools.map(t => t.name))
 // ── Permission mode options ────────────────────────────────────────────────
 const PERMISSION_MODE_OPTIONS: {
   mode: PermissionMode
-  labelKey: string
-  descKey: string
+  labelKey?: string
+  descKey?: string
+  /** Inline English fallback for a mode that has no locale keys yet. */
+  label?: string
+  desc?: string
   danger?: boolean
 }[] = [
   { mode: 'default',            labelKey: 'settingsAdvanced.modeDefaultLabel',    descKey: 'settingsAdvanced.modeDefaultDesc' },
   { mode: 'acceptEdits',        labelKey: 'settingsAdvanced.modeAcceptEditsLabel', descKey: 'settingsAdvanced.modeAcceptEditsDesc' },
+  // Codex's guardian preset: the engine reviews low-risk approvals itself and
+  // only escalations reach the human card. Locale files are owned elsewhere,
+  // so this one label is inline rather than a missing-key placeholder.
+  { mode: 'autoReview',         label: 'Auto Review', desc: 'Codex reviews low-risk actions' },
   { mode: 'dontAsk',            labelKey: 'settingsAdvanced.modeDontAskLabel',     descKey: 'settingsAdvanced.modeDontAskDesc' },
   { mode: 'plan',               labelKey: 'settingsAdvanced.modePlanLabel',        descKey: 'settingsAdvanced.modePlanDesc' },
   { mode: 'bypassPermissions',  labelKey: 'settingsAdvanced.modeBypassLabel',      descKey: 'settingsAdvanced.modeBypassDesc', danger: true },
@@ -262,8 +269,10 @@ export default function SettingsAdvanced() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                <div>{t(opt.labelKey)}</div>
-                <div style={{ fontSize: 9, marginTop: 2 }}>{t(opt.descKey)}</div>
+                <div>{opt.label ?? (opt.labelKey ? t(opt.labelKey) : opt.mode)}</div>
+                <div style={{ fontSize: 9, marginTop: 2 }}>
+                  {opt.desc ?? (opt.descKey ? t(opt.descKey) : '')}
+                </div>
               </button>
             )
           })}

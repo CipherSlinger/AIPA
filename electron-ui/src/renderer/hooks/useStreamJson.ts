@@ -291,6 +291,21 @@ export function useStreamJson() {
           locale: getResolvedLocale(),
         })
 
+    // Event-conditioned reminders ("when X comes up, remind me Y"). Main owns
+    // the store, the cooldown and the fire budget; this turn only supplies the
+    // raw user prompt and receives the already-bounded block. `/compact` is
+    // housekeeping and must not consume a fire.
+    let standingIntentsText = ''
+    if (!isCompactCommand && typeof window.electronAPI?.intentsMatch === 'function') {
+      try {
+        const matched = await window.electronAPI.intentsMatch(prompt)
+        standingIntentsText = typeof matched?.text === 'string' ? matched.text : ''
+      } catch {
+        // A reminder is a bonus, never a precondition for sending.
+        standingIntentsText = ''
+      }
+    }
+
     // One receipt per turn for both disclosures: the row renders one quiet
     // line, and either half may be absent without hiding the other.
     const turnReceipt = mergeTurnReceipt(memoryTurn.receipt, deptTurn.receipt)
@@ -307,6 +322,7 @@ export function useStreamJson() {
       prefs,
       persona: personaTurn,
       memoryContext: memoryTurn.text,
+      standingIntents: standingIntentsText,
       departmentHandbook: deptTurn.text,
       cwd: effectiveCwdEarly,
       appendSystemPrompt: useChatStore.getState().tempSystemPrompt || prefs.appendSystemPrompt,

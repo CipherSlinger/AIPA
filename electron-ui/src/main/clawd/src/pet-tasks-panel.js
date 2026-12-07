@@ -90,6 +90,13 @@
       searchPlaceholder: "Search tasks",
       searchLabel: "Search tasks",
       clearSearch: "Clear search",
+      // The engine's plan snapshot on a task. The numeric line is
+      // locale-neutral; only these words live in the table.
+      progressTitle: "Progress",
+      progressCount: "{done}/{total}",
+      progressStepDone: "Done",
+      progressStepCurrent: "In progress",
+      progressStepPending: "Pending",
       archived: "Archived",
       active: "Active",
       readOnly: "Done and due day · read-only otherwise",
@@ -214,6 +221,11 @@
       searchPlaceholder: "搜索任务",
       searchLabel: "搜索任务",
       clearSearch: "清除搜索",
+      progressTitle: "进度",
+      progressCount: "{done}/{total}",
+      progressStepDone: "已完成",
+      progressStepCurrent: "进行中",
+      progressStepPending: "待开始",
       archived: "已归档",
       active: "进行中",
       readOnly: "完成和截止日 · 其余只读",
@@ -338,6 +350,11 @@
       searchPlaceholder: "작업 검색",
       searchLabel: "작업 검색",
       clearSearch: "검색 지우기",
+      progressTitle: "진행",
+      progressCount: "{done}/{total}",
+      progressStepDone: "완료",
+      progressStepCurrent: "진행 중",
+      progressStepPending: "대기 중",
       archived: "보관됨",
       active: "진행 중",
       readOnly: "완료 및 마감일 · 그 외에는 읽기 전용",
@@ -566,6 +583,49 @@
 
     // ── Data normalization ───────────────────────────────────────────────────
     function asArray(value) { return Array.isArray(value) ? value : []; }
+    // The plan is advisory and bounded by main. The page re-checks the same
+    // three statuses and the same 20-step cap so a hand-edited or older record
+    // paints exactly what main would accept.
+    function normalizeProgress(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      var steps = [];
+      var rows = asArray(raw.steps);
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        if (!row || typeof row !== "object") continue;
+        var text = typeof row.step === "string" ? row.step.trim() : "";
+        if (!text) continue;
+        steps.push({
+          step: text,
+          status: row.status === "completed" ? "completed"
+            : row.status === "in_progress" ? "in_progress" : "pending",
+        });
+        if (steps.length >= 20) break;
+      }
+      if (!steps.length) return null;
+      return {
+        explanation: typeof raw.explanation === "string" ? raw.explanation : "",
+        steps: steps,
+        updatedAt: typeof raw.updatedAt === "number" && isFinite(raw.updatedAt) ? raw.updatedAt : 0,
+      };
+    }
+    // `2/5 · <current step>`: completed count over the whole plan, and the step
+    // the engine says is running now (otherwise the first one still pending).
+    function progressSummary(progress) {
+      var done = 0;
+      var current = "";
+      for (var i = 0; i < progress.steps.length; i++) {
+        var step = progress.steps[i];
+        if (step.status === "completed") done++;
+        else if (!current && step.status === "in_progress") current = step.step;
+      }
+      if (!current) {
+        for (var j = 0; j < progress.steps.length; j++) {
+          if (progress.steps[j].status !== "completed") { current = progress.steps[j].step; break; }
+        }
+      }
+      return { done: done, total: progress.steps.length, current: current };
+    }
     function normalizeTask(raw) {
       if (!raw || typeof raw !== "object") return null;
       if (typeof raw.id !== "string" || !raw.id) return null;
@@ -587,6 +647,7 @@
         sessions: asArray(raw.sessions).filter(function (s) {
           return s && typeof s === "object" && typeof s.sessionId === "string" && s.sessionId;
         }),
+        progress: normalizeProgress(raw.progress),
         history: asArray(raw.history).filter(function (e) {
           return e && typeof e === "object" && typeof e.kind === "string";
         }),
@@ -1001,6 +1062,35 @@
       if (searchInput.value !== state.query) searchInput.value = state.query;
     }
 
+    // A thin segmented bar: one segment per step, filled for completed, half
+    // lit for the running one. It is decorative; the numeric line beside it is
+    // the readable value.
+    function makeProgressSegments(progress) {
+      var bar = document.createElement("span");
+      bar.className = "progress-bar";
+      bar.setAttribute("aria-hidden", "true");
+      for (var i = 0; i < progress.steps.length; i++) {
+        var seg = document.createElement("span");
+        seg.className = "progress-seg is-" + progress.steps[i].status;
+        bar.appendChild(seg);
+      }
+      return bar;
+    }
+
+    function makeProgressLine(progress, copy) {
+      var summary = progressSummary(progress);
+      var line = document.createElement("span");
+      line.className = "progress-line";
+      line.appendChild(makeProgressSegments(progress));
+      var text = document.createElement("span");
+      text.className = "progress-text";
+      text.textContent = fmt(copy.progressCount, { done: summary.done, total: summary.total })
+        + (summary.current ? " · " + summary.current : "");
+      text.title = text.textContent;
+      line.appendChild(text);
+      return line;
+    }
+
     function makeRow(task) {
       var copy = t();
       var row = document.createElement("button");
@@ -1029,6 +1119,11 @@
       title.className = "title";
       title.textContent = task.title;
       body.appendChild(title);
+
+      // The engine's plan is a progress line, not a status: it never changes
+      // the status rail above it. Absent means no plan was reported (or the
+      // turn that had one failed), so a planless row keeps its current height.
+      if (task.progress) body.appendChild(makeProgressLine(task.progress, copy));
 
       var meta = document.createElement("span");
       meta.className = "meta";
@@ -1306,6 +1401,49 @@
         meta.appendChild(updated);
       }
       detailEl.appendChild(meta);
+
+      // ── The engine's plan, as a checklist ───────────────────────────────
+      // The same bounded snapshot the row summarizes, drawn in full with the
+      // newest status of every step. It is advisory: no row here writes the
+      // task's status. A plan the engine never sent adds no section.
+      if (task.progress) {
+        var progressSummaryValue = progressSummary(task.progress);
+        var progressSection = section(
+          copy.progressTitle,
+          fmt(copy.progressCount, { done: progressSummaryValue.done, total: progressSummaryValue.total }),
+        );
+        if (task.progress.explanation) {
+          var explain = document.createElement("p");
+          explain.className = "quiet progress-explanation";
+          explain.textContent = task.progress.explanation;
+          progressSection.appendChild(explain);
+        }
+        var planList = document.createElement("ul");
+        planList.className = "plain-list plan";
+        for (var ps = 0; ps < task.progress.steps.length; ps++) {
+          var planStep = task.progress.steps[ps];
+          var planRow = document.createElement("li");
+          planRow.className = "plan-step is-" + planStep.status;
+          var planMark = document.createElement("span");
+          planMark.className = "plan-mark";
+          planMark.setAttribute("aria-hidden", "true");
+          planMark.textContent = planStep.status === "completed" ? "✓"
+            : planStep.status === "in_progress" ? "●" : "○";
+          var planText = document.createElement("span");
+          planText.className = "plan-step-text";
+          planText.textContent = planStep.step;
+          // The state is carried as a title, not spoken by the mark, so a
+          // screen reader hears the step once.
+          planRow.title = planStep.status === "completed" ? copy.progressStepDone
+            : planStep.status === "in_progress" ? copy.progressStepCurrent
+            : copy.progressStepPending;
+          planRow.appendChild(planMark);
+          planRow.appendChild(planText);
+          planList.appendChild(planRow);
+        }
+        progressSection.appendChild(planList);
+        detailEl.appendChild(progressSection);
+      }
 
       // ── Department + filing reason ───────────────────────────────────────
       // The department is attribution, not a folder. A manual choice here

@@ -44,7 +44,15 @@ import {
   withExistingClawdMainWindow,
 } from './clawd-integration'
 import { readDeptHandbookSnapshot } from './automation/dept-handbook-store'
-import { createTask, listTasks, updateTask, type TaskRecord, type TaskStatus, type TaskView } from './tasks/task-store'
+import {
+  createTask,
+  listTasks,
+  updateTask,
+  type TaskPlanProgress,
+  type TaskRecord,
+  type TaskStatus,
+  type TaskView,
+} from './tasks/task-store'
 import { refreshClawdTaskBadge } from './clawd-task-badge'
 import { broadcastToPetSurfaces } from './ipc/pet-surface-push'
 import { isDuplicateFinish, pruneFinishMarks } from './clawd-task-brief-dedupe'
@@ -93,6 +101,12 @@ export interface ClawdTaskBriefItem {
   dueOn?: string
   /** Latest conversation on this task, when one has run. */
   sessionId?: string
+  /**
+   * The latest turn's plan as a locale-neutral `2/5 · <step>` summary. Absent
+   * when the engine reported no plan or the turn that had one failed. The page
+   * draws it as one dim line; it never changes the row's status.
+   */
+  progress?: { done: number; total: number; current?: string }
 }
 
 /**
@@ -550,11 +564,29 @@ function activeTasks(tasks: TaskView[]): TaskView[] {
     })
 }
 
+/** `2/5 · <current>` from a bounded snapshot, or undefined when none exists. */
+function planSummary(progress: TaskPlanProgress | undefined): ClawdTaskBriefItem['progress'] | undefined {
+  if (!progress || progress.steps.length === 0) return undefined
+  let done = 0
+  let current = ''
+  for (const step of progress.steps) {
+    if (step.status === 'completed') done += 1
+    else if (!current && step.status === 'in_progress') current = step.step
+  }
+  if (!current) {
+    for (const step of progress.steps) {
+      if (step.status !== 'completed') { current = step.step; break }
+    }
+  }
+  return { done, total: progress.steps.length, ...(current ? { current } : {}) }
+}
+
 function toItem(task: TaskView, departments: Map<string, string>): ClawdTaskBriefItem {
   const sessionId = latestSessionId(task)
   // Only a waiting task can have a reason: the note exists to explain the
   // needs-you state, not to annotate history on rows that have moved on.
   const reason = task.status === 'needs_you' ? statusNote(task) : undefined
+  const progress = planSummary(task.progress)
   return {
     id: task.id,
     title: task.title,
@@ -570,6 +602,7 @@ function toItem(task: TaskView, departments: Map<string, string>): ClawdTaskBrie
     // an absent field stays absent rather than becoming an empty string.
     ...(task.dueOn ? { dueOn: task.dueOn } : {}),
     ...(sessionId ? { sessionId } : {}),
+    ...(progress ? { progress } : {}),
   }
 }
 

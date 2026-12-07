@@ -15,10 +15,16 @@ interface StoreSchema {
   fontSize: number
   fontFamily: string
   skipPermissions: boolean
-  permissionMode: 'default' | 'acceptEdits' | 'dontAsk' | 'plan' | 'bypassPermissions'
+  permissionMode: 'default' | 'acceptEdits' | 'autoReview' | 'dontAsk' | 'plan' | 'bypassPermissions'
   verbose: boolean
   theme: 'vscode' | 'light' | 'system' | 'modern' | 'minimal'
   onboardingDone: boolean
+  /**
+   * Epoch ms of the last successful first-run "Test the assistant" probe. 0
+   * means never verified. Written only after the model produced a real reply,
+   * so a re-opened tutorial can say the connection was already proven.
+   */
+  inferenceVerifiedAt: number
   // Multi-model provider support (Iteration 301). The provider subsystem is
   // gone: AI now runs only on the app API key plus the built-in model list.
   // These fields stay so existing stores keep their shape and no migration
@@ -134,6 +140,7 @@ const store = new Store<StoreSchema>({
     verbose: false,
     theme: 'light',
     onboardingDone: false,
+    inferenceVerifiedAt: 0,
     modelProviders: [],
     activeProviderId: 'claude-cli',
     windowBounds: null,

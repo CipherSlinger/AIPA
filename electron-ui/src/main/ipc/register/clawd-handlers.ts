@@ -36,7 +36,7 @@ function cleanText(value: unknown, max = 600): string {
 }
 
 const PERMISSION_MODES = [
-  'default', 'acceptEdits', 'dontAsk', 'plan', 'bypassPermissions',
+  'default', 'acceptEdits', 'autoReview', 'dontAsk', 'plan', 'bypassPermissions',
 ] as const
 
 /**

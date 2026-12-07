@@ -5,7 +5,7 @@ import { useChatStore } from '../../store/chatStore'
 import { PermissionMessage } from '../../types/app.types'
 import AllowedFoldersSection from './AllowedFoldersSection'
 
-type PermissionDefaultMode = 'default' | 'acceptEdits' | 'autoEdit' | 'plan' | 'dontAsk' | 'bypassPermissions'
+type PermissionDefaultMode = 'default' | 'acceptEdits' | 'autoEdit' | 'autoReview' | 'plan' | 'dontAsk' | 'bypassPermissions'
 
 interface CLIPermissions {
   allow?: string[]
@@ -44,11 +44,19 @@ export default function PermissionsSettingsPanel() {
     try {
       const settings = await window.electronAPI.configReadCLISettings()
       const perms = (settings.permissions || {}) as CLIPermissions
+      // The Codex guardian mode lives in the app's own `permissionMode` pref,
+      // not in the Claude CLI settings file. Reflect it here so the panel does
+      // not show "Default" while the engine is running auto-review.
+      let defaultMode = (perms.defaultMode as PermissionDefaultMode) || 'default'
+      try {
+        const appMode = await window.electronAPI.prefsGet('permissionMode')
+        if (appMode === 'autoReview') defaultMode = 'autoReview'
+      } catch { /* the CLI settings value remains authoritative */ }
       setPermissions({
         allow: Array.isArray(perms.allow) ? perms.allow : [],
         deny: Array.isArray(perms.deny) ? perms.deny : [],
         ask: Array.isArray(perms.ask) ? perms.ask : [],
-        defaultMode: (perms.defaultMode as PermissionDefaultMode) || 'default',
+        defaultMode,
         additionalDirectories: Array.isArray(perms.additionalDirectories) ? perms.additionalDirectories : [],
       })
     } catch {
@@ -148,7 +156,19 @@ export default function PermissionsSettingsPanel() {
   const saveDefaultMode = useCallback(async (mode: PermissionDefaultMode) => {
     const updated: CLIPermissions = { ...permissions, defaultMode: mode }
     setPermissions(updated)
-    await savePermissions(updated)
+    if (mode === 'autoReview') {
+      // The guardian is an app pref, not a Claude CLI defaultMode. Writing it
+      // into the CLI settings file would hand an unknown value to another
+      // engine; the turn builder reads this pref instead.
+      await window.electronAPI.prefsSet('permissionMode', 'autoReview')
+    } else {
+      await savePermissions(updated)
+      // Switching away from the guardian has to reach the turn builder too, or
+      // the pref would keep Codex in auto-review while the panel says Default.
+      if (permissions.defaultMode === 'autoReview') {
+        await window.electronAPI.prefsSet('permissionMode', mode)
+      }
+    }
     showToast(t('permissions.modeSaved'))
   }, [permissions, savePermissions, showToast, t])
 
@@ -317,10 +337,19 @@ export default function PermissionsSettingsPanel() {
 
 // -- DefaultModeSelector sub-component --
 
-const DEFAULT_MODES: { value: PermissionDefaultMode; labelKey: string; dangerous?: boolean }[] = [
+const DEFAULT_MODES: {
+  value: PermissionDefaultMode
+  labelKey?: string
+  /** Inline English label for a mode with no locale key yet. */
+  label?: string
+  dangerous?: boolean
+}[] = [
   { value: 'default', labelKey: 'permissions.modeDefault' },
   { value: 'acceptEdits', labelKey: 'permissions.modeAcceptEdits' },
   { value: 'autoEdit', labelKey: 'permissions.modeAutoEdit' },
+  // Codex guardian preset. Stored in the app's `permissionMode` pref (see
+  // `saveDefaultMode`), not in the Claude CLI settings file.
+  { value: 'autoReview', label: 'Auto Review' },
   { value: 'plan', labelKey: 'permissions.modePlan' },
   { value: 'dontAsk', labelKey: 'permissions.modeDontAsk' },
   { value: 'bypassPermissions', labelKey: 'permissions.modeBypassPermissions', dangerous: true },
@@ -348,7 +377,7 @@ function DefaultModeSelector({ value, onChange, t }: DefaultModeSelectorProps) {
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {DEFAULT_MODES.map(({ value: modeValue, labelKey, dangerous }) => {
+        {DEFAULT_MODES.map(({ value: modeValue, labelKey, label, dangerous }) => {
           const isActive = value === modeValue
           return (
             <button
@@ -396,7 +425,7 @@ function DefaultModeSelector({ value, onChange, t }: DefaultModeSelectorProps) {
               {dangerous && (
                 <span style={{ fontSize: 11, lineHeight: 1 }}>⚠</span>
               )}
-              {t(labelKey)}
+              {label ?? (labelKey ? t(labelKey) : modeValue)}
             </button>
           )
         })}

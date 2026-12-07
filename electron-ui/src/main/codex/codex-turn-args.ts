@@ -17,7 +17,13 @@
 import { getApiKey } from '../config/config-manager'
 import { withActiveApiKey } from '../config/api-key-pool'
 import { CODEX_SANDBOX } from './codex-bridge'
-import type { ApprovalPolicy, CodexSandbox, CodexSendMessageArgs, CodexUserInput } from './codex-bridge'
+import type {
+  ApprovalPolicy,
+  CodexApprovalsReviewer,
+  CodexSandbox,
+  CodexSendMessageArgs,
+  CodexUserInput,
+} from './codex-bridge'
 
 export interface CodexTurnInput {
   prompt: string
@@ -59,6 +65,7 @@ export function resolveCodexSandbox(permissionMode: string | undefined): CodexSa
     case 'bypassPermissions':
     case 'dontAsk':
     case 'acceptEdits':
+    case 'autoReview':
     case 'default':
       return CODEX_SANDBOX.workspaceWrite
     case 'plan':
@@ -76,11 +83,28 @@ export function resolveCodexApprovalPolicy(permissionMode: string | undefined): 
       return 'never'
     case 'acceptEdits':
       return 'unless-allow-listed'
+    // The guardian mode is still an "ask the engine on risk" policy. The
+    // reviewer, not the approval policy, is what makes it automatic.
+    case 'autoReview':
     case 'default':
       return 'on-request'
     default:
       return undefined
   }
+}
+
+/**
+ * Renderer permission mode → Codex approval reviewer.
+ *
+ * Only the guardian preset routes approvals to the engine's own reviewer. Every
+ * other mode keeps Codex's default (`user`), so a turn that used to show the
+ * human card still does. `undefined` lets the bridge omit the field entirely,
+ * which is what keeps existing callers byte-compatible with older engines.
+ */
+export function resolveCodexApprovalsReviewer(
+  permissionMode: string | undefined,
+): CodexApprovalsReviewer | undefined {
+  return permissionMode === 'autoReview' ? 'auto_review' : undefined
 }
 
 /**
@@ -128,6 +152,11 @@ export function buildCodexTurnArgs(
     // renderer mode is only the fallback.
     approvalPolicy: overrides.approvalPolicy ?? resolveCodexApprovalPolicy(input.permissionMode),
     sandbox: overrides.sandbox ?? resolveCodexSandbox(input.permissionMode),
+    // Omitted for every mode except autoReview, so callers that never opt into
+    // the guardian send exactly the same thread params as before.
+    ...(resolveCodexApprovalsReviewer(input.permissionMode)
+      ? { approvalsReviewer: resolveCodexApprovalsReviewer(input.permissionMode) }
+      : {}),
     personality: overrides.personality ?? 'pragmatic',
     ...(overrides.requireAuth ? { requireAuth: true } : {}),
     ...(overrides.ephemeral ? { ephemeral: true } : {}),

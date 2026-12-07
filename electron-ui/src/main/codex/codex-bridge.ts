@@ -77,6 +77,17 @@ export type ApprovalPolicy = 'never' | 'unless-allow-listed' | 'on-request' | 'a
  */
 export type CodexSandbox = 'read-only' | 'workspace-write' | 'danger-full-access'
 
+/**
+ * Who reviews approval requests (0.145 `ApprovalsReviewer`). AIPA only exposes
+ * the two values the preset uses; the legacy `guardian_subagent` wire value is
+ * accepted at the boundary and normalized to `auto_review`.
+ *
+ * `auto_review` routes low-risk approvals to the engine's own reviewer, which
+ * gathers context and decides. Anything it escalates still reaches the human
+ * card, so this is not a bypass mode.
+ */
+export type CodexApprovalsReviewer = 'user' | 'auto_review'
+
 export const CODEX_SANDBOX = {
   readOnly: 'read-only',
   workspaceWrite: 'workspace-write',
@@ -106,6 +117,12 @@ export interface CodexSendMessageArgs {
   effort?: string
   env: Record<string, string>
   approvalPolicy?: ApprovalPolicy
+  /**
+   * Who reviews approval requests. Omitted by every existing caller; only the
+   * guardian permission mode sets `auto_review`. Both `thread/start` and
+   * `thread/resume` accept it in 0.145.
+   */
+  approvalsReviewer?: CodexApprovalsReviewer
   /** Accepts either the wire spelling (`read-only`) or the legacy camelCase. */
   sandbox?: string
   permissions?: string       // experimental profile id (e.g. ':workspace')
@@ -498,6 +515,57 @@ const APPROVAL_WIRE: Record<string, string> = {
 function normalizeApprovalPolicy(value: string | undefined): string | undefined {
   if (!value) return undefined
   return APPROVAL_WIRE[value.toLowerCase()] ?? value
+}
+
+/**
+ * `ApprovalsReviewer` spellings. Callers arrived from two generations of the
+ * protocol: the current value is `auto_review`, the legacy one is
+ * `guardian_subagent`. Both mean "let the engine's reviewer decide first"; an
+ * unrecognized value is dropped rather than guessed, so a typo can never turn
+ * a thread start into a JSON-RPC failure.
+ */
+const APPROVALS_REVIEWER_WIRE: Record<string, CodexApprovalsReviewer> = {
+  user: 'user',
+  auto_review: 'auto_review',
+  'auto-review': 'auto_review',
+  autoreview: 'auto_review',
+  guardian_subagent: 'auto_review',
+}
+
+function normalizeApprovalsReviewer(value: string | undefined): CodexApprovalsReviewer | undefined {
+  if (!value) return undefined
+  return APPROVALS_REVIEWER_WIRE[value.toLowerCase()]
+}
+
+/**
+ * The engine rejects a field it does not know with "unknown variant", which
+ * fails the whole `thread/start`. Match only the reviewer-specific shapes: the
+ * field name itself, or an unknown-variant error naming the reviewer value.
+ */
+function isApprovalsReviewerRejection(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  if (/approvals_?reviewer/i.test(message)) return true
+  return /unknown variant/i.test(message) && /auto[_-]?review|guardian_subagent/i.test(message)
+}
+
+/**
+ * Set once per app-server launch after the engine rejects the field. New
+ * bridges then omit it and the guardian mode falls back to manual review; the
+ * user is told once. This is launch-scoped on purpose: a later Codex upgrade
+ * is picked up on the next start, not by a flag that outlives the process.
+ */
+let approvalsReviewerUnsupported = false
+let approvalsReviewerNoticeSent = false
+
+export const APPROVALS_REVIEWER_FALLBACK_MESSAGE =
+  'This Codex version rejected the automatic approval reviewer. Automatic review is off; approvals will be shown to you instead.'
+
+/**
+ * True once this process has learned the engine does not accept
+ * `approvalsReviewer`. Exposed for diagnostics and the wave harness.
+ */
+export function isApprovalsReviewerUnsupported(): boolean {
+  return approvalsReviewerUnsupported
 }
 
 /** Flatten a Responses-style content array (input_text / output_text / text). */
@@ -1256,6 +1324,10 @@ export class CodexBridge extends EventEmitter {
   private initialized = false
   private currentThreadId: string | null = null
   private currentTurnId: string | null = null
+  // What this bridge asked the engine to use for reviewer. A settings echo that
+  // reports anything else is the second rejection signal (after a JSON-RPC
+  // error), so the guardian stops being sent for the rest of the launch.
+  private requestedApprovalsReviewer: CodexApprovalsReviewer | null = null
   // Codex reports usage separately from turn/completed, so keep the latest
   // breakdown to attach to the final result event.
   private lastTokenUsage: CodexClaudeUsage | null = null
@@ -1953,7 +2025,11 @@ export class CodexBridge extends EventEmitter {
     if (args.ephemeral) params.ephemeral = true
     if (args.developerInstructions) params.developerInstructions = args.developerInstructions
 
-    const result = await this._sendRequest('thread/start', params) as { thread?: { id: string } }
+    const result = await this._sendThreadRequest(
+      'thread/start',
+      params,
+      normalizeApprovalsReviewer(args.approvalsReviewer),
+    ) as { thread?: { id: string } }
     this.currentThreadId = result?.thread?.id ?? null
     log.info(`Thread started: ${this.currentThreadId}`)
   }
@@ -1973,9 +2049,66 @@ export class CodexBridge extends EventEmitter {
     if (args.developerInstructions) params.developerInstructions = args.developerInstructions
     if (args.personality) params.personality = args.personality
 
-    const result = await this._sendRequest('thread/resume', params) as { thread?: { id: string } }
+    const result = await this._sendThreadRequest(
+      'thread/resume',
+      params,
+      normalizeApprovalsReviewer(args.approvalsReviewer),
+    ) as { thread?: { id: string } }
     this.currentThreadId = result?.thread?.id ?? threadId
     log.info(`Thread resumed: ${this.currentThreadId}`)
+  }
+
+  /**
+   * Send thread/start or thread/resume with the reviewer, retrying once without
+   * it if the engine rejects the field.
+   *
+   * The retry keeps the same approval policy and sandbox (the `autoReview` mode
+   * resolves to `on-request` + `workspace-write`), so a rejected reviewer
+   * degrades to manual review — never to an unattended run. The launch flag
+   * stops every later bridge from sending a field this engine cannot parse.
+   */
+  private async _sendThreadRequest(
+    method: 'thread/start' | 'thread/resume',
+    params: Record<string, unknown>,
+    reviewer: CodexApprovalsReviewer | undefined,
+  ): Promise<unknown> {
+    const canSend = reviewer !== undefined && !approvalsReviewerUnsupported
+    if (canSend) params.approvalsReviewer = reviewer
+    this.requestedApprovalsReviewer = canSend ? reviewer! : null
+    try {
+      return await this._sendRequest(method, params)
+    } catch (err) {
+      if (!canSend || !isApprovalsReviewerRejection(err)) {
+        this.requestedApprovalsReviewer = null
+        throw err
+      }
+      this._disableApprovalsReviewer(method, err instanceof Error ? err.message : String(err))
+      delete params.approvalsReviewer
+      this.requestedApprovalsReviewer = null
+      return await this._sendRequest(method, params)
+    }
+  }
+
+  /**
+   * Record that this engine cannot take `approvalsReviewer`, log once, and put
+   * one plain-language notice on the engine-warning channel. Both signals (a
+   * JSON-RPC error and a settings echo) come through here, so a build that
+   * silently ignores the field is handled the same way as one that rejects it.
+   */
+  private _disableApprovalsReviewer(source: string, detail: string): void {
+    approvalsReviewerUnsupported = true
+    log.warn(`approvalsReviewer unsupported (${source}): ${detail}; omitting it for the rest of this launch`)
+    if (approvalsReviewerNoticeSent) return
+    approvalsReviewerNoticeSent = true
+    this.emit('engineWarning', {
+      sessionId: this.bridgeSessionId,
+      kind: 'warning',
+      message: APPROVALS_REVIEWER_FALLBACK_MESSAGE,
+      details: null,
+      path: null,
+      range: null,
+      threadId: this.currentThreadId,
+    })
   }
 
   /**
@@ -2811,6 +2944,21 @@ export class CodexBridge extends EventEmitter {
       // full ThreadSettings includes permission-profile internals.
       case 'thread/settings/updated': {
         const settings = asRecord(params.threadSettings) ?? {}
+        // Second rejection signal: we asked for auto_review and the engine
+        // echoed a different reviewer. Only trust an echo about this bridge's
+        // own thread; a settings report for another thread says nothing about
+        // what this engine accepted.
+        const echoedReviewer = settings.approvalsReviewer
+        if (!approvalsReviewerUnsupported
+          && this.requestedApprovalsReviewer === 'auto_review'
+          && echoedReviewer !== 'auto_review'
+          && (!this.currentThreadId || params.threadId === this.currentThreadId)) {
+          this._disableApprovalsReviewer(
+            'thread/settings/updated',
+            `engine echoed approvalsReviewer=${String(echoedReviewer)}`,
+          )
+          this.requestedApprovalsReviewer = null
+        }
         this.emit('threadSettingsUpdated', {
           sessionId: sid,
           threadId: params.threadId,

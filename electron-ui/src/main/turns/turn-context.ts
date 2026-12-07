@@ -16,13 +16,26 @@
  */
 import { app } from 'electron'
 import os from 'os'
+import path from 'path'
 import { getAllPrefs, getRawPref } from '../config/config-manager'
 import { assembleMemoryContext, type PersonalMemoryLike } from '../sessions/memory-context'
+import { buildStandingIntentsBlock, matchStandingIntents } from '../memory/standing-intents'
 import { codexSessionCwd } from '../codex/codex-session-reader'
 import { claudeSessionCwd } from '../sessions/session-reader'
 import { loadLocale } from '../automation/workflow-plan'
 import { readSkillPrompt } from '../automation/skill-action'
-import { parseSkillId, readSkillLoadout } from '../skills/skill-loadout'
+import { listSkills } from '../ipc/skills-handlers'
+import {
+  MAX_EQUIPPED_SKILLS,
+  makeSkillId,
+  parseSkillId,
+  readSkillLoadout,
+} from '../skills/skill-loadout'
+import {
+  composeSkillInstructions,
+  type SkillCatalogEntry,
+} from '../skills/skill-prompt'
+import { createLogger } from '../utils/logger'
 import {
   composeTurnAssembly,
   resolveUiLocale,
@@ -99,6 +112,8 @@ export function resolveSessionCwd(sessionId: string | null | undefined): string 
   return ''
 }
 
+const log = createLogger('turns:skills')
+
 function homeDir(): string {
   try { return os.homedir() } catch { return '' }
 }
@@ -108,28 +123,80 @@ function personalMemories(prefs: TurnPrefsLike): PersonalMemoryLike[] {
 }
 
 /**
- * The instructions of the skills equipped on the Skills equipment screen.
+ * The two skill sections of a turn: a bounded catalogue of every available
+ * installed skill, then the full bodies of the equipped skills that can run.
  *
  * The loadout is durable state, not a renderer preference, so it is read here
- * on every turn. Each id is resolved against the same roots `skills:list`
- * paints; a skill that has been removed since the surface drew its card is
- * skipped (the load handler prunes it on the next open). A read failure must
- * never block the user's turn: `readSkillPrompt` answers a refusal, and this
- * function returns no block.
+ * on every turn. The rows come from `listSkills`, the same scan the equipment
+ * screen paints, which is what lets `available` and `missing` agree between the
+ * UI and the prompt. An equipped skill that is unavailable is excluded from
+ * the prompt and explained in the log only: the user already sees the locked
+ * card and its reason, and a model neither needs nor can act on it.
+ *
+ * A skill that has been removed is also skipped (the load handler prunes it on
+ * the next open), and any read failure answers an empty section rather than
+ * blocking the user's turn.
  */
-function equippedSkillInstructions(): string {
+function skillPromptSections(): string {
   try {
+    const rows = listSkills()
     const loadout = readSkillLoadout()
-    const blocks: string[] = []
+    const byId = new Map(rows.map(row => [makeSkillId(row.source, row.skillDir), row]))
+
+    // Personal before project, then name and folder: the same deterministic
+    // order the equipment inventory uses, so two turns with the same files send
+    // identical bytes.
+    const catalog: SkillCatalogEntry[] = rows
+      .filter(row => row.available)
+      .sort((a, b) => {
+        if (a.source !== b.source) return a.source === 'personal' ? -1 : 1
+        const byName = a.name.localeCompare(b.name)
+        return byName !== 0 ? byName : a.dirPath.localeCompare(b.dirPath)
+      })
+      .map(row => ({
+        name: row.name,
+        description: row.description,
+        path: path.join(row.dirPath, 'SKILL.md'),
+      }))
+
+    const bodies: string[] = []
     for (const id of loadout.skills) {
       if (typeof id !== 'string') continue
       const parts = parseSkillId(id)
       if (!parts) continue
+      const row = byId.get(makeSkillId(parts.source, parts.dir))
+      if (!row) {
+        log.info(`equipped skill ${id} is no longer installed; skipped for this turn`)
+        continue
+      }
+      if (!row.available) {
+        log.info(`equipped skill ${id} is unavailable (${row.missing.join(', ')}); skipped for this turn`)
+        continue
+      }
+      if (bodies.length >= MAX_EQUIPPED_SKILLS) break
       const read = readSkillPrompt(parts, undefined)
-      if (read.ok && read.prompt.trim()) blocks.push(read.prompt.trim())
+      if (read.ok && read.prompt.trim()) bodies.push(read.prompt.trim())
+      else log.info(`equipped skill ${id} could not be read; skipped for this turn`)
     }
-    if (blocks.length === 0) return ''
-    return `<equipped_skills>\n${blocks.join('\n\n')}\n</equipped_skills>`
+
+    return composeSkillInstructions(catalog, bodies)
+  } catch (err) {
+    log.info('could not assemble skill sections; sent without them:', String(err))
+    return ''
+  }
+}
+
+/**
+ * The standing-intent reminders this prompt triggers, already wrapped.
+ *
+ * `/compact` is housekeeping, not a conversational turn: it must not consume
+ * a reminder's fire. Any read/write failure answers '' — a reminder is never
+ * a precondition for sending the user's message.
+ */
+function standingIntentBlockForPrompt(prompt: string, now?: Date): string {
+  if (/^\/compact\b/.test(prompt.trim())) return ''
+  try {
+    return buildStandingIntentsBlock(matchStandingIntents(prompt, now))
   } catch {
     return ''
   }
@@ -173,7 +240,8 @@ export async function assembleTurnForSend(request: AssembleTurnRequest): Promise
     overrides: request.overrides,
     locale,
     memory,
-    skillInstructions: equippedSkillInstructions(),
+    standingIntentsText: standingIntentBlockForPrompt(request.prompt, request.now),
+    skillInstructions: skillPromptSections(),
     now: request.now,
     resolvePresetPrompt: makePresetPromptResolver(locale),
   })

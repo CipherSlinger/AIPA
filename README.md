@@ -23,7 +23,8 @@ AIPA starts from the other direction. Launch it and no application window appear
 
 ### Talk and answer
 
-- **Chat** streams a Codex turn with one-line tool calls and keeps fenced code verbatim.
+- **Chat** streams a Codex turn with one-line tool calls and keeps fenced code verbatim. A Codex **progress card** follows the plan it reports: `2/5 · current step` on the task row, the full checklist in the task detail, and a live collapsible list above the pet composer.
+- **Auto Review** joins the permission modes: Codex reviews low-risk actions itself (`approvalsReviewer: auto_review` + `on-request`, still `workspace-write`), while anything it escalates keeps the human approval card. If the engine rejects the field, the turn falls back to manual review with a one-time notice.
 - It answers the three requests a turn can raise: a permission card, a question in its real shape, and a plan approval.
 - **Ask** runs a quick question from anywhere; the clipboard chord sends the clipboard to the pet; **Recent** reopens a conversation.
 - **Experts** (personas) store reusable voices, prompts, models and output styles; they live in **Skills** beside skills and workflows.
@@ -40,6 +41,8 @@ AIPA starts from the other direction. Launch it and no application window appear
 - Run now, pause all, clone, delete and restore; a live next-run preview shows when the next run lands.
 - A held approval can be approved or denied from the Automations surface, with the job, the exact ask and its age.
 - Daily budgets cap spend; missed runs can run once on launch or be skipped; workflows and skills are available to jobs.
+- **Skills are honest about requirements**: a `SKILL.md` can declare `requires` (bins, anyBins, env, config) and `os`; unavailable skills show a locked card with the missing pieces and cannot be equipped. The prompt carries a bounded catalogue of available skills and full bodies only for the equipped ones.
+- **Standing intents** are event-conditioned reminders: “when the release candidate comes up, remind me to confirm the rollback owner.” They fire when the topic appears in a conversation, not on a schedule.
 
 ### Settings
 
@@ -122,7 +125,7 @@ Electron preload  --- IPC ---  Main process (Node.js)
 | Library | Ring | Conversations, Memory and Archive in one window with three tabs |
 | Skills | Ring | Skills, Workflows and Experts in one window with three tabs |
 | History | Library · Conversations | Conversation list with preview and row actions |
-| Memory | Library · Memory | Create, edit and delete memory files |
+| Memory | Library · Memory | Create, edit and delete memory files; add "remind me when…" intents |
 | Archive | Library · Archive | Archived conversations, read-only |
 | Notes | Plugins | Create, edit, reorder and delete notes |
 | Automations | Tasks · Automations | Jobs, run now, approvals, budgets, pause all |
@@ -170,7 +173,7 @@ npm run rebuild-pty  # rebuild node-pty for the current Electron
 
 ### Before the first run
 
-AIPA needs a working Codex CLI and a way to authenticate it. The resolver finds the native binary shipped by `@openai/codex`; set `CODEX_CLI_PATH` to override it. Sign in through Codex, or save an OpenAI API key in Settings. The legacy Claude CLI is an optional fallback, not the default engine.
+The first-run tutorial includes **Test the assistant**, which runs one real, tool-free turn against the configured key, model and relay and reports the model and latency (or a readable auth/model/relay/timeout failure). AIPA needs a working Codex CLI and a way to authenticate it. The resolver finds the native binary shipped by `@openai/codex`; set `CODEX_CLI_PATH` to override it. Sign in through Codex, or save an OpenAI API key in Settings. The legacy Claude CLI is an optional fallback, not the default engine.
 
 ### Build notes
 

@@ -3244,6 +3244,76 @@ function getTutorialDoneHeroSvg() {
   return _tutorialDoneHeroSvgCache;
 }
 
+// ── Tutorial "Test the assistant" ──
+// The probe runs through the same internal-turn path as background work, but
+// with the resolved credential passed explicitly. That is what makes it test
+// the *configured* key + relay rather than re-detecting an engine from the
+// single Settings key (a relay key with a custom base URL would otherwise be
+// mistaken for "no authenticated engine").
+function tutorialInferenceModel() {
+  let configured = "";
+  let engine = "codex";
+  try {
+    const { getPref } = require("../../config/config-manager");
+    const value = getPref("model");
+    if (typeof value === "string") configured = value.trim();
+  } catch (err) {
+    console.warn("Clawd: tutorial inference model read failed:", err && err.message);
+  }
+  try {
+    const { withActiveApiKey } = require("../../config/api-key-pool");
+    const env = withActiveApiKey({});
+    if ("ANTHROPIC_API_KEY" in env || "ANTHROPIC_AUTH_TOKEN" in env) {
+      engine = env.OPENAI_API_KEY ? "codex" : "claude";
+    } else {
+      // No pooled credential: runInternalTurn falls back to engine detection.
+      const { resolveAuxiliaryEngine } = require("../../llm/auxiliary-engine");
+      const resolved = resolveAuxiliaryEngine();
+      if (resolved && resolved.kind) engine = resolved.kind;
+    }
+  } catch {
+    // Display-only; an unknown engine still defaults to the Codex label.
+  }
+  if (!configured) return { request: undefined, label: "default" };
+  // `runInternalTurn` drops a Claude model id on the Codex path, so the turn
+  // actually runs on Codex's default. Say that instead of naming a model that
+  // was never requested.
+  if (engine === "codex" && /^claude[-:]/i.test(configured)) {
+    return { request: undefined, label: "Codex default" };
+  }
+  return { request: configured, label: configured };
+}
+
+function tutorialInferenceInfo() {
+  let verifiedAt = 0;
+  try {
+    const { getPref } = require("../../config/config-manager");
+    const stamped = Number(getPref("inferenceVerifiedAt"));
+    if (Number.isFinite(stamped) && stamped > 0) verifiedAt = stamped;
+  } catch (err) {
+    console.warn("Clawd: tutorial inference info failed:", err && err.message);
+  }
+  return { model: tutorialInferenceModel().label, verifiedAt };
+}
+
+function runTutorialInferenceTurn(args, signal) {
+  const { runInternalTurn } = require("../../ipc/register/cli/internal-turns");
+  const { withActiveApiKey } = require("../../config/api-key-pool");
+  const model = tutorialInferenceModel().request;
+  return runInternalTurn({
+    ...args,
+    ...(model ? { model } : {}),
+    // Both engine names and both base URLs, exactly as a chat turn receives
+    // them. An empty result leaves engine detection to runInternalTurn.
+    env: withActiveApiKey({}),
+  }, signal);
+}
+
+function recordTutorialInferenceVerified() {
+  const { setPref } = require("../../config/config-manager");
+  setPref("inferenceVerifiedAt", Date.now());
+}
+
 const _tutorial = require("./tutorial")({
   t: (key) => translate(key),
   getI18n: () => getDashboardI18nPayload().translations,
@@ -3272,6 +3342,11 @@ const _tutorial = require("./tutorial")({
   markTutorialSeen: () => {
     _settingsController.applyUpdate("tutorialSeen", true);
   },
+  // The first-run connection test: a stubbed-capable seam (the probe itself is
+  // in tutorial-inference-probe.js) so the window only owns display + cancel.
+  getInferenceInfo: () => tutorialInferenceInfo(),
+  runInferenceTurn: (args, signal) => runTutorialInferenceTurn(args, signal),
+  recordInferenceVerified: () => recordTutorialInferenceVerified(),
   getShortcutsSummary: () => buildTutorialShortcutsSummary(),
   getTextScale: () => effectiveTextScaleForKey(
     getWindowDisplayKey(_tutorial ? _tutorial.getWindow() : null) || getPetDisplayKey()

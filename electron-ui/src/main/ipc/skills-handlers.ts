@@ -2,7 +2,17 @@ import { ipcMain } from 'electron'
 import { createLogger } from '../utils/logger'
 import { isPathInside } from '../utils/validate'
 import { canonicalSkillPath, resolveSkillRoots } from '../automation/skill-action'
-import { parseSkillMd, sanitizeSkillDirName, type ParsedSkillMd } from '../skills/skillMd'
+import { getAllPrefs } from '../config/config-manager'
+import {
+  resolveSkillAvailability,
+  type SkillAvailabilityOptions,
+} from '../skills/skill-availability'
+import {
+  parseSkillMd,
+  sanitizeSkillDirName,
+  type ParsedSkillMd,
+  type SkillRequires,
+} from '../skills/skillMd'
 import {
   decodeSkillBytes,
   installSkill,
@@ -55,6 +65,20 @@ interface SkillInfo {
   sourceConversation?: string
   sourceTitle?: string
   createdAt?: string
+  /**
+   * Whether the skill's declared requirements are satisfied here. Always
+   * present: a skill with no requirements is available. The turn assembly and
+   * the equipment screen both read this so they cannot disagree.
+   */
+  available: boolean
+  /** What is unsatisfied (`bin:gh`, `env:KEY`, `os:linux`, `config:path`). */
+  missing: string[]
+  /** The declared requirements, omitted when the file declared none. */
+  requires?: SkillRequires
+  /** The declared platform allowlist, omitted when none was declared. */
+  os?: string[]
+  /** A short installation suggestion, omitted when none was declared. */
+  installHint?: string
 }
 
 /** Omit the keys entirely when the file has no provenance, so old rows are unchanged. */
@@ -69,7 +93,40 @@ function provenanceFields(parsed: ParsedSkillMd): Pick<
   }
 }
 
-function scanSkillsDir(dir: string, source: 'personal' | 'project'): SkillInfo[] {
+function requirementFields(
+  parsed: ParsedSkillMd,
+  options: SkillAvailabilityOptions,
+): Pick<SkillInfo, 'available' | 'missing' | 'requires' | 'os' | 'installHint'> {
+  const availability = resolveSkillAvailability(parsed, options)
+  return {
+    available: availability.available,
+    missing: availability.missing,
+    ...(parsed.requires ? { requires: parsed.requires } : {}),
+    ...(parsed.os && parsed.os.length > 0 ? { os: parsed.os } : {}),
+    ...(parsed.installHint ? { installHint: parsed.installHint } : {}),
+  }
+}
+
+/** The preference document `config:` requirements are checked against. */
+function readAvailabilityConfig(): unknown {
+  try {
+    return getAllPrefs()
+  } catch {
+    // A store that cannot be read makes config requirements unsatisfiable, not
+    // the whole list unavailable: every other requirement is still checkable.
+    return {}
+  }
+}
+
+/**
+ * Scan one root. Availability is resolved against the pass-in options so
+ * `listSkills` reads the preference document once rather than per row.
+ */
+function scanSkillsDir(
+  dir: string,
+  source: 'personal' | 'project',
+  options: SkillAvailabilityOptions,
+): SkillInfo[] {
   const skills: SkillInfo[] = []
   if (!fs.existsSync(dir)) return skills
   try {
@@ -90,6 +147,7 @@ function scanSkillsDir(dir: string, source: 'personal' | 'project'): SkillInfo[]
               fileName: entry.name,
               skillDir: entry.name,
               ...provenanceFields(parsed),
+              ...requirementFields(parsed, options),
             })
           } catch {
             // Skip unreadable files
@@ -110,6 +168,7 @@ function scanSkillsDir(dir: string, source: 'personal' | 'project'): SkillInfo[]
             // skill, and the scheduler resolves `''` back to it.
             skillDir: '',
             ...provenanceFields(parsed),
+            ...requirementFields(parsed, options),
           })
         } catch {
           // Skip unreadable files
@@ -140,9 +199,12 @@ const getSkillsRoots = resolveSkillRoots
 export function listSkills(workingDir?: string): SkillInfo[] {
   // getSkillsRoots drops any workingDir outside the allowed FS roots.
   const roots = getSkillsRoots(workingDir)
+  // One snapshot per list: every row in one answer is classified against the
+  // same preferences, even if the store changes while the scan runs.
+  const availabilityOptions: SkillAvailabilityOptions = { config: readAvailabilityConfig() }
   const scanned: SkillInfo[] = [
-    ...scanSkillsDir(roots[0], 'personal'),
-    ...roots.slice(1).flatMap(d => scanSkillsDir(d, 'project')),
+    ...scanSkillsDir(roots[0], 'personal', availabilityOptions),
+    ...roots.slice(1).flatMap(d => scanSkillsDir(d, 'project', availabilityOptions)),
   ]
   // A project root nested inside another can still surface the same skill
   // directory twice; keep the first hit so the personal label wins.

@@ -29,6 +29,7 @@ import {
 } from '../../../utils/validate'
 import { clearAttentionForBridge, resolveAttention } from '../../../clawd-attention'
 import { dreamNoteTurnCancelled } from '../../../memory/dream-runtime'
+import { clearTaskPlan } from '../../../tasks/task-store'
 import { markBridgeAborted, sessionForBridge } from './bridge-state'
 import { codexProbeEnv, resolveCodexProbeCwd } from './bridge-wiring'
 import { registerCodexSendMessage, registerLegacySendMessage } from './send-message'
@@ -61,6 +62,10 @@ export function abortCliTurn(sessionId: string): boolean {
   if (typeof sessionId !== 'string' || !sessionId) return false
   // A stopped turn is not a failed one, and its pending approvals are moot.
   markBridgeAborted(sessionId)
+  // A stopped turn leaves no "in progress" plan behind. The bridge may never
+  // report a result (a dead app-server), so the drop happens here as well as
+  // in the result/exit listeners.
+  try { clearTaskPlan(sessionForBridge(sessionId) ?? sessionId) } catch { /* store best-effort */ }
   clearAttentionForBridge(sessionId)
   // Nothing may replay a request from a turn the user just stopped.
   clearPetPendingForBridge(sessionId)
@@ -108,6 +113,10 @@ const PET_CHAT_CHANNELS = new Set([
   'cli:toolResult',
   'cli:patchUpdated',
   'cli:turnDiffUpdated',
+  // The live plan checklist above the composer. It is rendered from this event
+  // only; the persisted task snapshot is a separate surface, not a second
+  // source this panel reads.
+  'cli:planUpdated',
   'cli:turnError',
   'cli:result',
   'cli:permissionRequest',
@@ -391,6 +400,9 @@ export function registerCliHandlers(send: SendFn): void {
 
   ipcMain.handle('cli:endSession', (_e, sessionId) => {
     markBridgeAborted(sessionId)
+    // Closing the conversation ends whatever turn it was running; its plan
+    // must not outlive the turn as an "in progress" claim.
+    try { clearTaskPlan(sessionForBridge(sessionId) ?? sessionId) } catch { /* store best-effort */ }
     clearAttentionForBridge(sessionId)
     clearPetPendingForBridge(sessionId)
     const codexBridge = codexBridgeManager.get(sessionId)

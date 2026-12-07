@@ -136,6 +136,13 @@ export interface ComposeTurnInput {
    */
   memoryFailure?: string
   /**
+   * The bounded `<standing_intents>` block for this turn, already wrapped by
+   * the caller ('' when nothing matched). Event-conditioned reminders sit
+   * after memory and before capability instructions: they are context about
+   * what the user asked to hear, not a skill and not a permission.
+   */
+  standingIntentsText?: string
+  /**
    * The equipped skills' instructions, already wrapped by the caller. Absent
    * for the renderer path and for a loadout with no skills, which keeps the
    * renderer/main parity proof byte-identical for that case.
@@ -158,6 +165,8 @@ export interface TurnAssembly {
   systemPrefix: string
   systemPromptParts: string[]
   memoryText: string
+  /** The bounded reminder block, '' when nothing matched. */
+  standingIntentsText: string
   receipt: MemoryReceipt | null
   /** The folder the engine will be spawned in (home fallback applied). */
   cwd: string
@@ -288,6 +297,8 @@ export interface ComposeSystemPromptInput {
   prefs: TurnPrefsLike
   persona: PersonaTurnSettings
   memoryContext: string
+  /** Bounded `<standing_intents>` reminders, placed after memory. */
+  standingIntents?: string
   skillInstructions?: string
   departmentHandbook?: string
   cwd: string
@@ -297,11 +308,13 @@ export interface ComposeSystemPromptInput {
 
 /**
  * The system-prompt parts prepended to the user message. Order matters:
- * presence, persona/custom prompt, output style, memory, department handbook,
- * appended prompt. Byte-identical to the renderer's `composeSystemPromptParts`.
+ * presence, persona/custom prompt, output style, memory, standing-intent
+ * reminders, equipped skills, department handbook, appended prompt.
+ * Byte-identical to the renderer's `composeSystemPromptParts` when both are
+ * given the same inputs (the renderer has no equipped-skills input).
  */
 export function composeSystemPromptParts(input: ComposeSystemPromptInput): string[] {
-  const { prefs, persona, memoryContext, skillInstructions, departmentHandbook, cwd, appendSystemPrompt } = input
+  const { prefs, persona, memoryContext, standingIntents, skillInstructions, departmentHandbook, cwd, appendSystemPrompt } = input
   const parts: string[] = []
 
   if (prefs.systemPresence !== false) {
@@ -339,6 +352,14 @@ export function composeSystemPromptParts(input: ComposeSystemPromptInput): strin
 
   if (memoryContext.trim()) {
     parts.push(memoryContext.trim())
+  }
+
+  // Event-conditioned reminders belong with context, not capability: after
+  // the memory block and before the equipped skills. The matcher only returns
+  // intents whose trigger appeared in this prompt, so a turn with no match
+  // adds nothing at all.
+  if (standingIntents?.trim()) {
+    parts.push(standingIntents.trim())
   }
 
   // Equipped skills are capability instructions, not memory: they sit after
@@ -489,6 +510,7 @@ export function composeTurnAssembly(input: ComposeTurnInput): TurnAssembly {
       systemPrefix: '',
       systemPromptParts: [],
       memoryText: '',
+      standingIntentsText: '',
       receipt: null,
       cwd,
       earlyCwd,
@@ -504,10 +526,12 @@ export function composeTurnAssembly(input: ComposeTurnInput): TurnAssembly {
     ? failedMemoryReceipt(input.memoryFailure)
     : buildMemoryReceipt(input.memory)
 
+  const standingIntentsText = input.standingIntentsText?.trim() ?? ''
   const systemPromptParts = composeSystemPromptParts({
     prefs: input.prefs,
     persona,
     memoryContext: memory.text,
+    standingIntents: standingIntentsText,
     skillInstructions: input.skillInstructions,
     cwd: earlyCwd,
     appendSystemPrompt: overrides.tempSystemPrompt || text(input.prefs.appendSystemPrompt),
@@ -522,6 +546,7 @@ export function composeTurnAssembly(input: ComposeTurnInput): TurnAssembly {
     systemPrefix,
     systemPromptParts,
     memoryText: memory.text,
+    standingIntentsText,
     receipt: memory.receipt,
     cwd,
     earlyCwd,

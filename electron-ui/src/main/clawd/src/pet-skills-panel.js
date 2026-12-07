@@ -131,6 +131,13 @@
       legacyHint: "Claude Code is a legacy engine; this build cannot equip it.",
       engineFixed: "Codex is the fixed engine in this build.",
       alreadyEquipped: "Already equipped.",
+      locked: "LOCKED",
+      requires: "Requires {missing}",
+      requiresLabel: "REQUIRES",
+      installLabel: "INSTALL",
+      unknownRequirement: "missing requirements",
+      unavailableStatus: "Unavailable: requires {missing}. Replace it with another skill.",
+      replaceHint: "Drop another skill on its slot to replace it.",
       equippedStatus: "Equipped: {name}",
       unequippedStatus: "Removed from loadout.",
       saved: "Loadout saved.",
@@ -190,6 +197,13 @@
       legacyHint: "Claude Code 是旧版引擎，此版本无法装备。",
       engineFixed: "此版本固定使用 Codex 引擎。",
       alreadyEquipped: "已经装备。",
+      locked: "不可用",
+      requires: "需要 {missing}",
+      requiresLabel: "需要",
+      installLabel: "安装",
+      unknownRequirement: "缺少依赖",
+      unavailableStatus: "不可用：需要 {missing}。请用其他技能替换。",
+      replaceHint: "将其他技能拖到该槽位即可替换。",
       equippedStatus: "已装备：{name}",
       unequippedStatus: "已从装备中卸下。",
       saved: "装备已保存。",
@@ -249,6 +263,13 @@
       legacyHint: "Claude Code는 레거시 엔진이라 이 빌드에서는 장착할 수 없습니다.",
       engineFixed: "이 빌드는 Codex 엔진을 고정으로 사용합니다.",
       alreadyEquipped: "이미 장착되어 있습니다.",
+      locked: "잠김",
+      requires: "{missing} 필요",
+      requiresLabel: "필요",
+      installLabel: "설치",
+      unknownRequirement: "필요 사항 누락",
+      unavailableStatus: "사용 불가: {missing} 필요. 다른 스킬로 교체하세요.",
+      replaceHint: "슬롯에 다른 스킬을 놓아 교체하세요.",
       equippedStatus: "장착: {name}",
       unequippedStatus: "장비에서 해제했습니다.",
       saved: "장비를 저장했습니다.",
@@ -338,6 +359,14 @@
     if (!name) return null;
     var source = raw.source === "project" ? "project" : "personal";
     var skillDir = typeof raw.skillDir === "string" ? raw.skillDir : fileName;
+    // Older main processes have no `available` field; treat the skill as usable
+    // so an upgraded renderer does not lock every card before main is rebuilt.
+    var available = raw.available !== false;
+    var missing = Array.isArray(raw.missing)
+      ? raw.missing.filter(function (entry) {
+        return typeof entry === "string" && entry.length > 0;
+      })
+      : [];
     return {
       kind: "skill",
       id: source + ":" + skillDir,
@@ -349,6 +378,10 @@
       skillDir: skillDir,
       sourceConversation: typeof raw.sourceConversation === "string" ? raw.sourceConversation : "",
       sourceTitle: typeof raw.sourceTitle === "string" ? raw.sourceTitle : "",
+      installHint: typeof raw.installHint === "string" ? raw.installHint.trim() : "",
+      available: available,
+      missing: missing,
+      locked: !available,
       selectable: true,
     };
   }
@@ -489,6 +522,16 @@
       return t()[RARITY_LABEL[rarity] || "rarityCommon"];
     }
 
+    function missingText(card) {
+      return card && card.missing && card.missing.length
+        ? card.missing.join(", ")
+        : t().unknownRequirement;
+    }
+
+    function unavailableText(card) {
+      return fmt(t().unavailableStatus, { missing: missingText(card) });
+    }
+
     function engineCards() {
       var copy = t();
       return [
@@ -520,7 +563,13 @@
           id: row.id,
           name: row.name,
           description: row.description || t().noDescription,
+          // A locked card is still selectable: it must be focusable to explain
+          // why it cannot be equipped, and an equipped-then-locked slot must
+          // remain visible until the user replaces or clears it.
           selectable: true,
+          locked: row.available === false,
+          missing: row.missing,
+          installHint: row.installHint,
           rarity: rarityOf("skill:" + row.id),
           row: row,
         };
@@ -702,13 +751,17 @@
         var card = id ? cardByKey(kind, id) : null;
         var label = slotLabel(el);
         el.textContent = "";
-        el.classList.remove("is-sealing", "is-drop-ok", "is-drop-bad");
+        el.classList.remove("is-sealing", "is-drop-ok", "is-drop-bad", "is-locked");
         el.setAttribute("aria-label", card
-          ? label + ": " + card.name + ". " + t().unequipHint
+          ? label + ": " + card.name + ". " + (card.locked
+            ? unavailableText(card) + " " + t().replaceHint
+            : t().unequipHint)
           : t().emptySlotTitle + " — " + label);
         if (card) {
           el.dataset.occupied = "true";
           el.dataset.rarity = card.rarity;
+          el.dataset.locked = card.locked ? "true" : "false";
+          if (card.locked) el.classList.add("is-locked");
           var mark = document.createElement("span");
           mark.className = "slot-mark";
           mark.innerHTML = markFor(card.kind, card.id);
@@ -719,8 +772,10 @@
           name.textContent = card.name;
           var meta = document.createElement("span");
           meta.className = "slot-meta";
-          meta.textContent = card.kind === "skill" && card.row.source === "project"
-            ? t().project : rarityText(card.rarity);
+          meta.textContent = card.locked
+            ? fmt(t().requires, { missing: missingText(card) })
+            : card.kind === "skill" && card.row.source === "project"
+              ? t().project : rarityText(card.rarity);
           body.appendChild(name);
           body.appendChild(meta);
           el.appendChild(mark);
@@ -731,6 +786,7 @@
           }
         } else {
           el.dataset.occupied = "false";
+          el.dataset.locked = "false";
           delete el.dataset.rarity;
           var glyph = document.createElement("span");
           glyph.className = "slot-empty-glyph";
@@ -802,12 +858,25 @@
       desc.textContent = card.description;
       statEl.appendChild(desc);
 
+      if (card.locked) {
+        var lockNote = document.createElement("div");
+        lockNote.className = "stat-note is-locked";
+        lockNote.textContent = unavailableText(card) + " " + t().replaceHint;
+        statEl.appendChild(lockNote);
+      }
+
       var meta = document.createElement("div");
       meta.className = "stat-meta";
       if (card.kind === "skill") {
         meta.appendChild(statRow(t().source,
           card.row.source === "project" ? t().project : t().personal));
         meta.appendChild(statRow(t().skillId, card.id));
+        if (card.locked) {
+          meta.appendChild(statRow(t().requiresLabel, missingText(card)));
+        }
+        if (card.installHint) {
+          meta.appendChild(statRow(t().installLabel, card.installHint));
+        }
       } else if (card.kind === "model") {
         meta.appendChild(statRow(t().modelId, card.id));
       } else {
@@ -868,14 +937,25 @@
       el.dataset.rarity = card.rarity;
       el.dataset.focusKey = "card:" + card.kind + ":" + card.id;
       el.dataset.equipped = isEquipped(card) ? "true" : "false";
+      el.dataset.locked = card.locked ? "true" : "false";
       if (!card.selectable) {
         el.classList.add("is-legacy");
         el.setAttribute("aria-disabled", "true");
         el.tabIndex = -1;
       } else {
-        el.draggable = true;
-        el.setAttribute("aria-label",
-          card.kind + " " + card.name + ". " + (isEquipped(card) ? t().equipped : t().notEquipped));
+        if (card.locked) {
+          // Locked is not the same as disabled: the card stays focusable so
+          // Enter and double-click can explain the missing requirement, but it
+          // cannot be dragged to a slot.
+          el.classList.add("is-locked");
+          el.draggable = false;
+          el.setAttribute("aria-label",
+            card.kind + " " + card.name + ". " + unavailableText(card) + " " + t().replaceHint);
+        } else {
+          el.draggable = true;
+          el.setAttribute("aria-label",
+            card.kind + " " + card.name + ". " + (isEquipped(card) ? t().equipped : t().notEquipped));
+        }
       }
 
       var mark = document.createElement("span");
@@ -890,10 +970,14 @@
       title.textContent = card.name;
       titleLine.appendChild(title);
       var tag = document.createElement("span");
-      tag.className = "card-tag" + (card.legacy ? " is-legacy-tag" : "");
-      tag.textContent = card.legacy
-        ? t().legacy
-        : card.fixed ? t().fixed : (t()[card.kind] || card.kind);
+      tag.className = "card-tag"
+        + (card.legacy ? " is-legacy-tag" : "")
+        + (card.locked ? " is-lock-tag" : "");
+      tag.textContent = card.locked
+        ? t().locked
+        : card.legacy
+          ? t().legacy
+          : card.fixed ? t().fixed : (t()[card.kind] || card.kind);
       titleLine.appendChild(tag);
       var desc = document.createElement("span");
       desc.className = "card-desc";
@@ -903,6 +987,18 @@
       meta.textContent = rarityText(card.rarity);
       body.appendChild(titleLine);
       body.appendChild(desc);
+      if (card.locked) {
+        var requires = document.createElement("span");
+        requires.className = "card-requires";
+        requires.textContent = fmt(t().requires, { missing: missingText(card) });
+        body.appendChild(requires);
+        if (card.installHint) {
+          var install = document.createElement("span");
+          install.className = "card-install";
+          install.textContent = card.installHint;
+          body.appendChild(install);
+        }
+      }
       body.appendChild(meta);
       el.appendChild(mark);
       el.appendChild(body);
@@ -1031,6 +1127,10 @@
         showStatus(t().legacyHint, true);
         return;
       }
+      if (card.locked) {
+        showStatus(unavailableText(card), true);
+        return;
+      }
       var changed = false;
       if (kind === "engine") {
         if (state.loadout.engine === id) {
@@ -1107,6 +1207,12 @@
     function toggleCard(card) {
       if (!card || !card.selectable) {
         showStatus(t().legacyHint, true);
+        return;
+      }
+      if (card.locked) {
+        // Applies even when it is already equipped: the slot keeps that entry
+        // until the user replaces or clears it, and the refusal says how.
+        showStatus(unavailableText(card), true);
         return;
       }
       if (card.kind === "skill") {
@@ -1352,7 +1458,8 @@
         if (cardEl) {
           event.preventDefault();
           event.stopPropagation();
-          if (isEquipped(cardEl)) showStatus(t().alreadyEquipped, false);
+          if (cardEl.locked) showStatus(unavailableText(cardEl), true);
+          else if (isEquipped(cardEl)) showStatus(t().alreadyEquipped, false);
           else equip(cardEl.kind, cardEl.id);
           return;
         }

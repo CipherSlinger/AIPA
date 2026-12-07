@@ -243,7 +243,7 @@ export default function ToolApprovalDialog({ onRespond }: Props) {
                 padding: '1px 7px',
                 flexShrink: 0,
               }}>
-                {MODE_LABEL_KEYS[mode] ? t(MODE_LABEL_KEYS[mode]) : mode}
+                {MODE_LABEL_KEYS[mode] ? t(MODE_LABEL_KEYS[mode]) : mode === 'autoReview' ? 'Auto Review' : mode}
               </span>
             </div>
             <div style={{
