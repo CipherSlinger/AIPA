@@ -354,10 +354,33 @@
   position: relative;
   display: block;
   flex: 0 1 auto;
-  width: 90px;
+  width: 132px;
   height: 100%;
-  max-height: 190px;
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 24%, transparent));
+  max-height: 212px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35))
+    drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 22%, transparent));
+}
+/* A living portrait, not line art: the pet breathes and blinks, so the centre
+   of the equipment screen reads as the companion being equipped rather than a
+   stick figure. */
+.figure-bob {
+  transform-origin: 60px 160px;
+  animation: figure-bob 3.4s ease-in-out infinite;
+}
+.figure-eyes {
+  transform-origin: 60px 112px;
+  animation: figure-blink 4.8s infinite;
+}
+@keyframes figure-bob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  50% { transform: translateY(-2px) scale(1.012, 0.988); }
+}
+@keyframes figure-blink {
+  0%, 46%, 50%, 100% { transform: scaleY(1); }
+  48% { transform: scaleY(0.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .figure-bob, .figure-eyes { animation: none; }
 }
 .figure-caption {
   position: relative;
