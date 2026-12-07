@@ -101,13 +101,19 @@ module.exports = function initPetMenu(ctx) {
   const COLUMN_CENTRE_Y = 192;
   function computeBounds(width = MENU_WIDTH, height = MENU_HEIGHT) {
     if (!ctx.win || ctx.win.isDestroyed()) return null;
+    // Anchor to the pet WINDOW, not to the current animation's hit rect. The
+    // hit rect changes with every state (idle/think/type have different
+    // bounding boxes), which made the menu hop around and sometimes open over
+    // the sprite. The window edge is stable for every frame.
     const bounds = ctx.win.getBounds();
-    const hit = typeof ctx.getHitRectScreen === "function" ? ctx.getHitRectScreen(bounds) : null;
-    const cx = hit ? Math.round((hit.left + hit.right) / 2) : Math.round(bounds.x + bounds.width / 2);
-    const cy = hit ? Math.round((hit.top + hit.bottom) / 2) : Math.round(bounds.y + bounds.height / 2);
-    const wa = ctx.getNearestWorkArea(cx, cy);
-    const spriteRight = hit ? Math.round(hit.right) : Math.round(bounds.x + bounds.width);
-    const desiredX = spriteRight + 6 - COLUMN_CENTRE_X;
+    const cy = Math.round(bounds.y + bounds.height / 2);
+    const wa = ctx.getNearestWorkArea(Math.round(bounds.x + bounds.width / 2), cy);
+    const spriteRight = Math.round(bounds.x + bounds.width);
+    // The column's own left edge (COLUMN_X inside the window) must clear the
+    // sprite: window.x + COLUMN_X >= spriteRight + GAP.
+    const COLUMN_X = 20;
+    const GAP = 8;
+    const desiredX = spriteRight + GAP - COLUMN_X;
     const desiredY = cy - COLUMN_CENTRE_Y;
     // A hosted panel keeps the column where the column-only menu had it and
     // grows to the right; it only slides left when the display's edge is

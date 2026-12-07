@@ -292,18 +292,6 @@ body { position: relative; }
 /* The shortcut numeral rides the circle's top-right, quiet until the icon is
    live. It is a numeral, i.e. text, so it uses the muted ink and clears 4.5:1:
    the faint grey sat at 3.9:1 on the disc and 3.6:1 on the rows. */
-.petal .key {
-  position: absolute;
-  bottom: 5px;
-  right: 6px;
-  font-size: 7px;
-  line-height: 1;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  opacity: 0.9;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
 
 /* The flyout label: SAO's icons are icon-only, so the word appears beside the
    circle only while the pointer or the keyboard is on it. */
@@ -340,8 +328,6 @@ body { position: relative; }
 .petal:focus-visible .glyph { color: var(--ink); }
 /* The numeral is faint ink on the pale disc; over the amber fill that same
    faint grey drops under 3:1, so it takes the ink the glyph uses. */
-.petal:hover .key,
-.petal:focus-visible .key { color: var(--ink); }
 .petal:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 
 /* A disabled petal keeps its place (STOP with no turn) but stops being an
@@ -855,14 +841,12 @@ body { position: relative; }
       '<span class="face">' +
         '<span class="glyph">' + GLYPH[meta.glyph] + '</span>' +
         '<span class="label"></span>' +
-        '<span class="key"></span>' +
         (meta.arc ? '<span class="arc" aria-hidden="true"></span>' : '') +
       '</span>';
     // The factory's label table first; then the page's own HUD words (the
     // review row has no factory label), then the static fallback.
     var labelText = labels[meta.label] || inlineLabel(meta.label, meta.fallback) || meta.action;
     btn.querySelector(".label").textContent = labelText;
-    btn.querySelector(".key").textContent = meta.key;
     // Labels longer than the flyout are ellipsized; keep the full word on hover.
     if (labelText.length > 10) btn.title = labelText;
     btn.addEventListener("click", function (event) {

@@ -827,6 +827,10 @@ function syncHitWin() {
   const pad = hitLampPadFor(w);
   hitWin.setBounds({ x, y: y - pad, width: w + pad, height: h + pad });
   if (w !== _lastHitW || h !== _lastHitH || pad !== _lastHitPad) {
+    // The page sizes the hit area and the marks from this pad. A scale change
+    // resizes the sprite without reloading the page, so the new pad has to be
+    // pushed or the marks keep the old geometry.
+    if (pad !== _lastHitPad) sendToHitWin("hit-state-sync", { lampPad: pad });
     _lastHitW = w; _lastHitH = h; _lastHitPad = pad;
     hitWin.setShape([
       { x: 0, y: pad, width: w, height: h },
