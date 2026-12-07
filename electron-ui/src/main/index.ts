@@ -79,7 +79,6 @@ let mainWindowReady = false
 let appMenuRecentSessions: Electron.MenuItemConstructorOptions[] | null = null
 let appMenuBuilt = false
 /** Same rows for the tray, reused when only the automations changed. */
-let trayRecentSessions: Electron.MenuItemConstructorOptions[] | null = null
 /** Coalesces a burst of `automation:changed` broadcasts into one menu rebuild. */
 let automationMenuRefreshQueued = false
 
@@ -814,64 +813,19 @@ function rebuildTrayMenu(options: { reuseSessionCache?: boolean } = {}): void {
   // Detect current locale
   const isZh = isZhMenu()
 
-  // Fetch recent sessions (last 5, sorted by timestamp desc)
-  let recentSessionItems: Electron.MenuItemConstructorOptions[]
-  if (options.reuseSessionCache && trayRecentSessions) {
-    recentSessionItems = trayRecentSessions
-  } else {
-    recentSessionItems = []
-    try {
-      const sessions = listSessions()
-      const sorted = sessions.sort((a, b) => b.timestamp - a.timestamp).slice(0, 5)
-      if (sorted.length > 0) {
-        recentSessionItems = sorted.map(s => ({
-          label: (s.title || s.lastPrompt || 'Untitled').slice(0, 50),
-          click: () => {
-            openRecentSessionInPet(s.sessionId)
-          },
-        }))
-      } else {
-        recentSessionItems = [{ label: isZh ? '暂无最近会话' : 'No recent sessions', enabled: false }]
-      }
-    } catch {
-      recentSessionItems = [{ label: isZh ? '暂无最近会话' : 'No recent sessions', enabled: false }]
-    }
-    trayRecentSessions = recentSessionItems
-  }
-
   // Detect current theme
   const currentTheme = (getPref as any)('theme') || 'light'
   const themeLabel = isZh
     ? (currentTheme === 'light' ? '切换为深色主题' : '切换为浅色主题')
     : (currentTheme === 'light' ? 'Switch to Dark Theme' : 'Switch to Light Theme')
 
-  // Get working directory
-  const workingDir = (getPref as any)('workingDir') || require('os').homedir()
-
   // Desktop Pet (Clawd) menu integration
   const clawdSubmenu = getClawdSubmenu(isZh, () => rebuildTrayMenu())
 
   const contextMenu = Menu.buildFromTemplate([
     {
-      label: showAipaMenuLabel(isZh),
-      click: () => showAipaFromMenu(),
-    },
-    { type: 'separator' },
-    {
-      label: isZh ? '新建会话' : 'New Chat',
-      // Same fresh directive the pet menu's New Task uses.
-      click: () => newChatFromNativeMenu(),
-    },
-    // Automations sit next to New Chat because both are ways to start work;
-    // everything after this point is navigation or app-level settings.
-    automationsMenuItem(isZh),
-    {
       label: isZh ? '询问剪贴板内容' : 'Ask about Clipboard',
       click: () => askAboutClipboardFromNativeMenu(),
-    },
-    {
-      label: isZh ? '最近会话' : 'Recent Sessions',
-      submenu: recentSessionItems,
     },
     { type: 'separator' },
     clawdSubmenu,
@@ -899,13 +853,6 @@ function rebuildTrayMenu(options: { reuseSessionCache?: boolean } = {}): void {
         rebuildTrayMenu()
       },
     },
-    {
-      label: isZh ? '打开工作目录' : 'Open Working Directory',
-      click: () => {
-        shell.openPath(workingDir)
-      },
-    },
-    { type: 'separator' },
     {
       label: isZh ? '退出 AIPA' : 'Quit AIPA',
       click: () => {
