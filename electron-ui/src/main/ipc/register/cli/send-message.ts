@@ -44,8 +44,14 @@ export function pickModelForEngine(
   engine: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek',
 ): string | undefined {
   if (!model) return undefined
-  const looksClaude = /^claude[-:]/i.test(model)
-  if (engine === 'codex') return looksClaude ? undefined : model
+  // A model id from another engine is never forwarded: Codex rejects an unknown
+  // model at thread/start, and the user sees a dead turn. Equipping a DeepSeek
+  // model while Codex is the engine used to do exactly that, because only
+  // Claude ids were filtered before.
+  const family = /^(claude|gemini|qwen|deepseek)[-:]/i.exec(model)?.[1]?.toLowerCase()
+  const ownFamily = engine === 'codex' ? null : engine
+  if (family && family !== ownFamily) return undefined
+  if (engine === 'codex') return model
   if (engine === 'gemini') return /^gemini/i.test(model) ? model : undefined
   if (engine === 'qwen') return /^qwen/i.test(model) ? model : undefined
   if (engine === 'deepseek') return /^deepseek/i.test(model) ? model : undefined
