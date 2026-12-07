@@ -19,6 +19,7 @@ import { createInterface } from 'readline'
 import { sanitizeEnv } from '../utils/cli-env'
 import { createLogger } from '../utils/logger'
 import { getEngineBaseUrl, getEngineKey, resolveEngineModel } from './keys'
+import { modelFamilyOf } from './model-family'
 import { findOnPath } from './registry'
 import { GENERIC_CLI_SPECS, genericCliArgs, type GenericCliEngineId, type GenericCliSpec } from './specs'
 
@@ -120,7 +121,12 @@ export class GenericCliBridge extends EventEmitter {
     this.lastArgs = { ...args, cwd }
     this.resetTurn()
     const composed = withHistory(this.history, prompt)
-    const model = resolveEngineModel(this.engineId, args.model, this.spec.acceptsModel)
+    // `spec.acceptsModel` is the same prefix family the rest of the app uses;
+    // a foreign id resolves to this engine's own configured model instead of
+    // reaching its `--model`.
+    const accepts = (id: string): boolean =>
+      this.spec.acceptsModel(id) && modelFamilyOf(id) === this.engineId
+    const model = resolveEngineModel(this.engineId, args.model, accepts)
     const key = getEngineKey(this.engineId)
     const baseUrl = getEngineBaseUrl(this.engineId)
     const childEnv = {

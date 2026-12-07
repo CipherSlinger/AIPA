@@ -14,6 +14,7 @@
 import { EventEmitter } from 'events'
 import { createLogger } from '../utils/logger'
 import { getEngineBaseUrl, getEngineKey, getEngineModel } from './keys'
+import { modelFamilyOf } from './model-family'
 
 const log = createLogger('engine:deepseek')
 
@@ -208,7 +209,14 @@ export class DeepSeekBridge extends EventEmitter {
       this.timer.unref?.()
     }
 
-    const model = this.lastArgs?.model?.trim() || getEngineModel('deepseek')
+    // This transport only speaks DeepSeek. A foreign id (a caller that skipped
+    // the dispatcher, a stale pref) falls back to the configured DeepSeek model
+    // rather than being sent to an endpoint that will reject it. An API body
+    // still carries a model, so this drops-and-replaces rather than drops.
+    const requestedForDeepSeek = this.lastArgs?.model?.trim()
+    const model = requestedForDeepSeek && modelFamilyOf(requestedForDeepSeek) === 'deepseek'
+      ? requestedForDeepSeek
+      : getEngineModel('deepseek')
     const url = chatCompletionsUrl(getEngineBaseUrl('deepseek'))
     let usage: DeepSeekUsage | undefined
 

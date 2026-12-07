@@ -4,6 +4,7 @@ import { EventEmitter } from 'events'
 import { getCliPath, getNodePath } from '../utils/cli-path'
 import { sanitizeEnv } from '../utils/cli-env'
 import { createLogger } from '../utils/logger'
+import { modelFamilyOf } from '../engines/model-family'
 
 const log = createLogger('stream-bridge')
 
@@ -51,6 +52,14 @@ export class StreamBridge extends EventEmitter {
       ? ['--permission-mode', 'bypassPermissions']
       : ['--permission-mode', effectiveMode]
 
+    // Last line of defence: this bridge only ever runs the Claude CLI. A model
+    // id from another engine (a stale `model` pref, a caller that skipped the
+    // dispatcher) is omitted so the CLI picks its own default instead of dying
+    // with "There's an issue with the selected model".
+    const cliModel = typeof args.model === 'string' && modelFamilyOf(args.model) === 'claude'
+      ? args.model
+      : undefined
+
     const cliArgs = [
       getCliPath(),
       '--input-format', 'stream-json',
@@ -77,7 +86,7 @@ export class StreamBridge extends EventEmitter {
       // the real guard.
       ...(args.ephemeral ? ['--no-session-persistence'] : []),
       ...(args.resumeSessionId ? ['--resume', args.resumeSessionId] : []),
-      ...(args.model ? ['--model', args.model] : []),
+      ...(cliModel ? ['--model', cliModel] : []),
       ...(args.flags || []),
     ]
 

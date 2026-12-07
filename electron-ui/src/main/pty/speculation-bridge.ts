@@ -21,6 +21,7 @@ import { createInterface } from 'readline'
 import { getCliPath, getNodePath } from '../utils/cli-path'
 import { sanitizeEnv } from '../utils/cli-env'
 import { createLogger } from '../utils/logger'
+import { modelFamilyOf } from '../engines/model-family'
 
 const log = createLogger('speculation-bridge')
 
@@ -95,6 +96,13 @@ export class SpeculationBridge {
     this.overlayDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aipa-spec-'))
     log.debug(`Speculation ${this.id}: overlay=${this.overlayDir} prompt="${prompt.slice(0, 60)}"`)
 
+    // This is the same Claude CLI spawn. A foreign model id (the renderer's
+    // `advisorModel`/`model` can name another engine) is omitted so the CLI
+    // uses its default instead of failing on an unknown model.
+    const cliModel = typeof model === 'string' && modelFamilyOf(model) === 'claude'
+      ? model
+      : ''
+
     const cliArgs = [
       getCliPath(),
       '--input-format', 'stream-json',
@@ -102,7 +110,7 @@ export class SpeculationBridge {
       '--print',
       '--max-turns', '3',   // cap turns for speculation
       '--skip-permissions', // speculation never asks for confirmation
-      ...(model ? ['--model', model] : []),
+      ...(cliModel ? ['--model', cliModel] : []),
     ]
 
     const procEnv = sanitizeEnv({
