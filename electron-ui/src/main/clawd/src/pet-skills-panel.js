@@ -53,35 +53,7 @@
         <div class="doll" id="doll" aria-label="Equipment slots">
           <div class="figure" aria-hidden="true">
             <span class="figure-grid"></span>
-            <svg class="figure-mark" viewBox="0 0 120 200" aria-hidden="true">
-              <defs>
-                <linearGradient id="clawdBody" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stop-color="#f2a488"/>
-                  <stop offset="1" stop-color="#cd7153"/>
-                </linearGradient>
-                <linearGradient id="clawdLeg" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stop-color="#c96e51"/>
-                  <stop offset="1" stop-color="#a9533b"/>
-                </linearGradient>
-              </defs>
-              <ellipse class="figure-shadow" cx="60" cy="185" rx="36" ry="6" fill="#000" opacity=".45"/>
-              <g class="figure-bob">
-                <rect x="22" y="76" width="76" height="78" rx="17" fill="url(#clawdBody)" stroke="#8f4a33" stroke-width="2"/>
-                <rect x="30" y="84" width="60" height="16" rx="8" fill="#fff" opacity=".10"/>
-                <g class="figure-eyes">
-                  <rect x="43" y="103" width="11" height="19" rx="5.5" fill="#241a14"/>
-                  <rect x="66" y="103" width="11" height="19" rx="5.5" fill="#241a14"/>
-                  <rect x="45.4" y="106" width="3" height="5.4" rx="1.5" fill="#fff" opacity=".86"/>
-                  <rect x="68.4" y="106" width="3" height="5.4" rx="1.5" fill="#fff" opacity=".86"/>
-                </g>
-                <path d="M55 133h10" stroke="#8b4a34" stroke-width="2" stroke-linecap="round" opacity=".8"/>
-                <rect x="30" y="150" width="10" height="30" rx="4.5" fill="url(#clawdLeg)"/>
-                <rect x="48" y="150" width="10" height="30" rx="4.5" fill="url(#clawdLeg)"/>
-                <rect x="66" y="150" width="10" height="30" rx="4.5" fill="url(#clawdLeg)"/>
-                <rect x="82" y="150" width="10" height="30" rx="4.5" fill="url(#clawdLeg)"/>
-                <rect x="22" y="76" width="76" height="78" rx="17" fill="none" stroke="rgba(243,175,18,.5)" stroke-width="1"/>
-              </g>
-            </svg>
+            <img class="figure-portrait" src="../assets/svg/clawd-idle-follow.svg" alt="" draggable="false" aria-hidden="true">
             <span class="figure-caption" id="figureCaption">CLAWD</span>
           </div>
           <button class="slot slot-engine" id="slotEngine" type="button" data-slot="engine" data-focus-key="slot:engine" data-accept="engine"></button>
