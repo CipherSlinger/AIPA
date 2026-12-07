@@ -20,6 +20,10 @@ contextBridge.exposeInMainWorld("quickCommandAPI", {
   onPending: (cb) => subscribe("quick-command-pending", cb),
   onError: (cb) => subscribe("quick-command-error", cb),
   onFocus: (cb) => subscribe("quick-command-focus", cb),
+  // The result phase: `state` is `running` when the turn starts, `streaming`
+  // for each growing answer item, and `done` for the final card. The page owns
+  // the plate; main only sends content and sizes.
+  onResult: (cb) => subscribe("quick-command-result", cb),
   ready: () => ipcRenderer.send("quick-command-ready"),
   // The page states its choice, never an id: main holds the captured target.
   submit: (text, mode) =>

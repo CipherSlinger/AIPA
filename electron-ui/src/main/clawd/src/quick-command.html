@@ -406,6 +406,124 @@ kbd {
 .spacer2 { flex: 1; }
 .aipa { color: var(--faint); }
 
+/* ── Result phase ─────────────────────────────────────────────────────────────
+   The card that takes over the plate while a turn runs and after it answers.
+   It is the same instrument as the bar: one head band, a body that scrolls
+   inside the plate, and the ring's footer glass with a real Done button.
+   The body owns the only scroll surface, so a long answer never grows the
+   window; main clamps the plate to the result band and the work area. */
+.ask-phase,
+.result-phase {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ask-phase[hidden],
+.result-phase[hidden] { display: none !important; }
+
+.result-head { padding-bottom: 8px; }
+/* The pill is the ring's status chip: one word, uppercase mono, amber or
+   error ink. It names what the card is (REPLY / ERROR / RUNNING). */
+.result-pill {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 2px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  text-shadow: 0 0 0.6px currentColor;
+}
+.result-pill[data-mode="answer"] { border-color: var(--amber); color: var(--accent-ink); }
+.result-pill[data-mode="error"] { border-color: var(--error); color: var(--error); }
+.result-pill[data-mode="running"] {
+  border-color: var(--amber);
+  color: var(--amber-fill);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+}
+
+/* The answer well: the ring's field surface, a hairline, cut corners. The
+   text wraps and the well scrolls; the footer below it stays pinned. */
+.result-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 8px;
+  padding: 10px 11px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  outline: none;
+  user-select: text;
+}
+.result-body:focus-visible {
+  border-color: var(--amber);
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+.result-body::-webkit-scrollbar { width: 6px; }
+.result-body::-webkit-scrollbar-track { background: transparent; }
+.result-body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+  border-radius: 3px;
+}
+.result-body::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted) 64%, transparent);
+}
+.result-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  color: var(--row-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.result-phase[data-mode="answer"] .result-text { color: var(--text); }
+.result-phase[data-mode="error"] .result-text {
+  padding-left: 8px;
+  border-left: 2px solid var(--error);
+  color: var(--error);
+}
+/* The placeholder while the first token is still in flight reads as line
+   noise, not empty content: one pulsing bar in the muted ink. */
+.result-text.waiting { color: var(--muted); font-style: italic; }
+
+/* Footer: the ring's sub-info band, with the one real action at its right.
+   `margin-top: auto` keeps it pinned to the plate's bottom when the body is
+   shorter than the window, so the Done control never floats mid-plate. */
+.result-foot { margin-top: auto; padding-top: 8px; gap: 10px; }
+.result-foot .hint { color: var(--hint); }
+.done-btn {
+  flex: none;
+  padding: 3px 14px;
+  border: 1px solid var(--amber);
+  border-radius: 2px;
+  background: var(--amber-fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: filter var(--motion-local), box-shadow var(--motion-local);
+}
+.done-btn:hover { filter: brightness(1.08); }
+.done-btn:active { filter: brightness(0.94); }
+.done-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--amber), 0 0 0 3px var(--row-bg);
+}
+/* Light skin: the amber fill keeps its fixed dark ink, exactly like every
+   other amber button in the family. */
+:root[data-mode="light"] .done-btn { color: var(--ink); }
+
 /* ── Progress ────────────────────────────────────────────────────────────── */
 .progress {
   position: absolute;
@@ -439,6 +557,8 @@ kbd {
 </head>
 <body>
 <div class="panel" id="panel" role="dialog" aria-modal="false">
+  <!-- Input phase ─────────────────────────────────────────────────────────── -->
+  <div class="ask-phase" id="askPhase">
   <div class="head">
     <span class="eyebrow" id="eyebrow">ASK</span>
     <button class="target" id="target" type="button" data-mode="new">
@@ -468,6 +588,28 @@ kbd {
     <span class="aipa">AIPA</span>
   </div>
   <div class="progress" id="progress" hidden aria-hidden="true"><span></span></div>
+  </div>
+
+  <!-- Result phase — the card that replaces the bar while a turn runs and
+       after it answers. Same plate, same tokens; the body scrolls inside it. -->
+  <div class="result-phase" id="resultPhase" hidden>
+    <div class="head result-head" id="resultHead">
+      <span class="eyebrow" id="resultEyebrow">Quick answer</span>
+      <span class="spacer"></span>
+      <span class="result-pill" id="resultPill" data-mode="answer" hidden></span>
+      <span class="status" id="resultStatus" aria-live="polite"></span>
+    </div>
+    <div class="result-body" id="resultBody" role="region" aria-live="polite" tabindex="0">
+      <p class="result-text" id="resultText"></p>
+    </div>
+    <div class="foot result-foot" id="resultFoot">
+      <span class="hint" id="resultMeta" hidden></span>
+      <span class="hint"><kbd>Enter</kbd><kbd>Esc</kbd></span>
+      <span class="spacer2"></span>
+      <button class="done-btn" id="doneBtn" type="button">Done</button>
+    </div>
+    <div class="progress" id="resultProgress" hidden aria-hidden="true"><span></span></div>
+  </div>
 </div>
 <script>
 (function () {
@@ -493,6 +635,18 @@ kbd {
   var suggestList = document.getElementById("suggestList");
   var historyHintEl = document.getElementById("historyHint");
   var historyHintText = document.getElementById("historyHintText");
+  var askPhase = document.getElementById("askPhase");
+  var resultPhase = document.getElementById("resultPhase");
+  var resultEyebrow = document.getElementById("resultEyebrow");
+  var resultPill = document.getElementById("resultPill");
+  var resultStatus = document.getElementById("resultStatus");
+  var resultHead = document.getElementById("resultHead");
+  var resultBody = document.getElementById("resultBody");
+  var resultText = document.getElementById("resultText");
+  var resultFoot = document.getElementById("resultFoot");
+  var resultMeta = document.getElementById("resultMeta");
+  var resultProgress = document.getElementById("resultProgress");
+  var doneBtn = document.getElementById("doneBtn");
 
   var labels = {
     ask: "Quick command",
@@ -518,6 +672,11 @@ kbd {
     continueFailed: "Could not continue this conversation",
     continueUnavailable: "That conversation can no longer be continued. Start a new one instead.",
     untitledThread: "Untitled conversation",
+    // Result card. Overridden by main's payload on every open (the factory
+    // supplies the same two strings); the defaults make the standalone
+    // screenshot harness readable.
+    done: "Done",
+    thinking: "Thinking…",
     // Filled from i18n.js by main on every open; empty here so no English
     // string is baked into this page.
     historyLabel: "",
@@ -526,6 +685,13 @@ kbd {
 
   var ready = false;
   var pending = false;
+  // True once main has put the bar into the result phase. While true the page
+  // never goes back to the input bar on its own; only main's show payload
+  // (a new open) or the Done/Escape close ends it.
+  var inResult = false;
+  // Last height the page asked main for in the result phase, so streamed
+  // tokens do not spam the resize channel.
+  var lastResultHeight = -1;
   var composing = false;
   // True only for the keystroke that confirmed an IME composition. The submit
   // event fires during that same keydown, before the flag can be cleared.
@@ -556,7 +722,152 @@ kbd {
     suggestLabel.textContent = labels.historyLabel;
     suggestList.setAttribute("aria-label", labels.historyLabel);
     historyHintText.textContent = labels.historyHint;
+    doneBtn.textContent = labels.done;
     panel.setAttribute("aria-label", labels.ask);
+  }
+
+  /**
+   * Ask main for exactly the card's height. The page measured the plate; main
+   * clamps it into the result band and the work area and re-anchors the window
+   * to the pet, so the number here is a hint, not a size.
+   */
+  function requestResultHeight() {
+    if (!inResult) return;
+    // The window is fixed; measure what the plate would need if it were free
+    // to grow: the head + the answer's full height + the footer + the gutter.
+    // The card asks for that, main clamps it into the result band and the work
+    // area, and the body's own overflow scrolls whatever does not fit.
+    var rect = panel.getBoundingClientRect();
+    var head = resultHead ? resultHead.offsetHeight : 0;
+    var foot = resultFoot ? resultFoot.offsetHeight : 0;
+    var bodyPad = 20;                      // .result-body 10px top + bottom
+    var stack = 16;                        // body 8px top + foot 8px top
+    var chrome = Math.round(rect.height - resultBody.getBoundingClientRect().height);
+    var wanted = Math.round(chrome + head + foot + stack + resultText.scrollHeight + bodyPad);
+    if (wanted === lastResultHeight) return;
+    lastResultHeight = wanted;
+    if (api && typeof api.resize === "function") api.resize(wanted);
+  }
+
+  /**
+   * Enter the result phase. The input bar hides and the card takes the plate;
+   * the head keeps the amber eyebrow and gains a state pill, the body holds the
+   * answer and the footer holds the one real action.
+   */
+  function enterResult(state, data) {
+    inResult = true;
+    askPhase.hidden = true;
+    resultPhase.hidden = false;
+    resultPhase.dataset.mode = state || "running";
+    resultBody.scrollTop = 0;
+    resultText.textContent = "";
+    resultMeta.hidden = true;
+    resultPill.hidden = true;
+    resultProgress.hidden = true;
+    resultEyebrow.textContent = labels.ask;
+    resultStatus.textContent = "";
+    if ((state || "running") === "running") {
+      resultStatus.textContent = (data && data.label) || labels.thinking;
+      resultProgress.hidden = false;
+      resultText.textContent = labels.thinking;
+      resultText.classList.add("waiting");
+    }
+    doneBtn.focus();
+    requestResultHeight();
+  }
+
+  /**
+   * Paint one state of the card.
+   *
+   *   running   — the turn is in flight, no text yet
+   *   streaming — the answer is arriving; the text grows in place
+   *   done      — the final card (answer or error)
+   */
+  function paintResult(data) {
+    if (data.state === "cancel") {
+      // A refused start: back to the input with the prompt intact. Main already
+      // returned the window to the bar height, so the page just has to let the
+      // suggestion list re-measure (lastExtra must not suppress that request).
+      resetResult();
+      lastExtra = -1;
+      setPending(false);
+      renderSuggestions();
+      return;
+    }
+    if (!inResult) enterResult(data.state, data);
+    var state = data.state || "streaming";
+    var mode = data.mode === "error" ? "error" : (state === "done" ? "answer" : "running");
+
+    if (state === "running") {
+      resultPhase.dataset.mode = "running";
+      resultEyebrow.textContent = labels.ask;
+      resultStatus.textContent = data.label || labels.thinking;
+      resultPill.hidden = true;
+      resultProgress.hidden = false;
+      resultText.textContent = data.message || labels.thinking;
+      resultText.classList.add("waiting");
+      requestResultHeight();
+      return;
+    }
+
+    if (state === "streaming") {
+      resultPhase.dataset.mode = "running";
+      resultEyebrow.textContent = labels.replyTitle || labels.ask;
+      resultStatus.textContent = "";
+      resultPill.hidden = true;
+      resultProgress.hidden = false;
+      resultText.classList.remove("waiting");
+      resultText.textContent = data.text || "";
+      requestResultHeight();
+      return;
+    }
+
+    // done
+    resultPhase.dataset.mode = mode;
+    resultEyebrow.textContent = data.title || (mode === "error" ? labels.errorTitle : labels.replyTitle);
+    resultStatus.textContent = "";
+    resultProgress.hidden = true;
+    resultText.classList.remove("waiting");
+    resultText.textContent = data.message || "";
+    if (data.pill) {
+      resultPill.textContent = data.pill;
+      resultPill.dataset.mode = mode;
+      resultPill.hidden = false;
+    } else {
+      resultPill.hidden = true;
+    }
+    if (Array.isArray(data.meta) && data.meta.length) {
+      var parts = [];
+      for (var i = 0; i < data.meta.length; i += 1) {
+        var row = data.meta[i];
+        if (row && row.label && row.value) parts.push(row.label + " " + row.value);
+      }
+      resultMeta.textContent = parts.join("  ·  ");
+      resultMeta.hidden = parts.length === 0;
+    } else {
+      resultMeta.hidden = true;
+    }
+    resultBody.scrollTop = 0;
+    requestResultHeight();
+  }
+
+  function requestResultHeightSoon() {
+    // After layout: the body's own height only settles once the new text is in.
+    window.requestAnimationFrame(requestResultHeight);
+  }
+
+  function resetResult() {
+    inResult = false;
+    lastResultHeight = -1;
+    resultPhase.hidden = true;
+    askPhase.hidden = false;
+    resultPhase.dataset.mode = "answer";
+    resultPill.hidden = true;
+    resultMeta.hidden = true;
+    resultProgress.hidden = true;
+    resultText.textContent = "";
+    resultText.classList.remove("waiting");
+    resultBody.scrollTop = 0;
   }
 
   /**
@@ -768,9 +1079,10 @@ kbd {
     status.textContent = pending ? labels.starting : "";
     if (pending) {
       clearError();
-    } else {
+    } else if (!inResult) {
       // The field must never feel dead after a refusal: give it back with the
-      // text still in place so the user can correct and retry.
+      // text still in place so the user can correct and retry. On the result
+      // card the field is hidden; Done keeps the keyboard.
       try { input.focus(); } catch (err) { /* window is going away */ }
     }
     // A pending turn owns the target; the choice must not change mid-flight.
@@ -804,6 +1116,10 @@ kbd {
     }
     if (!api) return;
     setPending(true);
+    // The card replaces the bar now: main starts the turn and streams its
+    // answer into this plate. The transition happens here, in the click that
+    // sent it, so the window is already the card when the first token lands.
+    enterResult("running", { label: labels.thinking });
     // Defensive: a stale mode can never ask main to continue without a target.
     var mode = target.canContinue && target.mode === "continue" ? "continue" : "new";
     api.submit(value, mode);
@@ -843,6 +1159,8 @@ kbd {
     draft = "";
     lastExtra = -1;
     ageFormat = null;
+    // A reopen always starts on the input bar, whatever the previous open left.
+    resetResult();
 
     // Every open starts on main's default (CONTINUE only when it can name a
     // live, still-existing thread). The choice is per ask, never sticky.
@@ -952,7 +1270,21 @@ kbd {
       if (event.isComposing) return;
       event.preventDefault();
       if (api) api.close();
+      return;
     }
+    // On the result card Enter dismisses it, the same as clicking Done. The
+    // input's own Enter (send) only exists on the ask phase.
+    if (inResult && event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      if (api) api.close();
+    }
+  });
+
+  // Done is a real, focusable button inside the plate footer. A click and the
+  // keyboard share the same close path.
+  doneBtn.addEventListener("click", function (event) {
+    event.preventDefault();
+    if (api) api.close();
   });
 
   // Clicking inside the panel must not count as click-away; that is handled by
@@ -966,8 +1298,30 @@ kbd {
     });
     api.onError(function (data) {
       setPending(false);
+      // Once the card owns the plate an inline field error would be invisible.
+      // A refusal reported after the switch becomes an error card.
+      if (inResult) {
+        paintResult({
+          state: "done",
+          mode: "error",
+          title: labels.errorTitle,
+          pill: labels.errorPill,
+          message: (data && data.message) || labels.failed,
+        });
+        requestResultHeightSoon();
+        return;
+      }
       showError(data && data.message, data && data.kind);
     });
+    if (typeof api.onResult === "function") {
+      api.onResult(function (data) {
+        if (!data) return;
+        paintResult(data);
+        // Re-measure after the answer's layout settles, so a long reply asks
+        // for its height once and then only scrolls inside the plate.
+        requestResultHeightSoon();
+      });
+    }
     api.onFocus(function () {
       if (!pending) {
         try { input.focus(); } catch (err) { /* not focusable */ }

@@ -1697,6 +1697,18 @@ function getPetMenu() {
 // The quick command bar's slice of the factory. It anchors on the pet, speaks
 // the pet's language and skin, and asks the same "busy" question the STOP
 // petal does. Everything that turns a prompt into a turn lives in the module.
+/**
+ * The quick-command result card's two inline strings. Kept here rather than in
+ * i18n.js (which this change must not touch) and localized on the same three
+ * languages the pet speaks. Anything else falls back to English, matching the
+ * page's own default.
+ */
+function quickCommandResultLabels(lang) {
+  if (lang === "zh" || lang === "zh-TW") return { done: "完成", thinking: "正在思考…" };
+  if (lang === "ko") return { done: "완료", thinking: "생각 중…" };
+  return { done: "Done", thinking: "Thinking…" };
+}
+
 const _quickCommandCtx = {
   get win() { return win; },
   getNearestWorkArea,
@@ -1733,6 +1745,9 @@ const _quickCommandCtx = {
     continueFailed: t("quickCommandContinueFailed"),
     continueUnavailable: t("quickCommandContinueUnavailable"),
     untitledThread: t("quickCommandUntitledThread"),
+    // The result card's close control and its in-flight caption. Inline
+    // page strings, like the rest of the quick-command copy; no i18n edit.
+    ...quickCommandResultLabels(lang),
   }),
   guardAlwaysOnTop,
   reapplyMacVisibility,

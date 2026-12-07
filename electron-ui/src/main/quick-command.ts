@@ -31,6 +31,7 @@ import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
 import { dispatchEngineTurn } from './engines/dispatch'
 import { abortCliTurn } from './ipc/register/cli/register-cli-handlers'
 import { openClawdSessionRoute, showClawdNotice } from './clawd-integration'
+import { recordClawdNotice } from './clawd-notifications'
 import { resolveQuickCommandTarget, type QuickCommandTarget } from './active-session'
 import type { BridgeSink } from './ipc/register/types'
 import type { IpcMainEvent, Rectangle } from 'electron'
@@ -43,6 +44,15 @@ const HEIGHT = 152
  * plus their micro-label come to ~163 px; the slack covers the rounded skin.
  */
 const MAX_EXTRA_HEIGHT = 200
+/**
+ * The result card's own band. The page measures the answer and asks for what
+ * it needs; main clamps it into this band and into the pet's work area, so a
+ * long answer scrolls inside the plate instead of growing the window off the
+ * screen. The plate's chrome (head + footer + gutter) needs ~228 px; past 420
+ * the card is a reading surface and the body takes over the scrolling.
+ */
+const RESULT_MIN_HEIGHT = 228
+const RESULT_MAX_HEIGHT = 420
 const HISTORY_LIMIT = 40
 const HISTORY_MAX_CHARS = 2000
 const EDGE_MARGIN = 8
@@ -89,6 +99,9 @@ export interface QuickCommandLabels {
   continueUnavailable: string
   /** Fallback name when the store knows the thread but has no title yet. */
   untitledThread: string
+  /** The result card's close control and its two in-flight captions. */
+  done: string
+  thinking: string
 }
 
 /** The pet factory's labels plus the two history captions read from i18n. */
@@ -205,6 +218,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
   let history: HistoryEntry[] = []
   /** Window height in device-independent pixels, grown for suggestions. */
   let barHeight = HEIGHT
+  /**
+   * True while the bar is a result card rather than an input bar. A result
+   * owns the window until the user dismisses it; hiding it briefly (another
+   * surface opening, the OS stealing focus) must not destroy the window and
+   * its content. Reset on every open.
+   */
+  let resultSession = false
 
   function historyPath(): string {
     return path.join(app.getPath('userData'), 'quick-command-history.json')
@@ -386,6 +406,8 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     blurArmedAt = 0
     // The per-ask choice dies with the bar.
     target = null
+    resultSession = false
+    barHeight = HEIGHT
     const win = barWin
     barWin = null
     // A start still in flight is cancelled with the bar. The turn may already
@@ -488,6 +510,10 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       // committed to with Enter: the turn is already being accepted.
       if (Date.now() < blurArmedAt) return
       if (starting) return
+      // A result card is there to be read. Destroying it because the pointer
+      // wandered (or the OS notification stole focus) would throw the answer
+      // away mid-sentence; the card lives until Done or Escape.
+      if (resultSession) return
       close(false)
     })
     barWin.on('closed', () => {
@@ -495,6 +521,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       barWin = null
       previousFocus = null
       target = null
+      resultSession = false
       barHeight = HEIGHT
     })
 
@@ -552,6 +579,71 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
   }
 
   /**
+   * Enter the result phase: the window is already showing a turn in flight, so
+   * this only flips main's own bookkeeping. The page measures its plate and
+   * calls `quick-command-resize`; main clamps that to the result band.
+   */
+  function beginResult(): void {
+    if (resultSession) return
+    resultSession = true
+    barHeight = HEIGHT
+    sendToBar('quick-command-result', { state: 'running' })
+  }
+
+  /**
+   * Hand a result-phase bar back as an input bar. Used only for a refused
+   * start (nothing ran), so the prompt and its inline error return together.
+   * A *failed* turn keeps the card; only a turn that never started goes back.
+   */
+  function cancelResult(): void {
+    if (!resultSession) return
+    resultSession = false
+    barHeight = HEIGHT
+    // Put the window back to the input bar's height too. The page re-measures
+    // from 152 when the user types (suggestions ask for their own extra), so
+    // leaving the result height here would strand an empty slab of glass.
+    const bounds = computeBounds(HEIGHT)
+    if (bounds && barWin && !barWin.isDestroyed()) {
+      try { barWin.setBounds(bounds) } catch { /* window is going away */ }
+    }
+    sendToBar('quick-command-result', { state: 'cancel' })
+  }
+
+  /**
+   * Paint a finished turn into the bar. The card is the pet's own instrument
+   * and stays on screen until the user dismisses it — a quick answer is not a
+   * toast that fades before the user finishes reading it. Clicking its title
+   * opens the conversation in the pet's chat surface; the row is still written
+   * to the notice log so it remains reachable after the card is closed.
+   */
+  function showResultCard(payload: Record<string, unknown>): void {
+    beginResult()
+    sendToBar('quick-command-result', { state: 'done', ...payload })
+    // The card outlives the bar. Without recording the row, closing the card
+    // would be the only trace of the answer.
+    try {
+      const labels = ctx.getLabels()
+      const message = typeof payload.message === 'string' ? payload.message : ''
+      const mode = payload.mode === 'error' ? 'error' : 'done'
+      recordClawdNotice({
+        kind: mode === 'error' ? 'error' : 'quest',
+        title: mode === 'error' ? labels.errorTitle : labels.replyTitle,
+        message,
+        detail: Array.isArray(payload.meta)
+          ? (payload.meta as Array<{ label: string; value: string }>)
+              .map(row => `${row.label}: ${row.value}`)
+              .join('\n')
+          : '',
+        ...(typeof payload.sessionId === 'string' && payload.sessionId
+          ? { sessionId: payload.sessionId }
+          : {}),
+      })
+    } catch (err) {
+      console.warn('Clawd: quick command result record failed:', cleanErrorText(err))
+    }
+  }
+
+  /**
    * Collect the answer as it streams. A reply can start arriving before
    * `registerCodexSendMessage` resolves (it resolves after turn/start), so the
    * sink is wired before the await; nothing here depends on the bar still being
@@ -566,6 +658,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         if (!text) return
         attempt.texts.set(itemId, (attempt.texts.get(itemId) || '') + text)
         attempt.lastTextItem = itemId
+        // The card is already on screen; stream the growing answer into it so
+        // the user watches the reply arrive instead of a static spinner.
+        sendToBar('quick-command-result', {
+          state: 'streaming',
+          itemId,
+          text: attempt.texts.get(itemId) || '',
+        })
         return
       }
       if (channel === 'cli:toolUse') {
@@ -633,6 +732,11 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     const sessionId = typeof sessionRaw === 'string' && isValidSessionId(sessionRaw) ? sessionRaw : ''
     const subtype = typeof data.subtype === 'string' ? data.subtype : 'unknown'
 
+    // The card is the product surface now. Only when the bar is gone (the user
+    // dismissed it mid-turn, or a new ask replaced it) does the answer fall
+    // back to the pet notice, so no answer is ever lost.
+    const barAlive = !!(barWin && !barWin.isDestroyed())
+
     if (subtype === 'success') {
       const text = replyText(attempt)
       const meta: Array<{ label: string; value: string }> = []
@@ -644,11 +748,23 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       if (attempt.toolCount > 0) {
         meta.push({ label: labels.metaTools, value: String(attempt.toolCount) })
       }
+      const message = trimReply(text) || labels.noReply
+      if (barAlive) {
+        showResultCard({
+          mode: 'answer',
+          title: labels.replyTitle,
+          pill: labels.replyPill,
+          message,
+          meta,
+          ...(sessionId ? { sessionId } : {}),
+        })
+        return
+      }
       showClawdNotice(
         {
           kind: 'quest',
           title: labels.replyTitle,
-          message: trimReply(text) || labels.noReply,
+          message,
           pill: labels.replyPill,
           mode: 'done',
           lang: ctx.getLang(),
@@ -671,11 +787,22 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           ? String((((data.event as Record<string, unknown>).turn as Record<string, unknown>).error as Record<string, unknown> | undefined)?.message || '')
           : '')
         || labels.turnFailed
+      const message = trimReply(raw) || labels.turnFailed
+      if (barAlive) {
+        showResultCard({
+          mode: 'error',
+          title: labels.errorTitle,
+          pill: labels.errorPill,
+          message,
+          ...(sessionId ? { sessionId } : {}),
+        })
+        return
+      }
       showClawdNotice(
         {
           kind: 'error',
           title: labels.errorTitle,
-          message: trimReply(raw) || labels.turnFailed,
+          message,
           pill: labels.errorPill,
           mode: 'error',
           lang: ctx.getLang(),
@@ -757,8 +884,12 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     }
     starting = attempt
     sendToBar('quick-command-pending', { label: ctx.getLabels().starting })
+    // From here the bar is a card: the input is replaced by the thinking state
+    // and the answer streams into the same plate. The window keeps its anchor
+    // and is only resized by the page's own measurement.
+    beginResult()
 
-    let result: { success: boolean; sessionId?: string; error?: string }
+    let result: { success: boolean; sessionId?: string; error?: string; code?: string }
     try {
       result = await dispatchEngineTurn(
         {
@@ -795,7 +926,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     if (!result.success) {
       // Lead with what happened in the user's own language; the engine's
       // message ("not signed in", "Process exited with code 1") is detail, not
-      // the whole sentence. Keep the bar open so the prompt is not lost.
+      // the whole sentence.
       //
       // A refused resume is not a generic start failure: say which promise
       // broke and stay on CONTINUE. The engine rejects before any new thread
@@ -805,7 +936,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       const lead = continueId
         ? ctx.getLabels().continueFailed
         : ctx.getLabels().failed
-      showBarError(detail ? `${lead}: ${detail}` : lead, 'error')
+      const message = detail ? `${lead}: ${detail}` : lead
+      // Nothing ran, so this is a refused start, not a failed answer: hand the
+      // bar back as an input with the prompt intact and the reason inline. The
+      // error *card* is for a turn that started and then failed; a refusal must
+      // leave the user able to correct the question and press Enter again.
+      cancelResult()
+      showBarError(message, 'error')
       return
     }
 
@@ -822,8 +959,8 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
 
     attempt.bridgeId = result.sessionId || null
     if (attempt.bridgeId && !attempt.done) running.set(attempt.bridgeId, attempt)
-    // Accepted. The turn now owns its own life; the bar has done its job.
-    close(true)
+    // Accepted. The bar stays as the result card until the user dismisses it;
+    // the turn finishes into the same plate (finishTurn) rather than a toast.
   }
 
   const handleReady = (event: IpcMainEvent) => {
@@ -846,15 +983,23 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
    * The suggestion list asks for extra height and gives it back when it hides.
    * The payload is a hint, not a size: main owns the ceiling and re-anchors the
    * bar to the pet so a grown window still clamps inside the work area.
+   *
+   * The result card uses the same channel with its own ceiling: the page
+   * measures its plate and sends the full height, and main clamps it into the
+   * result band and re-anchors. The window never grows past the work area, so
+   * a long answer scrolls inside the plate.
    */
   const handleResize = (event: IpcMainEvent, raw: unknown) => {
     if (!isSender(event) || !barWin || barWin.isDestroyed()) return
     const payload = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
     const requested = payload && typeof payload.extra === 'number' ? payload.extra : 0
-    const extra = Number.isFinite(requested)
-      ? clamp(Math.round(requested), 0, MAX_EXTRA_HEIGHT)
-      : 0
-    const height = HEIGHT + extra
+    const height = resultSession
+      ? clamp(
+          Math.round(Number.isFinite(requested) ? requested : RESULT_MIN_HEIGHT),
+          RESULT_MIN_HEIGHT,
+          RESULT_MAX_HEIGHT,
+        )
+      : HEIGHT + (Number.isFinite(requested) ? clamp(Math.round(requested), 0, MAX_EXTRA_HEIGHT) : 0)
     if (height === barHeight) return
     const bounds = computeBounds(height)
     if (!bounds) return
