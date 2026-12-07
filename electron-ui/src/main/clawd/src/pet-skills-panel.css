@@ -962,6 +962,149 @@
 }
 .foot-note.is-error { color: var(--error); }
 
+/* ── Engine tooltip ───────────────────────────────────────────────────────── */
+/* A game-item tooltip, absolutely positioned inside `.panel` (which already
+   clips at the plate). It never participates in layout, so it cannot push the
+   doll or inventory. Amber HUD plate with a hairline and small type; an arrow
+   points back at the card on the side the tooltip was placed. */
+.engine-tip {
+  position: absolute;
+  z-index: 40;
+  width: max-content;
+  max-width: 244px;
+  min-width: 168px;
+  padding: 8px 10px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 46%, var(--hairline));
+  /* Opaque: a tooltip over a card must not let the card's text bleed through
+     the copy it is explaining. The amber tint sits on a solid base. */
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)),
+    #121a1e;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
+  pointer-events: none;
+  color: var(--text);
+  font-size: 9px;
+  line-height: 13px;
+}
+:host([data-mode="light"]) .engine-tip {
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 8%, transparent), color-mix(in srgb, var(--accent) 8%, transparent)),
+    #fffdf7;
+  box-shadow: 0 8px 22px rgba(22, 26, 30, 0.20), inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+/* The pointer: a small diamond cut from the same plate, aimed at the card. */
+.engine-tip::after {
+  content: "";
+  position: absolute;
+  left: clamp(10px, var(--tip-anchor-x, 20px), calc(100% - 12px));
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%) rotate(45deg);
+  background: inherit;
+  border: 1px solid color-mix(in srgb, var(--accent) 46%, var(--hairline));
+  pointer-events: none;
+}
+.engine-tip[data-side="below"]::after {
+  top: -4.5px;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+.engine-tip[data-side="above"]::after {
+  bottom: -4.5px;
+  border-left-color: transparent;
+  border-top-color: transparent;
+}
+/* Side placements aim the diamond at the card's vertical midpoint. */
+.engine-tip[data-side="right"]::after {
+  left: -4.5px;
+  top: clamp(10px, var(--tip-anchor-y, 20px), calc(100% - 12px));
+  transform: translateY(-50%) rotate(45deg);
+  border-top-color: transparent;
+  border-right-color: transparent;
+}
+.engine-tip[data-side="left"]::after {
+  left: auto;
+  right: -4.5px;
+  top: clamp(10px, var(--tip-anchor-y, 20px), calc(100% - 12px));
+  transform: translateY(-50%) rotate(45deg);
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+}
+.tip-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tip-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--accent-ink);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 40%, transparent));
+}
+.tip-mark svg { display: block; width: 100%; height: 100%; }
+.tip-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.tip-status {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  font-size: 6.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 12px;
+  color: var(--good);
+}
+.tip-status[data-state="warn"] { color: var(--accent-ink); }
+.tip-status[data-state="bad"] { color: var(--error); }
+.tip-desc {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 12px;
+  overflow-wrap: anywhere;
+}
+.tip-note {
+  margin-top: 4px;
+  font-size: 8px;
+  line-height: 12px;
+  overflow-wrap: anywhere;
+  padding-left: 6px;
+  border-left: 1px solid var(--key-border);
+}
+.tip-note.is-good { border-left-color: color-mix(in srgb, var(--good) 56%, transparent); }
+.tip-note.is-lacks { border-left-color: color-mix(in srgb, var(--muted) 42%, transparent); }
+.tip-note.is-mismatch { border-left-color: color-mix(in srgb, var(--accent) 56%, transparent); color: var(--accent-ink); }
+.tip-note.is-locked { border-left-color: color-mix(in srgb, var(--error) 52%, transparent); color: var(--error); }
+.tip-note-label {
+  display: inline-block;
+  margin-right: 5px;
+  font-size: 6.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tip-note.is-good .tip-note-label { color: color-mix(in srgb, var(--good) 70%, var(--text)); }
+.tip-note-body { font-size: 8px; line-height: 12px; color: var(--text); }
+
+/* The non-blocking mismatch hint in the stat panel under the doll. */
+.stat-note.is-mismatch {
+  padding-left: 7px;
+  border-left: 1px solid color-mix(in srgb, var(--accent) 56%, transparent);
+  color: var(--accent-ink);
+}
+
 /* ── Motion ───────────────────────────────────────────────────────────────── */
 @keyframes sealPop {
   0% { opacity: 0; transform: scale(0.35) rotate(-18deg); }

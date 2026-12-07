@@ -79,10 +79,11 @@ export function setEngineModel(id: KeyedEngineId, model: string): void {
 /**
  * Resolve the model that should be sent to an engine.
  *
- * The app's `model` pref describes the primary chat engine and can hold an id
- * another engine will reject. For the added engines, use the caller's id only
- * when it belongs to that engine; otherwise the engine's own configured model
- * (or its default). This mirrors `pickModelForEngine` for Codex/Claude.
+ * Used for a caller that has no model id of its own, or whose id fails an
+ * engine-specific shape check: the engine's configured model (or its default)
+ * runs. A selected model is passed through by the adapters themselves; this is
+ * only the fallback path. `specAccepts` lets an engine reject an id it knows it
+ * cannot parse (a CLI's own model list), not a family lock.
  */
 export function resolveEngineModel(
   id: KeyedEngineId,

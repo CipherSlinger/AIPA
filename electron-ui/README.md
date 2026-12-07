@@ -105,6 +105,9 @@ AIPA is not a simple chat UI wrapper. The Claude Code CLI is the true execution 
 - **Engine equipment**: every registry engine (Codex, Claude Code, Gemini CLI, Qwen Code, DeepSeek) is a card; equipping one also selects it for the next turn
 - **Ghost cards**: a missing CLI appears as a dashed, focusable card; clicking it opens a consent dialog and installs its one known npm package (`@google/gemini-cli`, `@qwen-code/qwen-code`) — DeepSeek without a key opens Settings instead
 - **Loadout honesty**: emptying the engine slot never clears the persisted engine preference; the last selected engine keeps running turns
+- **Engine tooltip**: hovering (or focusing) an engine card shows a game-item tooltip with its description, strengths, one-line lacks and install status; it never overlaps the doll plate and is not hover-only
+- **Models are independent of the engine**: any model card can be equipped under any engine, and equipping one never switches the engine or asks for another CLI/key. The equipped id is passed to the engine as-is — if the engine rejects it, the engine's own error is shown in chat
+- **Non-blocking mismatch hint**: when the equipped model's family differs from the engine, Skills and Settings → Engine show one line saying the engine may not serve it; the turn is never blocked and the model is never silently substituted
 
 ### Tasks & Reminders
 

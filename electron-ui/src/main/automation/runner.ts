@@ -751,7 +751,12 @@ function createAdapterRun(
           ? (engine === 'deepseek'
             ? (bridge as DeepSeekBridge).sendMessage({
                 prompt,
-                model: resolveEngineModel('deepseek', req.model, id => /^deepseek/i.test(id)),
+                // The equipped id is forwarded as-is; only an absent one falls
+                // back to the configured DeepSeek model. The adapter and the
+                // endpoint decide whether they serve it.
+                model: (typeof req.model === 'string' && req.model.trim())
+                  ? req.model.trim()
+                  : resolveEngineModel('deepseek', undefined),
                 timeoutMs,
               })
             : (bridge as GenericCliBridge).sendMessage({

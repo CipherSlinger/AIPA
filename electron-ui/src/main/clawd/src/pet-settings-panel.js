@@ -117,6 +117,7 @@
       engineConfigInvalid: "Check the base URL and model.",
       engineUsesMainKey: "This engine uses the main API key above.",
       engineSelected: "Selected engine",
+      modelMismatchHint: "The {engine} engine may not serve {model}; its own error will be shown if it rejects the model.",
       workingDir: "Working directory",
       path: "Path",
       appearanceLanguage: "Appearance & language",
@@ -398,6 +399,7 @@
       engineConfigInvalid: "请检查基础 URL 和模型。",
       engineUsesMainKey: "此引擎使用上方的全局 API 密钥。",
       engineSelected: "所选引擎",
+      modelMismatchHint: "{engine} 引擎可能不支持 {model}；若被拒绝，会显示引擎自身的错误。",
       workingDir: "工作目录",
       path: "路径",
       appearanceLanguage: "外观与语言",
@@ -679,6 +681,7 @@
       engineConfigInvalid: "기본 URL과 모델을 확인하세요.",
       engineUsesMainKey: "이 엔진은 위의 기본 API 키를 사용합니다.",
       engineSelected: "선택된 엔진",
+      modelMismatchHint: "{engine} 엔진이 {model} 모델을 지원하지 않을 수 있습니다. 거부되면 엔진의 오류가 표시됩니다.",
       workingDir: "작업 폴더",
       path: "경로",
       appearanceLanguage: "모양 및 언어",
@@ -1939,7 +1942,33 @@
       if (selected === "codex" || selected === "claude") {
         made.control.appendChild(noteNode(copy.engineUsesMainKey, ""));
       }
+      // A model is independent of the engine: if the current model's family
+      // differs from the selected engine, say so in one non-blocking line. It
+      // never blocks a turn and never rewrites the model — the engine's own
+      // rejection is what the chat shows if it cannot serve the id.
+      var mismatch = modelEngineMismatch(selected);
+      if (mismatch) made.control.appendChild(noteNode(mismatch, ""));
       return made.row;
+    }
+
+    /**
+     * The one-line "this engine may not serve that model" hint, or "". The
+     * family prefix is the same rule the loadout validator uses; here it is a
+     * hint only, never a gate. Empty when no model is stored or the families
+     * match.
+     */
+    function modelEngineMismatch(engineId) {
+      var model = textValue(state.summary.model);
+      if (!model || !engineId) return "";
+      var family = "codex";
+      var lower = model.toLowerCase();
+      if (lower.indexOf("claude") === 0) family = "claude";
+      else if (lower.indexOf("gemini") === 0) family = "gemini";
+      else if (lower.indexOf("qwen") === 0) family = "qwen";
+      else if (lower.indexOf("deepseek") === 0) family = "deepseek";
+      if (family === engineId) return "";
+      var template = t().modelMismatchHint || "";
+      return template.split("{engine}").join(engineId).split("{model}").join(model);
     }
 
     function ensureEngineDrafts(id) {
@@ -2093,6 +2122,10 @@
       if (state.modelsNote) {
         made.control.appendChild(noteNode(state.modelsNote, ""));
       }
+      // The same non-blocking hint as the engine row, next to the picker the
+      // user would change: the model is a free choice, not bound to the engine.
+      var mismatch = modelEngineMismatch(state.summary.engine || "codex");
+      if (mismatch) made.control.appendChild(noteNode(mismatch, ""));
       return made.row;
     }
 

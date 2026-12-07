@@ -19,7 +19,6 @@ import { createInterface } from 'readline'
 import { sanitizeEnv } from '../utils/cli-env'
 import { createLogger } from '../utils/logger'
 import { getEngineBaseUrl, getEngineKey, resolveEngineModel } from './keys'
-import { modelFamilyOf } from './model-family'
 import { findOnPath } from './registry'
 import { GENERIC_CLI_SPECS, genericCliArgs, type GenericCliEngineId, type GenericCliSpec } from './specs'
 
@@ -121,12 +120,13 @@ export class GenericCliBridge extends EventEmitter {
     this.lastArgs = { ...args, cwd }
     this.resetTurn()
     const composed = withHistory(this.history, prompt)
-    // `spec.acceptsModel` is the same prefix family the rest of the app uses;
-    // a foreign id resolves to this engine's own configured model instead of
-    // reaching its `--model`.
-    const accepts = (id: string): boolean =>
-      this.spec.acceptsModel(id) && modelFamilyOf(id) === this.engineId
-    const model = resolveEngineModel(this.engineId, args.model, accepts)
+    // A model is independent of the engine: the equipped id is passed to
+    // `--model` unchanged. The CLI decides whether it knows the id; if it does
+    // not, its own error is reported on the turn. Only an absent id resolves to
+    // this engine's configured model, so an engine with no selection still runs
+    // its default. `spec.acceptsModel` is used for that fallback only.
+    const requested = typeof args.model === 'string' ? args.model.trim() : ''
+    const model = requested || resolveEngineModel(this.engineId, undefined, this.spec.acceptsModel)
     const key = getEngineKey(this.engineId)
     const baseUrl = getEngineBaseUrl(this.engineId)
     const childEnv = {

@@ -12,7 +12,6 @@ import { codexBridgeManager } from '../../../codex/codex-bridge'
 import { streamBridgeManager } from '../../../pty/stream-bridge'
 import { dreamNoteTurnStart, dreamNoteTurnCancelled } from '../../../memory/dream-runtime'
 import { sanitizeCodexInput } from '../../attachment-handlers'
-import { modelFamilyOf } from '../../../engines/model-family'
 import { clearActiveSession, noteActiveSession } from '../../../active-session'
 import { noteBridgeSession, sessionForBridge, trackBridge } from './bridge-state'
 import { wireCodexBridge, wireStreamBridge } from './bridge-wiring'
@@ -32,24 +31,20 @@ export function isInternalBridgeId(id: unknown): boolean {
 }
 
 /**
- * Keep a background caller's model id from crossing engines.
+ * Pass the caller's model id through unchanged.
  *
- * Suggestions and memory extraction take the model from renderer prefs, which
- * describes the *chat* engine. A Claude id sent to Codex's `thread/start` is
- * rejected as an unknown model, so it is dropped there and Codex uses its own
- * default. The Claude bridge is left alone: the installed CLI may understand
- * ids outside the Codex catalogue.
+ * A model is independent of the CLI that runs it: the user may equip a
+ * DeepSeek-series model with Codex, or a Claude id with the Claude CLI, and the
+ * engine decides whether its endpoint or CLI understands the id. AIPA never
+ * silently drops or substitutes the id — if an engine rejects it, the engine's
+ * own error is surfaced on the turn. The parameter is kept so the call sites
+ * read exactly as before this policy changed.
  */
 export function pickModelForEngine(
   model: string | undefined,
-  engine: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek',
+  _engine: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek',
 ): string | undefined {
-  if (!model) return undefined
-  // A model id from another engine is never forwarded: Codex rejects an unknown
-  // model at thread/start, and the user sees a dead turn. The family rule is
-  // the same one the loadout validator uses, so the Skills slot and the turn
-  // dispatcher cannot disagree about which engine a model belongs to.
-  return modelFamilyOf(model) === engine ? model : undefined
+  return typeof model === 'string' && model ? model : undefined
 }
 
 /**
@@ -87,9 +82,11 @@ export async function registerCodexSendMessage(
   // The renderer's structured input crosses a trust boundary. Only text and
   // `localImage` paths inside this app's attachments directory are forwarded.
   const input = sanitizeCodexInput(args.input)
-  // The renderer's model/effort describe the *chat* engine. A Claude id must
-  // never reach Codex's thread/start or turn/start; `effort` is a Codex
-  // concept and is validated against the model catalogue by the bridge.
+  // The renderer's model/effort describe the current selection. The model is
+  // forwarded as-is: Codex decides whether its endpoint serves the id and its
+  // error is reported on the turn; AIPA never substitutes a different model.
+  // `effort` is a Codex concept and is validated against the model catalogue
+  // by the bridge.
   const requestedModel = pickModelForEngine(typeof args.model === 'string' ? args.model : undefined, 'codex')
   const requestedEffort = typeof args.effort === 'string' && args.effort ? args.effort : undefined
   const turnOptions = { ...(requestedModel ? { model: requestedModel } : {}), ...(requestedEffort ? { effort: requestedEffort } : {}) }

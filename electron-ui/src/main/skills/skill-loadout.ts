@@ -19,9 +19,11 @@
  *     `null` means the engine slot was explicitly emptied: equipment state,
  *     not a preference change. Removing the engine keeps the last `engine`
  *     preference selected.
- *   - the model is an id from the persisted `availableModels` catalogue (plus
- *     the current `model` pref). The handler applies it through
- *     `prefs:set('model')`.
+ *   - the model is the id the equipment slot holds. It is NOT tied to the
+ *     engine: any non-empty, whitespace-free id is stored (bounded length),
+ *     so a DeepSeek-series model can be equipped under Codex. The turn
+ *     dispatcher passes the id to the selected engine unchanged; if that
+ *     engine does not serve it, the engine's own error is surfaced.
  *
  * The four skill slots are a fixed-length array with `null` holes. That keeps
  * slot positions stable across unequip/swap and makes the paper-doll mapping

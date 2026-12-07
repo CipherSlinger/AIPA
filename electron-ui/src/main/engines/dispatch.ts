@@ -22,7 +22,6 @@ import type { BridgeSink } from '../ipc/register/types'
 import {
   INTERNAL_BRIDGE_PREFIX,
   noteTurnConversation,
-  pickModelForEngine,
   registerCodexSendMessage,
   registerLegacySendMessage,
 } from '../ipc/register/cli/send-message'
@@ -107,8 +106,10 @@ async function registerDeepSeekTurn(
   const existingId = stringArg(args, 'activeBridgeId')
   if (!internal) noteTurnConversation(args, existingId || null)
 
-  const model = resolveEngineModel('deepseek', typeof args.model === 'string' ? args.model : undefined,
-    (id) => /^deepseek/i.test(id))
+  // The equipped id is sent as-is (an API body must carry a model); only when
+  // nothing is equipped does this fall back to the configured DeepSeek model.
+  const requestedDeepSeekModel = typeof args.model === 'string' ? args.model.trim() : ''
+  const model = requestedDeepSeekModel || resolveEngineModel('deepseek', undefined)
   const timeoutMs = typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined
 
   if (existingId && !internal) {
@@ -165,18 +166,17 @@ export async function dispatchEngineTurn(
     ? options.systemPrefix
     : (typeof args.systemPrefix === 'string' ? args.systemPrefix : '')
 
-  // The assembled turn carries the stored `model` pref, which can still name
-  // the previously selected engine (an engine switch clears the equipment
-  // slot, not the pref). Drop a foreign id here, once, before any adapter:
-  // Codex already did this, but the legacy Claude bridge would otherwise pass
-  // `--model deepseek-chat` and produce a dead turn. A caller's own id is kept
-  // byte-for-byte, and an absent model stays absent (the engine default runs).
-  const requestedModel = typeof args.model === 'string' ? args.model : undefined
-  const acceptedModel = pickModelForEngine(requestedModel, engineId)
-  const routedArgs: Record<string, unknown> = requestedModel && acceptedModel !== requestedModel
-    ? { ...args }
-    : args
-  if (routedArgs !== args) delete routedArgs.model
+  // The equipped model is independent of the engine. Whatever id the caller
+  // selected goes to the chosen engine unchanged: it may be a native id or a
+  // foreign one the engine happens to serve. If the engine rejects it, its own
+  // error is surfaced on the turn — AIPA never silently drops or substitutes
+  // the id, and an absent model still lets the engine run its default.
+  //
+  // `routedArgs` stays the same object the caller passed: the model field is
+  // already the exact id the caller selected, so nothing is copied, dropped or
+  // rewritten here. (The old family filter is gone: a foreign id now reaches
+  // the engine and the engine's own error is what the chat shows.)
+  const routedArgs = args
 
   // A non-Codex engine gets one honest sentence about what it does not have.
   // It is pushed as its own channel so a surface can show it; Settings also

@@ -35,9 +35,13 @@ export interface GenericCliSpec {
    * engine that authenticates through its own OAuth login gets none.
    */
   env: (input: { key: string; baseUrl: string; model: string }) => Record<string, string>
-  /** Default model used when the app's selected model is a foreign id. */
+  /** Default model used when no model is equipped (empty = CLI default). */
   defaultModel: string
-  /** Whether the app's requested model id belongs to this engine. */
+  /**
+   * Whether the app's requested model id looks like this engine's own family.
+   * Used only to shape the no-selection fallback, never to lock or drop a
+   * model: a selected id is forwarded as-is and the engine decides.
+   */
   acceptsModel: (model: string) => boolean
 }
 
