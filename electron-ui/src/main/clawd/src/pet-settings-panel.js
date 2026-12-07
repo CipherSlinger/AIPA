@@ -3451,24 +3451,36 @@
       made.control.appendChild(grid);
 
       var line = document.createElement("div");
-      line.className = "inline-line";
+      line.className = "inline-line inline-line--actions";
+      // The add form's commit + dismiss pair is SAO's compact disc pair, so
+      // the row does not grow: 28px discs sit in the same line height.
       var add = document.createElement("button");
-      add.className = "action";
+      add.className = "sao-circle sao-circle--ok is-compact";
       add.id = "mcp-add-submit";
       add.type = "button";
-      add.textContent = state.mcpPending.add ? copy.mcpAdd : copy.mcpAdd;
+      add.textContent = "";
+      add.setAttribute("aria-label", copy.mcpAdd);
+      add.title = copy.mcpAdd;
       add.disabled = !writable;
       add.addEventListener("click", function (event) {
         event.preventDefault();
         submitMcpAdd();
       });
-      var cancel = smallButton("mcp-add-cancel", copy.mcpCancel, "", function () {
+      var cancel = document.createElement("button");
+      cancel.className = "sao-circle sao-circle--cancel is-compact";
+      cancel.id = "mcp-add-cancel";
+      cancel.type = "button";
+      cancel.textContent = "";
+      cancel.setAttribute("aria-label", copy.mcpCancel);
+      cancel.title = copy.mcpCancel;
+      cancel.disabled = !!state.mcpPending.add;
+      cancel.addEventListener("click", function (event) {
+        event.preventDefault();
         state.mcpAddOpen = false;
         state.mcpAddError = "";
         state.focusKey = "mcp-add-open";
         render();
       });
-      cancel.disabled = !!state.mcpPending.add;
       line.appendChild(add);
       line.appendChild(cancel);
       made.control.appendChild(line);
@@ -3694,20 +3706,34 @@
       }
 
       var line = document.createElement("div");
-      line.className = "inline-line";
+      line.className = "inline-line inline-line--actions";
+      // The snippet form's commit + dismiss pair is SAO's compact disc pair.
       var save = document.createElement("button");
-      save.className = "action";
+      save.className = "sao-circle sao-circle--ok is-compact";
       save.id = "snippet-save";
       save.type = "button";
-      save.textContent = copy.snippetsSave;
+      save.textContent = "";
+      save.setAttribute("aria-label", copy.snippetsSave);
       save.disabled = !writable || !draft.ok;
-      save.title = draft.ok ? "" : snippetRefusalText(draft.code);
+      // The accessible name stays the verb; the reason a save is refused
+      // rides on the title only when there is one.
+      save.title = draft.ok ? copy.snippetsSave : copy.snippetsSave + " — " + snippetRefusalText(draft.code);
       save.addEventListener("click", function (event) {
         event.preventDefault();
         submitSnippet();
       });
-      var cancel = smallButton("snippet-cancel", copy.snippetsCancel, "", closeSnippetForm);
+      var cancel = document.createElement("button");
+      cancel.className = "sao-circle sao-circle--cancel is-compact";
+      cancel.id = "snippet-cancel";
+      cancel.type = "button";
+      cancel.textContent = "";
+      cancel.setAttribute("aria-label", copy.snippetsCancel);
+      cancel.title = copy.snippetsCancel;
       cancel.disabled = !!state.snippetWriting;
+      cancel.addEventListener("click", function (event) {
+        event.preventDefault();
+        closeSnippetForm();
+      });
       line.appendChild(save);
       line.appendChild(cancel);
       made.control.appendChild(line);
@@ -3947,31 +3973,23 @@
       dialogErrorEl.hidden = !dlg.error;
       var simple = isSimpleConfirm(dlg.kind);
       dialogEl.classList.toggle("is-confirm", simple);
+      dialogEl.classList.toggle("is-form", !simple);
       var cancelLabel = copy.cancel || copy.mcpCancel || copy.snippetsCancel || "Cancel";
       var confirmLabel = dlg.kind === "delete-key"
         || dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp"
         || dlg.kind === "delete-snippet" ? copy.confirmDelete
         : dlg.kind === "remove-folder" ? copy.confirmRemove
           : dlg.kind === "edit-key" ? copy.snippetsSave : copy.add;
-      if (simple) {
-        dialogCancelEl.className = "sao-circle sao-circle--cancel";
-        dialogCancelEl.textContent = "";
-        dialogCancelEl.setAttribute("aria-label", cancelLabel);
-        dialogCancelEl.title = cancelLabel;
-        dialogConfirmEl.className = "sao-circle sao-circle--ok";
-        dialogConfirmEl.textContent = "";
-        dialogConfirmEl.setAttribute("aria-label", confirmLabel);
-        dialogConfirmEl.title = confirmLabel;
-      } else {
-        dialogCancelEl.className = "action";
-        dialogCancelEl.textContent = cancelLabel;
-        dialogCancelEl.removeAttribute("aria-label");
-        dialogCancelEl.title = "";
-        dialogConfirmEl.className = "action";
-        dialogConfirmEl.textContent = confirmLabel;
-        dialogConfirmEl.removeAttribute("aria-label");
-        dialogConfirmEl.title = "";
-      }
+      // Every dialog kind uses the discs now; the confirmations centre them in
+      // the band, the form dialogs centre the same pair through `.is-form`.
+      dialogCancelEl.className = "sao-circle sao-circle--cancel";
+      dialogCancelEl.textContent = "";
+      dialogCancelEl.setAttribute("aria-label", cancelLabel);
+      dialogCancelEl.title = cancelLabel;
+      dialogConfirmEl.className = "sao-circle sao-circle--ok";
+      dialogConfirmEl.textContent = "";
+      dialogConfirmEl.setAttribute("aria-label", confirmLabel);
+      dialogConfirmEl.title = confirmLabel;
       dialogConfirmEl.classList.toggle("is-danger",
         dlg.kind === "delete-key" || dlg.kind === "remove-folder" ||
         dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp" ||

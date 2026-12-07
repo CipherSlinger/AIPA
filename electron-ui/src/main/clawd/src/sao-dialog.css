@@ -12,10 +12,12 @@
  * (`--accent`, `--accent-ink`, `--text`, `--muted`, `--row-bg`, `--head-bg`);
  * `:host([data-mode="light"])` mirrors the glass in white and deepens the ink.
  *
- * Square corners, no radius on the plate. Circular actions are 32px with an
- * ASCII-drawn check/cross (pseudo-elements, no icon dependency); every circle
- * must carry an aria-label from the dialog's own strings. Form dialogs keep
- * labelled buttons in the same action band.
+ * Square corners, no radius on the plate. Every commit/dismiss pair — form
+ * dialogs and inline editors alike — is SAO's circular pair: a blue disc with
+ * a white check for confirm and a red disc with a white cross for cancel. The
+ * marks are drawn with pseudo-elements (no icon dependency) and the discs are
+ * unscoped so the same controls work outside the plate; every circle carries
+ * an aria-label from its panel's own strings.
  */
 
 .sao-dialog {
@@ -308,7 +310,14 @@
 }
 
 /* ── Circular actions ───────────────────────────────────────────────────── */
-.sao-dialog .sao-circle {
+/* Unscoped on purpose: a form dialog's actions live inside `.sao-dialog`, but
+   an inline editor row (memory, workflows, personas, automation) and the
+   settings inline forms sit outside the plate in the panel body. Both use
+   the same disc, so the rule cannot be anchored on `.sao-dialog`. The focus
+   inks fall back to the SAO palette and are overridden per mode below. */
+.sao-circle {
+  --sao-disc-focus: #f3af12;
+  --sao-disc-cancel-focus: #e05a62;
   appearance: none;
   -webkit-appearance: none;
   position: relative;
@@ -331,45 +340,52 @@
   line-height: 1;
   cursor: pointer;
   outline: none;
-  transition: transform var(--sao-motion-local), filter var(--sao-motion-local), box-shadow var(--sao-motion-local);
+  transition: transform var(--sao-motion-local, 180ms cubic-bezier(0.165, 0.84, 0.44, 1)),
+    filter var(--sao-motion-local, 180ms cubic-bezier(0.165, 0.84, 0.44, 1)),
+    box-shadow var(--sao-motion-local, 180ms cubic-bezier(0.165, 0.84, 0.44, 1));
 }
-.sao-dialog .sao-circle:active { transform: scale(0.96); filter: brightness(0.94); }
-.sao-dialog .sao-circle:hover,
-.sao-dialog .sao-circle:focus-visible {
+.sao-circle:active { transform: scale(0.96); filter: brightness(0.94); }
+.sao-circle:hover,
+.sao-circle:focus-visible {
   transform: scale(1.06);
   filter: brightness(1.12);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sao-amber) 22%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #f3af12) 22%, transparent);
 }
-.sao-dialog .sao-circle:focus-visible {
-  outline: 2px solid var(--sao-amber-ink);
+.sao-circle:focus-visible {
+  outline: 2px solid var(--sao-disc-focus);
   outline-offset: 3px;
 }
-.sao-dialog .sao-circle:disabled,
-.sao-dialog .sao-circle:disabled:hover {
+.sao-circle:disabled,
+.sao-circle:disabled:hover {
   opacity: 0.42;
   cursor: default;
   transform: none;
   filter: none;
   box-shadow: none;
 }
-.sao-dialog .sao-circle--cancel {
+.sao-circle--cancel {
   background: #d13d4f;
 }
-.sao-dialog .sao-circle--cancel:hover,
-.sao-dialog .sao-circle--cancel:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sao-danger) 22%, transparent);
+.sao-circle--cancel:hover,
+.sao-circle--cancel:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sao-disc-cancel-focus) 22%, transparent);
 }
-.sao-dialog .sao-circle--cancel:focus-visible { outline-color: var(--sao-danger); }
+.sao-circle--cancel:focus-visible { outline-color: var(--sao-disc-cancel-focus); }
 
-/* The discs keep SAO's blue/red in both skins; they are semantics, not theme. */
+/* The discs keep SAO's blue/red in both skins; they are semantics, not theme.
+   The focus ring is the panel's own ink, which the light skin deepens, so it
+   stays visible on white glass without a second set of selectors here. */
 
 /* Marks are drawn with pseudo-elements centred by `inset: 0; margin: auto`.
    Margin-auto is geometry, not an eyeballed left/top pair, so a 35px circle
    cannot drift when the plate scales. SAO's own OK is a ring rather than a
-   tick; a tick/cross reads clearer at 35px and matches its stroke weight. */
-.sao-dialog .sao-circle::before,
-.sao-dialog .sao-circle::after {
-  content: "";
+   tick; a tick/cross reads clearer at 35px and matches its stroke weight.
+   The properties below are `!important` so a panel's generic
+   `button::before/::after` reset (`*, *::before, *::after { content: none }`)
+   cannot erase the glyph. */
+.sao-circle::before,
+.sao-circle::after {
+  content: "" !important;
   position: absolute;
   inset: 0;
   margin: auto;
@@ -377,31 +393,64 @@
   border-radius: 1px;
   pointer-events: none;
 }
-.sao-dialog .sao-circle--ok::before {
+.sao-circle--ok::before {
   width: 7px;
   height: 13px;
-  background: none;
+  background: none !important;
   border-right: 2.5px solid #fff;
   border-bottom: 2.5px solid #fff;
   transform: rotate(45deg) translate(1px, -1px);
 }
-.sao-dialog .sao-circle--ok::after { display: none; }
-.sao-dialog .sao-circle--cancel::before {
+.sao-circle--ok::after { content: none !important; }
+.sao-circle--cancel::before {
   width: 17px;
   height: 2.5px;
   transform: rotate(45deg);
 }
-.sao-dialog .sao-circle--cancel::after {
+.sao-circle--cancel::after {
   width: 17px;
   height: 2.5px;
   transform: rotate(-45deg);
 }
 
-/* Confirmations put the two circles in the middle of the band, as SAO does. */
-.sao-dialog.is-confirm .sao-band-actions {
-  justify-content: center;
-  gap: 30px;
+/* A compact 28px disc for inline editor rows: same colours and glyphs, small
+   enough to sit beside a field without changing the row's height. */
+.sao-circle.is-compact {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
 }
+.sao-circle.is-compact.sao-circle--ok::before { width: 5px; height: 9px; border-width: 2px; }
+.sao-circle.is-compact.sao-circle--cancel::before,
+.sao-circle.is-compact.sao-circle--cancel::after { width: 12px; height: 2px; }
+.sao-circle.is-compact:hover,
+.sao-circle.is-compact:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #f3af12) 24%, transparent);
+}
+.sao-circle.is-compact.sao-circle--cancel:hover,
+.sao-circle.is-compact.sao-circle--cancel:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sao-disc-cancel-focus) 24%, transparent);
+}
+.sao-circle.is-compact:focus-visible { outline-width: 2px; outline-offset: 2px; }
+
+/* Panels keep their own mode tokens; the discs read the panel's focus ink
+   through the standard names so the light skin gets its deepened ring. */
+:host([data-mode="light"]) .sao-circle { --sao-disc-focus: #7a5000; }
+:host([data-mode="light"]) .sao-circle--cancel { --sao-disc-cancel-focus: #a12f26; }
+
+/* Confirmations put the two circles in the middle of the band, as SAO does.
+   SAO's DialogTemplate sets `buttonSpacing: 110` on its button Row; two 40px
+   discs with a 110px gap span 190px, well inside the 430px plate. `is-form`
+   keeps the same centred pair for form dialogs (org create/edit/move,
+   settings add/edit/snippet/MCP) so both dialog kinds read alike. */
+.sao-dialog.is-confirm .sao-band-actions,
+.sao-dialog.is-form .sao-band-actions {
+  justify-content: center;
+  gap: 110px;
+}
+/* Form dialogs keep their title-band X as a second dismiss; the disc pair is
+   the primary one. Confirmations hide it, as SAO does — the red cross is the
+   only dismiss there. */
 .sao-dialog.is-confirm .sao-band-title .dialog-x { display: none; }
 
 /* ── Open / close ───────────────────────────────────────────────────────── */

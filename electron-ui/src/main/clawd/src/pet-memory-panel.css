@@ -275,8 +275,10 @@
 .intents-form .field-input { padding: 4px 6px; font-size: 9px; }
 .intents-form-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 12px;
+  min-height: 28px;
   margin-top: 7px;
 }
 
@@ -914,8 +916,10 @@
 }
 .editor-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 110px;
+  min-height: 28px;
   margin-top: 13px;
 }
 .save-status {

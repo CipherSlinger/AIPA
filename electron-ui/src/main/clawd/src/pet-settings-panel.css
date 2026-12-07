@@ -636,6 +636,14 @@ select.control option {
   min-width: 0;
 }
 .inline-line .note { flex: 1 1 auto; padding-top: 3px; }
+/* Commit + dismiss rows (MCP add, snippet form) keep their height: the disc
+   pair is 28px, the same line box the labelled actions occupied. */
+.inline-line--actions {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 28px;
+}
 
 /* ── Rules & folders ──────────────────────────────────────────────────────── */
 .rule-list {

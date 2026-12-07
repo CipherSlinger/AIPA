@@ -65,8 +65,8 @@
           <input class="field-input" id="intentExpiryInput" type="date" />
         </label>
         <div class="intents-form-actions">
-          <button class="act" id="intentCancelBtn" type="button"></button>
-          <button class="act is-primary" id="intentCreateBtn" type="button"></button>
+          <button class="sao-circle sao-circle--cancel is-compact" id="intentCancelBtn" type="button"></button>
+          <button class="sao-circle sao-circle--ok is-compact" id="intentCreateBtn" type="button"></button>
         </div>
         <span class="save-status" id="intentStatus"></span>
       </div>
@@ -1001,8 +1001,10 @@
       if (intentKeywordsInput.value !== draft.keywords) intentKeywordsInput.value = draft.keywords;
       if (intentExpiryInput.value !== draft.expiry) intentExpiryInput.value = draft.expiry;
       intentExpiryInput.min = formatDate(Date.now());
-      intentCreateBtn.textContent = copy.intentCreate;
-      intentCancelBtn.textContent = copy.intentCancel;
+      intentCreateBtn.setAttribute("aria-label", copy.intentCreate);
+      intentCreateBtn.title = copy.intentCreate;
+      intentCancelBtn.setAttribute("aria-label", copy.intentCancel);
+      intentCancelBtn.title = copy.intentCancel;
       intentCreateBtn.disabled = draft.inflight;
       intentCancelBtn.disabled = draft.inflight;
       paintIntentStatus();
@@ -1531,12 +1533,22 @@
       }
 
       var actions = div("editor-actions");
-      actions.appendChild(button("act", copy.cancel, function () { cancelEditor(); }));
-      var commit = button("act is-primary", draft.mode === "create" ? copy.create : copy.save, function () {
+      var commitLabel = draft.mode === "create" ? copy.create : copy.save;
+      // The editor's commit + dismiss pair is SAO's disc pair. The circles are
+      // 28px so the row keeps the height the labelled buttons had.
+      var commit = button("sao-circle sao-circle--ok is-compact", "", function () {
         commitEdit();
       });
+      commit.id = "editorCommit";
+      commit.setAttribute("aria-label", commitLabel);
+      commit.title = commitLabel;
       commit.disabled = state.save.inflight;
       actions.appendChild(commit);
+      var cancel = button("sao-circle sao-circle--cancel is-compact", "", function () { cancelEditor(); });
+      cancel.id = "editorCancel";
+      cancel.setAttribute("aria-label", copy.cancel);
+      cancel.title = copy.cancel;
+      actions.appendChild(cancel);
       editorEl.appendChild(actions);
       var status = span("save-status", "");
       status.id = "editorStatus";

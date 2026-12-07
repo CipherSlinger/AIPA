@@ -1318,10 +1318,12 @@
 .editor-error[hidden] { display: none !important; }
 .editor-foot {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  gap: 110px;
   flex: none;
   padding: 8px 12px;
+  min-height: 44px;
   border-top: 1px solid var(--hairline);
   background: var(--head-bg);
 }

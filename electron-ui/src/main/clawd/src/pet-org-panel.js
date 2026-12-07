@@ -1935,7 +1935,12 @@
       dialog.spec = spec;
       dialog.returnEl = sh.activeElement || null;
       var simple = spec.fields.length === 0;
+      // Both dialog kinds use the circular pair: the confirmations put it in
+      // the middle of the band, form dialogs keep the same pair with the same
+      // centring (`.is-form`). The title-band X remains the form's own extra
+      // dismiss; the cancel disc is the accessible one.
       dialogEl.classList.toggle("is-confirm", simple);
+      dialogEl.classList.toggle("is-form", !simple);
       dialogX.hidden = simple;
       scrim.hidden = false;
       dialogTitle.textContent = spec.title;
@@ -1972,19 +1977,14 @@
 
       var cancelLabel = t().cancel;
       var submitLabel = spec.submitLabel || t().save;
-      if (simple) {
-        cancel.className = "sao-circle sao-circle--cancel";
-        cancel.setAttribute("aria-label", cancelLabel);
-        cancel.title = cancelLabel;
-        submit.className = "sao-circle sao-circle--ok";
-        submit.setAttribute("aria-label", submitLabel);
-        submit.title = submitLabel;
-      } else {
-        cancel.className = "btn ghost";
-        cancel.textContent = cancelLabel;
-        submit.className = "btn " + (spec.danger ? "danger" : "primary");
-        submit.textContent = submitLabel;
-      }
+      // The pair is circular in both dialog kinds; only the movement of the
+      // open differs (confirmations centre it, forms centre it in `.is-form`).
+      cancel.className = "sao-circle sao-circle--cancel";
+      cancel.setAttribute("aria-label", cancelLabel);
+      cancel.title = cancelLabel;
+      submit.className = "sao-circle sao-circle--ok";
+      submit.setAttribute("aria-label", submitLabel);
+      submit.title = submitLabel;
 
       var focusTarget = spec.initialFocus === "submit"
         ? submit

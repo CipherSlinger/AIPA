@@ -1089,10 +1089,20 @@
       editorEl.appendChild(promptWrap);
 
       var actions = div("editor-actions");
-      actions.appendChild(button("act", copy.cancel, function () { cancelEditor(); }));
-      actions.appendChild(button("act is-primary", draft.mode === "create" ? copy.create : copy.save, function () {
+      // SAO's disc pair, compact so the editor row keeps its height.
+      var commitLabel = draft.mode === "create" ? copy.create : copy.save;
+      var commit = button("sao-circle sao-circle--ok is-compact", "", function () {
         commitDraft(true);
-      }));
+      });
+      commit.id = "editorCommit";
+      commit.setAttribute("aria-label", commitLabel);
+      commit.title = commitLabel;
+      actions.appendChild(commit);
+      var cancel = button("sao-circle sao-circle--cancel is-compact", "", function () { cancelEditor(); });
+      cancel.id = "editorCancel";
+      cancel.setAttribute("aria-label", copy.cancel);
+      cancel.title = copy.cancel;
+      actions.appendChild(cancel);
       editorEl.appendChild(actions);
       var status = span("save-status", "");
       status.id = "editorStatus";

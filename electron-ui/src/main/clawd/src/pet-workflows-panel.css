@@ -1018,8 +1018,10 @@
 .add-step:disabled { opacity: 0.35; cursor: default; }
 .editor-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 110px;
+  min-height: 28px;
   margin-top: 13px;
 }
 .save-status {

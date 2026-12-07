@@ -2063,12 +2063,18 @@
       frame.appendChild(scroll);
 
       var foot = el("div", "editor-foot");
-      refs.cancel = el("button", "mini", copy.cancel);
+      // The editor's commit + dismiss pair is SAO's disc pair, centred in the
+      // foot. The discs keep the foot's height instead of stretching it.
+      refs.cancel = el("button", "sao-circle sao-circle--cancel");
       refs.cancel.type = "button";
+      refs.cancel.setAttribute("aria-label", copy.cancel);
+      refs.cancel.title = copy.cancel;
       refs.cancel.addEventListener("click", function (event) { event.preventDefault(); closeEditor(true); });
       foot.appendChild(refs.cancel);
-      refs.save = el("button", "mini is-primary", copy.save);
+      refs.save = el("button", "sao-circle sao-circle--ok");
       refs.save.type = "button";
+      refs.save.setAttribute("aria-label", copy.save);
+      refs.save.title = copy.save;
       refs.save.addEventListener("click", function (event) { event.preventDefault(); saveEditor(); });
       foot.appendChild(refs.save);
       frame.appendChild(foot);
@@ -2258,7 +2264,11 @@
       var refs = state.editorRefs;
       if (!ed || !refs || !refs.save) return;
       refs.save.disabled = !editorValid();
-      refs.save.textContent = ed.saving ? t().saving : t().save;
+      // The disc carries no text; its accessible name states the current
+      // intent, so the saving state is heard as well as dimmed.
+      var label = ed.saving ? t().saving : t().save;
+      refs.save.setAttribute("aria-label", label);
+      refs.save.title = label;
     }
     function schedulePreview() {
       var ed = state.editor;
