@@ -2251,46 +2251,6 @@ export function getClawdSubmenu(
           },
         ],
       },
-      {
-        label: petT('taskCaptureMenu'),
-        click: () => {
-          clawdInstance?.openTaskCapture()
-        },
-      },
-      {
-        label: isZh ? '回顾上周…' : 'Week in Review…',
-        click: () => {
-          // Hosted by default: the tray row opens the pet menu's review panel.
-          if (PANELS_IN_MENU && openClawdPetMenuPanel('review')) return
-          // Rollback path: the standalone week-review window. Call-time
-          // require keeps this menu loadable in builds without it.
-          try {
-            const { openClawdWeekReview } = require('./clawd-week-review') as {
-              openClawdWeekReview: () => boolean
-            }
-            openClawdWeekReview()
-          } catch (err) {
-            log.warn('Could not open the week review from the tray menu:', String(err))
-          }
-        },
-      },
-      {
-        label: isZh ? '今日回顾…' : "Today's Wrap…",
-        click: () => {
-          // A manual command, like Week in Review above — available whether or
-          // not `petEveningWrap` is on, so a user can look back at 16:00
-          // without waiting for the 18:30 card. The call-time require keeps
-          // the menu loadable in a build without the task surface.
-          try {
-            const { raiseDayWrapNow } = require('./tasks/day-wrap') as {
-              raiseDayWrapNow: () => unknown
-            }
-            raiseDayWrapNow()
-          } catch (err) {
-            log.warn('Could not raise the evening wrap from the tray menu:', String(err))
-          }
-        },
-      },
       { type: 'separator' },
       {
         label: isZh ? '宠物大小' : 'Pet Size',
@@ -2310,15 +2270,6 @@ export function getClawdSubmenu(
         checked: bubbleFollow,
         click: (item) => {
           clawdInstance?.setBubbleFollow(item.checked)
-          onMenuAction?.()
-        },
-      },
-      {
-        label: isZh ? '晚间回顾' : 'Evening Wrap-up',
-        type: 'checkbox' as const,
-        checked: getPref('petEveningWrap') === true,
-        click: (item) => {
-          setPref('petEveningWrap', item.checked)
           onMenuAction?.()
         },
       },
