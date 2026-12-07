@@ -1074,11 +1074,13 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
 
 // Skills. The catalogue reads are the same pair as before; the equipment
 // screen adds one durable loadout plus a whole-loadout write. The write is
-// shape-checked here before any IPC exists — four slots, a known engine id, a
-// bounded model id and bounded skill ids. Main still validates every id
-// against its own live catalogue and applies an equipped model through
-// `prefs:set('model')`.
+// shape-checked here before any IPC exists — four skill slots, one key slot,
+// up to two MCP ids, a known engine id, a bounded model id and bounded skill
+// ids. Main still validates every id against its own live catalogue/pool and
+// applies an equipped model, engine and key through their own prefs.
 var SKILL_LOADOUT_MAX_ID = 256;
+var SKILL_POOL_ID_MAX = 200;
+var SKILL_MCP_MAX = 2;
 // The engine vocabulary the equipment slot may send. Main validates it again
 // against the registry; this copy only keeps an arbitrary string off the IPC.
 var SKILL_ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
@@ -1090,6 +1092,15 @@ function skillLoadoutId(value) {
 function skillEngineId(value) {
   return typeof value === "string" && SKILL_ENGINE_IDS.indexOf(value) !== -1 ? value : "";
 }
+// A pool entry id / MCP server name: bounded, no control characters. Main
+// checks it against the live pool/config; this only keeps junk off the wire.
+function skillToolId(value, max) {
+  if (typeof value !== "string") return "";
+  var id = value.trim();
+  if (!id || id.length > max) return "";
+  if (/[\u0000-\u001F\u007F]/.test(id)) return "";
+  return id;
+}
 function skillLoadoutPayload(raw) {
   var source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   var skills = Array.isArray(source.skills) ? source.skills.slice(0, 4).map(skillLoadoutId) : [];
@@ -1099,10 +1110,21 @@ function skillLoadoutPayload(raw) {
     : null;
   // `null` is an explicit unequip; anything else must name a known engine.
   var engine = source.engine === null ? null : skillEngineId(source.engine) || "codex";
+  // `null` clears the key; anything else is a pool id (main checks existence).
+  var keyId = source.keyId === null ? null : skillToolId(source.keyId, SKILL_POOL_ID_MAX) || null;
+  var mcpServerIds = [];
+  if (Array.isArray(source.mcpServerIds)) {
+    for (var i = 0; i < source.mcpServerIds.length && mcpServerIds.length < SKILL_MCP_MAX; i++) {
+      var mcpId = skillToolId(source.mcpServerIds[i], SKILL_POOL_ID_MAX);
+      if (mcpId && mcpServerIds.indexOf(mcpId) === -1) mcpServerIds.push(mcpId);
+    }
+  }
   return {
     engine: engine,
     model: model,
     skills: skills,
+    keyId: keyId,
+    mcpServerIds: mcpServerIds,
   };
 }
 
@@ -1116,14 +1138,18 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
     if (!result || result.ok !== true || !result.loadout) {
       return {
         ok: false, loadout: null, models: [], engines: [], installPackages: {},
-        engine: "codex", engineWritable: true,
+        engine: "codex", engineWritable: true, keys: [], keyActiveId: "",
+        mcpServers: [], mcpEngine: "", mcpConfigPath: "", mcpFormat: "",
+        engineReadsMcp: false,
       };
     }
     return result;
   }).catch(function () {
     return {
       ok: false, loadout: null, models: [], engines: [], installPackages: {},
-      engine: "codex", engineWritable: true,
+      engine: "codex", engineWritable: true, keys: [], keyActiveId: "",
+      mcpServers: [], mcpEngine: "", mcpConfigPath: "", mcpFormat: "",
+      engineReadsMcp: false,
     };
   }),
   saveLoadout: (loadout) => ipcRenderer.invoke("skills:loadout:save", skillLoadoutPayload(loadout))

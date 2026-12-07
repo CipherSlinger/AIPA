@@ -426,6 +426,15 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
 // that can create, change, move or remove a skill. "Manage in AIPA" is the
 // single hand-off, where the main window owns every edit.
 var SKILL_LOADOUT_MAX_ID = 256;
+var SKILL_POOL_ID_MAX = 200;
+var SKILL_MCP_MAX = 2;
+function skillToolId(value, max) {
+  if (typeof value !== "string") return "";
+  var id = value.trim();
+  if (!id || id.length > max) return "";
+  if (/[\u0000-\u001F\u007F]/.test(id)) return "";
+  return id;
+}
 function skillLoadoutPayload(raw) {
   var source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   var skills = Array.isArray(source.skills) ? source.skills.slice(0, 4).map(function (value) {
@@ -434,12 +443,24 @@ function skillLoadoutPayload(raw) {
       : null;
   }) : [];
   while (skills.length < 4) skills.push(null);
+  var keyId = source.keyId === null ? null : skillToolId(source.keyId, SKILL_POOL_ID_MAX) || null;
+  var mcpServerIds = [];
+  if (Array.isArray(source.mcpServerIds)) {
+    for (var i = 0; i < source.mcpServerIds.length && mcpServerIds.length < SKILL_MCP_MAX; i++) {
+      var mcpId = skillToolId(source.mcpServerIds[i], SKILL_POOL_ID_MAX);
+      if (mcpId && mcpServerIds.indexOf(mcpId) === -1) mcpServerIds.push(mcpId);
+    }
+  }
   return {
+    // This preload pins the engine to Codex (it predates the engine slot); the
+    // key and MCP slots are equipment too and are carried through unchanged.
     engine: "codex",
     model: typeof source.model === "string" && source.model.trim()
       ? source.model.trim().slice(0, 200)
       : null,
     skills: skills,
+    keyId: keyId,
+    mcpServerIds: mcpServerIds,
   };
 }
 
@@ -451,11 +472,17 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
   }),
   loadLoadout: () => ipcRenderer.invoke("skills:loadout:load").then(function (result) {
     if (!result || result.ok !== true || !result.loadout) {
-      return { ok: false, loadout: null, models: [], engine: "codex", engineWritable: false };
+      return {
+        ok: false, loadout: null, models: [], engine: "codex", engineWritable: false,
+        keys: [], keyActiveId: "", mcpServers: [], mcpEngine: "", mcpReadsMcp: false,
+      };
     }
     return result;
   }).catch(function () {
-    return { ok: false, loadout: null, models: [], engine: "codex", engineWritable: false };
+    return {
+      ok: false, loadout: null, models: [], engine: "codex", engineWritable: false,
+      keys: [], keyActiveId: "", mcpServers: [], mcpEngine: "", mcpReadsMcp: false,
+    };
   }),
   saveLoadout: (loadout) => ipcRenderer.invoke("skills:loadout:save", skillLoadoutPayload(loadout))
     .then(function (result) {

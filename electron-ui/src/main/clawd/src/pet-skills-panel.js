@@ -33,10 +33,26 @@
  * the chat shows if it rejects the id. A model is never silently dropped or
  * rewritten on the way to the engine.
  *
+ * Two more slots join the six around the plate:
+ *
+ *   - Key. One API-key pool entry. The card carries only the pool id, label,
+ *     endpoint host, enabled/exhausted state and the masked `••••abcd` preview;
+ *     the key value never crosses the bridge. Equipping writes `activeApiKeyId`
+ *     through the same preference the Settings pool reads. A disabled or
+ *     exhausted entry is locked with its reason.
+ *   - MCP (toolset, two slots). One configured MCP server per slot. Equipping
+ *     enables the server for the active engine and unequipping disables it; the
+ *     card carries the transport and the env/header *key names*, never values.
+ *     Codex and Claude read MCP configuration; the Gemini/Qwen/DeepSeek
+ *     adapters do not, so the slot shows a plain hint under those engines
+ *     instead of pretending the equipment has an effect.
+ *
  * Engine information lives in a game-style hover/focus tooltip anchored to the
- * engine card (name, description, strengths, lacks, status). The stat panel
- * under the doll is left for skills and models; clicking an engine still selects
- * it (a second click equips) but no longer paints strengths there.
+ * engine card (name, description, strengths, lacks, status). The same floating
+ * tooltip explains a key (masked preview, endpoint host) and an MCP server
+ * (transport, runtime, which engine reads it). The stat panel under the doll is
+ * left for skills and models; clicking an engine still selects it (a second
+ * click equips) but no longer paints strengths there.
  *
  * Everything here is inline en/zh/ko. The panel never imports i18n.js or a
  * locale JSON file, and it uses no external assets or fonts.
@@ -45,7 +61,15 @@
   "use strict";
 
   var SLOT_COUNT = 4;
+  // The MCP "toolset" slot holds up to two configured servers. The key slot is
+  // singular: one active key is what a turn can run with.
+  var MCP_SLOT_COUNT = 2;
+  var TOTAL_SLOTS = 1 + 1 + SLOT_COUNT + 1 + MCP_SLOT_COUNT;
   var ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
+  // Engines whose turn adapter reads MCP configuration. The others (Gemini,
+  // Qwen, DeepSeek) do not, so the MCP slot says so instead of pretending the
+  // equipment changes anything.
+  var MCP_ENGINES = { codex: true, claude: true };
   var ENGINE_NAME_KEY = {
     codex: "engineCodex",
     claude: "engineClaude",
@@ -90,7 +114,7 @@
   <div class="panel" id="panel" role="dialog" tabindex="-1" aria-label="Skills">
     <header class="head">
       <span class="eyebrow" id="eyebrow">SKILLS</span>
-      <span class="count" id="count" data-zero="true" aria-live="polite">0/6</span>
+      <span class="count" id="count" data-zero="true" aria-live="polite">0/9</span>
       <span class="spacer"></span>
       <span class="scope" id="scope">LOADOUT</span>
     </header>
@@ -121,6 +145,9 @@
           <button class="slot slot-skill" id="slotSkill1" type="button" data-slot="skill" data-index="1" data-focus-key="slot:skill:1" data-accept="skill"></button>
           <button class="slot slot-skill" id="slotSkill2" type="button" data-slot="skill" data-index="2" data-focus-key="slot:skill:2" data-accept="skill"></button>
           <button class="slot slot-skill" id="slotSkill3" type="button" data-slot="skill" data-index="3" data-focus-key="slot:skill:3" data-accept="skill"></button>
+          <button class="slot slot-key" id="slotKey" type="button" data-slot="key" data-focus-key="slot:key" data-accept="key"></button>
+          <button class="slot slot-mcp" id="slotMcp0" type="button" data-slot="mcp" data-index="0" data-focus-key="slot:mcp:0" data-accept="mcp"></button>
+          <button class="slot slot-mcp" id="slotMcp1" type="button" data-slot="mcp" data-index="1" data-focus-key="slot:mcp:1" data-accept="mcp"></button>
         </div>
         <div class="stat" id="stat" aria-live="polite"></div>
       </section>
@@ -132,6 +159,8 @@
         <div class="inv-group" id="engineGroup"></div>
         <div class="inv-group" id="modelGroup"></div>
         <div class="inv-group" id="skillGroup"></div>
+        <div class="inv-group" id="keyGroup"></div>
+        <div class="inv-group" id="mcpGroup"></div>
       </section>
     </div>
     <footer class="foot">
@@ -260,6 +289,56 @@
       noSkills: "No skills installed yet.",
       noMatches: "No matching cards.",
       countLabel: "slots filled",
+      // Key pool
+      key: "KEY",
+      keys: "API KEYS",
+      keySlotEmpty: "EMPTY",
+      keyDesc: "The API key the next turn runs on.",
+      keyEquippedStatus: "Key equipped: {name}",
+      keyRemovedStatus: "Key slot cleared.",
+      keyEndpoint: "ENDPOINT",
+      keyState: "STATE",
+      keyOfficial: "Official endpoint",
+      keyEnabled: "Enabled",
+      keyDisabled: "Disabled",
+      keyExhausted: "Exhausted",
+      keyNoSecret: "No key value stored",
+      keyLockedDisabled: "This key is disabled. Enable it in Settings → Keys.",
+      keyLockedExhausted: "This key is out of quota. Reset it in Settings → Keys.",
+      keyLockedNoKey: "This key has no value. Add one in Settings → Keys.",
+      keyHint: "Equipping a key makes it the active key for the next turn.",
+      keySlotHint: "Only enabled, in-quota keys can be equipped.",
+      noKeys: "No API keys in the pool yet.",
+      // MCP
+      mcp: "MCP",
+      mcps: "MCP SERVERS",
+      toolset: "TOOLSET",
+      mcpDesc: "An MCP server made available to the engine.",
+      mcpEquippedStatus: "MCP server equipped: {name}",
+      mcpRemovedStatus: "MCP server removed from the toolset.",
+      mcpEnabled: "Enabled",
+      mcpDisabled: "Disabled",
+      mcpTransport: "TRANSPORT",
+      mcpRuntime: "RUNTIME",
+      mcpReadBy: "READ BY",
+      mcpRuntimeStarting: "Starting",
+      mcpRuntimeReady: "Ready",
+      mcpRuntimeFailed: "Failed",
+      mcpRuntimeCancelled: "Stopped",
+      mcpRuntimeIdle: "Not reported",
+      mcpEnvKeys: "Env keys: {names}",
+      mcpHeaderKeys: "Header keys: {names}",
+      mcpNoSecrets: "No env or header values are shown.",
+      mcpEquipHint: "Equipping a server enables it for the engine; removing it disables it.",
+      mcpIgnoreHint: "{engine} does not read MCP configuration; this slot has no effect on its turns.",
+      mcpEngineNote: "Read by {engine}.",
+      mcpEngineCodex: "Codex",
+      mcpEngineClaude: "Claude Code",
+      mcpEngineGeneric: "the active engine",
+      mcpFull: "The toolset already holds two servers.",
+      noMcp: "No MCP servers configured.",
+      engineReadsMcp: "reads MCP",
+      engineIgnoresMcp: "does not read MCP",
     },
     zh: {
       eyebrow: "技能",
@@ -379,6 +458,56 @@
       noSkills: "还没有安装技能。",
       noMatches: "没有匹配的卡片。",
       countLabel: "个槽位已装备",
+      // Key pool
+      key: "密钥",
+      keys: "API 密钥",
+      keySlotEmpty: "空",
+      keyDesc: "下一轮使用的 API 密钥。",
+      keyEquippedStatus: "已装备密钥：{name}",
+      keyRemovedStatus: "已清空密钥槽位。",
+      keyEndpoint: "端点",
+      keyState: "状态",
+      keyOfficial: "官方端点",
+      keyEnabled: "已启用",
+      keyDisabled: "已停用",
+      keyExhausted: "额度耗尽",
+      keyNoSecret: "未存储密钥值",
+      keyLockedDisabled: "该密钥已停用。请在 设置 → 密钥 中启用。",
+      keyLockedExhausted: "该密钥额度已耗尽。请在 设置 → 密钥 中重置。",
+      keyLockedNoKey: "该密钥没有值。请在 设置 → 密钥 中添加。",
+      keyHint: "装备密钥后，下一轮将使用它。",
+      keySlotHint: "只有已启用且未耗尽的密钥才能装备。",
+      noKeys: "密钥池中还没有密钥。",
+      // MCP
+      mcp: "MCP",
+      mcps: "MCP 服务器",
+      toolset: "工具组",
+      mcpDesc: "提供给引擎使用的 MCP 服务器。",
+      mcpEquippedStatus: "已装备 MCP 服务器：{name}",
+      mcpRemovedStatus: "已从工具组中移除 MCP 服务器。",
+      mcpEnabled: "已启用",
+      mcpDisabled: "已停用",
+      mcpTransport: "传输",
+      mcpRuntime: "运行状态",
+      mcpReadBy: "读取方",
+      mcpRuntimeStarting: "启动中",
+      mcpRuntimeReady: "就绪",
+      mcpRuntimeFailed: "失败",
+      mcpRuntimeCancelled: "已停止",
+      mcpRuntimeIdle: "未报告",
+      mcpEnvKeys: "环境变量：{names}",
+      mcpHeaderKeys: "请求头：{names}",
+      mcpNoSecrets: "不显示任何环境变量或请求头的值。",
+      mcpEquipHint: "装备服务器会为引擎启用它；移除则会停用。",
+      mcpIgnoreHint: "{engine} 不读取 MCP 配置，此槽位对其回合没有效果。",
+      mcpEngineNote: "由 {engine} 读取。",
+      mcpEngineCodex: "Codex",
+      mcpEngineClaude: "Claude Code",
+      mcpEngineGeneric: "当前引擎",
+      mcpFull: "工具组已装有两个服务器。",
+      noMcp: "还没有配置 MCP 服务器。",
+      engineReadsMcp: "读取 MCP",
+      engineIgnoresMcp: "不读取 MCP",
     },
     ko: {
       eyebrow: "스킬",
@@ -498,6 +627,56 @@
       noSkills: "아직 설치된 스킬이 없습니다.",
       noMatches: "일치하는 카드가 없습니다.",
       countLabel: "슬롯 장착됨",
+      // Key pool
+      key: "키",
+      keys: "API 키",
+      keySlotEmpty: "비어 있음",
+      keyDesc: "다음 턴이 사용하는 API 키입니다.",
+      keyEquippedStatus: "키 장착: {name}",
+      keyRemovedStatus: "키 슬롯을 비웠습니다.",
+      keyEndpoint: "엔드포인트",
+      keyState: "상태",
+      keyOfficial: "공식 엔드포인트",
+      keyEnabled: "사용 중",
+      keyDisabled: "사용 안 함",
+      keyExhausted: "할당량 소진",
+      keyNoSecret: "저장된 키 값 없음",
+      keyLockedDisabled: "이 키는 사용 안 함 상태입니다. 설정 → 키에서 켜세요.",
+      keyLockedExhausted: "이 키는 할당량이 소진되었습니다. 설정 → 키에서 초기화하세요.",
+      keyLockedNoKey: "이 키에 값이 없습니다. 설정 → 키에서 추가하세요.",
+      keyHint: "키를 장착하면 다음 턴부터 그 키를 사용합니다.",
+      keySlotHint: "사용 중이며 할당량이 남은 키만 장착할 수 있습니다.",
+      noKeys: "키 풀에 아직 키가 없습니다.",
+      // MCP
+      mcp: "MCP",
+      mcps: "MCP 서버",
+      toolset: "도구 세트",
+      mcpDesc: "엔진에 제공되는 MCP 서버입니다.",
+      mcpEquippedStatus: "MCP 서버 장착: {name}",
+      mcpRemovedStatus: "도구 세트에서 MCP 서버를 제거했습니다.",
+      mcpEnabled: "사용 중",
+      mcpDisabled: "사용 안 함",
+      mcpTransport: "전송",
+      mcpRuntime: "실행 상태",
+      mcpReadBy: "읽는 엔진",
+      mcpRuntimeStarting: "시작 중",
+      mcpRuntimeReady: "준비됨",
+      mcpRuntimeFailed: "실패",
+      mcpRuntimeCancelled: "중지됨",
+      mcpRuntimeIdle: "보고 없음",
+      mcpEnvKeys: "환경 변수: {names}",
+      mcpHeaderKeys: "헤더: {names}",
+      mcpNoSecrets: "환경 변수나 헤더의 값은 표시하지 않습니다.",
+      mcpEquipHint: "서버를 장착하면 엔진에서 사용하도록 켭니다. 제거하면 끕니다.",
+      mcpIgnoreHint: "{engine}은(는) MCP 구성을 읽지 않으므로 이 슬롯은 해당 턴에 효과가 없습니다.",
+      mcpEngineNote: "{engine}이(가) 읽습니다.",
+      mcpEngineCodex: "Codex",
+      mcpEngineClaude: "Claude Code",
+      mcpEngineGeneric: "현재 엔진",
+      mcpFull: "도구 세트에 이미 서버 두 개가 있습니다.",
+      noMcp: "구성된 MCP 서버가 없습니다.",
+      engineReadsMcp: "MCP 사용",
+      engineIgnoresMcp: "MCP 미사용",
     },
   };
 
@@ -638,7 +817,13 @@
   }
 
   function emptyLoadout() {
-    return { engine: "codex", model: null, skills: [null, null, null, null] };
+    return {
+      engine: "codex",
+      model: null,
+      skills: [null, null, null, null],
+      keyId: null,
+      mcpServerIds: [],
+    };
   }
 
   function normalizeLoadout(raw) {
@@ -659,12 +844,25 @@
         }
       }
     }
+    if (typeof raw.keyId === "string" && raw.keyId) out.keyId = raw.keyId;
+    var mcpSeen = Object.create(null);
+    if (Array.isArray(raw.mcpServerIds)) {
+      for (var m = 0; m < raw.mcpServerIds.length && out.mcpServerIds.length < MCP_SLOT_COUNT; m += 1) {
+        var name = raw.mcpServerIds[m];
+        if (typeof name === "string" && name && !mcpSeen[name]) {
+          out.mcpServerIds.push(name);
+          mcpSeen[name] = true;
+        }
+      }
+    }
     return out;
   }
 
   function sameLoadout(a, b) {
     return a.engine === b.engine && a.model === b.model &&
-      a.skills.join("\u0000") === b.skills.join("\u0000");
+      a.skills.join("\u0000") === b.skills.join("\u0000") &&
+      a.keyId === b.keyId &&
+      a.mcpServerIds.join("\u0000") === b.mcpServerIds.join("\u0000");
   }
 
   function clampSlot(index) {
@@ -672,9 +870,21 @@
     return isFinite(value) && value >= 0 && value < SLOT_COUNT ? Math.floor(value) : -1;
   }
 
+  function clampMcp(index) {
+    var value = Number(index);
+    return isFinite(value) && value >= 0 && value < MCP_SLOT_COUNT ? Math.floor(value) : -1;
+  }
+
+  var KEY_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.2" cy="12" r="3.6"/><path d="M11.8 12h8.4M17.2 12v3.2M20.2 12v2.4"/></svg>';
+  var MCP_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="4.6" width="7" height="6.4" rx="1"/><rect x="13.4" y="4.6" width="7" height="6.4" rx="1"/><rect x="8.5" y="13.4" width="7" height="6.4" rx="1"/><path d="M7.1 11v2.4h9.8V11"/></svg>';
+
   function markFor(kind, id) {
     if (kind === "engine") return ENGINE_MARKS[id] || ANVIL_MARK;
     if (kind === "model") return MODEL_MARK;
+    if (kind === "key") return KEY_MARK;
+    if (kind === "mcp") return MCP_MARK;
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
       SKILL_RUNES[hashId(id) % SKILL_RUNES.length] + "</svg>";
   }
@@ -686,6 +896,8 @@
     if (kind === "model") {
       return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6.6" y="6.6" width="10.8" height="10.8" rx="1"/><path d="M9.6 9.6h4.8v4.8H9.6z"/></svg>';
     }
+    if (kind === "key") return KEY_MARK;
+    if (kind === "mcp") return MCP_MARK;
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l2 6.4 6.4 2-6.4 2-2 6.4-2-6.4-6.4-2 6.4-2z"/></svg>';
   }
 
@@ -717,6 +929,8 @@
     var engineGroup = sh.getElementById("engineGroup");
     var modelGroup = sh.getElementById("modelGroup");
     var skillGroup = sh.getElementById("skillGroup");
+    var keyGroup = sh.getElementById("keyGroup");
+    var mcpGroup = sh.getElementById("mcpGroup");
     var footNoteEl = sh.getElementById("footNote");
     var tipEl = sh.getElementById("engineTip");
     var dialogLayer = sh.getElementById("dialogLayer");
@@ -727,11 +941,21 @@
       sh.getElementById("slotSkill1"),
       sh.getElementById("slotSkill2"),
       sh.getElementById("slotSkill3"),
+      sh.getElementById("slotKey"),
+      sh.getElementById("slotMcp0"),
+      sh.getElementById("slotMcp1"),
     ];
 
     var state = {
       rows: [],
       models: [],
+      keys: [],
+      keyActiveId: "",
+      mcpServers: [],
+      mcpEngine: "",
+      mcpConfigPath: "",
+      mcpFormat: "",
+      engineReadsMcp: false,
       engines: [],
       installPackages: {},
       installs: {},
@@ -749,6 +973,7 @@
       // The engine card whose tooltip is open (hover or focus) and the timer
       // that closes it after the pointer leaves. One tooltip at a time.
       tipCard: "",
+      tipKind: "",
       tipTimer: null,
       clickEquip: null,
       drag: null,
@@ -836,11 +1061,80 @@
       return t()[ENGINE_NAME_KEY[family]] || family || t().model;
     }
 
+    // Whether the engine that will run the next turn reads MCP configuration.
+    // Main answers this for the persisted pref; the panel also follows the
+    // equipped slot when it differs (the engine card can be equipped before
+    // any save lands).
+    function engineReadsSelectedMcp() {
+      var id = effectiveEngineId();
+      if (MCP_ENGINES[id]) return true;
+      // The fallback engineReadsMcp field describes the persisted pref only;
+      // for a known id the table above is the truth.
+      if (ENGINE_IDS.indexOf(id) !== -1) return false;
+      return state.engineReadsMcp === true;
+    }
+
+    function mcpEngineLabel() {
+      if (state.mcpEngine === "claude") return t().mcpEngineClaude;
+      if (state.mcpEngine === "codex") return t().mcpEngineCodex;
+      return t().mcpEngineGeneric;
+    }
+
+    function mcpEngineNote() {
+      return engineReadsSelectedMcp()
+        ? fmt(t().mcpEngineNote, { engine: familyLabel(effectiveEngineId()) })
+        : fmt(t().mcpIgnoreHint, { engine: familyLabel(effectiveEngineId()) });
+    }
+
+    // The compact stat-row value for the READ BY row: the engine's name when
+    // it reads MCP, otherwise the plain "does not read MCP" phrase.
+    function mcpReadByValue() {
+      return engineReadsSelectedMcp()
+        ? familyLabel(effectiveEngineId())
+        : t().engineIgnoresMcp;
+    }
+
+    function mcpRuntimeLabel(card) {
+      if (!card || !card.runtime) return t().mcpRuntimeIdle;
+      if (card.runtime === "starting") return t().mcpRuntimeStarting;
+      if (card.runtime === "ready") return t().mcpRuntimeReady;
+      if (card.runtime === "failed") return t().mcpRuntimeFailed;
+      if (card.runtime === "cancelled") return t().mcpRuntimeCancelled;
+      return t().mcpRuntimeIdle;
+    }
+
+    function keyStateLine(card) {
+      if (!card) return "";
+      if (!card.enabled) return t().keyDisabled;
+      if (card.exhausted) return t().keyExhausted;
+      return t().keyEnabled;
+    }
+
+    // A key/MCP card's status line: the equipped flag plus its own state, so
+    // one small row says whether the slot holds it and whether it can run.
+    function cardMetaLine(card) {
+      if (!card) return "";
+      if (card.kind === "key") {
+        var bits = [];
+        if (isEquipped(card)) bits.push(t().equipped);
+        bits.push(keyStateLine(card));
+        return bits.join(" · ");
+      }
+      if (card.kind === "mcp") {
+        var mbits = [];
+        if (isEquipped(card)) mbits.push(t().equipped);
+        mbits.push(card.disabled ? t().mcpDisabled : t().mcpEnabled);
+        if (card.type) mbits.push(card.type);
+        return mbits.join(" · ");
+      }
+      return "";
+    }
+
     // Model cards are never locked now (a model is independent of the engine), so
 // only skills carry a real lock reason. Kept for the skill slot/card paths.
     function cardLockText(card) {
       if (!card) return "";
-      if (card.kind === "model") return card.lockText || "";
+      if (card.kind === "model" || card.kind === "key") return card.lockText || "";
       return unavailableText(card);
     }
 
@@ -1019,7 +1313,7 @@
     }
 
     function allCards() {
-      return engineCards().concat(modelCards(), skillCards());
+      return engineCards().concat(modelCards(), skillCards(), keyCards(), mcpCards());
     }
 
     function cardByKey(kind, id) {
@@ -1033,6 +1327,11 @@
     function equippedSlotFor(kind, id) {
       if (kind === "engine") return state.loadout.engine === id ? "engine" : "";
       if (kind === "model") return state.loadout.model === id ? "model" : "";
+      if (kind === "key") return state.loadout.keyId === id ? "key" : "";
+      if (kind === "mcp") {
+        var mcpIndex = state.loadout.mcpServerIds.indexOf(id);
+        return mcpIndex >= 0 ? "mcp:" + mcpIndex : "";
+      }
       var index = state.loadout.skills.indexOf(id);
       return index >= 0 ? "skill:" + index : "";
     }
@@ -1047,6 +1346,8 @@
       for (var i = 0; i < SLOT_COUNT; i += 1) {
         if (state.loadout.skills[i]) count += 1;
       }
+      if (state.loadout.keyId) count += 1;
+      count += state.loadout.mcpServerIds.length;
       return count;
     }
 
@@ -1077,6 +1378,81 @@
       return engineCards().filter(function (card) {
         return fold(card.name).indexOf(query) !== -1 ||
           fold(card.description).indexOf(query) !== -1;
+      });
+    }
+
+    /**
+     * Key cards from the load answer. A pool entry is a real card; the ones a
+     * turn cannot use (disabled, exhausted, or stored with no value) are
+     * `locked` with the reason, so a drag/Enter is refused rather than
+     * flipping `activeApiKeyId` to a credential the next turn will not use.
+     * The card carries the masked preview and host only — never a key.
+     */
+    function keyCards() {
+      return state.keys.map(function (key) {
+        var lockText = "";
+        if (!key.enabled) lockText = t().keyLockedDisabled;
+        else if (key.exhausted) lockText = t().keyLockedExhausted;
+        else if (!key.hasKey) lockText = t().keyLockedNoKey;
+        return {
+          kind: "key",
+          id: key.id,
+          name: key.label,
+          description: key.description || t().keyDesc,
+          masked: key.masked,
+          host: key.host || t().keyOfficial,
+          baseUrl: key.baseUrl,
+          enabled: key.enabled,
+          exhausted: key.exhausted,
+          hasKey: key.hasKey,
+          usable: key.usable,
+          selectable: true,
+          locked: !!lockText,
+          lockText: lockText,
+          rarity: rarityOf("key:" + key.id),
+        };
+      });
+    }
+
+    /** MCP cards from the load answer. Equipping one enables it for the engine. */
+    function mcpCards() {
+      return state.mcpServers.map(function (server) {
+        return {
+          kind: "mcp",
+          id: server.name,
+          name: server.name,
+          description: t().mcpDesc,
+          type: server.type,
+          endpoint: server.endpoint,
+          disabled: server.disabled,
+          envKeys: server.envKeys,
+          headerKeys: server.headerKeys,
+          runtime: server.runtime,
+          failureReason: server.failureReason,
+          selectable: true,
+          locked: false,
+          rarity: rarityOf("mcp:" + server.name),
+        };
+      });
+    }
+
+    function matchedKeys() {
+      var query = fold(state.query);
+      if (!query) return keyCards();
+      return keyCards().filter(function (card) {
+        return fold(card.name).indexOf(query) !== -1 ||
+          fold(card.id).indexOf(query) !== -1 ||
+          fold(card.host).indexOf(query) !== -1;
+      });
+    }
+
+    function matchedMcp() {
+      var query = fold(state.query);
+      if (!query) return mcpCards();
+      return mcpCards().filter(function (card) {
+        return fold(card.name).indexOf(query) !== -1 ||
+          fold(card.endpoint).indexOf(query) !== -1 ||
+          fold(card.type).indexOf(query) !== -1;
       });
     }
 
@@ -1124,7 +1500,7 @@
       eyebrowEl.textContent = copy.eyebrow;
       panel.setAttribute("aria-label", copy.eyebrow);
       scopeEl.textContent = copy.scope;
-      countEl.textContent = String(equippedCount()) + "/6";
+      countEl.textContent = String(equippedCount()) + "/" + TOTAL_SLOTS;
       countEl.setAttribute("data-zero", equippedCount() === 0 ? "true" : "false");
       searchInput.placeholder = copy.searchPlaceholder;
       searchInput.setAttribute("aria-label", copy.searchLabel);
@@ -1150,17 +1526,26 @@
     // ── Doll and slots ────────────────────────────────────────────────────
     function slotKind(el) {
       var kind = el.dataset.slot;
-      return kind === "engine" || kind === "model" ? kind : "skill";
+      if (kind === "engine" || kind === "model" || kind === "key" || kind === "mcp") return kind;
+      return "skill";
     }
 
     function slotIndex(el) {
-      return slotKind(el) === "skill" ? clampSlot(el.dataset.index) : -1;
+      var kind = slotKind(el);
+      if (kind === "skill") return clampSlot(el.dataset.index);
+      if (kind === "mcp") return clampMcp(el.dataset.index);
+      return -1;
     }
 
     function slotId(el) {
       var kind = slotKind(el);
       if (kind === "engine") return state.loadout.engine;
       if (kind === "model") return state.loadout.model;
+      if (kind === "key") return state.loadout.keyId;
+      if (kind === "mcp") {
+        var mcpIndex = slotIndex(el);
+        return mcpIndex >= 0 ? (state.loadout.mcpServerIds[mcpIndex] || null) : null;
+      }
       var index = slotIndex(el);
       return index >= 0 ? state.loadout.skills[index] : null;
     }
@@ -1168,6 +1553,8 @@
     function slotLabel(el) {
       var kind = slotKind(el);
       if (kind === "skill") return t().skill + " " + (slotIndex(el) + 1);
+      if (kind === "key") return t().key;
+      if (kind === "mcp") return t().mcp + " " + (slotIndex(el) + 1);
       return kind === "engine" ? t().engine : t().model;
     }
 
@@ -1204,12 +1591,16 @@
           name.textContent = card.name;
           var meta = document.createElement("span");
           meta.className = "slot-meta";
-          meta.textContent = card.locked
-            ? fmt(t().requires, { missing: missingText(card) })
-            : card.ghost
-              ? engineReasonText(card)
-              : card.kind === "skill" && card.row.source === "project"
-                ? t().project : rarityText(card.rarity);
+          if (card.kind === "key") meta.textContent = card.masked || t().keyEnabled;
+          else if (card.kind === "mcp") meta.textContent = (card.disabled ? t().mcpDisabled : t().mcpEnabled) + " · " + card.type;
+          else {
+            meta.textContent = card.locked
+              ? fmt(t().requires, { missing: missingText(card) })
+              : card.ghost
+                ? engineReasonText(card)
+                : card.kind === "skill" && card.row.source === "project"
+                  ? t().project : rarityText(card.rarity);
+          }
           body.appendChild(name);
           body.appendChild(meta);
           el.appendChild(mark);
@@ -1227,8 +1618,7 @@
           glyph.innerHTML = categoryGlyph(kind);
           var emptyLabel = document.createElement("span");
           emptyLabel.className = "slot-empty-label";
-          emptyLabel.textContent = kind === "skill"
-            ? label : t().slotEmpty;
+          emptyLabel.textContent = kind === "engine" || kind === "model" ? t().slotEmpty : label;
           el.appendChild(glyph);
           el.appendChild(emptyLabel);
         }
@@ -1292,7 +1682,9 @@
 
       var desc = document.createElement("div");
       desc.className = "stat-desc";
-      desc.textContent = card.description;
+      desc.textContent = card.kind === "key"
+        ? card.masked + " · " + (card.host || t().keyOfficial)
+        : card.description;
       statEl.appendChild(desc);
 
       // Engine info (strengths, lacks, status) lives only in the hover/focus
@@ -1307,8 +1699,19 @@
       } else if (card.locked) {
         var lockNote = document.createElement("div");
         lockNote.className = "stat-note is-locked";
-        lockNote.textContent = unavailableText(card) + " " + t().replaceHint;
+        lockNote.textContent = card.kind === "key"
+          ? card.lockText
+          : unavailableText(card) + " " + t().replaceHint;
         statEl.appendChild(lockNote);
+      }
+
+      // The MCP hint is not a lock: an engine that ignores MCP still holds the
+      // equipment, it just has no effect on its turns. Say so plainly.
+      if (card.kind === "mcp" && !engineReadsSelectedMcp()) {
+        var ignoreNote = document.createElement("div");
+        ignoreNote.className = "stat-note is-mismatch";
+        ignoreNote.textContent = fmt(t().mcpIgnoreHint, { engine: familyLabel(effectiveEngineId()) });
+        statEl.appendChild(ignoreNote);
       }
 
       if (card.kind === "model") {
@@ -1339,12 +1742,32 @@
         if (card.locked) {
           meta.appendChild(statRow(t().requiresLabel, cardLockText(card)));
         }
+      } else if (card.kind === "key") {
+        meta.appendChild(statRow(t().keyEndpoint, card.host || t().keyOfficial));
+        meta.appendChild(statRow(t().keyState, keyStateLine(card)));
+        if (!card.hasKey) meta.appendChild(statRow(t().status, t().keyNoSecret));
+        if (card.locked) {
+          meta.appendChild(statRow(t().requiresLabel, cardLockText(card)));
+        }
+      } else if (card.kind === "mcp") {
+        meta.appendChild(statRow(t().mcpTransport, card.type));
+        meta.appendChild(statRow(t().keyState, card.disabled ? t().mcpDisabled : t().mcpEnabled));
+        meta.appendChild(statRow(t().mcpRuntime, mcpRuntimeLabel(card)));
+        meta.appendChild(statRow(t().mcpReadBy, mcpReadByValue()));
+        if (card.envKeys && card.envKeys.length) {
+          meta.appendChild(statRow(t().mcp, fmt(t().mcpEnvKeys, { names: card.envKeys.join(", ") })));
+        }
+        if (card.headerKeys && card.headerKeys.length) {
+          meta.appendChild(statRow(t().mcp, fmt(t().mcpHeaderKeys, { names: card.headerKeys.join(", ") })));
+        }
       } else {
         // Unreachable for engines (engine cards return to the idle hint above);
         // kept so any future card kind still gets a neutral status row.
         meta.appendChild(statRow(t().status, isEquipped(card) ? t().equipped : t().notEquipped));
       }
-      if (card.kind !== "engine") {
+      // Skills and models state equip status; key/MCP cards already say it in
+      // their own meta rows, so this generic row would only repeat it.
+      if (card.kind !== "engine" && card.kind !== "key" && card.kind !== "mcp") {
         meta.appendChild(statRow(t().status, card.ghost
           ? engineReasonText(card)
           : isEquipped(card) ? t().equipped : t().notEquipped));
@@ -1421,6 +1844,7 @@
     function hideEngineTooltip() {
       clearTipTimer();
       state.tipCard = "";
+      state.tipKind = "";
       if (!tipEl) return;
       tipEl.hidden = true;
       tipEl.textContent = "";
@@ -1433,12 +1857,15 @@
     // unequip), and the mismatch line must follow it.
     function refreshEngineTooltip() {
       if (!state.tipCard || !tipEl || tipEl.hidden) return;
-      var card = cardByKey("engine", state.tipCard);
+      var kind = state.tipKind || "engine";
+      var card = cardByKey(kind, state.tipCard);
       if (!card) {
         hideEngineTooltip();
         return;
       }
-      buildEngineTooltip(card);
+      if (kind === "key") buildKeyTooltip(card);
+      else if (kind === "mcp") buildMcpTooltip(card);
+      else buildEngineTooltip(card);
     }
 
     // Close after the pointer leaves, unless focus is still on the card (so a
@@ -1449,43 +1876,99 @@
         state.tipTimer = null;
         var active = sh.activeElement;
         if (active && active.classList && active.classList.contains("card") &&
-            active.dataset.kind === "engine" && active.dataset.id === state.tipCard) {
+            active.dataset.kind === (state.tipKind || "engine") && active.dataset.id === state.tipCard) {
           return;
         }
         hideEngineTooltip();
       }, 90);
     }
 
-    function buildEngineTooltip(card) {
-      tipEl.textContent = "";
+    function note(labelText, bodyText, modifier) {
+      if (!bodyText || !tipEl) return;
+      var row = makeEl("div", "tip-note" + (modifier ? " " + modifier : ""));
+      var label = makeEl("span", "tip-note-label");
+      label.textContent = labelText;
+      var body = makeEl("span", "tip-note-body");
+      body.textContent = bodyText;
+      row.appendChild(label);
+      row.appendChild(body);
+      tipEl.appendChild(row);
+    }
+
+    // Engines, keys and MCP servers explain themselves in the floating tooltip;
+// skills fill the stat panel instead. One predicate keeps every handler in
+// step (hover, focus, dblclick, Escape).
+    function hasTooltip(card) {
+      return !!card && (card.kind === "engine" || card.kind === "key" || card.kind === "mcp");
+    }
+
+    function buildTipHead(card, statusText, stateName) {
       var head = makeEl("div", "tip-head");
       var mark = makeEl("span", "tip-mark");
-      mark.innerHTML = markFor("engine", card.id);
+      mark.innerHTML = markFor(card.kind, card.id);
       var title = makeEl("span", "tip-title");
       title.textContent = card.name;
       var status = makeEl("span", "tip-status");
-      status.dataset.state = card.available ? "ok" : card.reason === "unsupported" ? "bad" : "warn";
-      status.textContent = engineStatusLabel(card);
+      status.dataset.state = stateName || "ok";
+      status.textContent = statusText;
       head.appendChild(mark);
       head.appendChild(title);
       head.appendChild(status);
       tipEl.appendChild(head);
+      return head;
+    }
+
+    function buildKeyTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(card, card.locked ? t().locked : t().keyEnabled,
+        card.locked ? "bad" : isEquipped(card) ? "ok" : "warn");
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = card.description;
+      tipEl.appendChild(desc);
+      // The masked preview and the endpoint host are the whole point of this
+      // card; the key itself is never in the payload and never painted.
+      note(t().key, card.name + " " + card.masked);
+      note(t().keyEndpoint, card.host || t().keyOfficial);
+      note(t().keyEnabled, keyStateLine(card));
+      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
+      if (card.locked) {
+        var lock = makeEl("div", "tip-note is-locked");
+        lock.textContent = cardLockText(card);
+        tipEl.appendChild(lock);
+      }
+    }
+
+    function buildMcpTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(card, card.disabled ? t().mcpDisabled : t().mcpEnabled,
+        card.disabled ? "warn" : "ok");
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = card.description;
+      tipEl.appendChild(desc);
+      note(t().mcpTransport, card.type + (card.endpoint ? " · " + card.endpoint : ""));
+      note(t().mcpRuntime, mcpRuntimeLabel(card));
+      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
+      note(t().mcp, mcpEngineNote(),
+        engineReadsSelectedMcp() ? "is-good" : "is-mismatch");
+      if (card.envKeys && card.envKeys.length) {
+        note(t().mcpEnvKeys.split(":")[0], card.envKeys.join(", "));
+      }
+      if (card.headerKeys && card.headerKeys.length) {
+        note(t().mcpHeaderKeys.split(":")[0], card.headerKeys.join(", "));
+      }
+      var safe = makeEl("div", "tip-note is-lacks");
+      safe.textContent = t().mcpNoSecrets;
+      tipEl.appendChild(safe);
+    }
+
+    function buildEngineTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(card, engineStatusLabel(card),
+        card.available ? "ok" : card.reason === "unsupported" ? "bad" : "warn");
 
       var desc = makeEl("div", "tip-desc");
       desc.textContent = card.description;
       tipEl.appendChild(desc);
-
-      function note(labelText, bodyText, modifier) {
-        if (!bodyText) return;
-        var row = makeEl("div", "tip-note" + (modifier ? " " + modifier : ""));
-        var label = makeEl("span", "tip-note-label");
-        label.textContent = labelText;
-        var body = makeEl("span", "tip-note-body");
-        body.textContent = bodyText;
-        row.appendChild(label);
-        row.appendChild(body);
-        tipEl.appendChild(row);
-      }
       note(t().strengthsLabel, card.strengths, "is-good");
       note(t().lacksLabel, card.lacks, "is-lacks");
 
@@ -1509,7 +1992,10 @@
       if (!tipEl || state.closing || !card) return;
       clearTipTimer();
       state.tipCard = card.id;
-      buildEngineTooltip(card);
+      state.tipKind = card.kind;
+      if (card.kind === "key") buildKeyTooltip(card);
+      else if (card.kind === "mcp") buildMcpTooltip(card);
+      else buildEngineTooltip(card);
       tipEl.hidden = false;
       // Measure the real content before choosing a side, so the flip decision
       // uses the tooltip's true height rather than a guess.
@@ -1595,7 +2081,9 @@
 
     // ── Inventory ──────────────────────────────────────────────────────────
     function makeCardElement(card) {
-      var install = installStateOf(card.id);
+      // Only engine cards carry an install lifecycle; key/MCP ids can never
+      // collide with an engine id, but this keeps the lookup honest.
+      var install = card.kind === "engine" ? installStateOf(card.id) : null;
       var installing = !!install && install.phase === "installing";
       var el = document.createElement("button");
       el.type = "button";
@@ -1664,12 +2152,48 @@
       titleLine.appendChild(tag);
       var desc = document.createElement("span");
       desc.className = "card-desc";
-      desc.textContent = card.description;
+      if (card.kind === "key") {
+        desc.textContent = card.masked + " · " + card.host;
+      } else {
+        desc.textContent = card.description;
+      }
       var meta = document.createElement("span");
       meta.className = "card-meta";
-      meta.textContent = rarityText(card.rarity);
+      if (card.kind === "key" || card.kind === "mcp") {
+        meta.textContent = cardMetaLine(card);
+      } else {
+        meta.textContent = rarityText(card.rarity);
+      }
       body.appendChild(titleLine);
       body.appendChild(desc);
+      if (card.kind === "mcp") {
+        // Transport + enabled state and the key *names* only. The endpoint is
+        // a command/URL, never an env/header value.
+        var transport = document.createElement("span");
+        transport.className = "card-requires";
+        transport.textContent = card.type + (card.endpoint ? " · " + card.endpoint : "");
+        body.appendChild(transport);
+        if (!engineReadsSelectedMcp()) {
+          var ignore = document.createElement("span");
+          ignore.className = "card-install";
+          ignore.textContent = fmt(t().mcpIgnoreHint, { engine: familyLabel(effectiveEngineId()) });
+          body.appendChild(ignore);
+        } else if (card.envKeys.length || card.headerKeys.length) {
+          var secretNames = document.createElement("span");
+          secretNames.className = "card-install";
+          secretNames.textContent = (card.envKeys.length ? card.envKeys.join(", ") : "") +
+            (card.envKeys.length && card.headerKeys.length ? " · " : "") +
+            (card.headerKeys.length ? card.headerKeys.join(", ") : "");
+          body.appendChild(secretNames);
+        }
+      } else if (card.kind === "key") {
+        // Locked keys already show their lock reason above; an unlocked one
+        // says which endpoint a turn would actually use.
+        var endpoint = document.createElement("span");
+        endpoint.className = "card-install";
+        endpoint.textContent = card.host || t().keyOfficial;
+        body.appendChild(endpoint);
+      }
       if (card.ghost) {
         var ghostLine = document.createElement("span");
         ghostLine.className = "card-ghost-line"
@@ -1680,7 +2204,8 @@
       } else if (card.locked) {
         var requires = document.createElement("span");
         requires.className = "card-requires";
-        requires.textContent = fmt(t().requires, { missing: missingText(card) });
+        requires.textContent = card.kind === "key" ? card.lockText
+          : fmt(t().requires, { missing: missingText(card) });
         body.appendChild(requires);
         if (card.installHint) {
           var hint = document.createElement("span");
@@ -1723,19 +2248,20 @@
         if (card.ghost) openGhostAction(card);
       });
       el.addEventListener("focus", function () {
-        // Keyboard focus shows the same engine tooltip as hover, so the
-        // explanation is not hover-only. Other cards fill the stat panel.
-        if (card.kind === "engine") {
+        // Keyboard focus shows the same tooltip as hover, so the explanation
+        // is not hover-only. Skills still fill the stat panel.
+        if (hasTooltip(card)) {
           showEngineTooltip(card, el);
+          state.inspect = { card: { kind: card.kind, id: card.id } };
           return;
         }
         state.inspect = { card: { kind: card.kind, id: card.id } };
         paintInspect();
       });
       el.addEventListener("blur", function () {
-        if (card.kind === "engine") hideEngineTooltip();
+        if (hasTooltip(card)) hideEngineTooltip();
       });
-      if (card.kind === "engine") {
+      if (hasTooltip(card)) {
         el.addEventListener("mouseenter", function () {
           showEngineTooltip(card, el);
         });
@@ -1754,7 +2280,7 @@
         // already opened the dialog (or the key path), and installs require
         // that dialog's explicit confirm.
         if (card.ghost) {
-          if (card.kind === "engine") showEngineTooltip(card, el);
+          if (hasTooltip(card)) showEngineTooltip(card, el);
           else {
             state.inspect = { card: { kind: card.kind, id: card.id } };
             paintInspect();
@@ -1823,13 +2349,17 @@
       var engines = matchedEngines();
       var models = matchedModels();
       var skills = matchedSkills();
+      var keys = matchedKeys();
+      var mcps = matchedMcp();
       makeGroup(t().engines, engines, t().noMatches, engineGroup);
       makeGroup(t().models, models, state.models.length ? t().noMatches : t().noModels, modelGroup);
       makeGroup(t().skills, skills, state.rows.length ? t().noMatches : t().noSkills, skillGroup);
+      makeGroup(t().keys, keys, state.keys.length ? t().noMatches : t().noKeys, keyGroup);
+      makeGroup(t().mcps, mcps, state.mcpServers.length ? t().noMatches : t().noMcp, mcpGroup);
 
-      invCountEl.textContent = String(engines.length + models.length + skills.length);
-      inventoryEl.classList.toggle("has-no-matches",
-        engines.length + models.length + skills.length === 0);
+      var total = engines.length + models.length + skills.length + keys.length + mcps.length;
+      invCountEl.textContent = String(total);
+      inventoryEl.classList.toggle("has-no-matches", total === 0);
     }
 
     // ── Loadout mutations ──────────────────────────────────────────────────
@@ -1841,6 +2371,8 @@
         engine: state.loadout.engine,
         model: state.loadout.model,
         skills: state.loadout.skills.slice(),
+        keyId: state.loadout.keyId,
+        mcpServerIds: state.loadout.mcpServerIds.slice(),
       };
       state.saveChain = state.saveChain.catch(function () {}).then(function () {
         return api.saveLoadout(payload);
@@ -1849,7 +2381,10 @@
         if (!result || result.ok !== true) {
           var code = result && result.code;
           var failure = code === "engine_unavailable" ? t().saveEngineUnavailable
-            : t().saveFailed + (code ? " (" + code + ")" : "");
+            : code === "key_locked" ? t().keySlotHint
+              : code === "unknown_key" ? t().keyRemovedStatus
+                : code === "unknown_mcp" ? t().mcpRemovedStatus
+                  : t().saveFailed + (code ? " (" + code + ")" : "");
           showStatus(failure, true);
           return;
         }
@@ -1861,10 +2396,36 @@
           state.loadout = canonical;
           render();
         }
+        // An MCP save flips `disabled` in the config, and the key slot can
+        // change the active id: re-read the load answer so cards never show a
+        // state the file no longer has.
+        refreshEquipment();
         showStatus(t().saved, false);
       }).catch(function () {
         if (!state.closing) showStatus(t().saveFailed, true);
       });
+    }
+
+    /**
+     * Re-read only the equipment summary (key pool + MCP config) after a save,
+     * without repainting the whole screen or stealing focus. Best-effort: a
+     * failed re-read leaves the last painted cards in place.
+     */
+    var refreshSeq = 0;
+    function refreshEquipment() {
+      if (!api || typeof api.loadLoadout !== "function") return;
+      refreshSeq += 1;
+      var seq = refreshSeq;
+      Promise.resolve(api.loadLoadout()).then(function (answer) {
+        if (state.closing || seq !== refreshSeq) return;
+        if (!answer || answer.ok !== true) return;
+        adoptEquipment(answer);
+        paintSlots();
+        paintInventory();
+        paintInspect();
+        refreshEngineTooltip();
+        reportHeight();
+      }).catch(function () { /* the last painted cards stand */ });
     }
 
     function sealSlot(kind, index) {
@@ -1913,6 +2474,50 @@
         state.pendingFocus = "slot:model";
         sealSlot("model", 0);
         changed = true;
+      } else if (kind === "key") {
+        if (state.loadout.keyId === id) {
+          showStatus(t().alreadyEquipped, false);
+          return;
+        }
+        // One key slot: a different key replaces the active one. The save
+        // writes `activeApiKeyId`; the key itself never travels.
+        state.loadout.keyId = id;
+        state.pendingFocus = "slot:key";
+        sealSlot("key", 0);
+        statusNote = " " + t().keyHint;
+        changed = true;
+      } else if (kind === "mcp") {
+        var existingMcp = state.loadout.mcpServerIds.indexOf(id);
+        if (existingMcp >= 0) {
+          showStatus(t().alreadyEquipped, false);
+          return;
+        }
+        var mcpTarget = clampMcp(slotIndex);
+        if (mcpTarget < 0) {
+          if (state.loadout.mcpServerIds.length >= MCP_SLOT_COUNT) {
+            showStatus(t().mcpFull, true);
+            return;
+          }
+          mcpTarget = state.loadout.mcpServerIds.length;
+        }
+        var displacedMcp = state.loadout.mcpServerIds.length > mcpTarget
+          ? state.loadout.mcpServerIds[mcpTarget] : null;
+        // Growing the list keeps every earlier slot; dropping into an occupied
+        // slot replaces that server, and the save disables the displaced one.
+        if (state.loadout.mcpServerIds.length > mcpTarget) {
+          state.loadout.mcpServerIds[mcpTarget] = id;
+        } else {
+          state.loadout.mcpServerIds.push(id);
+        }
+        if (displacedMcp && displacedMcp !== id) {
+          // `displacedMcp` is referenced for readability; the save diffs the
+          // lists and disables it. Nothing else to do here.
+          statusNote = "";
+        }
+        state.pendingFocus = "slot:mcp:" + mcpTarget;
+        sealSlot("mcp", mcpTarget);
+        statusNote = " " + t().mcpEquipHint;
+        changed = true;
       } else {
         var target = clampSlot(slotIndex);
         var existing = state.loadout.skills.indexOf(id);
@@ -1941,7 +2546,9 @@
       if (!changed) return;
       render();
       persist();
-      showStatus(fmt(t().equippedStatus, { name: card.name }) + statusNote, false);
+      if (kind === "key") showStatus(fmt(t().keyEquippedStatus, { name: card.name }) + statusNote, false);
+      else if (kind === "mcp") showStatus(fmt(t().mcpEquippedStatus, { name: card.name }) + statusNote, false);
+      else showStatus(fmt(t().equippedStatus, { name: card.name }) + statusNote, false);
     }
 
     function unequip(kind, index) {
@@ -1956,6 +2563,29 @@
         render();
         persist();
         showStatus(t().engineRemoved, false);
+        return;
+      }
+      if (kind === "key") {
+        if (!state.loadout.keyId) return;
+        removedId = state.loadout.keyId;
+        // Equipment only, like the engine slot: the save stops naming a key,
+        // and main keeps the pool's active id unless this slot set it.
+        state.loadout.keyId = null;
+        state.pendingFocus = "card:key:" + removedId;
+        render();
+        persist();
+        showStatus(t().keyRemovedStatus, false);
+        return;
+      }
+      if (kind === "mcp") {
+        var mcpSlot = clampMcp(index);
+        if (mcpSlot < 0 || mcpSlot >= state.loadout.mcpServerIds.length) return;
+        removedId = state.loadout.mcpServerIds[mcpSlot];
+        state.loadout.mcpServerIds.splice(mcpSlot, 1);
+        state.pendingFocus = "card:mcp:" + removedId;
+        render();
+        persist();
+        showStatus(t().mcpRemovedStatus, false);
         return;
       }
       if (kind === "model") {
@@ -1998,6 +2628,17 @@
       if (card.kind === "model") {
         if (state.loadout.model === card.id) unequip("model");
         else equip("model", card.id);
+        return;
+      }
+      if (card.kind === "key") {
+        if (state.loadout.keyId === card.id) unequip("key");
+        else equip("key", card.id);
+        return;
+      }
+      if (card.kind === "mcp") {
+        var mcpIndex = state.loadout.mcpServerIds.indexOf(card.id);
+        if (mcpIndex >= 0) unequip("mcp", mcpIndex);
+        else equip("mcp", card.id);
         return;
       }
       if (state.loadout.engine === card.id) unequip("engine");
@@ -2325,6 +2966,30 @@
       equip(kind, id, slotKind(el) === "skill" ? slotIndex(el) : undefined);
     }
 
+    function slotIsOccupied(el) {
+      var kind = slotKind(el);
+      if (kind === "engine") return !!state.loadout.engine;
+      if (kind === "model") return !!state.loadout.model;
+      if (kind === "key") return !!state.loadout.keyId;
+      if (kind === "mcp") {
+        var mcpIndex = slotIndex(el);
+        return mcpIndex >= 0 && mcpIndex < state.loadout.mcpServerIds.length;
+      }
+      return !!state.loadout.skills[slotIndex(el)];
+    }
+
+    // Empty the slot that has keyboard focus. One path for Enter, Delete and a
+    // slot double-click, so every slot kind empties the same way.
+    function unequipSlot(el) {
+      var kind = slotKind(el);
+      if (!slotIsOccupied(el)) return;
+      if (kind === "engine") unequip("engine");
+      else if (kind === "model") unequip("model");
+      else if (kind === "key") unequip("key");
+      else if (kind === "mcp") unequip("mcp", slotIndex(el));
+      else unequip("skill", slotIndex(el));
+    }
+
     function wireSlot(el) {
       el.addEventListener("focus", function () {
         state.inspect = { slot: el };
@@ -2341,17 +3006,7 @@
       });
       el.addEventListener("dblclick", function (event) {
         event.preventDefault();
-        var kind = slotKind(el);
-        if (kind === "engine") {
-          if (state.loadout.engine) unequip("engine");
-          return;
-        }
-        if (kind === "model") {
-          if (state.loadout.model) unequip("model");
-          return;
-        }
-        var index = slotIndex(el);
-        if (state.loadout.skills[index]) unequip("skill", index);
+        unequipSlot(el);
       });
       el.addEventListener("dragover", function (event) { onSlotDragover(event, el); });
       el.addEventListener("dragleave", function () {
@@ -2546,13 +3201,7 @@
         if (slotEl) {
           event.preventDefault();
           event.stopPropagation();
-          var kind = slotKind(slotEl);
-          if (kind === "engine") {
-            if (state.loadout.engine) unequip("engine");
-          } else if (kind === "model" && state.loadout.model) unequip("model");
-          else if (kind === "skill" && state.loadout.skills[slotIndex(slotEl)]) {
-            unequip("skill", slotIndex(slotEl));
-          }
+          if (slotIsOccupied(slotEl)) unequipSlot(slotEl);
           return;
         }
       }
@@ -2562,21 +3211,20 @@
           event.preventDefault();
           event.stopPropagation();
           var at = cardEl.kind === "skill" ? state.loadout.skills.indexOf(cardEl.id)
-            : cardEl.kind === "model" && state.loadout.model === cardEl.id ? 0 : -1;
+            : cardEl.kind === "mcp" ? state.loadout.mcpServerIds.indexOf(cardEl.id)
+              : cardEl.kind === "model" && state.loadout.model === cardEl.id ? 0
+                : cardEl.kind === "key" && state.loadout.keyId === cardEl.id ? 0 : -1;
           if (cardEl.kind === "skill" && at >= 0) unequip("skill", at);
+          else if (cardEl.kind === "mcp" && at >= 0) unequip("mcp", at);
           else if (cardEl.kind === "model" && at >= 0) unequip("model");
+          else if (cardEl.kind === "key" && at >= 0) unequip("key");
           else if (cardEl.kind === "engine" && state.loadout.engine === cardEl.id) unequip("engine");
           return;
         }
         if (slotEl) {
           event.preventDefault();
           event.stopPropagation();
-          var slotKindValue = slotKind(slotEl);
-          if (slotKindValue === "engine" && state.loadout.engine) unequip("engine");
-          else if (slotKindValue === "model" && state.loadout.model) unequip("model");
-          else if (slotKindValue === "skill" && state.loadout.skills[slotIndex(slotEl)]) {
-            unequip("skill", slotIndex(slotEl));
-          }
+          unequipSlot(slotEl);
           return;
         }
       }
@@ -2679,6 +3327,71 @@
       state.rows = out;
     }
 
+    /**
+     * Adopt the key pool and MCP summary from a load answer. Every field is
+     * coerced here so a malformed/older payload paints nothing rather than a
+     * half-card; `null` clears the inventory.
+     */
+    function adoptEquipment(answer) {
+      var keys = [];
+      var keyActiveId = "";
+      var mcps = [];
+      var mcpEngine = "";
+      var mcpConfigPath = "";
+      var mcpFormat = "";
+      var readsMcp = false;
+      if (answer && typeof answer === "object") {
+        if (Array.isArray(answer.keys)) {
+          for (var i = 0; i < answer.keys.length && keys.length < 50; i += 1) {
+            var row = answer.keys[i];
+            if (!row || typeof row !== "object" || typeof row.id !== "string" || !row.id) continue;
+            keys.push({
+              id: row.id.slice(0, 200),
+              label: typeof row.label === "string" ? row.label.slice(0, 80) : row.id,
+              baseUrl: typeof row.baseUrl === "string" ? row.baseUrl.slice(0, 300) : "",
+              host: typeof row.host === "string" ? row.host.slice(0, 120) : "",
+              enabled: row.enabled === true,
+              exhausted: row.exhausted === true,
+              hasKey: row.hasKey === true,
+              masked: typeof row.masked === "string" ? row.masked.slice(0, 16) : "",
+              usable: row.usable === true,
+            });
+          }
+        }
+        keyActiveId = typeof answer.keyActiveId === "string" ? answer.keyActiveId : "";
+        if (Array.isArray(answer.mcpServers)) {
+          for (var m = 0; m < answer.mcpServers.length && mcps.length < 200; m += 1) {
+            var srv = answer.mcpServers[m];
+            if (!srv || typeof srv !== "object" || typeof srv.name !== "string" || !srv.name) continue;
+            mcps.push({
+              name: srv.name.slice(0, 200),
+              type: srv.type === "http" || srv.type === "sse" ? srv.type : "stdio",
+              endpoint: typeof srv.endpoint === "string" ? srv.endpoint.slice(0, 200) : "",
+              disabled: srv.disabled === true,
+              envKeys: Array.isArray(srv.envKeys)
+                ? srv.envKeys.filter(function (k) { return typeof k === "string"; }).slice(0, 50) : [],
+              headerKeys: Array.isArray(srv.headerKeys)
+                ? srv.headerKeys.filter(function (k) { return typeof k === "string"; }).slice(0, 50) : [],
+              runtime: srv.runtime === "starting" || srv.runtime === "ready" ||
+                srv.runtime === "failed" || srv.runtime === "cancelled" ? srv.runtime : "",
+              failureReason: typeof srv.failureReason === "string" ? srv.failureReason.slice(0, 120) : "",
+            });
+          }
+        }
+        mcpEngine = typeof answer.mcpEngine === "string" ? answer.mcpEngine : "";
+        mcpConfigPath = typeof answer.mcpConfigPath === "string" ? answer.mcpConfigPath : "";
+        mcpFormat = typeof answer.mcpFormat === "string" ? answer.mcpFormat : "";
+        readsMcp = answer.engineReadsMcp === true;
+      }
+      state.keys = keys;
+      state.keyActiveId = keyActiveId;
+      state.mcpServers = mcps;
+      state.mcpEngine = mcpEngine;
+      state.mcpConfigPath = mcpConfigPath;
+      state.mcpFormat = mcpFormat;
+      state.engineReadsMcp = readsMcp;
+    }
+
     function adoptModels(rows) {
       var out = [];
       var seen = Object.create(null);
@@ -2707,6 +3420,7 @@
         if (answer && answer.ok === true) {
           adoptModels(answer.models);
           adoptEngineStatuses(answer.engines);
+          adoptEquipment(answer);
           state.installPackages = answer.installPackages && typeof answer.installPackages === "object"
             ? answer.installPackages
             : {};
@@ -2716,6 +3430,7 @@
         } else {
           adoptModels([]);
           adoptEngineStatuses([]);
+          adoptEquipment(null);
           state.installPackages = {};
           state.selectedEngine = "codex";
           state.loadout = emptyLoadout();
@@ -2727,6 +3442,7 @@
         adoptSkills([]);
         adoptModels([]);
         adoptEngineStatuses([]);
+        adoptEquipment(null);
         state.installPackages = {};
         state.selectedEngine = "codex";
         state.loadout = emptyLoadout();

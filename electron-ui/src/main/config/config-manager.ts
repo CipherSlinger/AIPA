@@ -288,6 +288,11 @@ export function getRawPref(key: string): unknown {
   return (store as unknown as { get: (k: string) => unknown }).get(key)
 }
 
+/** Write a key outside StoreSchema — the same store path `prefs:set` uses. */
+export function setRawPref(key: string, value: unknown): void {
+  ;(store as unknown as { set: (k: string, v: unknown) => void }).set(key, value)
+}
+
 export function deleteRawPref(key: string): void {
   (store as unknown as { delete: (k: string) => void }).delete(key)
 }

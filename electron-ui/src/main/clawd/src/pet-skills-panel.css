@@ -325,8 +325,12 @@
   z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr);
-  grid-template-rows: repeat(3, 66px);
-  gap: 8px;
+  /* Four rows: the three equipment rows around the figure, then the key +
+   * toolset strip under it. The figure still spans the first three, so adding
+   * the two new slots never shrinks the portrait — the strip takes its own
+   * row and the body scrolls the inventory into view at short panel heights. */
+  grid-template-rows: repeat(4, 60px);
+  gap: 7px;
   align-items: stretch;
 }
 .figure {
@@ -391,7 +395,7 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
-  min-height: 66px;
+  min-height: 60px;
   padding: 7px 8px;
   border: 1px solid var(--hairline);
   border-radius: 0;
@@ -410,6 +414,19 @@
 .slot-skill[data-index="1"] { grid-column: 3; grid-row: 2; }
 .slot-skill[data-index="2"] { grid-column: 1; grid-row: 3; }
 .slot-skill[data-index="3"] { grid-column: 3; grid-row: 3; }
+/* The key + toolset strip: the key takes the figure's width under it, and the
+ * two MCP servers sit either side, so the plate still reads as one body. */
+.slot-key { grid-column: 2; grid-row: 4; }
+.slot-mcp[data-index="0"] { grid-column: 1; grid-row: 4; }
+.slot-mcp[data-index="1"] { grid-column: 3; grid-row: 4; }
+/* The key slot is narrower (the figure's 116px column): one name line and the
+ * masked preview is all it needs. The MCP slots sit on the wide columns. */
+.slot-key { padding: 6px 7px; gap: 5px; }
+.slot-key .slot-mark { width: 18px; height: 18px; }
+.slot-key .slot-name { font-size: 9px; }
+.slot-key .slot-meta { font-size: 6px; letter-spacing: 0.06em; }
+.slot-mcp { padding: 6px 7px; }
+.slot-mcp .slot-mark { width: 20px; height: 20px; }
 .slot[data-occupied="false"] {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--text) 22%, transparent);

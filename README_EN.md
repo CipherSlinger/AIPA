@@ -51,6 +51,9 @@ AIPA starts from the other direction. Launch it and no application window appear
 - Text snippets expand from `::keyword` in the composer instead of retyping boilerplate.
 - Pet size, theme and language are edited in the same surface.
 
+- **Skills is real equipment**: an engine, a model, four skills, one **API key** from the pool and up to two **MCP servers** can be equipped. Key cards show only a label, masked tail and endpoint host — never the key itself — and equipping one sets the active pool entry. Equipping an MCP server enables it for the engine (and disables it again when removed); under Gemini/Qwen/DeepSeek the slot says plainly that the engine does not read MCP. The loadout is validated against the live pool and MCP config on every save and pruned on load.
+- **Models are engine-independent**: any model card equips under any engine. A non-blocking hint says the selected engine may not serve it; if the engine rejects it, its own error is shown in chat rather than a silent substitution.
+
 ## A closer look
 
 | The Tasks surface | The Plugin Center |
