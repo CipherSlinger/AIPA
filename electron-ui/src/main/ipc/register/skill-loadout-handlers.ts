@@ -24,12 +24,15 @@
  */
 import { getPref, setPref } from '../../config/config-manager'
 import { ENGINE_INSTALL_PACKAGES } from '../../engines/install'
+import { modelFamilyOf, type ModelFamily } from '../../engines/model-family'
 import {
+  engineAvailability,
   getSelectedEngineId,
   isEngineId,
   listEngineStatuses,
   setSelectedEngineId,
 } from '../../engines/registry'
+import type { EngineId } from '../../engines/types'
 import { listSkills } from '../skills-handlers'
 import {
   MAX_EQUIPPED_SKILLS,
@@ -46,6 +49,8 @@ import { safeHandle } from './safe-handle'
 export interface SkillLoadoutModel {
   id: string
   name: string
+  /** The engine that must run this id; also the engine the card would switch to. */
+  family: ModelFamily
 }
 
 interface SavePayload {
@@ -54,9 +59,21 @@ interface SavePayload {
   skills?: unknown
 }
 
+/** Stable refusal codes the panel can turn into a localized status line. */
+export type SkillLoadoutSaveCode =
+  | 'unknown_engine'
+  | 'unknown_model'
+  | 'invalid_skills'
+  | 'invalid_skill'
+  | 'unknown_skill'
+  | 'engine_model_mismatch'
+  | 'engine_unavailable'
+  | 'pref_write_failed'
+  | 'write_failed'
+
 interface SaveResult {
   ok: boolean
-  code?: string
+  code?: SkillLoadoutSaveCode
   loadout?: SkillLoadout
   models?: SkillLoadoutModel[]
   engine?: string
@@ -98,7 +115,7 @@ function modelCatalogue(): SkillLoadoutModel[] {
     const modelId = cleanText(id, MAX_MODEL_ID)
     if (!modelId || seen.has(modelId) || out.length >= 100) return
     seen.add(modelId)
-    out.push({ id: modelId, name: cleanText(name, 120) || modelId })
+    out.push({ id: modelId, name: cleanText(name, 120) || modelId, family: modelFamilyOf(modelId) })
   }
 
   const stored = getPref('availableModels')
@@ -127,16 +144,19 @@ function liveSkillIds(): Set<string> {
  *
  * `engine === undefined` keeps the current equipment; `null` empties it while
  * leaving the persisted preference alone; any other value must be a registry
- * id. Availability is deliberately not re-checked here: an engine can be
- * equipped and later lose its binary/key, and the next skill save must not
- * fail just because the equipment is stale (the slot is painted as locked).
+ * id. An engine that is already equipped is not re-checked for availability:
+ * it can lose its binary/key later, and a skill-only save must not fail
+ * because the equipment is stale (the slot is painted as locked). A save that
+ * *changes* the engine, or equips a model whose family names another engine,
+ * is checked: an impossible pair is refused with a typed code.
  */
 function validateSave(
   raw: SavePayload,
-  currentEngine: SkillLoadout['engine'],
+  current: SkillLoadout,
   modelIds: Set<string>,
   knownSkillIds: Set<string>,
-): { ok: true; loadout: SkillLoadout } | { ok: false; code: string } {
+): { ok: true; loadout: SkillLoadout } | { ok: false; code: SkillLoadoutSaveCode } {
+  const currentEngine = current.engine
   let engine: SkillLoadout['engine']
   if (raw.engine === undefined) engine = currentEngine
   else if (raw.engine === null) engine = null
@@ -148,6 +168,26 @@ function validateSave(
     const candidate = cleanText(raw.model, MAX_MODEL_ID)
     if (!candidate || !modelIds.has(candidate)) return { ok: false, code: 'unknown_model' }
     model = candidate
+  }
+
+  // The engine slot and the model slot describe one pair. The dispatcher runs
+  // `engine` (or the persisted pref when the slot is empty), so a model of
+  // another family is refused rather than written: the UI is expected to have
+  // switched the engine first, and a direct caller must not persist a pair
+  // that would produce a filtered/dead turn.
+  if (engine !== null && engine !== currentEngine && !engineAvailability(engine).available) {
+    return { ok: false, code: 'engine_unavailable' }
+  }
+  if (model) {
+    const family = modelFamilyOf(model)
+    const effectiveEngine: EngineId = engine ?? getSelectedEngineId()
+    if (family !== effectiveEngine) {
+      // The family names the engine that could run this model. If that engine is
+      // not usable there is nothing the caller can fix by switching; otherwise
+      // the client should have sent the switched engine with the model.
+      if (!engineAvailability(family).available) return { ok: false, code: 'engine_unavailable' }
+      return { ok: false, code: 'engine_model_mismatch' }
+    }
   }
 
   const skills: SkillLoadoutSkills = [null, null, null, null]
@@ -195,15 +235,14 @@ export function buildSkillLoadoutView(): SkillLoadoutView {
   // A skill deleted since the last launch is dropped from its slot rather
   // than painted as a ghost or handed to a turn that cannot read it. The
   // pruned list is written back so the next read agrees.
-  let pruned = false
+  let needsWrite = false
   for (let i = 0; i < loadout.skills.length; i += 1) {
     const id = loadout.skills[i]
     if (id !== null && !known.has(id)) {
       loadout.skills[i] = null
-      pruned = true
+      needsWrite = true
     }
   }
-  if (pruned) writeSkillLoadout(loadout)
 
   const models = modelCatalogue()
   const modelIds = new Set(models.map(model => model.id))
@@ -211,7 +250,7 @@ export function buildSkillLoadoutView(): SkillLoadoutView {
     // The model card is gone (key removed, catalogue replaced). Keep the slot
     // honest: no card is equipped; the stored `model` pref is left untouched.
     loadout.model = null
-    writeSkillLoadout(loadout)
+    needsWrite = true
   }
 
   const selected = getSelectedEngineId()
@@ -220,6 +259,20 @@ export function buildSkillLoadoutView(): SkillLoadoutView {
   // changed the engine). An explicit unequip (`engine: null`) is equipment-only
   // and is left untouched: the last pref still runs turns.
   if (loadout.engine !== null && isEngineId(selected)) loadout.engine = selected
+
+  // One loadout, one engine/model pair. A file hand-edited (or written before
+  // this rule existed) can claim, say, a DeepSeek model on the Codex engine.
+  // Keep the engine (the durable equipment choice, reconciled above) and clear
+  // the foreign model slot; the stored `model` pref is left untouched. With an
+  // explicit unequip the persisted engine is still what runs, so the model is
+  // checked against that too. The corrected file is written back so the next
+  // read agrees.
+  const effectiveEngine = loadout.engine ?? selected
+  if (loadout.model && modelFamilyOf(loadout.model) !== effectiveEngine) {
+    loadout.model = null
+    needsWrite = true
+  }
+  if (needsWrite) writeSkillLoadout(loadout)
 
   return {
     ok: true,
@@ -240,7 +293,7 @@ export function applySkillLoadoutSave(raw: SavePayload): SaveResult {
   const payload = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
   const models = modelCatalogue()
   const modelIds = new Set(models.map(model => model.id))
-  const checked = validateSave(payload, readSkillLoadout().engine, modelIds, liveSkillIds())
+  const checked = validateSave(payload, readSkillLoadout(), modelIds, liveSkillIds())
   if (!checked.ok) return { ok: false, code: checked.code }
 
   // Apply the preferences first: if a store write fails, the loadout file must

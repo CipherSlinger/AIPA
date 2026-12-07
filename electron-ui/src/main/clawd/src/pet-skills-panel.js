@@ -24,6 +24,14 @@
  * Emptying the engine slot is equipment-only: it never clears the persisted
  * `engine` preference, so the last selected engine keeps running turns.
  *
+ * Engines and models are one pair. Main computes each model id's engine family
+ * (`engines/model-family.ts`) and the payload carries it. Equipping a model of
+ * another family switches the engine slot to that family when it is available;
+ * when it is not, the card is drawn locked and the equip is refused with the
+ * missing key/CLI. Switching the engine clears a model slot that belongs to the
+ * old engine. Both preferences are written in the same save, so a turn can
+ * never be assembled from a model and an engine that do not share a family.
+ *
  * Everything here is inline en/zh/ko. The panel never imports i18n.js or a
  * locale JSON file, and it uses no external assets or fonts.
  */
@@ -166,9 +174,24 @@
       npmMissing: "npm was not found. Install Node.js (which includes npm), then try again.",
       engineRemoved: "Engine removed from the loadout. The last selected engine is still in use.",
       engineHint: "Equipping an engine also selects it for the next turn.",
+      family: "ENGINE FAMILY",
+      needGeminiCli: "Install the Gemini CLI first.",
+      needQwenCli: "Install the Qwen Code CLI first.",
+      needDeepseekKey: "Add a DeepSeek key first.",
+      needCodexKey: "Add an OpenAI/Codex key first.",
+      needClaudeKey: "Add an Anthropic key first.",
+      needEngineInstall: "Install {engine} first.",
+      needEngineKey: "Add a {engine} key first.",
+      needEngine: "Set up {engine} first.",
+      engineSwitchedStatus: "Switched the engine to {engine}.",
+      modelClearedStatus: "Model removed: it belongs to another engine.",
+      saveMismatch: "The model does not belong to the selected engine.",
+      saveEngineUnavailable: "That engine is not available.",
+      modelLockedHint: "Choose an available engine or set this engine up first.",
       legacy: "LEGACY",
       fixed: "FIXED",
       modelDesc: "Runs the next turn on this model.",
+      modelFamilyLine: "Engine family: {family}.",
       noDescription: "No description.",
       rarityCommon: "COMMON",
       rarityUncommon: "UNCOMMON",
@@ -265,9 +288,24 @@
       npmMissing: "找不到 npm。请先安装 Node.js（包含 npm）后重试。",
       engineRemoved: "已从装备中卸下引擎。最后选择的引擎仍在使用。",
       engineHint: "装备引擎同时会把它设为下一轮使用的引擎。",
+      family: "引擎家族",
+      needGeminiCli: "请先安装 Gemini CLI。",
+      needQwenCli: "请先安装 Qwen Code CLI。",
+      needDeepseekKey: "请先添加 DeepSeek 密钥。",
+      needCodexKey: "请先添加 OpenAI/Codex 密钥。",
+      needClaudeKey: "请先添加 Anthropic 密钥。",
+      needEngineInstall: "请先安装 {engine}。",
+      needEngineKey: "请先添加 {engine} 密钥。",
+      needEngine: "请先配置 {engine}。",
+      engineSwitchedStatus: "引擎已切换为 {engine}。",
+      modelClearedStatus: "已移除模型：它属于其他引擎。",
+      saveMismatch: "该模型不属于当前引擎。",
+      saveEngineUnavailable: "该引擎当前不可用。",
+      modelLockedHint: "请选择可用引擎或先配置此引擎。",
       legacy: "旧版",
       fixed: "固定",
       modelDesc: "下一轮使用此模型运行。",
+      modelFamilyLine: "引擎家族：{family}。",
       noDescription: "没有描述。",
       rarityCommon: "普通",
       rarityUncommon: "精良",
@@ -364,9 +402,24 @@
       npmMissing: "npm을 찾지 못했습니다. Node.js(npm 포함)를 설치한 뒤 다시 시도하세요.",
       engineRemoved: "장비에서 엔진을 해제했습니다. 마지막으로 선택한 엔진은 계속 사용됩니다.",
       engineHint: "엔진을 장착하면 다음 턴의 엔진으로도 선택됩니다.",
+      family: "엔진 계열",
+      needGeminiCli: "먼저 Gemini CLI를 설치하세요.",
+      needQwenCli: "먼저 Qwen Code CLI를 설치하세요.",
+      needDeepseekKey: "먼저 DeepSeek 키를 추가하세요.",
+      needCodexKey: "먼저 OpenAI/Codex 키를 추가하세요.",
+      needClaudeKey: "먼저 Anthropic 키를 추가하세요.",
+      needEngineInstall: "먼저 {engine}을(를) 설치하세요.",
+      needEngineKey: "먼저 {engine} 키를 추가하세요.",
+      needEngine: "먼저 {engine}을(를) 설정하세요.",
+      engineSwitchedStatus: "{engine} 엔진으로 전환했습니다.",
+      modelClearedStatus: "다른 엔진의 모델이라 슬롯에서 제거했습니다.",
+      saveMismatch: "이 모델은 선택한 엔진에 속하지 않습니다.",
+      saveEngineUnavailable: "해당 엔진을 사용할 수 없습니다.",
+      modelLockedHint: "사용 가능한 엔진을 선택하거나 이 엔진을 먼저 설정하세요.",
       legacy: "레거시",
       fixed: "고정",
       modelDesc: "다음 턴을 이 모델로 실행합니다.",
+      modelFamilyLine: "엔진 계열: {family}.",
       noDescription: "설명이 없습니다.",
       rarityCommon: "일반",
       rarityUncommon: "고급",
@@ -532,10 +585,16 @@
     if (!raw || typeof raw !== "object") return null;
     var id = typeof raw.id === "string" ? raw.id.trim().slice(0, 200) : "";
     if (!id) return null;
+    // The family is computed once in main (`engines/model-family.ts`) and
+    // travels with every catalogue row; the panel never re-guesses a prefix.
+    var family = typeof raw.family === "string" && ENGINE_IDS.indexOf(raw.family) !== -1
+      ? raw.family
+      : "";
     return {
       kind: "model",
       id: id,
       name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : id,
+      family: family,
       selectable: true,
     };
   }
@@ -638,6 +697,9 @@
       installPackages: {},
       installs: {},
       loadout: emptyLoadout(),
+      // The persisted engine preference. It is what runs a turn when the
+      // engine slot is explicitly empty, so it participates in the pair checks.
+      selectedEngine: "codex",
       query: "",
       scope: "all",
       inspect: null,
@@ -709,6 +771,48 @@
         installHint: "",
         hasKey: available,
       };
+    }
+
+    function engineStatusFor(id) {
+      return engineStatusById(id) || (id ? fallbackEngineStatus(id) : null);
+    }
+
+    // The engine the next turn will actually run: the equipped slot when there
+    // is one, otherwise the persisted preference (removing the engine card is
+    // equipment-only and never clears that preference).
+    function effectiveEngineId() {
+      return state.loadout.engine || state.selectedEngine || "codex";
+    }
+
+    function familyLabel(family) {
+      return t()[ENGINE_NAME_KEY[family]] || family || t().model;
+    }
+
+    // Why a model of this family cannot be equipped right now, localized from
+    // the registry status. The exact install phrase is what the user needs:
+    // "Install the Gemini CLI first" or "Add a DeepSeek key first".
+    function familyLockText(family) {
+      var status = engineStatusFor(family);
+      var name = familyLabel(family);
+      var reason = status ? status.reason : "not_installed";
+      if (reason === "not_installed") {
+        if (family === "gemini") return t().needGeminiCli;
+        if (family === "qwen") return t().needQwenCli;
+        return fmt(t().needEngineInstall, { engine: name });
+      }
+      if (reason === "key_missing" || reason === "not_authenticated") {
+        if (family === "deepseek") return t().needDeepseekKey;
+        if (family === "codex") return t().needCodexKey;
+        if (family === "claude") return t().needClaudeKey;
+        return fmt(t().needEngineKey, { engine: name });
+      }
+      return fmt(t().needEngine, { engine: name });
+    }
+
+    function cardLockText(card) {
+      if (!card) return "";
+      if (card.kind === "model") return card.lockText || familyLockText(card.family);
+      return unavailableText(card);
     }
 
     function engineReasonText(status) {
@@ -826,13 +930,28 @@
     }
 
     function modelCards() {
+      var effective = effectiveEngineId();
       return state.models.map(function (model) {
+        // A foreign model is offered, not hidden: equipping it switches to its
+        // engine when that engine is available. When it is not, the card is
+        // drawn locked so the equip refusal is visible before the click.
+        var foreign = !!model.family && model.family !== effective;
+        var locked = false;
+        if (foreign) {
+          var status = engineStatusFor(model.family);
+          locked = !status || status.available !== true;
+        }
         return {
           kind: "model",
           id: model.id,
           name: model.name,
-          description: t().modelDesc,
+          family: model.family,
+          description: foreign
+            ? t().modelDesc + " " + fmt(t().modelFamilyLine, { family: familyLabel(model.family) })
+            : t().modelDesc,
           selectable: true,
+          locked: locked,
+          lockText: locked ? familyLockText(model.family) : "",
           rarity: rarityOf("model:" + model.id),
         };
       });
@@ -1003,7 +1122,11 @@
         el.classList.remove("is-sealing", "is-drop-ok", "is-drop-bad", "is-locked");
         el.setAttribute("aria-label", card
           ? label + ": " + card.name + ". " + (cardLocked
-            ? (card.ghost ? ghostLineText(card) : unavailableText(card) + " " + t().replaceHint)
+            ? (card.ghost
+              ? ghostLineText(card)
+              : card.kind === "model"
+                ? cardLockText(card) + " " + t().modelLockedHint
+                : unavailableText(card) + " " + t().replaceHint)
             : t().unequipHint)
           : t().emptySlotTitle + " — " + label);
         if (card) {
@@ -1022,7 +1145,9 @@
           var meta = document.createElement("span");
           meta.className = "slot-meta";
           meta.textContent = card.locked
-            ? fmt(t().requires, { missing: missingText(card) })
+            ? card.kind === "model"
+              ? cardLockText(card)
+              : fmt(t().requires, { missing: missingText(card) })
             : card.ghost
               ? engineReasonText(card)
               : card.kind === "skill" && card.row.source === "project"
@@ -1117,7 +1242,9 @@
       } else if (card.locked) {
         var lockNote = document.createElement("div");
         lockNote.className = "stat-note is-locked";
-        lockNote.textContent = unavailableText(card) + " " + t().replaceHint;
+        lockNote.textContent = card.kind === "model"
+          ? cardLockText(card) + " " + t().modelLockedHint
+          : unavailableText(card) + " " + t().replaceHint;
         statEl.appendChild(lockNote);
       }
 
@@ -1135,6 +1262,10 @@
         }
       } else if (card.kind === "model") {
         meta.appendChild(statRow(t().modelId, card.id));
+        meta.appendChild(statRow(t().family, familyLabel(card.family)));
+        if (card.locked) {
+          meta.appendChild(statRow(t().requiresLabel, cardLockText(card)));
+        }
       } else {
         meta.appendChild(statRow(t().engineId, card.id));
         meta.appendChild(statRow(t().engineAvailable, card.ghost
@@ -1224,7 +1355,8 @@
         el.classList.add("is-locked");
         el.draggable = false;
         el.setAttribute("aria-label",
-          card.kind + " " + card.name + ". " + unavailableText(card) + " " + t().replaceHint);
+          card.kind + " " + card.name + ". " + cardLockText(card) +
+          (card.kind === "model" ? " " + t().modelLockedHint : " " + t().replaceHint));
       } else {
         el.draggable = true;
         el.setAttribute("aria-label",
@@ -1248,7 +1380,11 @@
         + (card.locked ? " is-lock-tag" : "");
       tag.textContent = card.ghost
         ? t().ghostTag
-        : card.kind === "engine" ? t().engineTag : (t()[card.kind] || card.kind);
+        : card.kind === "engine"
+          ? t().engineTag
+          : card.kind === "model"
+            ? familyLabel(card.family)
+            : (t()[card.kind] || card.kind);
       titleLine.appendChild(tag);
       var desc = document.createElement("span");
       desc.className = "card-desc";
@@ -1268,7 +1404,9 @@
       } else if (card.locked) {
         var requires = document.createElement("span");
         requires.className = "card-requires";
-        requires.textContent = fmt(t().requires, { missing: missingText(card) });
+        requires.textContent = card.kind === "model"
+          ? cardLockText(card)
+          : fmt(t().requires, { missing: missingText(card) });
         body.appendChild(requires);
         if (card.installHint) {
           var hint = document.createElement("span");
@@ -1385,8 +1523,15 @@
       }).then(function (result) {
         if (state.closing) return;
         if (!result || result.ok !== true) {
-          showStatus(t().saveFailed + (result && result.code ? " (" + result.code + ")" : ""), true);
+          var code = result && result.code;
+          var failure = code === "engine_model_mismatch" ? t().saveMismatch
+            : code === "engine_unavailable" ? t().saveEngineUnavailable
+              : t().saveFailed + (code ? " (" + code + ")" : "");
+          showStatus(failure, true);
           return;
+        }
+        if (result.engine && ENGINE_IDS.indexOf(result.engine) !== -1) {
+          state.selectedEngine = result.engine;
         }
         var canonical = normalizeLoadout(result.loadout);
         if (!sameLoadout(canonical, state.loadout)) {
@@ -1414,23 +1559,53 @@
         return;
       }
       if (card.locked) {
-        showStatus(unavailableText(card), true);
+        showStatus(cardLockText(card), true);
         return;
       }
       var changed = false;
+      var statusNote = "";
       if (kind === "engine") {
         if (state.loadout.engine === id) {
           showStatus(t().alreadyEquipped, false);
           return;
         }
+        // Engine and model are one pair. Switching to another engine while a
+        // foreign model is equipped clears the model slot: the equipment must
+        // not claim a model the newly selected engine cannot run. The stored
+        // `model` pref is left untouched (a save with a null model never
+        // writes it), so only the slot changes.
+        if (state.loadout.model) {
+          var equippedModel = cardByKey("model", state.loadout.model);
+          if (equippedModel && equippedModel.family && equippedModel.family !== id) {
+            state.loadout.model = null;
+            statusNote = " " + t().modelClearedStatus;
+          }
+        }
         state.loadout.engine = id;
+        state.selectedEngine = id;
         state.pendingFocus = "slot:engine";
         sealSlot("engine", 0);
+        statusNote = " " + t().engineHint + statusNote;
         changed = true;
       } else if (kind === "model") {
         if (state.loadout.model === id) {
           showStatus(t().alreadyEquipped, false);
           return;
+        }
+        // A model of another family names the engine that must run it. Switch
+        // the engine slot to that family in the same save so both preferences
+        // are written coherently. If the family engine is not usable, refuse
+        // and leave the slot exactly as it was.
+        var family = card.family || "";
+        if (family && family !== effectiveEngineId()) {
+          var familyStatus = engineStatusFor(family);
+          if (!familyStatus || familyStatus.available !== true) {
+            showStatus(cardLockText(card), true);
+            return;
+          }
+          state.loadout.engine = family;
+          state.selectedEngine = family;
+          statusNote = " " + fmt(t().engineSwitchedStatus, { engine: familyLabel(family) });
         }
         state.loadout.model = id;
         state.pendingFocus = "slot:model";
@@ -1464,8 +1639,7 @@
       if (!changed) return;
       render();
       persist();
-      showStatus(fmt(t().equippedStatus, { name: card.name }) +
-        (kind === "engine" ? " " + t().engineHint : ""), false);
+      showStatus(fmt(t().equippedStatus, { name: card.name }) + statusNote, false);
     }
 
     function unequip(kind, index) {
@@ -1510,7 +1684,7 @@
       if (card.locked) {
         // Applies even when it is already equipped: the slot keeps that entry
         // until the user replaces or clears it, and the refusal says how.
-        showStatus(unavailableText(card), true);
+        showStatus(cardLockText(card), true);
         return;
       }
       if (card.kind === "skill") {
@@ -2047,7 +2221,7 @@
           event.preventDefault();
           event.stopPropagation();
           if (cardEl.ghost) openGhostAction(cardEl);
-          else if (cardEl.locked) showStatus(unavailableText(cardEl), true);
+          else if (cardEl.locked) showStatus(cardLockText(cardEl), true);
           else if (isEquipped(cardEl)) showStatus(t().alreadyEquipped, false);
           else equip(cardEl.kind, cardEl.id);
           return;
@@ -2210,11 +2384,14 @@
           state.installPackages = answer.installPackages && typeof answer.installPackages === "object"
             ? answer.installPackages
             : {};
+          state.selectedEngine = typeof answer.engine === "string" &&
+            ENGINE_IDS.indexOf(answer.engine) !== -1 ? answer.engine : "codex";
           state.loadout = normalizeLoadout(answer.loadout);
         } else {
           adoptModels([]);
           adoptEngineStatuses([]);
           state.installPackages = {};
+          state.selectedEngine = "codex";
           state.loadout = emptyLoadout();
         }
         render();
@@ -2225,6 +2402,7 @@
         adoptModels([]);
         adoptEngineStatuses([]);
         state.installPackages = {};
+        state.selectedEngine = "codex";
         state.loadout = emptyLoadout();
         render();
         focusPanel();

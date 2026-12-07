@@ -12,6 +12,7 @@ import { codexBridgeManager } from '../../../codex/codex-bridge'
 import { streamBridgeManager } from '../../../pty/stream-bridge'
 import { dreamNoteTurnStart, dreamNoteTurnCancelled } from '../../../memory/dream-runtime'
 import { sanitizeCodexInput } from '../../attachment-handlers'
+import { modelFamilyOf } from '../../../engines/model-family'
 import { clearActiveSession, noteActiveSession } from '../../../active-session'
 import { noteBridgeSession, sessionForBridge, trackBridge } from './bridge-state'
 import { wireCodexBridge, wireStreamBridge } from './bridge-wiring'
@@ -45,18 +46,10 @@ export function pickModelForEngine(
 ): string | undefined {
   if (!model) return undefined
   // A model id from another engine is never forwarded: Codex rejects an unknown
-  // model at thread/start, and the user sees a dead turn. Equipping a DeepSeek
-  // model while Codex is the engine used to do exactly that, because only
-  // Claude ids were filtered before.
-  const family = /^(claude|gemini|qwen|deepseek)[-:]/i.exec(model)?.[1]?.toLowerCase()
-  const ownFamily = engine === 'codex' ? null : engine
-  if (family && family !== ownFamily) return undefined
-  if (engine === 'codex') return model
-  if (engine === 'gemini') return /^gemini/i.test(model) ? model : undefined
-  if (engine === 'qwen') return /^qwen/i.test(model) ? model : undefined
-  if (engine === 'deepseek') return /^deepseek/i.test(model) ? model : undefined
-  // The legacy CLI may understand ids outside the Codex catalogue.
-  return model
+  // model at thread/start, and the user sees a dead turn. The family rule is
+  // the same one the loadout validator uses, so the Skills slot and the turn
+  // dispatcher cannot disagree about which engine a model belongs to.
+  return modelFamilyOf(model) === engine ? model : undefined
 }
 
 /**

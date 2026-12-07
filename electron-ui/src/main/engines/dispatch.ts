@@ -22,6 +22,7 @@ import type { BridgeSink } from '../ipc/register/types'
 import {
   INTERNAL_BRIDGE_PREFIX,
   noteTurnConversation,
+  pickModelForEngine,
   registerCodexSendMessage,
   registerLegacySendMessage,
 } from '../ipc/register/cli/send-message'
@@ -164,6 +165,19 @@ export async function dispatchEngineTurn(
     ? options.systemPrefix
     : (typeof args.systemPrefix === 'string' ? args.systemPrefix : '')
 
+  // The assembled turn carries the stored `model` pref, which can still name
+  // the previously selected engine (an engine switch clears the equipment
+  // slot, not the pref). Drop a foreign id here, once, before any adapter:
+  // Codex already did this, but the legacy Claude bridge would otherwise pass
+  // `--model deepseek-chat` and produce a dead turn. A caller's own id is kept
+  // byte-for-byte, and an absent model stays absent (the engine default runs).
+  const requestedModel = typeof args.model === 'string' ? args.model : undefined
+  const acceptedModel = pickModelForEngine(requestedModel, engineId)
+  const routedArgs: Record<string, unknown> = requestedModel && acceptedModel !== requestedModel
+    ? { ...args }
+    : args
+  if (routedArgs !== args) delete routedArgs.model
+
   // A non-Codex engine gets one honest sentence about what it does not have.
   // It is pushed as its own channel so a surface can show it; Settings also
   // renders the same text from `engine:getActive`/the summary.
@@ -173,17 +187,17 @@ export async function dispatchEngineTurn(
   }
 
   if (engineId === 'codex') {
-    return registerCodexSendMessage(args, sink, internal, {
+    return registerCodexSendMessage(routedArgs, sink, internal, {
       ...(options.requireAuth === true ? { requireAuth: true } : {}),
     })
   }
   if (engineId === 'claude') {
-    return registerLegacySendMessage(args, sink, internal)
+    return registerLegacySendMessage(routedArgs, sink, internal)
   }
   if (engineId === 'gemini' || engineId === 'qwen') {
-    return registerGenericCliTurn(engineId, args, sink, internal, systemPrefix)
+    return registerGenericCliTurn(engineId, routedArgs, sink, internal, systemPrefix)
   }
-  return registerDeepSeekTurn(args, sink, internal, systemPrefix)
+  return registerDeepSeekTurn(routedArgs, sink, internal, systemPrefix)
 }
 
 /** Availability for the UI; no key material is included. */
