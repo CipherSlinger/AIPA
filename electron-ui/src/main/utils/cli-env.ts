@@ -50,17 +50,35 @@ const CONDITIONAL_PASS = new Set([
 ])
 
 /**
+ * Variables that only an explicit override may set.
+ *
+ * `ANTHROPIC_MODEL` inherited from the shell silently wins over the equipped
+ * model — worst of all on the one-shot fallback, whose whole point is to spawn
+ * *without* a model: the rejected id came back from the parent environment and
+ * the retry failed the same way. AIPA's model comes from its own settings.
+ */
+const EXPLICIT_ONLY = new Set(['ANTHROPIC_MODEL'])
+
+/**
  * Returns a filtered environment object containing only allowlisted variables
  * from process.env, merged with the provided overrides (which are always passed through).
  */
 export function sanitizeEnv(overrides: Record<string, string> = {}): Record<string, string> {
   const result: Record<string, string> = {}
+  // An explicit key from the caller is the credential of record: an inherited
+  // `ANTHROPIC_AUTH_TOKEN` (e.g. from the shell the app was launched in) would
+  // otherwise take precedence in the CLI and send the wrong account's token.
+  const explicitKey = Object.entries(overrides).some(
+    ([key, value]) => key.toUpperCase() === 'ANTHROPIC_API_KEY' && Boolean(value),
+  )
 
   // Copy allowlisted vars from parent environment
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined) continue
     // Case-insensitive match on Windows
     const upperKey = key.toUpperCase()
+    if (EXPLICIT_ONLY.has(upperKey)) continue
+    if (explicitKey && upperKey === 'ANTHROPIC_AUTH_TOKEN') continue
     const matchesAlways = ALWAYS_PASS.has(key) || ALWAYS_PASS.has(upperKey)
     const matchesConditional = CONDITIONAL_PASS.has(key) || CONDITIONAL_PASS.has(upperKey)
     if (matchesAlways || matchesConditional) {

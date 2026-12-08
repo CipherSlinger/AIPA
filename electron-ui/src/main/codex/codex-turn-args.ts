@@ -16,6 +16,7 @@
  */
 import { getApiKey } from '../config/config-manager'
 import { withActiveApiKey } from '../config/api-key-pool'
+import { openAiBaseUrl } from '../engines/credential-protocol'
 import { CODEX_SANDBOX } from './codex-bridge'
 import type {
   ApprovalPolicy,
@@ -122,6 +123,10 @@ function withInjectedKey(env: Record<string, string>): Record<string, string> {
   // command and automations used to show. `withActiveApiKey` fills both names
   // for both engines and never overwrites an explicit provider route.
   const resolved = withActiveApiKey(env)
+  // Codex speaks the OpenAI protocol. A relay URL the renderer copied verbatim
+  // may name the Anthropic route (`/claude`); derive the OpenAI sibling so the
+  // turn does not POST to a route that answers 404.
+  if (resolved.OPENAI_BASE_URL) resolved.OPENAI_BASE_URL = openAiBaseUrl(resolved.OPENAI_BASE_URL)
   if (resolved.OPENAI_API_KEY || resolved.ANTHROPIC_API_KEY) return resolved
   // Fall back to the single Settings key (and the env var the app was launched
   // with) exactly as before.

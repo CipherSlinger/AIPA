@@ -1,4 +1,5 @@
 import { getRawPref } from './config-manager'
+import { anthropicBaseUrl, openAiBaseUrl } from '../engines/credential-protocol'
 
 /**
  * One resolved credential for a turn: the key the renderer would use, and the
@@ -59,8 +60,12 @@ export function withActiveApiKey(env: Record<string, string>): Record<string, st
     if (!resolved.ANTHROPIC_API_KEY) resolved.ANTHROPIC_API_KEY = entry.key
   }
   if (entry.baseUrl) {
-    if (!resolved.OPENAI_BASE_URL) resolved.OPENAI_BASE_URL = entry.baseUrl
-    if (!resolved.ANTHROPIC_BASE_URL) resolved.ANTHROPIC_BASE_URL = entry.baseUrl
+    // The entry holds one URL, but a relay serves each protocol on its own
+    // route (`/openai` for OpenAI, `/claude` for Anthropic). Giving the raw
+    // URL to both families sent the Claude CLI to `/openai/v1/messages`,
+    // whose 404 it reports as a rejected model. Derive per protocol.
+    if (!resolved.OPENAI_BASE_URL) resolved.OPENAI_BASE_URL = openAiBaseUrl(entry.baseUrl)
+    if (!resolved.ANTHROPIC_BASE_URL) resolved.ANTHROPIC_BASE_URL = anthropicBaseUrl(entry.baseUrl)
   }
   return resolved
 }

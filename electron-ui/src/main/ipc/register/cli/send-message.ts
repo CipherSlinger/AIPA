@@ -7,6 +7,8 @@
  * legacy `--resume`, credentials injection) are the contract callers rely on.
  */
 import { getApiKey } from '../../../config/config-manager'
+import { withActiveApiKey } from '../../../config/api-key-pool'
+import { anthropicBaseUrl } from '../../../engines/credential-protocol'
 import { buildCodexTurnArgs } from '../../../codex/codex-turn-args'
 import { codexBridgeManager } from '../../../codex/codex-bridge'
 import { streamBridgeManager } from '../../../pty/stream-bridge'
@@ -253,12 +255,19 @@ export async function registerLegacySendMessage(
   noteBridgeSession(bridgeId, internal ? undefined : args.sessionId)
   wireStreamBridge(bridge, bridgeId, sink, internal)
 
-  const env = (args.env as Record<string, string>) || {}
-  const hasExplicitApiKey = 'ANTHROPIC_API_KEY' in env
-  const hasAuthToken = !!env.ANTHROPIC_AUTH_TOKEN
-  if (!hasExplicitApiKey && !hasAuthToken) {
-    env.ANTHROPIC_API_KEY = getApiKey()
+  // The pool entry is the credential of record: its key *and* its endpoint
+  // must travel together, or a relay key is sent to another host and the
+  // engine reports a rejected model. An explicit caller-supplied value still
+  // wins (`withActiveApiKey` never overwrites).
+  const env = withActiveApiKey((args.env as Record<string, string>) || {})
+  if (!env.ANTHROPIC_API_KEY && !env.ANTHROPIC_AUTH_TOKEN) {
+    const stored = getApiKey()
+    if (stored) env.ANTHROPIC_API_KEY = stored
   }
+  // The renderer passes the pool URL verbatim; the Claude CLI speaks the
+  // Anthropic Messages protocol, so a relay's `/openai` route becomes its
+  // `/claude` sibling here. A plain host is left untouched.
+  if (env.ANTHROPIC_BASE_URL) env.ANTHROPIC_BASE_URL = anthropicBaseUrl(env.ANTHROPIC_BASE_URL)
   env.CLAUDECODE = ''
 
   // The bridge owns the model fallback: it sees the result envelope, and a
