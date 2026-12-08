@@ -325,7 +325,10 @@ function initPluginSurface(ctx) {
         transparent: true,
         backgroundColor: "#00000000",
         alwaysOnTop: true,
-        resizable: true,
+        // "Locked" means fixed completely: no move and no resize. A widget
+        // created with `locked: true` (an old store, or a restored state)
+        // starts non-resizable as well as non-movable.
+        resizable: opts.locked !== true,
         minWidth: Math.min(WIDGET_MIN_WIDTH, width),
         minHeight: Math.min(WIDGET_MIN_HEIGHT, height),
         movable: opts.locked !== true,
@@ -463,7 +466,10 @@ function initPluginSurface(ctx) {
     }
     if (typeof next.locked === "boolean") {
       entry.locked = next.locked;
+      // The menu's one "Lock position & size" check toggles both axes of
+      // freedom together.
       try { entry.win.setMovable(!entry.locked); } catch { /* not fatal */ }
+      try { entry.win.setResizable(!entry.locked); } catch { /* not fatal */ }
     }
     if (typeof next.focusOnHover === "boolean") {
       entry.focusOnHover = next.focusOnHover;

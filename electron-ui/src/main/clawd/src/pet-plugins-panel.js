@@ -1,10 +1,11 @@
 /**
  * pet-plugins-panel.js — the Plugin Center, hosted in its own pet surface.
  *
- * One group: every valid entry from `plugin:nav:list`. Each row names the
- * plugin in the panel's language, prints its version and source, and offers
- * the gestures the centre exists for: open it in its own window, pin it to the
- * desktop as a widget, or reveal its folder. A retired plugin id
+ * One group: every valid entry from `plugin:nav:list`. Each card names the
+ * plugin in the panel's language, prints its version and source, and carries
+ * the gestures the centre exists for: a click opens it in its own window, a
+ * drag out pins it to the desktop as a widget, and the context menu also
+ * reveals its folder. A retired plugin id
  * (`welcome-dashboard`, the old nested hub) is filtered in main, so it can
  * never appear here even if an old copy is still on disk.
  *
@@ -31,12 +32,15 @@
  * plugin is shown with its error and no actions — an unreadable manifest is
  * still worth naming. An empty directory says so and says where plugins go.
  *
- * Dragging a row out of the window is the pointer gesture: `dragstart` records
- * the plugin, `dragend` carries the screen point of the drop, and main clamps
- * it to the work area before creating the widget. The Pin button is the
- * keyboard/accessible path to the same action. A plugin that already has a
- * widget is never duplicated: `widgets:create` focuses the existing one and
- * says so.
+ * The card itself is the content and the control: clicking it (or Enter /
+ * Space) opens the plugin, dragging it out of the window pins it. `dragstart`
+ * records the plugin, `dragend` carries the screen point of the drop, and main
+ * clamps it to the work area before creating the widget; a click that follows
+ * a drag is suppressed so a card never both pins and opens. A right-click (or
+ * the context-menu key / Shift+F10) opens a small in-panel menu with Open,
+ * Open plugin folder and Pin to desktop — the keyboard route to the same
+ * actions. A plugin that already has a widget is never duplicated:
+ * `widgets:create` focuses the existing one and says so.
  *
  * The bridge is narrow: `pluginsCenterAPI` can only list, reload, open,
  * create, and reveal a plugin's folder; `widgetsAPI` can only list, create,
@@ -103,10 +107,11 @@
       eyebrow: "PLUGIN CENTER",
       refresh: "Refresh",
       pluginsTitle: "Plugins",
-      pluginsCopy: "Installed add-ons. Open one in its own window, pin it to the desktop, or reveal its folder to edit the source.",
+      pluginsCopy: "Installed add-ons. Click a card to open it, drag it out to pin it to the desktop, or right-click for more.",
       open: "Open",
-      folder: "Folder",
+      folder: "Open plugin folder",
       pin: "Pin to desktop",
+      contextMenu: "Plugin actions",
       pinned: "On desktop",
       invalid: "Invalid",
       sourceGlobal: "Global",
@@ -126,7 +131,7 @@
       countOne: "{n} plugin",
       countMany: "{n} plugins",
       invalidNote: "Fix the manifest or remove the folder, then Refresh.",
-      footHint: "Drag a row out, or use Pin · Esc closes",
+      footHint: "Click to open · drag out to pin · right-click for more · Esc closes",
       widgetList: "{n} on desktop",
       notBridge: "This surface is missing its bridge.",
       // New tool
@@ -166,16 +171,17 @@
       guideUpdateTitle: "Updates",
       guideUpdate: "Raise version in plugin.json for every change you want to keep. A bundled plugin is copied into ~/.aipa/plugins only when its bundled version is strictly newer, so bumping the version is what ships a change. A plugin you created is yours; the app never overwrites it.",
       guideExamplesTitle: "Examples",
-      guideExamples: "Notes (aipa-notes) is the smallest example: one index.html with the bridge and a theme pair. Work Calendar (aipa-work-calendar) is the larger one: several JS files, storage, AI generation, chat and automations. Open either from the list above, then use Folder to read its source.",
+      guideExamples: "Notes (aipa-notes) is the smallest example: one index.html with the bridge and a theme pair. Work Calendar (aipa-work-calendar) is the larger one: several JS files, storage, AI generation, chat and automations. Open either from the list above, then right-click and choose Open plugin folder to read its source.",
     },
     zh: {
       eyebrow: "插件中心",
       refresh: "刷新",
       pluginsTitle: "插件",
-      pluginsCopy: "已安装的扩展。可以在独立窗口中打开，固定到桌面，或打开插件文件夹直接改源码。",
+      pluginsCopy: "已安装的扩展。点击卡片打开，拖出窗口固定到桌面，右键查看更多操作。",
       open: "打开",
-      folder: "文件夹",
+      folder: "打开插件文件夹",
       pin: "固定到桌面",
+      contextMenu: "插件操作",
       pinned: "已在桌面",
       invalid: "无效",
       sourceGlobal: "全局",
@@ -195,7 +201,7 @@
       countOne: "{n} 个插件",
       countMany: "{n} 个插件",
       invalidNote: "修好清单或移除该文件夹，然后刷新。",
-      footHint: "拖出卡片，或使用「固定」· Esc 关闭",
+      footHint: "点击打开 · 拖出固定 · 右键更多 · Esc 关闭",
       widgetList: "桌面 {n} 个",
       notBridge: "此界面缺少桥接。",
       newToolTitle: "新建专属工具",
@@ -233,16 +239,17 @@
       guideUpdateTitle: "更新",
       guideUpdate: "每次想保留的改动都请提高 plugin.json 里的 version。内置插件只在版本号严格更高时才会被复制进 ~/.aipa/plugins，所以升级版本号就是发布改动的方式。你自己创建的插件归你所有，应用不会覆盖它。",
       guideExamplesTitle: "示例",
-      guideExamples: "笔记（aipa-notes）是最小的例子：一个 index.html，含桥接和主题变量。工作日历（aipa-work-calendar）是更大的例子：多个 JS 文件，用到存储、AI 生成、对话和定时任务。在上面的列表里打开任一个，再用「文件夹」看它的源码。",
+      guideExamples: "笔记（aipa-notes）是最小的例子：一个 index.html，含桥接和主题变量。工作日历（aipa-work-calendar）是更大的例子：多个 JS 文件，用到存储、AI 生成、对话和定时任务。在上面的列表里打开任一个，再右键选择「打开插件文件夹」查看源码。",
     },
     ko: {
       eyebrow: "플러그인",
       refresh: "새로고침",
       pluginsTitle: "플러그인",
-      pluginsCopy: "설치된 확장 기능입니다. 자체 창에서 열거나, 바탕화면에 고정하거나, 플러그인 폴더를 열어 소스를 편집할 수 있습니다.",
+      pluginsCopy: "설치된 확장 기능입니다. 카드를 클릭해 열거나, 창 밖으로 끌어 바탕화면에 고정하거나, 마우스 오른쪽 버튼으로 더 보기.",
       open: "열기",
-      folder: "폴더",
+      folder: "플러그인 폴더 열기",
       pin: "바탕화면에 고정",
+      contextMenu: "플러그인 작업",
       pinned: "바탕화면에 있음",
       invalid: "잘못됨",
       sourceGlobal: "전역",
@@ -262,7 +269,7 @@
       countOne: "플러그인 {n}개",
       countMany: "플러그인 {n}개",
       invalidNote: "매니페스트를 고치거나 폴더를 제거한 뒤 새로고침하세요.",
-      footHint: "카드를 밖으로 끌거나 '고정' 사용 · Esc 닫기",
+      footHint: "클릭해 열기 · 밖으로 끌어 고정 · 오른쪽 클릭 더 보기 · Esc 닫기",
       widgetList: "바탕화면 {n}개",
       notBridge: "이 화면에 브리지가 없습니다.",
       newToolTitle: "새 도구",
@@ -300,7 +307,7 @@
       guideUpdateTitle: "업데이트",
       guideUpdate: "유지하려는 모든 변경마다 plugin.json의 version을 올리세요. 내장 플러그인은 번들 버전이 엄격히 더 높을 때만 ~/.aipa/plugins로 복사되므로, 버전을 올리는 것이 변경을 배포하는 방법입니다. 직접 만든 플러그인은 당신의 것이며 앱이 덮어쓰지 않습니다.",
       guideExamplesTitle: "예제",
-      guideExamples: "노트(aipa-notes)는 가장 작은 예제입니다: 브리지와 테마 쌍이 있는 index.html 하나. 워크 캘린더(aipa-work-calendar)는 더 큰 예제입니다: 여러 JS 파일과 저장소, AI 생성, 채팅, 자동화를 사용합니다. 위 목록에서 열고 '폴더'로 소스를 보세요.",
+      guideExamples: "노트(aipa-notes)는 가장 작은 예제입니다: 브리지와 테마 쌍이 있는 index.html 하나. 워크 캘린더(aipa-work-calendar)는 더 큰 예제입니다: 여러 JS 파일과 저장소, AI 생성, 채팅, 자동화를 사용합니다. 위 목록에서 열고, 마우스 오른쪽 버튼으로 '플러그인 폴더 열기'를 선택해 소스를 보세요.",
     },
   };
 
@@ -352,6 +359,10 @@
       notice: "",
       noticeTimer: null,
       dragId: "",
+      // Set by `dragstart`, cleared by the next pointer-down or key press. A
+      // click Chromium occasionally delivers after a drag must not open the
+      // plugin the same gesture just pinned to the desktop.
+      suppressClick: false,
       closing: false,
       loadToken: 0,
       heightFrame: null,
@@ -360,6 +371,8 @@
       dialog: null,
     };
     var observer = null;
+    var menuEl = null;
+    var menuOwner = null;
 
     function lang() {
       var code = (document.documentElement.lang || "en").toLowerCase();
@@ -482,28 +495,64 @@
       if (description) main.appendChild(el("span", "card-desc", description));
       card.appendChild(main);
 
-      var actions = el("div", "card-actions");
       if (valid) {
-        actions.appendChild(actionButton(strings.open, "open", function () { openPlugin(id); }));
-        var pinned = knownWidget(id);
-        actions.appendChild(actionButton(
-          pinned ? strings.pinned : strings.pin,
-          "pin" + (pinned ? " is-pinned" : ""),
-          function () { pinPlugin(id, null); }
-        ));
-        actions.appendChild(actionButton(strings.folder, "folder", function () { openFolder(id); }));
+        // The on-desktop state is a small corner tag, never a button: the card
+        // stays the content, and the gestures live on the card itself.
+        if (knownWidget(id)) card.appendChild(el("span", "card-pin-tag", strings.pinned));
       } else {
-        actions.appendChild(el("span", "card-note", strings.invalidNote));
+        main.appendChild(el("span", "card-note", strings.invalidNote));
       }
-      card.appendChild(actions);
 
       if (valid) {
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
+
+        card.addEventListener("mousedown", function () {
+          state.suppressClick = false;
+        });
+        card.addEventListener("click", function (event) {
+          event.preventDefault();
+          if (state.suppressClick) {
+            // A drag just pinned this card; the click Chromium may still send
+            // after `dragend` must not also open the plugin.
+            state.suppressClick = false;
+            return;
+          }
+          openPlugin(id);
+        });
+        card.addEventListener("keydown", function (event) {
+          if (event.isComposing || event.keyCode === 229) return;
+          state.suppressClick = false;
+          if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+            event.preventDefault();
+            openPlugin(id);
+            return;
+          }
+          if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+            event.preventDefault();
+            var rect = card.getBoundingClientRect();
+            openCardMenu(id, rect.left + 8, rect.bottom - 2, card);
+          }
+        });
+        card.addEventListener("contextmenu", function (event) {
+          event.preventDefault();
+          var x = typeof event.clientX === "number" && isFinite(event.clientX) ? event.clientX : 0;
+          var y = typeof event.clientY === "number" && isFinite(event.clientY) ? event.clientY : 0;
+          if (x === 0 && y === 0) {
+            var rect = card.getBoundingClientRect();
+            x = rect.left + 8;
+            y = rect.bottom - 2;
+          }
+          openCardMenu(id, x, y, card);
+        });
+
         card.addEventListener("dragstart", function (event) {
           if (!widgetsApi) {
             event.preventDefault();
             return;
           }
           state.dragId = id;
+          state.suppressClick = true;
           card.classList.add("is-dragging");
           try {
             event.dataTransfer.setData("text/plain", "aipa-plugin:" + id);
@@ -534,6 +583,9 @@
     function render() {
       var strings = t();
       paintChrome();
+      // The rows (and the card a menu was anchored to) are about to be
+      // replaced; a menu left behind would point at a detached card.
+      closeCardMenu();
 
       pluginRows.textContent = "";
       var valid = 0;
@@ -619,6 +671,75 @@
       guideBody.textContent = "";
       guideBody.appendChild(buildGuide());
       guideBody.dataset.lang = lang();
+    }
+
+    // ── Card context menu ───────────────────────────────────────────────────
+    // A small popover inside the panel rather than a native menu: the pet
+    // surface already owns this window, and the native route would need a new
+    // IPC channel and a second copy of the labels. Right-click, the
+    // context-menu key and Shift+F10 all open it; an outside pointer-down or
+    // Escape closes it. The three rows are the same actions the card gestures
+    // perform, kept reachable for keyboard and screen-reader users.
+    function closeCardMenu() {
+      // A menu reached by keyboard (or one whose item was activated) owns the
+      // focus; hand it back to the card so Tab continues from where the user
+      // was. An outside pointer-down moves focus itself, so it is left alone.
+      var owner = menuOwner;
+      var hadFocus = !!(menuEl && sh.activeElement && menuEl.contains(sh.activeElement));
+      menuOwner = null;
+      if (menuEl && menuEl.parentNode) menuEl.parentNode.removeChild(menuEl);
+      menuEl = null;
+      if (owner && hadFocus && owner.isConnected) {
+        try { owner.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      }
+    }
+
+    function cardMenuItem(label, onClick) {
+      var item = el("button", "card-menu-item", label);
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeCardMenu();
+        onClick();
+      });
+      return item;
+    }
+
+    function openCardMenu(id, anchorX, anchorY, owner) {
+      closeCardMenu();
+      if (!pluginsApi) {
+        setNotice(t().notBridge);
+        return;
+      }
+      var strings = t();
+      var menu = el("div", "card-menu");
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", strings.contextMenu);
+      menu.appendChild(cardMenuItem(strings.open, function () { openPlugin(id); }));
+      menu.appendChild(cardMenuItem(strings.folder, function () { openFolder(id); }));
+      menu.appendChild(cardMenuItem(strings.pin, function () { pinPlugin(id, null); }));
+      panel.appendChild(menu);
+      menuEl = menu;
+      menuOwner = owner || null;
+
+      var rect = panel.getBoundingClientRect();
+      var left = anchorX - rect.left;
+      var top = anchorY - rect.top;
+      if (typeof left !== "number" || !isFinite(left)) left = 8;
+      if (typeof top !== "number" || !isFinite(top)) top = 8;
+      var width = menu.offsetWidth;
+      var height = menu.offsetHeight;
+      left = Math.max(4, Math.min(left, rect.width - width - 4));
+      top = Math.max(4, Math.min(top, rect.height - height - 4));
+      menu.style.left = Math.round(left) + "px";
+      menu.style.top = Math.round(top) + "px";
+
+      var first = menu.querySelector(".card-menu-item");
+      if (first) {
+        try { first.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      }
     }
 
     // ── Actions ─────────────────────────────────────────────────────────────
@@ -919,12 +1040,30 @@
 
     window.addEventListener("resize", reportHeight);
 
-    document.addEventListener("keydown", function (event) {
+    // A pointer-down anywhere outside the open card menu dismisses it. The
+    // menu's own pointer-downs are in the composed path, so a click on an item
+    // reaches the item before the menu is removed.
+    sh.addEventListener("pointerdown", function (event) {
+      if (!menuEl) return;
+      var path = typeof event.composedPath === "function" ? event.composedPath() : [];
+      if (path.indexOf(menuEl) === -1) closeCardMenu();
+    }, true);
+    bodyEl.addEventListener("scroll", closeCardMenu, { passive: true });
+
+    // Listen on the shadow root, not `document`: the pet-surface shell has a
+    // document-level Escape fallback that closes the window, and an inner
+    // layer must consume the key before it bubbles out. The card menu owns
+    // Escape first, then a confirm box; the surface itself closes only when
+    // neither is up.
+    sh.addEventListener("keydown", function (event) {
       if (event.key !== "Escape" || event.repeat || event.isComposing || event.keyCode === 229) return;
-      // A confirm box owns Escape first; the page's own Escape closes the
-      // surface only when no dialog is up.
+      event.preventDefault();
+      event.stopPropagation();
+      if (menuEl) {
+        closeCardMenu();
+        return;
+      }
       if (state.dialog) {
-        event.preventDefault();
         closeDialog();
         return;
       }
@@ -937,13 +1076,15 @@
     }
 
     function focusPanel() {
-      var first = pluginRows.querySelector("button") || createBtn || refreshBtn;
+      var first = pluginRows.querySelector(".card[tabindex]") || createBtn || refreshBtn;
       try { first.focus({ preventScroll: true }); } catch (err) { /* not focusable yet */ }
     }
 
     function destroy() {
       state.closing = true;
       state.loadToken += 1;
+      closeCardMenu();
+      bodyEl.removeEventListener("scroll", closeCardMenu);
       if (state.noticeTimer) clearTimeout(state.noticeTimer);
       if (state.heightFrame) {
         try { window.cancelAnimationFrame(state.heightFrame); } catch (err) { /* gone */ }

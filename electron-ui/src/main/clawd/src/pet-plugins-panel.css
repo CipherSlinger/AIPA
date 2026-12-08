@@ -2,8 +2,9 @@
  *
  * The panel reads the menu's tokens through the shadow boundary: the surface
  * supplies the plate, this file supplies the rows. Two groups, each with a
- * short explanation, then cards. A card is the drag source; its two actions
- * are ordinary buttons so the same gesture is reachable by keyboard.
+ * short explanation, then cards. A card is itself the control: click (or
+ * Enter / Space) opens it, dragging it out pins it, and a right-click opens a
+ * small in-panel menu for the keyboard route.
  */
 *,
 *::before,
@@ -187,6 +188,10 @@
 .card.is-builtin { background: color-mix(in srgb, var(--head-bg) 70%, transparent); }
 .card.is-invalid { border-color: color-mix(in srgb, var(--error) 45%, transparent); }
 .card:hover { border-color: color-mix(in srgb, var(--accent) 46%, transparent); }
+.card[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 
 .card-mark {
   flex: none;
@@ -231,20 +236,68 @@
   overflow: hidden;
 }
 .card-note {
-  flex: 1 1 auto;
+  display: block;
   font-size: 8.5px;
   line-height: 1.4;
   color: var(--muted);
 }
-
-.card-actions {
+.card-pin-tag {
   flex: none;
+  align-self: flex-start;
+  margin-top: 1px;
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 2px;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--accent-ink);
+}
+
+/* ── Card context menu ───────────────────────────────────────────────────── */
+.card-menu {
+  position: absolute;
+  z-index: 40;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
-  min-width: 92px;
+  min-width: 156px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 3px;
+  background: var(--row-bg, #141c20);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
+:host([data-mode="light"]) .card-menu { background: #fffdf7; }
+.card-menu-item {
+  appearance: none;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+}
+.card-menu-item:hover,
+.card-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+.card-menu-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+
 .act {
   appearance: none;
   margin: 0;
@@ -270,14 +323,6 @@
   color: var(--ink, #241a05);
 }
 .act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.act.pin.is-pinned {
-  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  color: var(--muted);
-}
-.act.pin.is-pinned:hover,
-.act.pin.is-pinned:focus-visible {
-  color: var(--ink, #241a05);
-}
 
 /* ── Empty / failed ──────────────────────────────────────────────────────── */
 .empty {
@@ -354,13 +399,6 @@
   color: var(--muted);
 }
 .field-hint.is-error { color: var(--error); }
-
-/* ── Card actions ────────────────────────────────────────────────────────── */
-/* Three rows in the plugin card (Open / Pin / Folder) make the card taller
-   than the two it had before; the acts contract their vertical padding a
-   little so the list keeps the same rhythm. */
-.card .card-actions { gap: 4px; }
-.card .act { padding: 3px 8px; }
 
 /* ── Guide ───────────────────────────────────────────────────────────────── */
 .guide-toggle {

@@ -117,21 +117,21 @@ type WidgetPatch = { opacity?: number; focusOnHover?: boolean; locked?: boolean 
 const MENU_LABELS = {
   en: {
     focusOnHover: 'Focus on hover',
-    lockPosition: 'Lock position',
+    lock: 'Lock position & size',
     opacity: 'Opacity',
     reload: 'Reload',
     remove: 'Remove from desktop',
   },
   zh: {
     focusOnHover: '悬停时聚焦',
-    lockPosition: '锁定位置',
+    lock: '锁定位置和大小',
     opacity: '不透明度',
     reload: '重新加载',
     remove: '从桌面移除',
   },
   ko: {
     focusOnHover: '호버 시 포커스',
-    lockPosition: '위치 잠금',
+    lock: '위치 및 크기 잠금',
     opacity: '불투명도',
     reload: '새로고침',
     remove: '바탕화면에서 제거',
@@ -534,7 +534,8 @@ function showMenu(pluginId: string): void {
       click: (item) => updateWidget(pluginId, { focusOnHover: item.checked }),
     },
     {
-      label: labels.lockPosition,
+      // "Fixed completely": one check turns off both dragging and resizing.
+      label: labels.lock,
       type: 'checkbox',
       checked: state.locked,
       click: (item) => updateWidget(pluginId, { locked: item.checked }),
