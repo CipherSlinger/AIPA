@@ -1,16 +1,22 @@
 /**
  * pet-skills-panel.js — the Skills equipment screen.
  *
- * The tab used to be a read-only catalogue. It is a paper-doll now: an engine
- * slot, a model slot and four skill slots around a character plate, with an
- * inventory of every installed skill plus the engine/model cards this build
- * can actually equip.
+ * The tab used to be a read-only catalogue. It is a paper-doll now: engine,
+ * key and model slots across the top of a character plate, four skill slots
+ * beside it and two MCP toolset slots beneath, with a classic game backpack
+ * under the plate. The backpack is a grid of square cells switched by five
+ * tabs (Engine / Model / Skill / Key / MCP); each tab holds every card of its
+ * category this build can actually equip, and its label carries the match
+ * count. The search field filters within the active tab: the other tabs keep
+ * their counts, and when the active tab has no matches the empty state names
+ * the tabs that do, so a search never looks like it found nothing.
  *
  * Interaction contract:
  *   - drag a card to a matching slot (pointer or HTML5 drag);
  *   - double-click a card to equip/unequip, double-click a slot to unequip;
  *   - focus a card and press Enter to equip, Delete/Backspace to unequip;
- *   - arrow keys move geometrically between inventory cards and slots.
+ *   - arrow keys move geometrically between inventory cells and slots;
+ *   - the tab row is a real tablist: click or use Left/Right/Home/End.
  *
  * The loadout is durable main-process state (`userData/skill-loadout.json`,
  * `skills:loadout:load` / `skills:loadout:save`). Equipping a model applies it
@@ -46,6 +52,10 @@
  *     Codex and Claude read MCP configuration; the Gemini/Qwen/DeepSeek
  *     adapters do not, so the slot shows a plain hint under those engines
  *     instead of pretending the equipment has an effect.
+ *
+ * The backpack cells are square: the card art centred, one truncated name line
+ * and a tiny state tag, with the configured-action gear in the corner. The
+ * full description, requirements and install detail stay in the tooltip.
  *
  * Every inventory card and every slot explains itself in one game-style
  * hover/focus tooltip: an engine (description, strengths, lacks, status), a
@@ -158,11 +168,14 @@
           <span class="inv-title" id="invTitle">INVENTORY</span>
           <span class="inv-count" id="invCount"></span>
         </div>
-        <div class="inv-group" id="engineGroup"></div>
-        <div class="inv-group" id="modelGroup"></div>
-        <div class="inv-group" id="skillGroup"></div>
-        <div class="inv-group" id="keyGroup"></div>
-        <div class="inv-group" id="mcpGroup"></div>
+        <div class="segmented inv-tabs" id="invTabs" role="tablist" aria-label="Inventory">
+          <button class="seg inv-tab is-active" type="button" role="tab" id="invTab-engine" data-kind="engine" aria-selected="true" aria-controls="invPanel"></button>
+          <button class="seg inv-tab" type="button" role="tab" id="invTab-model" data-kind="model" aria-selected="false" aria-controls="invPanel"></button>
+          <button class="seg inv-tab" type="button" role="tab" id="invTab-skill" data-kind="skill" aria-selected="false" aria-controls="invPanel"></button>
+          <button class="seg inv-tab" type="button" role="tab" id="invTab-key" data-kind="key" aria-selected="false" aria-controls="invPanel"></button>
+          <button class="seg inv-tab" type="button" role="tab" id="invTab-mcp" data-kind="mcp" aria-selected="false" aria-controls="invPanel"></button>
+        </div>
+        <div class="inv-group" id="invPanel" role="tabpanel" aria-label="Inventory"></div>
       </section>
     </div>
     <footer class="foot">
@@ -313,6 +326,8 @@
       noModels: "No models available.",
       noSkills: "No skills installed yet.",
       noMatches: "No matching cards.",
+      // Shown on an empty tab while a search matches another tab.
+      matchesInTabs: "Matches in: {tabs}",
       countLabel: "slots filled",
       // Key pool
       key: "KEY",
@@ -504,6 +519,7 @@
       noModels: "没有可用模型。",
       noSkills: "还没有安装技能。",
       noMatches: "没有匹配的卡片。",
+      matchesInTabs: "其他分类匹配：{tabs}",
       countLabel: "个槽位已装备",
       // Key pool
       key: "密钥",
@@ -695,6 +711,7 @@
       noModels: "사용 가능한 모델이 없습니다.",
       noSkills: "아직 설치된 스킬이 없습니다.",
       noMatches: "일치하는 카드가 없습니다.",
+      matchesInTabs: "다른 탭에서 일치: {tabs}",
       countLabel: "슬롯 장착됨",
       // Key pool
       key: "키",
@@ -987,18 +1004,18 @@
     var searchInput = sh.getElementById("searchInput");
     var searchClear = sh.getElementById("searchClear");
     var scopeFilter = sh.getElementById("scopeFilter");
-    var scopeButtons = Array.prototype.slice.call(sh.querySelectorAll(".seg"));
+    // Only the scope filter buttons carry data-scope; the backpack tabs wear
+    // the same `.seg` skin but are a separate tablist.
+    var scopeButtons = Array.prototype.slice.call(sh.querySelectorAll(".seg[data-scope]"));
     var bodyEl = sh.getElementById("body");
     var dollEl = sh.getElementById("doll");
     var figureCaption = sh.getElementById("figureCaption");
     var inventoryEl = sh.getElementById("inventory");
     var invTitleEl = sh.getElementById("invTitle");
     var invCountEl = sh.getElementById("invCount");
-    var engineGroup = sh.getElementById("engineGroup");
-    var modelGroup = sh.getElementById("modelGroup");
-    var skillGroup = sh.getElementById("skillGroup");
-    var keyGroup = sh.getElementById("keyGroup");
-    var mcpGroup = sh.getElementById("mcpGroup");
+    var invTabsEl = sh.getElementById("invTabs");
+    var invPanelEl = sh.getElementById("invPanel");
+    var invTabEls = Array.prototype.slice.call(invTabsEl.querySelectorAll(".inv-tab"));
     var footNoteEl = sh.getElementById("footNote");
     var tipEl = sh.getElementById("engineTip");
     var dialogLayer = sh.getElementById("dialogLayer");
@@ -1033,6 +1050,9 @@
       selectedEngine: "codex",
       query: "",
       scope: "all",
+      // The active backpack tab. Engine is the default so the plate's primary
+      // slot and the first inventory lane agree on open.
+      invTab: "engine",
       // The engine card the last pointer click selected. Hover never sets it;
       // a click selects (and explains) a card, and only a click on the already
       // selected engine card equips it.
@@ -1601,6 +1621,7 @@
       filterEl.classList.toggle("has-query", state.query.length > 0);
       if (searchInput.value !== state.query) searchInput.value = state.query;
       invTitleEl.textContent = copy.inventory;
+      invTabsEl.setAttribute("aria-label", copy.inventory);
       figureCaption.textContent = "CLAWD";
       paintFoot();
     }
@@ -1657,7 +1678,8 @@
               : card.kind === "model" ? cardLockText(card)
                 : unavailableText(card) + " " + t().replaceHint)
             : t().unequipHint)
-          : t().emptySlotTitle + " — " + label);
+          // An empty slot still names itself: "ENGINE · EMPTY", never "EMPTY".
+          : label + " · " + t().slotEmpty);
         if (card) {
           el.dataset.occupied = "true";
           el.dataset.rarity = card.rarity;
@@ -1700,7 +1722,8 @@
           glyph.innerHTML = categoryGlyph(kind);
           var emptyLabel = document.createElement("span");
           emptyLabel.className = "slot-empty-label";
-          emptyLabel.textContent = kind === "engine" || kind === "model" ? t().slotEmpty : label;
+          // Every empty slot shows its own name; the glyph carries the kind.
+          emptyLabel.textContent = label;
           el.appendChild(glyph);
           el.appendChild(emptyLabel);
         }
@@ -2014,6 +2037,8 @@
           tipEl.appendChild(lock);
         }
       } else {
+        // The head names the slot ("ENGINE") with the empty chip beside it;
+        // it never reads "EMPTY · EMPTY".
         buildTipHead(categoryGlyph(kind), label, t().slotEmpty, "warn");
         note(t().slotAccepts, slotAcceptsText(kind));
         note(t().slotChange, t().slotSwapHint);
@@ -2237,11 +2262,15 @@
         + (card.locked ? " is-lock-tag" : "");
       tag.textContent = card.ghost
         ? t().ghostTag
-        : card.kind === "engine"
-          ? t().engineTag
-          : card.kind === "model"
-            ? familyLabel(card.family)
-            : (t()[card.kind] || card.kind);
+        : card.locked
+          // The square cell hides the long "requires …" line, so the tag is
+          // where a locked card says why it cannot be equipped.
+          ? t().locked
+          : card.kind === "engine"
+            ? t().engineTag
+            : card.kind === "model"
+              ? familyLabel(card.family)
+              : (t()[card.kind] || card.kind);
       titleLine.appendChild(tag);
       // Keyed engines (DeepSeek / Gemini / Qwen) carry their configuration
       // here: this button opens the key/base-URL/default-model dialog. The
@@ -2250,7 +2279,10 @@
         var configBtn = document.createElement("button");
         configBtn.type = "button";
         configBtn.className = "card-config";
-        configBtn.textContent = t().openSettings;
+        // The square cell has no room for the word; the gear keeps the action
+        // and the localized label stays on the title/aria-label.
+        configBtn.textContent = "⚙";
+        configBtn.title = t().openSettings;
         configBtn.setAttribute("aria-label", fmt(t().configTitle, { name: card.name }));
         configBtn.addEventListener("click", function (event) {
           event.preventDefault();
@@ -2415,45 +2447,95 @@
       return el;
     }
 
-    function makeGroup(title, cards, emptyText, groupEl) {
-      groupEl.textContent = "";
-      var head = document.createElement("div");
-      head.className = "group-head";
-      var label = document.createElement("span");
-      label.className = "group-title";
-      label.textContent = title;
-      var count = document.createElement("span");
-      count.className = "group-count";
-      count.textContent = String(cards.length);
-      head.appendChild(label);
-      head.appendChild(count);
-      groupEl.appendChild(head);
+    // The backpack's five lanes, in the order the tabs show them.
+    var INVENTORY_TABS = ["engine", "model", "skill", "key", "mcp"];
+
+    function tabCards(kind) {
+      if (kind === "engine") return matchedEngines();
+      if (kind === "model") return matchedModels();
+      if (kind === "skill") return matchedSkills();
+      if (kind === "key") return matchedKeys();
+      return matchedMcp();
+    }
+
+    function tabEmptyText(kind) {
+      if (kind === "model") return state.models.length ? t().noMatches : t().noModels;
+      if (kind === "skill") return state.rows.length ? t().noMatches : t().noSkills;
+      if (kind === "key") return state.keys.length ? t().noMatches : t().noKeys;
+      if (kind === "mcp") return state.mcpServers.length ? t().noMatches : t().noMcp;
+      return t().noMatches;
+    }
+
+    function paintInvTabs(counts) {
+      var active = state.invTab;
+      for (var i = 0; i < INVENTORY_TABS.length; i += 1) {
+        var kind = INVENTORY_TABS[i];
+        var tab = invTabEls[i];
+        if (!tab) continue;
+        tab.textContent = "";
+        var label = document.createElement("span");
+        label.className = "inv-tab-label";
+        label.textContent = t()[kind];
+        var count = document.createElement("span");
+        count.className = "inv-tab-count";
+        count.textContent = String(counts[kind]);
+        tab.appendChild(label);
+        tab.appendChild(count);
+        var on = kind === active;
+        tab.classList.toggle("is-active", on);
+        tab.setAttribute("aria-selected", on ? "true" : "false");
+        tab.dataset.zero = counts[kind] === 0 ? "true" : "false";
+        // Roving tabindex: Tab reaches the active tab, Left/Right switches.
+        tab.tabIndex = on ? 0 : -1;
+      }
+    }
+
+    function paintTabPanel(cards, emptyText, otherMatches) {
+      invPanelEl.textContent = "";
+      invPanelEl.setAttribute("aria-label", t()[state.invTab]);
       if (!cards.length) {
         var empty = document.createElement("div");
         empty.className = "group-empty";
         empty.textContent = emptyText;
-        groupEl.appendChild(empty);
+        invPanelEl.appendChild(empty);
+        if (otherMatches) {
+          var other = document.createElement("div");
+          other.className = "group-empty-other";
+          other.textContent = otherMatches;
+          invPanelEl.appendChild(other);
+        }
         return;
       }
       var grid = document.createElement("div");
       grid.className = "cards";
       for (var i = 0; i < cards.length; i += 1) grid.appendChild(makeCardElement(cards[i]));
-      groupEl.appendChild(grid);
+      invPanelEl.appendChild(grid);
     }
 
     function paintInventory() {
-      var engines = matchedEngines();
-      var models = matchedModels();
-      var skills = matchedSkills();
-      var keys = matchedKeys();
-      var mcps = matchedMcp();
-      makeGroup(t().engines, engines, t().noMatches, engineGroup);
-      makeGroup(t().models, models, state.models.length ? t().noMatches : t().noModels, modelGroup);
-      makeGroup(t().skills, skills, state.rows.length ? t().noMatches : t().noSkills, skillGroup);
-      makeGroup(t().keys, keys, state.keys.length ? t().noMatches : t().noKeys, keyGroup);
-      makeGroup(t().mcps, mcps, state.mcpServers.length ? t().noMatches : t().noMcp, mcpGroup);
-
-      var total = engines.length + models.length + skills.length + keys.length + mcps.length;
+      if (INVENTORY_TABS.indexOf(state.invTab) === -1) state.invTab = "engine";
+      var lists = {};
+      var counts = {};
+      var total = 0;
+      var others = [];
+      for (var i = 0; i < INVENTORY_TABS.length; i += 1) {
+        var kind = INVENTORY_TABS[i];
+        lists[kind] = tabCards(kind);
+        counts[kind] = lists[kind].length;
+        total += counts[kind];
+        if (kind !== state.invTab && counts[kind] > 0) {
+          others.push(t()[kind] + " (" + counts[kind] + ")");
+        }
+      }
+      paintInvTabs(counts);
+      // A filtered tab can be empty while another tab holds the matches. Keep
+      // the user's tab and say where the hits are instead of switching under
+      // them; the tab labels already carry each lane's count.
+      var cards = lists[state.invTab];
+      var otherMatches = state.query && !cards.length && others.length
+        ? fmt(t().matchesInTabs, { tabs: others.join(" · ") })
+        : "";
+      paintTabPanel(cards, tabEmptyText(state.invTab), otherMatches);
       invCountEl.textContent = String(total);
       inventoryEl.classList.toggle("has-no-matches", total === 0);
     }
@@ -3381,6 +3463,14 @@
       var key = state.pendingFocus;
       if (!key) return;
       state.pendingFocus = "";
+      // A pending card may live in another backpack tab (an install can finish
+      // while the user browses elsewhere). Open that tab before focusing.
+      var match = /^card:([^:]+):/.exec(key);
+      if (match && INVENTORY_TABS.indexOf(match[1]) !== -1 && state.invTab !== match[1]) {
+        state.invTab = match[1];
+        paintInventory();
+        reportHeight();
+      }
       requestAnimationFrame(function () {
         if (state.closing) return;
         if (!focusByKey(key)) focusPanel();
@@ -3574,6 +3664,46 @@
         });
       })(scopeButtons[b]);
     }
+
+    // ── Backpack tabs ──────────────────────────────────────────────────────
+    function selectInvTab(kind) {
+      if (INVENTORY_TABS.indexOf(kind) === -1 || state.invTab === kind) return;
+      state.invTab = kind;
+      // The open tooltip points at a card that is about to leave the DOM.
+      hideTooltip();
+      paintInventory();
+      reportHeight();
+    }
+
+    for (var tIdx = 0; tIdx < invTabEls.length; tIdx += 1) {
+      (function (tab) {
+        tab.addEventListener("click", function (event) {
+          event.preventDefault();
+          selectInvTab(tab.dataset.kind);
+        });
+      })(invTabEls[tIdx]);
+    }
+    // A real tablist: Left/Right wrap, Home/End jump. Stopping propagation here
+    // keeps the panel-level arrow handler from swallowing the key first.
+    invTabsEl.addEventListener("keydown", function (event) {
+      var key = event.key;
+      if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
+      event.preventDefault();
+      event.stopPropagation();
+      var at = INVENTORY_TABS.indexOf(state.invTab);
+      if (at < 0) at = 0;
+      var next = key === "Home" ? 0
+        : key === "End" ? INVENTORY_TABS.length - 1
+          : key === "ArrowLeft" ? (at === 0 ? INVENTORY_TABS.length - 1 : at - 1)
+            : (at === INVENTORY_TABS.length - 1 ? 0 : at + 1);
+      selectInvTab(INVENTORY_TABS[next]);
+      var target = invTabEls[next];
+      if (target) {
+        try { target.focus({ preventScroll: true }); } catch (err) {
+          try { target.focus(); } catch (err2) { /* gone */ }
+        }
+      }
+    });
 
     bodyEl.addEventListener("scroll", function () {
       // A tooltip is anchored to a card's viewport rect; scrolling would leave

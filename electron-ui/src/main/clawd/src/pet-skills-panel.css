@@ -1,8 +1,9 @@
 /* pet-skills-panel.css — the Skills equipment screen.
  *
- * A paper-doll plate and an inventory, drawn in the pet surface's own HUD
- * tokens. No plate chrome of its own beyond the grid: the six slots, the
- * character silhouette and the cards are the instrument. Rarity is one custom
+ * A paper-doll plate and a tabbed, square-cell inventory, drawn in the pet
+ * surface's own HUD tokens. No plate chrome of its own beyond the grid: the
+ * slots, the character silhouette and the backpack cells are the instrument.
+ * Rarity is one custom
  * property per card/slot (`--rarity`), so a deterministic grade from an id
  * becomes a border, a glow and a label without a second stylesheet.
  *
@@ -332,13 +333,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr);
   flex: 1 1 auto;
-  /* Four rows: the three equipment rows around the figure, then the key +
-   * toolset strip under it. The figure spans the first three. 317px is the
-   * doll's own 261px (four 60px rows) plus the 56px the old info bar under it
-   * took (48px + its 8px gap): with the bar gone the plate keeps its height and
-   * the rows share that space instead of leaving a gap. Any further height is
-   * shared too; at the surface's 400px floor the plate stays whole and the
-   * body scrolls. */
+  /* Four rows. The top row carries engine / key / model, so the key sits
+   * directly between the two; the figure spans the last three rows and the
+   * two MCP servers sit under it either side. 317px is the doll's own 261px
+   * (four 60px rows) plus the 56px the old info bar under it took (48px + its
+   * 8px gap): with the bar gone the plate keeps its height and the rows share
+   * that space instead of leaving a gap. Any further height is shared too; at
+   * the surface's 400px floor the plate stays whole and the body scrolls. */
   grid-template-rows: repeat(4, minmax(60px, 1fr));
   min-height: 317px;
   gap: 7px;
@@ -346,7 +347,8 @@
 }
 .figure {
   grid-column: 2;
-  grid-row: 1 / span 3;
+  /* The key occupies row 1 column 2, so the figure starts on row 2. */
+  grid-row: 2 / span 3;
   position: relative;
   display: flex;
   align-items: center;
@@ -428,9 +430,11 @@
 .slot-skill[data-index="1"] { grid-column: 3; grid-row: 2; }
 .slot-skill[data-index="2"] { grid-column: 1; grid-row: 3; }
 .slot-skill[data-index="3"] { grid-column: 3; grid-row: 3; }
-/* The key + toolset strip: the key takes the figure's width under it, and the
- * two MCP servers sit either side, so the plate still reads as one body. */
-.slot-key { grid-column: 2; grid-row: 4; }
+/* The key sits in the figure's own 116px column, directly between the engine
+ * and model slots on the top row. The toolset strip is the bottom row: the two
+ * MCP servers sit either side of the figure, so the plate still reads as one
+ * body with nothing left hollow. */
+.slot-key { grid-column: 2; grid-row: 1; }
 .slot-mcp[data-index="0"] { grid-column: 1; grid-row: 4; }
 .slot-mcp[data-index="1"] { grid-column: 3; grid-row: 4; }
 /* The key slot is narrower (the figure's 116px column): one name line and the
@@ -575,37 +579,60 @@
   color: var(--accent-ink);
   font-variant-numeric: tabular-nums;
 }
-.inv-group { margin-top: 9px; }
-.group-head {
+/* The backpack tabs: one lane per category, wearing the same segmented control
+   as the scope filter so the two read as one instrument. The row scrolls
+   sideways when the panel lane is narrower than its five labels. */
+.inv-tabs {
   display: flex;
+  margin-top: 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.inv-tabs::-webkit-scrollbar { display: none; }
+.inv-tab {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 5px;
+  justify-content: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 5px;
+  white-space: nowrap;
 }
-.group-title {
-  font-size: 7.5px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+.inv-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inv-tab-count {
+  flex: none;
   color: var(--muted);
-}
-.group-count {
-  padding: 0 3px;
-  border: 1px solid var(--key-border);
-  font-size: 6.5px;
-  line-height: 11px;
-  color: var(--accent-ink);
   font-variant-numeric: tabular-nums;
 }
+.inv-tab[data-zero="true"] .inv-tab-count { opacity: 0.55; }
+.inv-tab.is-active .inv-tab-count { color: var(--accent-ink); }
+.inv-group { margin-top: 8px; }
 .group-empty {
   padding: 3px 1px 5px;
   font-size: 8px;
   letter-spacing: 0.03em;
   color: var(--muted);
 }
+/* A search can match in another tab. The active tab still says it is empty,
+   and this line names the tabs that do hold matches, so a search never looks
+   like it found nothing at all. */
+.group-empty-other {
+  padding: 0 1px 5px;
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+  color: var(--accent-ink);
+}
+/* The classic bag: square cells that fill the lane, art centred, name below. */
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  align-items: start;
   gap: 6px;
 }
 
@@ -614,18 +641,22 @@
   appearance: none;
   position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 7px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  /* A square backpack cell: width and height follow the grid lane. */
+  aspect-ratio: 1 / 1;
   min-width: 0;
-  min-height: 58px;
-  padding: 7px 8px;
-  border: 1px solid var(--hairline);
-  border-left: 2px solid var(--rarity);
+  min-height: 0;
+  padding: 7px 5px 6px;
+  border: 1px solid color-mix(in srgb, var(--rarity) 38%, var(--hairline));
   border-radius: 0;
   background: var(--row-bg);
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
   outline: none;
   overflow: hidden;
@@ -682,15 +713,15 @@
 }
 .card.is-legacy {
   opacity: 0.66;
-  border-left-style: dashed;
+  border-style: dashed;
   cursor: default;
 }
 .card.is-legacy:hover { border-color: var(--hairline); box-shadow: none; }
-/* Unavailable: dimmed, lock-tagged and visibly not equippable, while the
-   requires line and the hover/focus tooltip explain exactly what is missing. */
+/* Unavailable: dimmed, lock-tagged and visibly not equippable; the cell's tag
+   says LOCKED and the hover/focus tooltip explains what is missing. */
 .card.is-locked {
   opacity: 0.58;
-  border-left-style: dashed;
+  border-style: dashed;
   cursor: default;
 }
 .card.is-locked:hover,
@@ -706,8 +737,9 @@
   position: relative;
   z-index: 1;
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
+  margin-top: 1px;
   color: var(--rarity);
   filter: drop-shadow(0 0 4px var(--rarity-glow));
 }
@@ -716,32 +748,46 @@
   z-index: 1;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 1px;
+  width: 100%;
   min-width: 0;
 }
 .card-title-line {
   display: flex;
-  align-items: baseline;
-  gap: 5px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
   min-width: 0;
 }
 .card-name {
+  display: block;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 10px;
+  text-align: center;
+  font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--text);
 }
 .card-tag {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   flex: none;
   padding: 0 3px;
   border: 1px solid var(--hairline);
-  font-size: 6px;
+  font-size: 5.5px;
   font-weight: 700;
-  line-height: 10px;
+  line-height: 9px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
@@ -784,6 +830,15 @@
   text-transform: uppercase;
   color: var(--rarity);
 }
+/* A square cell holds art, one name line and one status/tag line only. The
+   description, requirements, ghost line and install/meta detail live in the
+   hover/focus tooltip and the card's aria-label, so nothing is clipped at
+   cell size. The ghost/locked tags and dashed borders keep their state. */
+.card-desc,
+.card-requires,
+.card-install,
+.card-meta,
+.card-ghost-line { display: none; }
 
 /* ── Ghost engine cards ───────────────────────────────────────────────────── */
 /* A missing CLI is still a card you can inspect and click. Dashed outline,
@@ -815,17 +870,18 @@
 .card.is-installing .card-ghost-line { color: var(--accent-ink); }
 .card-ghost-line {
   display: block;
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: 7.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 6px;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 8px;
   letter-spacing: 0.04em;
   color: var(--accent-ink);
 }
-.card-ghost-line.is-error { color: var(--error); white-space: normal; }
+.card-ghost-line.is-error { color: var(--error); }
 .card-ghost-line.is-busy::after {
   content: "▮";
   display: inline-block;
@@ -903,26 +959,30 @@
 }
 .is-engine-config .dialog-actions { margin-top: 13px; }
 
-/* The card's Configure action. A small ghost button pinned to the card's
-   top-right corner; the card body stays the select/equip target. */
-/* The card is `overflow: hidden`, so the action rides the title line inside
-   the body rather than the card's corner. It is a real button; its click is
-   stopped before the card's select/equip handler sees it. */
+/* The card's Configure action. A square cell has no room for the word, so it
+   becomes a small gear pinned to the top-left corner (the equipped diamond
+   owns the top-right); the card body stays the select/equip target. It is a
+   real button; its click is stopped before the card's select/equip handler. */
 .card-config {
   appearance: none;
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  z-index: 2;
   flex: none;
-  margin: 0 0 0 auto;
-  padding: 0 4px;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: 2px;
   background: transparent;
   color: var(--accent-ink);
   font: inherit;
-  font-size: 6.5px;
+  font-size: 8px;
   font-weight: 700;
-  line-height: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  line-height: 14px;
+  text-align: center;
   cursor: pointer;
   outline: none;
 }
