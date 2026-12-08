@@ -2082,8 +2082,9 @@ function settingsSetModel(value) {
 // Per-engine credentials used to be written from here (`setEngine`,
 // `setEngineKey`, `setEngineConfig`). That section of Settings is gone: the
 // Skills equipment screen owns the engine choice and its key/base-URL/model
-// through `skillsPanelAPI.saveEngineConfig`. The Settings panel keeps the
-// global model picker and the single Codex key only.
+// through `skillsPanelAPI.saveEngineConfig`. The Settings panel keeps only
+// the key pool; the model is equipped in Skills too, so `setModel` and
+// `listModels` below remain for older surfaces but have no Settings caller.
 function settingsSetTheme(value) {
   var theme = settingsText(value, 20);
   if (SETTINGS_THEMES.indexOf(theme) === -1) return Promise.resolve({ ok: false, code: "invalid" });

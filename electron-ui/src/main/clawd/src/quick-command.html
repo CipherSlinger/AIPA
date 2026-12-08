@@ -1911,10 +1911,9 @@ kbd {
     }
     if (!api) return;
     setPending(true);
-    // The card replaces the bar now: main starts the turn and streams its
-    // answer into this plate. The transition happens here, in the click that
-    // sent it, so the window is already the card when the first token lands.
-    enterResult("running", { label: labels.thinking });
+    // Main dismisses this input popup as soon as the turn is accepted; the pet
+    // animates the wait and the answer opens in a result card when it lands.
+    // The bar must not turn into a thinking card in between.
     // Defensive: a stale mode can never ask main to continue without a target.
     var mode = target.canContinue && target.mode === "continue" ? "continue" : "new";
     api.submit(value, mode);
@@ -1968,7 +1967,9 @@ kbd {
 
     pending = false;
     composing = false;
-    input.value = "";
+    // A refused start is handed back with the prompt intact, so the user can
+    // correct it and press Enter again without retyping.
+    input.value = typeof data.prompt === "string" ? data.prompt : "";
     input.disabled = false;
     progress.hidden = true;
     status.textContent = "";
@@ -1981,12 +1982,26 @@ kbd {
     // A busy user-facing turn is a precondition, not a failed attempt: say so
     // up front, but leave the field usable in case that turn stops meanwhile.
     if (data.busy === true) showError(labels.busy, "busy");
+    // A refused start's inline reason travels with the same payload.
+    if (data.error && typeof data.error.message === "string" && data.error.message) {
+      showError(data.error.message, data.error.kind);
+    }
+    // A result-only window starts straight on the finished card; it must never
+    // flash the input bar first. `paintResult` enters the result phase itself.
+    if (data.result && typeof data.result === "object") {
+      paintResult(data.result);
+      requestResultHeightSoon();
+    }
 
     panel.classList.add("visible");
     window.setTimeout(function () {
       ready = true;
       if (api) api.ready();
-      try { input.focus(); } catch (err) { /* not focusable yet */ }
+      // The result card's Done button owns the keyboard; focusing the hidden
+      // input would take it away from the card.
+      if (!inResult) {
+        try { input.focus(); } catch (err) { /* not focusable yet */ }
+      }
     }, 0);
   }
 

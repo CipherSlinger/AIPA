@@ -5,7 +5,6 @@
  * The controls cover the settings people actually change day to day. Each one
  * reuses a channel the app already owns — no new IPC is registered:
  *
- *   model        → prefs:set('model')          (the model picker's own key)
  *   API key      → config:setApiKey            (the renderer's key channel;
  *                  an active apiKeyPool entry is replaced in the preload, so
  *                  the pool keeps winning the way it already does)
@@ -92,14 +91,12 @@
     en: {
       eyebrow: "SETTINGS",
       scope: "EDITABLE",
-      engineModel: "Model & key",
-      model: "Model",
       apiKey: "API key",
       configured: "Configured",
       notConfigured: "Not configured",
       // Per-engine credentials live in the Skills equipment screen now (the
-      // engine card's Configure action), so this section keeps only the global
-      // model picker and the Codex key.
+      // engine card's Configure action), and the model is equipped there too.
+      // This surface keeps only the key pool.
       workingDir: "Working directory",
       path: "Path",
       appearanceLanguage: "Appearance & language",
@@ -126,9 +123,6 @@
       keyRejected: "The key was rejected.",
       keySaved: "Key replaced.",
       keyStatusLabel: "Key status",
-      modelsFailed: "Showing the saved model list.",
-      currentModel: "Current",
-      noModels: "No models available.",
       behavior: "Behavior",
       textSize: "Text size",
       permissionMode: "Permission mode",
@@ -158,7 +152,7 @@
       modeBypass: "Bypass",
       modeAutoEdit: "Auto Edit",
       keyPool: "API key pool",
-      keyPoolHint: "The Replace row above updates the active pool key (or the single saved key). When a key is exhausted, the next enabled key in the pool is used.",
+      keyPoolHint: "Edit a key to change its label, key or base URL. When a key is exhausted, the next enabled key in the pool is used.",
       keysLabel: "Keys",
       noPoolKeys: "No keys in the pool.",
       addKeyLabel: "Add key",
@@ -228,7 +222,6 @@
       confirmDelete: "Delete",
       confirmRemove: "Remove",
       sectionIndex: "Jump to",
-      navEngine: "Model",
       navPool: "Keys",
       navFolder: "Folder",
       navBehavior: "Behavior",
@@ -356,8 +349,6 @@
     zh: {
       eyebrow: "设置",
       scope: "可编辑",
-      engineModel: "模型与密钥",
-      model: "模型",
       apiKey: "API 密钥",
       configured: "已配置",
       notConfigured: "未配置",
@@ -387,9 +378,6 @@
       keyRejected: "密钥被拒绝。",
       keySaved: "密钥已替换。",
       keyStatusLabel: "密钥状态",
-      modelsFailed: "显示已保存的模型列表。",
-      currentModel: "当前",
-      noModels: "没有可用模型。",
       behavior: "行为",
       textSize: "文字大小",
       permissionMode: "权限模式",
@@ -419,7 +407,7 @@
       modeBypass: "跳过",
       modeAutoEdit: "自动编辑",
       keyPool: "API 密钥池",
-      keyPoolHint: "上方的“替换”会更新当前激活的密钥池条目（或单条已保存密钥）。密钥额度耗尽时，会依次使用池中下一个启用的密钥。",
+      keyPoolHint: "编辑密钥即可修改其名称、密钥或 Base URL。密钥额度耗尽时，会依次使用池中下一个启用的密钥。",
       keysLabel: "密钥",
       noPoolKeys: "密钥池为空。",
       addKeyLabel: "添加密钥",
@@ -489,7 +477,6 @@
       confirmDelete: "删除",
       confirmRemove: "移除",
       sectionIndex: "跳转",
-      navEngine: "模型",
       navPool: "密钥",
       navFolder: "文件夹",
       navBehavior: "行为",
@@ -617,8 +604,6 @@
     ko: {
       eyebrow: "설정",
       scope: "편집 가능",
-      engineModel: "모델 및 키",
-      model: "모델",
       apiKey: "API 키",
       configured: "설정됨",
       notConfigured: "설정 안 됨",
@@ -648,9 +633,6 @@
       keyRejected: "키가 거부되었습니다.",
       keySaved: "키를 교체했습니다.",
       keyStatusLabel: "키 상태",
-      modelsFailed: "저장된 모델 목록을 표시합니다.",
-      currentModel: "현재",
-      noModels: "사용 가능한 모델이 없습니다.",
       behavior: "동작",
       textSize: "글자 크기",
       permissionMode: "권한 모드",
@@ -680,7 +662,7 @@
       modeBypass: "권한 우회",
       modeAutoEdit: "자동 편집",
       keyPool: "API 키 풀",
-      keyPoolHint: "위의 교체 행은 현재 활성 키(또는 단일 저장 키)를 업데이트합니다. 키가 소진되면 풀의 다음 활성 키를 사용합니다.",
+      keyPoolHint: "키를 편집하면 이름, 키 또는 Base URL을 변경할 수 있습니다. 키가 소진되면 풀의 다음 활성 키를 사용합니다.",
       keysLabel: "키",
       noPoolKeys: "키 풀이 비어 있습니다.",
       addKeyLabel: "키 추가",
@@ -750,7 +732,6 @@
       confirmDelete: "삭제",
       confirmRemove: "제거",
       sectionIndex: "이동",
-      navEngine: "모델",
       navPool: "키",
       navFolder: "폴더",
       navBehavior: "동작",
@@ -943,8 +924,6 @@
 
     var state = {
       summary: emptySummary(),
-      models: [],
-      modelsNote: "",
       keyDraft: "",
       keyError: "",
       keyOk: "",
@@ -1052,7 +1031,6 @@
     // or token in the payload has no field here to land in.
     function emptySummary() {
       return {
-        model: "",
         workingDir: "",
         theme: "",
         language: "",
@@ -1091,7 +1069,6 @@
       var source = raw && typeof raw === "object" ? raw : {};
       var rawSize = source.fontSize;
       return {
-        model: textValue(source.model),
         workingDir: textValue(source.workingDir),
         theme: textValue(source.theme),
         language: textValue(source.language),
@@ -1329,36 +1306,6 @@
         next.content = content;
         out.push(next);
         if (out.length >= PANEL_SNIPPET_LIMIT) break;
-      }
-      return out;
-    }
-
-    function normalizeModels(rows) {
-      var out = [];
-      var seen = Object.create(null);
-      if (!Array.isArray(rows)) return out;
-      for (var i = 0; i < rows.length; i++) {
-        var row = rows[i];
-        if (!row || typeof row !== "object") continue;
-        var id = textValue(row.id);
-        if (!id || seen[id]) continue;
-        seen[id] = true;
-        out.push({ id: id, label: textValue(row.label) || textValue(row.name) || id });
-        if (out.length >= 200) break;
-      }
-      return out;
-    }
-
-    function modelOptions(summary, models) {
-      var out = [];
-      var seen = Object.create(null);
-      for (var i = 0; i < models.length; i++) {
-        if (seen[models[i].id]) continue;
-        seen[models[i].id] = true;
-        out.push(models[i]);
-      }
-      if (summary.model && !seen[summary.model]) {
-        out.unshift({ id: summary.model, label: summary.model });
       }
       return out;
     }
@@ -1752,46 +1699,6 @@
       return value;
     }
 
-    function modelRow() {
-      var copy = t();
-      var made = makeRow(copy.model);
-      var select = document.createElement("select");
-      select.className = "control select";
-      select.id = "model-select";
-      select.setAttribute("aria-label", copy.model);
-      select.disabled = !!state.busy || !canWrite();
-
-      var options = modelOptions(state.summary, state.models);
-      if (!options.length) {
-        var empty = document.createElement("option");
-        empty.value = "";
-        empty.textContent = copy.noModels;
-        empty.disabled = true;
-        empty.selected = true;
-        select.appendChild(empty);
-      } else {
-        for (var i = 0; i < options.length; i++) {
-          var option = document.createElement("option");
-          option.value = options[i].id;
-          option.textContent = options[i].label;
-          if (options[i].id === state.summary.model) option.selected = true;
-          select.appendChild(option);
-        }
-      }
-      select.addEventListener("change", function () {
-        var next = select.value;
-        if (next) writeModel(next);
-      });
-      var wrap = document.createElement("div");
-      wrap.className = "select-wrap";
-      wrap.appendChild(select);
-      made.control.appendChild(wrap);
-      if (state.modelsNote) {
-        made.control.appendChild(noteNode(state.modelsNote, ""));
-      }
-      return made.row;
-    }
-
     function noteNode(text, tone) {
       var note = document.createElement("span");
       note.className = "note";
@@ -1801,9 +1708,16 @@
       return note;
     }
 
-    function keyRow() {
+    // Fallback for a profile with a saved single key but no pool entry: the
+    // pool list below has nothing to edit, so this one-line row keeps key
+    // entry possible. It is hidden whenever the pool has an entry — pool
+    // keys are edited through the pool's own Edit action.
+    function singleKeyRow() {
       var copy = t();
       var made = makeRow(copy.apiKey);
+
+      var entry = document.createElement("div");
+      entry.className = "key-entry";
 
       var status = document.createElement("span");
       status.className = "field-value key-status";
@@ -1815,10 +1729,7 @@
         status.classList.add("is-missing");
         status.textContent = copy.notConfigured;
       }
-      made.control.appendChild(status);
-
-      var entry = document.createElement("div");
-      entry.className = "key-entry";
+      entry.appendChild(status);
 
       var input = document.createElement("input");
       input.className = "control";
@@ -1827,6 +1738,7 @@
       input.autocomplete = "off";
       input.spellcheck = false;
       input.placeholder = copy.keyPlaceholder;
+      input.title = copy.keyHidden;
       input.setAttribute("aria-label", copy.apiKey);
       input.value = state.keyDraft;
       input.disabled = !!state.busy || !canWrite();
@@ -1857,11 +1769,14 @@
       entry.appendChild(replace);
       made.control.appendChild(entry);
 
-      var message = state.keyError || state.keyOk || copy.keyHidden;
-      var tone = state.keyError ? "error" : (state.keyOk ? "ok" : "");
-      var note = noteNode(message, tone);
-      note.classList.add("key-note");
-      made.control.appendChild(note);
+      // The hint only appears when there is something to report; an untouched
+      // fallback row stays one line.
+      if (state.keyError || state.keyOk) {
+        var note = noteNode(state.keyError || state.keyOk,
+          state.keyError ? "error" : "ok");
+        note.classList.add("key-note");
+        made.control.appendChild(note);
+      }
       return made.row;
     }
 
@@ -2027,9 +1942,8 @@
           made.control.appendChild(resetAll);
         }
       }
-      // The single-key Replace row above and this pool are one system: Replace
-      // updates the active pool key (or the single saved key); the pool is what
-      // rotates when a key is exhausted.
+      // Every pool key is edited through its own Edit action (label, key and
+      // base URL); the pool is what rotates when a key is exhausted.
       made.control.appendChild(noteNode(copy.keyPoolHint, ""));
       if (state.poolError) made.control.appendChild(noteNode(state.poolError, "error"));
       return made.row;
@@ -4695,7 +4609,7 @@
 
     function render() {
       var copy = t();
-      // A background repaint (models arriving) must not drop the control the
+      // A background repaint (pool or permissions arriving) must not drop the control the
       // user is in. Capture its id before the subtree is replaced.
       var active = sh.activeElement;
       var activeId = active && active.id &&
@@ -4706,8 +4620,16 @@
       state.pathEl = null;
 
       var defs = [
-        { navKey: "navEngine", title: copy.engineModel, rows: [modelRow(), keyRow()] },
-        { navKey: "navPool", title: copy.keyPool, rows: [poolListRow(), poolAddRow()] },
+        // The model picker and the generic key row are gone: the model is
+        // equipped in the Skills paper-doll, and keys are edited through the
+        // pool's own Edit action. The single-key row survives only for a
+        // profile that has a saved key but no pool entry to edit.
+        {
+          navKey: "navPool", title: copy.keyPool,
+          rows: state.poolLoaded && !state.pool.length && configured(state.summary)
+            ? [singleKeyRow(), poolListRow(), poolAddRow()]
+            : [poolListRow(), poolAddRow()],
+        },
         { navKey: "navFolder", title: copy.workingDir, rows: [dirRow()] },
         {
           navKey: "navBehavior", title: copy.behavior, rows: [
@@ -4839,27 +4761,6 @@
     }
 
     // ── Writes ───────────────────────────────────────────────────────────────
-    function writeModel(modelId) {
-      if (state.busy || !modelId) return;
-      state.busy = "model";
-      setNote("", "");
-      call("setModel", [modelId]).then(function (result) {
-        state.busy = "";
-        if (!result || result.ok !== true) {
-          setNote(t().saveFailed, "error");
-        } else {
-          state.summary.model = textValue(result.model) || modelId;
-          setNote(t().saved, "ok");
-        }
-        state.focusKey = "model-select";
-        render();
-      }).catch(function (err) {
-        state.busy = "";
-        setNote(errorText(err), "error");
-        render();
-      });
-    }
-
     function writeKey() {
       if (state.busy) return;
       if (!canWrite() || typeof (bridge() || {}).setApiKey !== "function") return;
@@ -4988,25 +4889,6 @@
       });
     }
 
-    // ── Model list ───────────────────────────────────────────────────────────
-    function loadModels() {
-      var apiObject = bridge();
-      if (!apiObject || typeof apiObject.listModels !== "function") return;
-      state.modelsNote = "";
-      var cwd = state.summary.workingDir || "";
-      call("listModels", [cwd]).then(function (rows) {
-        if (state.closing) return;
-        state.models = normalizeModels(rows);
-        if (!state.models.length) state.modelsNote = t().modelsFailed;
-        render();
-      }).catch(function () {
-        if (state.closing) return;
-        state.models = [];
-        state.modelsNote = t().modelsFailed;
-        render();
-      });
-    }
-
     // ── Pool / permissions / folders ─────────────────────────────────────────
     function loadPool() {
       if (!canPoolRead()) return;
@@ -5078,8 +4960,6 @@
     function reload() {
       if (state.closing) return;
       state.summary = emptySummary();
-      state.models = [];
-      state.modelsNote = "";
       state.keyDraft = "";
       state.keyError = "";
       state.keyOk = "";
@@ -5166,7 +5046,6 @@
         state.summary = normalize(raw);
         state.failed = false;
         render();
-        loadModels();
         loadPool();
         loadPermissions();
         loadFolders();

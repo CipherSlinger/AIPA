@@ -7,9 +7,9 @@
  *
  * The body stays the History detail's grammar — quiet label/value rows
  * separated by hairlines, one section title per group — but the editable rows
- * carry a control: a model select, a password entry for the key, a folder
- * button, segmented pickers (theme, language, permission mode, pet size), a
- * text-size stepper, and switches for the boolean prefs. Controls use the row
+ * carry a control: a password entry for the key, a folder button, segmented
+ * pickers (theme, language, permission mode, pet size), a text-size stepper,
+ * and switches for the boolean prefs. Controls use the row
  * material and the same hairlines; the accent is a border/ink/fill tint, never
  * a filled text surface.
  *
@@ -262,25 +262,6 @@
   outline-offset: 1px;
 }
 .control:disabled { opacity: 0.55; cursor: default; }
-select.control { cursor: pointer; padding-right: 22px; }
-select.control option {
-  color: var(--text);
-  background: var(--row-bg);
-}
-.select-wrap { position: relative; display: flex; min-width: 0; }
-.select-wrap::after {
-  content: "";
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  width: 4px;
-  height: 4px;
-  border-right: 1px solid var(--muted);
-  border-bottom: 1px solid var(--muted);
-  transform: translateY(-70%) rotate(45deg);
-  pointer-events: none;
-}
-
 .key-status { padding-top: 0; }
 .key-entry {
   display: flex;

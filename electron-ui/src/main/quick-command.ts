@@ -1,7 +1,12 @@
 /**
  * quick-command — the HUD bar behind the pet's ASK petal and the global
- * shortcut. One line in, one real Codex turn out; the answer arrives as a pet
- * notice, so AIPA never has to open or steal focus for a quick question.
+ * shortcut. One line in, one real Codex turn out.
+ *
+ * The input popup is deliberately short-lived: an accepted ask destroys it at
+ * once, the pet itself animates the wait (the internal turn skips the normal
+ * pet wiring, so this module drives it), and the finished answer opens in the
+ * same result card the bar used to turn into. If the user has meanwhile opened
+ * another quick-ask bar, that live window takes the answer instead.
  *
  * The window is created on demand and destroyed on close, like the radial pet
  * menu: a hidden BrowserWindow would keep a GPU surface alive for every ask and
@@ -14,7 +19,7 @@
  * and an elicitation with no listener is declined by the bridge instead of
  * parking the turn for ten minutes on a card no window can resolve. It is
  * persisted (`ephemeral:false`) so the reply's session id is a real
- * conversation the notice can open.
+ * conversation the result card's notice row can open.
  *
  * By default the ask continues the conversation the user has open in AIPA: the
  * target is resolved once, when the bar opens, from `active-session.ts` (the
@@ -30,8 +35,8 @@ import { getPref } from './config/config-manager'
 import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
 import { dispatchEngineTurn } from './engines/dispatch'
 import { abortCliTurn } from './ipc/register/cli/register-cli-handlers'
-import { openClawdSessionRoute, showClawdNotice } from './clawd-integration'
-import { recordClawdNotice } from './clawd-notifications'
+import { markClawdNoticesRead, recordClawdNotice } from './clawd-notifications'
+import { notifyClawdState } from './clawd-bridge'
 import { resolveQuickCommandTarget, type QuickCommandTarget } from './active-session'
 import type { BridgeSink } from './ipc/register/types'
 import type { IpcMainEvent, Rectangle } from 'electron'
@@ -139,6 +144,13 @@ export interface QuickCommandContext {
 interface PendingStart {
   cancelled: boolean
   bridgeId: string | null
+  /**
+   * The id the pet is animating this turn under. It starts as a synthetic
+   * per-attempt id (the bridge id is not known until dispatch resolves) and is
+   * replaced by the real bridge id once it is. Kept per attempt so two quick
+   * turns in flight never idle each other's animation.
+   */
+  petId: string
   /** Thread this turn was asked to continue; a last-resort notice target. */
   targetId: string | null
   /** Per Codex item id; the last item with text is the final answer. */
@@ -204,12 +216,31 @@ function readHistoryLabels(lang: string): { historyLabel: string; historyHint: s
 
 export default function initQuickCommand(ctx: QuickCommandContext) {
   let barWin: BrowserWindow | null = null
+  /** Whether the bar page has reported its first paint payload is on its way. */
+  let barLoaded = false
+  /**
+   * A finished result that arrived while the bar was still loading. It rides
+   * the first `quick-command-show` payload instead of being sent into a page
+   * that has not subscribed yet (and would drop it).
+   */
+  let queuedResult: Record<string, unknown> | null = null
+  /** The same, for a refused start whose fresh bar has not loaded yet. */
+  let queuedError: { message: string; kind: 'error' | 'empty' | 'busy' } | null = null
   let previousFocus: BrowserWindow | null = null
   let revealTimer: NodeJS.Timeout | null = null
   let blurArmedAt = 0
+  /**
+   * The start owned by an open bar. A close of that window cancels it; once
+   * the ask is accepted the bar is dismissed and this is cleared, so a later
+   * window's close can never abort a turn that is already running.
+   */
   let starting: PendingStart | null = null
-  /** Turns whose bar has closed but whose result has not arrived yet. */
-  const running = new Map<string, PendingStart>()
+  /**
+   * Every quick turn from accepted submit until it finishes, including turns
+   * whose bar has already gone. `busyNow` and `cleanup` read this set, so an
+   * in-flight turn keeps blocking CONTINUE even while its input popup is gone.
+   */
+  const starts = new Set<PendingStart>()
   /**
    * The conversation this bar offered when it opened, or null for NEW. Held
    * here (not trusted from the page) so a submitted target always belongs to
@@ -314,10 +345,33 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
    * The app's pet activity strip only follows user-facing bridges; a quick
    * command runs as an internal bridge on purpose (no renderer stream, no
    * approval surface), so its own turn would otherwise be invisible here and
-   * a second ask would start alongside it. `running` closes that gap.
+   * a second ask would start alongside it. `starts` closes that gap.
    */
   function busyNow(): boolean {
-    return ctx.isBusy() === true || running.size > 0
+    return ctx.isBusy() === true || starts.size > 0
+  }
+
+  /**
+   * Drive the pet's animation for a quick turn. Quick asks run as internal
+   * bridges, which the normal pet wiring deliberately skips, so this module
+   * owns the two states the user should see: thinking while the turn runs and
+   * idle once its result has been handled. A missing pet is not an error.
+   */
+  function petState(state: 'thinking' | 'idle', id: string): void {
+    try {
+      notifyClawdState(state, id)
+    } catch {
+      // Clawd may be absent, hidden or gone; the turn must not care.
+    }
+  }
+
+  function idlePet(attempt: PendingStart): void {
+    petState('idle', attempt.petId)
+    // A turn may have handed the animation from its synthetic id to the real
+    // bridge id; retiring both is idempotent and cannot strand a thinking pet.
+    if (attempt.bridgeId && attempt.bridgeId !== attempt.petId) {
+      petState('idle', attempt.bridgeId)
+    }
   }
 
   function sendToBar(channel: string, data: Record<string, unknown>): void {
@@ -391,8 +445,15 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     // Applied before the first show: on Windows a transparent, focusable window
     // otherwise gets a taskbar button for the fraction of a second it is up.
     if (typeof ctx.hideFromTaskbar === 'function') ctx.hideFromTaskbar(barWin)
-    barWin.show()
-    barWin.focus()
+    // A result card that appears while the user is elsewhere is an answer, not
+    // an interruption: it shows without taking the keyboard. The input bar is
+    // the opposite — typing is its whole point — so it takes focus.
+    if (resultSession) {
+      barWin.showInactive()
+    } else {
+      barWin.show()
+      barWin.focus()
+    }
     blurArmedAt = Date.now() + BLUR_ARM_MS
     if (isWin) barWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL)
     if (typeof ctx.reapplyMacVisibility === 'function') ctx.reapplyMacVisibility()
@@ -402,22 +463,35 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
    * Destroy the bar. `restoreFocus` is what keeps dismissing the HUD from
    * handing the keyboard to AIPA: the window that owned focus when the bar
    * opened gets it back, and only when there was none does the pet take it.
+   *
+   * `keepTurn` is the accepted-submit path: the window goes away the moment
+   * the ask is in, but the attempt it just started must keep running. The
+   * normal close (Esc, click-away, a reveal that never landed) still cancels a
+   * start that never got the chance to run.
    */
-  function close(restoreFocus = true): void {
+  function close(restoreFocus = true, keepTurn = false): void {
     clearRevealTimer()
     blurArmedAt = 0
     // The per-ask choice dies with the bar.
     target = null
     resultSession = false
     barHeight = HEIGHT
+    barLoaded = false
+    queuedResult = null
+    queuedError = null
     const win = barWin
     barWin = null
     // A start still in flight is cancelled with the bar. The turn may already
     // have been created by the time the send resolves, so the caller aborts it
-    // once the bridge id is known (see handleSubmit).
+    // once the bridge id is known (see handleSubmit). `keepTurn` detaches the
+    // attempt instead: the window is gone but the turn was accepted.
     if (starting) {
-      starting.cancelled = true
+      const attempt = starting
       starting = null
+      if (!keepTurn) {
+        attempt.cancelled = true
+        starts.delete(attempt)
+      }
     }
     if (win && !win.isDestroyed()) {
       try { win.destroy() } catch (err) {
@@ -435,36 +509,35 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     }
   }
 
+  /** Extra state the page starts with beyond the ordinary input bar. */
+  interface BarPageState {
+    /** Restored prompt for a refused start. */
+    prompt?: string
+    /** Inline error that belongs to that prompt. */
+    error?: { message: string; kind: 'error' | 'empty' | 'busy' }
+    /** A finished card this window is opening straight into. */
+    result?: Record<string, unknown>
+  }
+
   /**
-   * Open the bar. Already open means "bring it back", not "close it": the
-   * shortcut is a way to ask, not a toggle that can silently swallow a
-   * half-typed question.
+   * Create and wire one bar window. The page receives a single `show` payload
+   * on load; `page.result` paints the finished card without ever showing the
+   * input state, which is what the answer popup needs.
    */
-  function open(): boolean {
-    if (barWin && !barWin.isDestroyed()) {
-      if (!barWin.isVisible()) {
-        reveal()
-      } else {
-        barWin.focus()
-      }
-      sendToBar('quick-command-focus', {})
-      return true
-    }
+  function createBarWindow(
+    page: BarPageState,
+    targetForBar: QuickCommandTarget | null,
+    historyForBar: HistoryEntry[],
+  ): boolean {
     if (!ctx.win || ctx.win.isDestroyed()) return false
-    barHeight = HEIGHT
-    history = loadHistory()
-    const bounds = computeBounds(HEIGHT)
+    // A result window opens already in the result band, so the card never
+    // flashes at the input bar's height before its own measurement lands.
+    const initialHeight = page.result ? RESULT_MIN_HEIGHT : HEIGHT
+    barHeight = initialHeight
+    barLoaded = false
+    resultSession = !!page.result
+    const bounds = computeBounds(initialHeight)
     if (!bounds) return false
-    // Resolve once, before the window exists: the chip and whatever the submit
-    // resolves to must describe the same conversation even if the renderer
-    // reports a switch while the bar is up. A lookup failure degrades to NEW,
-    // never to a guess.
-    try {
-      target = resolveQuickCommandTarget()
-    } catch (err) {
-      target = null
-      console.warn('Clawd: quick command target lookup failed:', cleanErrorText(err))
-    }
     let labels: QuickCommandShowLabels
     try {
       labels = { ...ctx.getLabels(), ...readHistoryLabels(ctx.getLang()) }
@@ -521,6 +594,9 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     barWin.on('closed', () => {
       clearRevealTimer()
       barWin = null
+      barLoaded = false
+      queuedResult = null
+      queuedError = null
       previousFocus = null
       target = null
       resultSession = false
@@ -529,6 +605,14 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
 
     barWin.webContents.once('did-finish-load', () => {
       if (!barWin || barWin.isDestroyed()) return
+      // A result that landed while the page was loading takes precedence over
+      // the state this window was created with; it is the freshest answer.
+      const result = queuedResult ?? page.result
+      const error = queuedError ?? page.error
+      queuedResult = null
+      queuedError = null
+      if (result) resultSession = true
+      const busy = busyNow()
       sendToBar('quick-command-show', {
         lang: ctx.getLang(),
         // The same two-value mode the pet ring and its surfaces resolve, so
@@ -541,7 +625,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         // Continuations are refused at submit time instead.
         busy: false,
         // Newest first, all of them: the page shows five and recalls the rest.
-        history: history.map(entry => ({ text: entry.text, at: entry.at })),
+        history: historyForBar.map(entry => ({ text: entry.text, at: entry.at })),
         // One word for the decision, one human name for what it will touch.
         // The page never sends an id back; it only says which half of the chip
         // the user chose, and main resolves that against this captured target.
@@ -550,11 +634,15 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           // live turn, so it would answer the wrong conversation. Offer NEW
           // instead, which is an independent thread and works while another
           // turn runs.
-          canContinue: !!target && !busyNow(),
-          mode: target && !busyNow() ? 'continue' : 'new',
-          label: target ? (target.label || target.id.slice(0, 8)) : '',
+          canContinue: !!targetForBar && !busy,
+          mode: targetForBar && !busy ? 'continue' : 'new',
+          label: targetForBar ? (targetForBar.label || targetForBar.id.slice(0, 8)) : '',
         },
+        ...(page.prompt ? { prompt: page.prompt } : {}),
+        ...(error ? { error } : {}),
+        ...(result ? { result } : {}),
       })
+      barLoaded = true
     })
     barWin.webContents.on('did-fail-load', (_event, _code, _desc, _url, isMainFrame) => {
       if (isMainFrame === false) return
@@ -571,6 +659,76 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     return true
   }
 
+  /** Resolve the conversation this bar offers, once, before it exists. */
+  function resolveTarget(): QuickCommandTarget | null {
+    try {
+      return resolveQuickCommandTarget()
+    } catch (err) {
+      console.warn('Clawd: quick command target lookup failed:', cleanErrorText(err))
+      return null
+    }
+  }
+
+  /**
+   * Open the bar. Already open means "bring it back", not "close it": the
+   * shortcut is a way to ask, not a toggle that can silently swallow a
+   * half-typed question.
+   */
+  function open(): boolean {
+    if (barWin && !barWin.isDestroyed()) {
+      // A result card is a reading surface, not an ask surface. Asking again
+      // replaces it with a fresh input bar rather than focusing the answer.
+      if (resultSession) {
+        close(false)
+      } else {
+        if (!barWin.isVisible()) {
+          reveal()
+        } else {
+          barWin.focus()
+        }
+        sendToBar('quick-command-focus', {})
+        return true
+      }
+    }
+    if (!ctx.win || ctx.win.isDestroyed()) return false
+    history = loadHistory()
+    target = resolveTarget()
+    return createBarWindow({}, target, history)
+  }
+
+  /**
+   * Open a fresh window straight into the finished result card. Used when a
+   * quick turn finishes after its input bar has already been dismissed; the
+   * answer must still appear in the pet's own card even though no window was
+   * kept around for it.
+   */
+  function openResultWindow(result: Record<string, unknown>): boolean {
+    queuedResult = null
+    return createBarWindow({ result }, null, [])
+  }
+
+  /**
+   * Put a refused start back in front of the user: a fresh input bar with the
+   * prompt intact and the reason inline, which is what they saw when the bar
+   * was the one that refused. A bar the user has opened in the meantime is
+   * preferred over spawning another.
+   */
+  function reopenInput(prompt: string, message: string): void {
+    if (barWin && !barWin.isDestroyed()) {
+      if (barLoaded) showBarError(message, 'error')
+      else queuedError = { message, kind: 'error' }
+      return
+    }
+    if (!ctx.win || ctx.win.isDestroyed()) return
+    history = loadHistory()
+    target = resolveTarget()
+    createBarWindow(
+      { prompt, error: { message, kind: 'error' } },
+      target,
+      history,
+    )
+  }
+
   function isSender(event: IpcMainEvent): boolean {
     if (!barWin || barWin.isDestroyed()) return false
     return BrowserWindow.fromWebContents(event.sender) === barWin
@@ -581,53 +739,17 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
   }
 
   /**
-   * Enter the result phase: the window is already showing a turn in flight, so
-   * this only flips main's own bookkeeping. The page measures its plate and
-   * calls `quick-command-resize`; main clamps that to the result band.
+   * Write the answer into the pet's notice history and return the row. The
+   * card outlives its window: without the row, closing the card would be the
+   * only trace of the answer. The caller marks it read once the card is
+   * actually on its way to the user.
    */
-  function beginResult(): void {
-    if (resultSession) return
-    resultSession = true
-    barHeight = HEIGHT
-    sendToBar('quick-command-result', { state: 'running' })
-  }
-
-  /**
-   * Hand a result-phase bar back as an input bar. Used only for a refused
-   * start (nothing ran), so the prompt and its inline error return together.
-   * A *failed* turn keeps the card; only a turn that never started goes back.
-   */
-  function cancelResult(): void {
-    if (!resultSession) return
-    resultSession = false
-    barHeight = HEIGHT
-    // Put the window back to the input bar's height too. The page re-measures
-    // from 152 when the user types (suggestions ask for their own extra), so
-    // leaving the result height here would strand an empty slab of glass.
-    const bounds = computeBounds(HEIGHT)
-    if (bounds && barWin && !barWin.isDestroyed()) {
-      try { barWin.setBounds(bounds) } catch { /* window is going away */ }
-    }
-    sendToBar('quick-command-result', { state: 'cancel' })
-  }
-
-  /**
-   * Paint a finished turn into the bar. The card is the pet's own instrument
-   * and stays on screen until the user dismisses it — a quick answer is not a
-   * toast that fades before the user finishes reading it. Clicking its title
-   * opens the conversation in the pet's chat surface; the row is still written
-   * to the notice log so it remains reachable after the card is closed.
-   */
-  function showResultCard(payload: Record<string, unknown>): void {
-    beginResult()
-    sendToBar('quick-command-result', { state: 'done', ...payload })
-    // The card outlives the bar. Without recording the row, closing the card
-    // would be the only trace of the answer.
+  function recordResultNotice(payload: Record<string, unknown>): { id: string } | null {
     try {
       const labels = ctx.getLabels()
       const message = typeof payload.message === 'string' ? payload.message : ''
       const mode = payload.mode === 'error' ? 'error' : 'done'
-      recordClawdNotice({
+      return recordClawdNotice({
         kind: mode === 'error' ? 'error' : 'quest',
         title: mode === 'error' ? labels.errorTitle : labels.replyTitle,
         message,
@@ -642,6 +764,51 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       })
     } catch (err) {
       console.warn('Clawd: quick command result record failed:', cleanErrorText(err))
+      return null
+    }
+  }
+
+  /**
+   * Paint a finished turn as the pet's result card. The card is the pet's own
+   * instrument and stays on screen until the user dismisses it — a quick answer
+   * is not a toast that fades before the user finishes reading it.
+   *
+   * The surface is chosen here, not by the caller: a bar (either the live input
+   * the user reopened, or one still loading) is preferred, and only when no
+   * window exists is a result-only window created on demand. The notice row is
+   * marked read immediately because the user is looking at the card that
+   * carries the same answer; the row itself stays in the notice centre.
+   */
+  function showResultCard(payload: Record<string, unknown>): void {
+    if (!resultSession) {
+      resultSession = true
+      barHeight = HEIGHT
+    }
+    const done = { state: 'done', ...payload }
+    let shown: boolean
+    if (barWin && !barWin.isDestroyed()) {
+      if (barLoaded) {
+        sendToBar('quick-command-result', done)
+      } else {
+        // The page has not subscribed yet; ride the first show payload so the
+        // answer is not dropped into a renderer that cannot receive it.
+        queuedResult = done
+      }
+      shown = true
+    } else {
+      shown = openResultWindow(done)
+    }
+
+    const record = recordResultNotice(payload)
+    // Only a card the user actually received counts as seen. A failed window
+    // leaves the row unread, which is the one way the notice centre can still
+    // surface an answer that never got a surface.
+    if (record && shown) {
+      try {
+        markClawdNoticesRead([record.id])
+      } catch (err) {
+        console.warn('Clawd: quick command result mark-read failed:', cleanErrorText(err))
+      }
     }
   }
 
@@ -660,13 +827,18 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         if (!text) return
         attempt.texts.set(itemId, (attempt.texts.get(itemId) || '') + text)
         attempt.lastTextItem = itemId
-        // The card is already on screen; stream the growing answer into it so
-        // the user watches the reply arrive instead of a static spinner.
-        sendToBar('quick-command-result', {
-          state: 'streaming',
-          itemId,
-          text: attempt.texts.get(itemId) || '',
-        })
+        // Partial text only goes to a window that is already a result card
+        // (the live bar the user reopened, or a result window). During the
+        // ordinary quick ask there is no window at all: the text accumulates
+        // here and the finished answer opens the card when `finishTurn` runs.
+        // A fresh input bar must never be hijacked mid-typing by a stream.
+        if (resultSession && barWin && !barWin.isDestroyed() && barLoaded) {
+          sendToBar('quick-command-result', {
+            state: 'streaming',
+            itemId,
+            text: attempt.texts.get(itemId) || '',
+          })
+        }
         return
       }
       if (channel === 'cli:toolUse') {
@@ -688,6 +860,14 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       }
       if (channel === 'cli:result') {
         finishTurn(attempt, data)
+        return
+      }
+      if (channel === 'cli:processExit') {
+        // The engine adapter always emits `result` first; an exit without one
+        // means the turn died before it could answer. Finalize it as a failed
+        // turn so the pet stops thinking and the card says what happened,
+        // instead of an attempt silently dropping out of `starts`.
+        if (!attempt.done) finishTurn(attempt, { subtype: 'error' })
       }
     }
   }
@@ -703,16 +883,6 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       if (value.length > best.length) best = value
     }
     return best
-  }
-
-  function focusSession(sessionId: string): void {
-    // The reply card's conversation opens in the pet's chat surface. The id is
-    // validated again inside the route; this early return just keeps a bad id
-    // from being logged as a surface failure.
-    if (!isValidSessionId(sessionId)) return
-    if (!openClawdSessionRoute(sessionId)) {
-      console.warn('Clawd: quick command reply click found no pet chat surface')
-    }
   }
 
   /**
@@ -732,7 +902,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
   function finishTurn(attempt: PendingStart, data: Record<string, unknown>): void {
     if (attempt.done) return
     attempt.done = true
-    if (attempt.bridgeId) running.delete(attempt.bridgeId)
+    starts.delete(attempt)
     reapBridge(attempt.bridgeId)
     const labels = ctx.getLabels()
     // The engine's reported thread wins; a resumed turn's requested id is the
@@ -742,10 +912,9 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     const sessionId = typeof sessionRaw === 'string' && isValidSessionId(sessionRaw) ? sessionRaw : ''
     const subtype = typeof data.subtype === 'string' ? data.subtype : 'unknown'
 
-    // The card is the product surface now. Only when the bar is gone (the user
-    // dismissed it mid-turn, or a new ask replaced it) does the answer fall
-    // back to the pet notice, so no answer is ever lost.
-    const barAlive = !!(barWin && !barWin.isDestroyed())
+    // The turn is over, whatever it produced: the pet must not keep claiming
+    // it is thinking. The result card (or its absence) is what comes next.
+    idlePet(attempt)
 
     if (subtype === 'success') {
       const text = replyText(attempt)
@@ -763,37 +932,18 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       // card states it in its details line so the reply is never attributed to
       // a model that did not run; it is still an answer, not an error.
       const note = attempt.modelFallback ? { note: attempt.modelFallback } : {}
-      if (barAlive) {
-        showResultCard({
-          mode: 'answer',
-          title: labels.replyTitle,
-          pill: labels.replyPill,
-          message,
-          meta,
-          ...note,
-          ...(sessionId ? { sessionId } : {}),
-        })
-        return
-      }
-      showClawdNotice(
-        {
-          kind: 'quest',
-          title: labels.replyTitle,
-          message,
-          pill: labels.replyPill,
-          mode: 'done',
-          lang: ctx.getLang(),
-          clickAction: 'open',
-          typed: true,
-          ...(sessionId ? { sessionId } : {}),
-          ...(meta.length ? { meta } : {}),
-          ...(attempt.modelFallback ? { detail: attempt.modelFallback } : {}),
-        },
-        8000,
-        action => {
-          if (action && sessionId) focusSession(sessionId)
-        },
-      )
+      // The card is the product surface. showResultCard reuses a live bar when
+      // the user has one open and otherwise creates a result-only window; the
+      // answer is never demoted to a transient bubble.
+      showResultCard({
+        mode: 'answer',
+        title: labels.replyTitle,
+        pill: labels.replyPill,
+        message,
+        meta,
+        ...note,
+        ...(sessionId ? { sessionId } : {}),
+      })
       return
     }
 
@@ -804,35 +954,14 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           : '')
         || labels.turnFailed
       const message = trimReply(raw) || labels.turnFailed
-      if (barAlive) {
-        showResultCard({
-          mode: 'error',
-          title: labels.errorTitle,
-          pill: labels.errorPill,
-          message,
-          ...(attempt.modelFallback ? { note: attempt.modelFallback } : {}),
-          ...(sessionId ? { sessionId } : {}),
-        })
-        return
-      }
-      showClawdNotice(
-        {
-          kind: 'error',
-          title: labels.errorTitle,
-          message,
-          pill: labels.errorPill,
-          mode: 'error',
-          lang: ctx.getLang(),
-          clickAction: 'open',
-          typed: true,
-          ...(sessionId ? { sessionId } : {}),
-          ...(attempt.modelFallback ? { detail: attempt.modelFallback } : {}),
-        },
-        9000,
-        action => {
-          if (action && sessionId) focusSession(sessionId)
-        },
-      )
+      showResultCard({
+        mode: 'error',
+        title: labels.errorTitle,
+        pill: labels.errorPill,
+        message,
+        ...(attempt.modelFallback ? { note: attempt.modelFallback } : {}),
+        ...(sessionId ? { sessionId } : {}),
+      })
       return
     }
     // interrupted is the user stopping; unknown is not a statement of failure.
@@ -850,7 +979,6 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
    * thread id captured at open, NEW supplies none. The page never names an id.
    */
   async function handleSubmit(raw: unknown): Promise<void> {
-    if (starting) return
     const payload = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
     const prompt = typeof raw === 'string'
       ? raw.trim()
@@ -893,6 +1021,9 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     const attempt: PendingStart = {
       cancelled: false,
       bridgeId: null,
+      // The bridge id is only known after dispatch resolves; until then the
+      // pet animates this turn under a private, stable per-attempt id.
+      petId: `quick-command-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       targetId: continueId,
       texts: new Map(),
       lastTextItem: '',
@@ -901,12 +1032,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       modelFallback: '',
       done: false,
     }
+    starts.add(attempt)
     starting = attempt
-    sendToBar('quick-command-pending', { label: ctx.getLabels().starting })
-    // From here the bar is a card: the input is replaced by the thinking state
-    // and the answer streams into the same plate. The window keeps its anchor
-    // and is only resized by the page's own measurement.
-    beginResult()
+    // The ask is accepted. The input popup has done its job and must vanish
+    // now — not flip to a thinking card. `keepTurn` destroys the window while
+    // leaving this attempt running; focus goes back to whatever owned it.
+    close(true, true)
+    petState('thinking', attempt.petId)
 
     let result: { success: boolean; sessionId?: string; error?: string; code?: string }
     try {
@@ -934,8 +1066,11 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     if (starting === attempt) starting = null
 
     if (attempt.cancelled) {
-      // Esc / click-away landed while the app-server was starting. If the turn
-      // did start, stop it: nothing the user cancelled may keep running.
+      // Cleanup (app quit) or an explicit abort landed while the app-server
+      // was starting. If the turn did start, stop it: nothing that was
+      // cancelled may keep running.
+      starts.delete(attempt)
+      idlePet(attempt)
       if (result.success && result.sessionId) {
         try { abortCliTurn(result.sessionId) } catch { /* bridge already gone */ }
       }
@@ -943,6 +1078,12 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     }
 
     if (!result.success) {
+      if (attempt.done) {
+        // The turn had already failed and its card was shown (the bridge's
+        // exit finalized it). Reopening an input bar on top would stack a
+        // second surface for one failure.
+        return
+      }
       // Lead with what happened in the user's own language; the engine's
       // message ("not signed in", "Process exited with code 1") is detail, not
       // the whole sentence.
@@ -956,12 +1097,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         ? ctx.getLabels().continueFailed
         : ctx.getLabels().failed
       const message = detail ? `${lead}: ${detail}` : lead
-      // Nothing ran, so this is a refused start, not a failed answer: hand the
-      // bar back as an input with the prompt intact and the reason inline. The
-      // error *card* is for a turn that started and then failed; a refusal must
-      // leave the user able to correct the question and press Enter again.
-      cancelResult()
-      showBarError(message, 'error')
+      // Nothing ran, so this is a refused start, not a failed answer. The input
+      // popup is already gone; bring it back with the prompt and the reason so
+      // the user can correct the question and press Enter again. The error
+      // *card* is for a turn that started and then failed.
+      starts.delete(attempt)
+      idlePet(attempt)
+      reopenInput(prompt, message)
       return
     }
 
@@ -971,15 +1113,21 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     rememberPrompt(prompt)
 
     if (attempt.done) {
-      // finishTurn ran before this promise resolved, so the bridge was never
-      // registered in `running`; reap it here instead.
+      // finishTurn ran before this promise resolved, so the bridge was reaped
+      // there without an id; reap it here instead.
       reapBridge(result.sessionId || null)
     }
 
     attempt.bridgeId = result.sessionId || null
-    if (attempt.bridgeId && !attempt.done) running.set(attempt.bridgeId, attempt)
-    // Accepted. The bar stays as the result card until the user dismisses it;
-    // the turn finishes into the same plate (finishTurn) rather than a toast.
+    if (attempt.bridgeId && attempt.bridgeId !== attempt.petId) {
+      // The real bridge id is known now: animate under it and retire the
+      // synthetic id so the pet cannot be left thinking after this turn.
+      if (!attempt.done) petState('thinking', attempt.bridgeId)
+      petState('idle', attempt.petId)
+      attempt.petId = attempt.bridgeId
+    }
+    // The turn finishes into the result card (finishTurn); the input bar is
+    // already gone and nothing here reopens it.
   }
 
   const handleReady = (event: IpcMainEvent) => {
@@ -1045,13 +1193,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     ipcMain.removeListener('quick-command-resize', handleResize)
     // A quick turn still running at quit has no bar to report to; abort it so
     // the app-server process does not outlive the app.
-    for (const attempt of running.values()) {
+    for (const attempt of starts) {
       attempt.cancelled = true
       if (attempt.bridgeId) {
         try { abortCliTurn(attempt.bridgeId) } catch { /* already gone */ }
       }
     }
-    running.clear()
+    starts.clear()
   }
 
   return {
