@@ -227,9 +227,7 @@ const BLUR_ARM_MS = 250
 const UNDO_WINDOW_MS = 8000
 
 const isMac = process.platform === 'darwin'
-const isWin = process.platform === 'win32'
 const isLinux = process.platform === 'linux'
-const WIN_TOPMOST_LEVEL = 'pop-up-menu'
 const LINUX_WINDOW_TYPE = 'toolbar'
 
 /**
@@ -858,9 +856,8 @@ function reveal(): void {
     return
   }
   blurArmedAt = Date.now() + BLUR_ARM_MS
-  if (isWin) {
-    try { briefWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL) } catch { /* not fatal */ }
-  }
+  // No setAlwaysOnTop: the brief is a page. show()+focus() already put it in
+  // front; it must not stay pinned over an application the user switches to.
 }
 
 /**
@@ -924,7 +921,9 @@ function createWindow(anchor: ClawdTaskBriefAnchor | null): boolean {
       show: false,
       frame: false,
       transparent: true,
-      alwaysOnTop: !isMac,
+      // The morning/task brief is a page, not part of the pet. Normal band, so
+      // another application can cover it after a switch.
+      alwaysOnTop: false,
       resizable: false,
       movable: false,
       minimizable: false,
@@ -951,9 +950,7 @@ function createWindow(anchor: ClawdTaskBriefAnchor | null): boolean {
 
   briefWin = win
   try { win.setMenuBarVisibility(false) } catch { /* mac panels have no menu bar */ }
-  if (isWin) {
-    try { win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL) } catch { /* not fatal */ }
-  }
+  // No topmost re-assert at creation: a page must not be glued above other apps.
   if (isLinux) {
     try { win.setSkipTaskbar(true) } catch { /* not fatal */ }
   }

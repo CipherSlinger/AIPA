@@ -331,9 +331,12 @@
   padding: 0;
   border-radius: 50%;
   border: 0;
-  /* SAO's own controls are solid discs, not outlined rings: ok.png and
-     cancel.png are 40x40 solid fills (blue / red) with a white mark. */
-  background: #2f86d8;
+  /* The discs are SAO's own 40x40 art, copied verbatim from the installed
+     theme (`Images/icon/ok.png` / `cancel.png` and their -hovered twins) and
+     shipped under `assets/sao-dialog/`. They are used as images rather than
+     redrawn in CSS: the real OK mark is a white ring, not a tick, and the
+     anti-aliased edge of the original cannot be reproduced by borders. */
+  background: url("../assets/sao-dialog/ok.png") center / 100% 100% no-repeat;
   color: #fff;
   font: inherit;
   font-size: 0;
@@ -344,12 +347,14 @@
     filter var(--sao-motion-local, 180ms cubic-bezier(0.165, 0.84, 0.44, 1)),
     box-shadow var(--sao-motion-local, 180ms cubic-bezier(0.165, 0.84, 0.44, 1));
 }
-.sao-circle:active { transform: scale(0.96); filter: brightness(0.94); }
+.sao-circle:active { transform: scale(0.96); }
 .sao-circle:hover,
 .sao-circle:focus-visible {
   transform: scale(1.06);
-  filter: brightness(1.12);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #f3af12) 22%, transparent);
+  /* SAO ships a hovered twin of each disc; use it rather than faking a glow
+     with a filter, so the highlight is the theme's own. */
+  background-image: url("../assets/sao-dialog/ok-hovered.png");
 }
 .sao-circle:focus-visible {
   outline: 2px solid var(--sao-disc-focus);
@@ -364,11 +369,12 @@
   box-shadow: none;
 }
 .sao-circle--cancel {
-  background: #d13d4f;
+  background-image: url("../assets/sao-dialog/cancel.png");
 }
 .sao-circle--cancel:hover,
 .sao-circle--cancel:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--sao-disc-cancel-focus) 22%, transparent);
+  background-image: url("../assets/sao-dialog/cancel-hovered.png");
 }
 .sao-circle--cancel:focus-visible { outline-color: var(--sao-disc-cancel-focus); }
 
@@ -376,53 +382,17 @@
    The focus ring is the panel's own ink, which the light skin deepens, so it
    stays visible on white glass without a second set of selectors here. */
 
-/* Marks are drawn with pseudo-elements centred by `inset: 0; margin: auto`.
-   Margin-auto is geometry, not an eyeballed left/top pair, so a 35px circle
-   cannot drift when the plate scales. SAO's own OK is a ring rather than a
-   tick; a tick/cross reads clearer at 35px and matches its stroke weight.
-   The properties below are `!important` so a panel's generic
-   `button::before/::after` reset (`*, *::before, *::after { content: none }`)
-   cannot erase the glyph. */
-.sao-circle::before,
-.sao-circle::after {
-  content: "" !important;
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  background: #fff;
-  border-radius: 1px;
-  pointer-events: none;
-}
-.sao-circle--ok::before {
-  width: 7px;
-  height: 13px;
-  background: none !important;
-  border-right: 2.5px solid #fff;
-  border-bottom: 2.5px solid #fff;
-  transform: rotate(45deg) translate(1px, -1px);
-}
-.sao-circle--ok::after { content: none !important; }
-.sao-circle--cancel::before {
-  width: 17px;
-  height: 2.5px;
-  transform: rotate(45deg);
-}
-.sao-circle--cancel::after {
-  width: 17px;
-  height: 2.5px;
-  transform: rotate(-45deg);
-}
+/* No pseudo-element marks: the disc image already carries SAO's own white
+   ring (ok) and cross (cancel), including their anti-aliasing. A CSS-drawn
+   tick sat on top of the ring and read as a different control. */
 
-/* A compact 28px disc for inline editor rows: same colours and glyphs, small
-   enough to sit beside a field without changing the row's height. */
+/* A compact 28px disc for inline editor rows: the same art, scaled down, so
+   a row's buttons match the dialog pair exactly. */
 .sao-circle.is-compact {
   width: 28px;
   height: 28px;
   min-width: 28px;
 }
-.sao-circle.is-compact.sao-circle--ok::before { width: 5px; height: 9px; border-width: 2px; }
-.sao-circle.is-compact.sao-circle--cancel::before,
-.sao-circle.is-compact.sao-circle--cancel::after { width: 12px; height: 2px; }
 .sao-circle.is-compact:hover,
 .sao-circle.is-compact:focus-visible {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #f3af12) 24%, transparent);

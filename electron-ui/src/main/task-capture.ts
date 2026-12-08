@@ -61,9 +61,7 @@ const NOTICE_TTL_MS = 6000
 // Let the bar's focus hand-back settle before the notice window is first shown.
 const NOTICE_REVEAL_DELAY_MS = 120
 const isMac = process.platform === 'darwin'
-const isWin = process.platform === 'win32'
 const isLinux = process.platform === 'linux'
-const WIN_TOPMOST_LEVEL = 'pop-up-menu'
 const LINUX_WINDOW_TYPE = 'toolbar'
 
 /**
@@ -301,8 +299,6 @@ export interface TaskCaptureContext {
   getLang: () => string
   getLabels: () => TaskCaptureLabels
   getTheme: () => string
-  guardAlwaysOnTop?: (w: BrowserWindow) => void
-  reapplyMacVisibility?: () => void
   hideFromTaskbar?: (w: BrowserWindow) => void
 }
 
@@ -531,8 +527,8 @@ function createCapture(initialCtx: TaskCaptureContext): CaptureRuntime {
     barWin.show()
     barWin.focus()
     blurArmedAt = Date.now() + BLUR_ARM_MS
-    if (isWin) barWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL)
-    if (typeof ctx.reapplyMacVisibility === 'function') ctx.reapplyMacVisibility()
+    // A capture bar is a page-level instrument, not the pet: show()+focus()
+    // already puts it in front. It must not be re-topped over other apps.
   }
 
   /**
@@ -618,7 +614,9 @@ function createCapture(initialCtx: TaskCaptureContext): CaptureRuntime {
         show: false,
         frame: false,
         transparent: true,
-        alwaysOnTop: !isMac,
+        // A page-level capture bar, not part of the pet. Opens in front via
+        // show()+focus(), then behaves like a normal window behind other apps.
+        alwaysOnTop: false,
         resizable: false,
         movable: false,
         minimizable: false,
@@ -644,9 +642,9 @@ function createCapture(initialCtx: TaskCaptureContext): CaptureRuntime {
 
     baseHeight = barWin.getBounds().height
     barHeight = baseHeight
-    if (isWin) barWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL)
     if (isLinux) barWin.setSkipTaskbar(true)
-    if (typeof ctx.guardAlwaysOnTop === 'function') ctx.guardAlwaysOnTop(barWin)
+    // No guardAlwaysOnTop: re-topping on every loss would glue this page back
+    // over whatever application the user switched to.
 
     barWin.on('blur', () => {
       // Click-away dismisses the bar. There is no in-flight save to protect:

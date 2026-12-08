@@ -70,9 +70,7 @@ const REVEAL_TIMEOUT_MS = 900
 // window losing activation, not the user clicking away.
 const BLUR_ARM_MS = 250
 const isMac = process.platform === 'darwin'
-const isWin = process.platform === 'win32'
 const isLinux = process.platform === 'linux'
-const WIN_TOPMOST_LEVEL = 'pop-up-menu'
 const LINUX_WINDOW_TYPE = 'toolbar'
 
 export interface QuickCommandLabels {
@@ -136,8 +134,6 @@ export interface QuickCommandContext {
   /** The ring's resolved skin: `light` or `dark`, never an app theme id. */
   getMode: () => string
   isBusy: () => boolean
-  guardAlwaysOnTop?: (w: BrowserWindow) => void
-  reapplyMacVisibility?: () => void
   hideFromTaskbar?: (w: BrowserWindow) => void
 }
 
@@ -455,8 +451,9 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       barWin.focus()
     }
     blurArmedAt = Date.now() + BLUR_ARM_MS
-    if (isWin) barWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL)
-    if (typeof ctx.reapplyMacVisibility === 'function') ctx.reapplyMacVisibility()
+    // The bar/result card is a page-level instrument, not the pet: show/focus
+    // (input) or showInactive (result) already places it in front. It is
+    // deliberately not re-topped into the always-on-top band.
   }
 
   /**
@@ -552,7 +549,10 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         show: false,
         frame: false,
         transparent: true,
-        alwaysOnTop: !isMac,
+        // A page-level ask/result surface, not part of the pet. It opens in
+        // front (and the result card is meant to be read), but switching to
+        // another application must cover it instead of leaving it glued on top.
+        alwaysOnTop: false,
         resizable: false,
         movable: false,
         minimizable: false,
@@ -576,9 +576,9 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       return false
     }
 
-    if (isWin) barWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL)
     if (isLinux) barWin.setSkipTaskbar(true)
-    if (typeof ctx.guardAlwaysOnTop === 'function') ctx.guardAlwaysOnTop(barWin)
+    // No guardAlwaysOnTop: it would fight every legitimate loss of topmost and
+    // glue this page back over the application the user switched to.
 
     barWin.on('blur', () => {
       // Click-away dismisses an idle bar, but never a start the user already

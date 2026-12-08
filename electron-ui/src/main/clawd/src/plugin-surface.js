@@ -23,9 +23,7 @@ const { BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
 
 const isMac = process.platform === "darwin";
-const isWin = process.platform === "win32";
 const isLinux = process.platform === "linux";
-const WIN_TOPMOST_LEVEL = "pop-up-menu";
 const LINUX_WINDOW_TYPE = "toolbar";
 
 // The plate is the same instrument silhouette as the pet's surfaces; the
@@ -216,14 +214,16 @@ function initPluginSurface(ctx) {
     try {
       win.show();
       win.focus();
+      // A plugin PAGE opens in front (moveTop) but is not pinned topmost: like
+      // any page it must yield to the app the user switches to. Widgets are a
+      // different path and keep their floating band (see revealWidget).
       win.moveTop();
     } catch (err) {
       console.warn("Clawd: plugin surface could not reveal:", err && err.message);
       return;
     }
-    if (isWin) {
-      try { win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL); } catch { /* not fatal */ }
-    }
+    // Re-applies visibility to the PET and its bubbles only; the plugin page is
+    // not in that list, so this does not re-top it.
     if (typeof ctx.reapplyMacVisibility === "function") ctx.reapplyMacVisibility();
   }
 
@@ -542,8 +542,8 @@ function initPluginSurface(ctx) {
       try {
         existing.win.show();
         existing.win.focus();
+        // Raise within the normal band on re-open; never re-enter topmost.
         existing.win.moveTop();
-        if (isWin) existing.win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
       } catch (err) {
         console.warn("Clawd: plugin surface could not focus:", err && err.message);
       }
@@ -561,7 +561,10 @@ function initPluginSurface(ctx) {
         frame: false,
         transparent: true,
         backgroundColor: "#00000000",
-        alwaysOnTop: !isMac,
+        // A plugin PAGE is a page, not a pinned desktop widget. Keep it in the
+        // normal band so it goes behind another application on switch. The
+        // widget path above (openWidget) deliberately stays alwaysOnTop.
+        alwaysOnTop: false,
         resizable: true,
         minWidth: Math.min(MIN_WIDTH, bounds.width),
         minHeight: Math.min(MIN_HEIGHT, bounds.height),
@@ -590,13 +593,11 @@ function initPluginSurface(ctx) {
     const entry = { win: win, ready: false, revealTimer: null, overlay: false };
     windows.set(pluginId, entry);
 
-    if (isWin) {
-      try { win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL); } catch { /* not fatal */ }
-    }
     if (isLinux) {
       try { win.setSkipTaskbar(true); } catch { /* not fatal */ }
     }
-    if (typeof ctx.guardAlwaysOnTop === "function") ctx.guardAlwaysOnTop(win);
+    // No guardAlwaysOnTop for the page path: re-topping on every loss is the
+    // behaviour being removed. Pinned widgets keep their own topmost calls.
 
     win.webContents.once("did-finish-load", () => sendShow(entry, pluginId, plugin));
     win.webContents.on("did-fail-load", (_event, _code, _desc, _url, isMainFrame) => {

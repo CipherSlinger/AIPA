@@ -41,6 +41,7 @@ import {
 } from '../automation/dept-handbook-store'
 import { syncAutomationDeptBudgets } from '../automation/scheduler'
 import { registerOrgOrganiserRuntime } from '../org/org-organiser-runtime'
+import { backfillOrgPresets } from '../org/org-preset-backfill'
 import { purgeTrashedJobs } from '../trash/job-trash'
 import { purgeTrashedSessions } from '../trash/session-trash'
 import { purgeTrashedSkills } from '../trash/skill-trash'
@@ -631,6 +632,10 @@ export function runMainStartupTasks(): void {
     }],
     ['main-owned trash purges', () => purgeMainOwnedTrash(now)],
     ['onboarding flag', markOnboardingDoneWhenKeyExists],
+    // Before the handbook snapshot: that snapshot resolves each department's
+    // display name from `presetName`, so a tree restored here carries the
+    // right language into the handbook too.
+    ['org preset backfill', backfillOrgPresets],
     ['department handbook snapshot', syncHandbookFromOrgStore],
     ['org organiser runtime', registerOrgOrganiserRuntime],
   ]

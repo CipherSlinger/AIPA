@@ -247,9 +247,7 @@ const REVEAL_TIMEOUT_MS = 900
 const BLUR_ARM_MS = 250
 
 const isMac = process.platform === 'darwin'
-const isWin = process.platform === 'win32'
 const isLinux = process.platform === 'linux'
-const WIN_TOPMOST_LEVEL = 'pop-up-menu'
 const LINUX_WINDOW_TYPE = 'toolbar'
 
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -773,9 +771,8 @@ function reveal(): void {
     return
   }
   blurArmedAt = Date.now() + BLUR_ARM_MS
-  if (isWin) {
-    try { weekReviewWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL) } catch { /* not fatal */ }
-  }
+  // No setAlwaysOnTop: the review is a page. show()+focus() brings it forward
+  // at open; it must not remain pinned over the next application.
 }
 
 /**
@@ -843,7 +840,9 @@ function createWindow(anchor: ClawdWeekReviewAnchor | null): boolean {
       show: false,
       frame: false,
       transparent: true,
-      alwaysOnTop: !isMac,
+      // A review page, not part of the pet: normal band, so switching apps
+      // covers it instead of leaving it glued to the desktop's top.
+      alwaysOnTop: false,
       resizable: false,
       movable: false,
       minimizable: false,
@@ -870,9 +869,7 @@ function createWindow(anchor: ClawdWeekReviewAnchor | null): boolean {
 
   weekReviewWin = win
   try { win.setMenuBarVisibility(false) } catch { /* mac panels have no menu bar */ }
-  if (isWin) {
-    try { win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL) } catch { /* not fatal */ }
-  }
+  // No topmost re-assert at creation: a page must not be glued above other apps.
   if (isLinux) {
     try { win.setSkipTaskbar(true) } catch { /* not fatal */ }
   }

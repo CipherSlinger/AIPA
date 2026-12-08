@@ -538,6 +538,12 @@ function createTopmostRuntime(options = {}) {
     return true;
   }
 
+  // Pet-attached windows only: the render/hit pet windows, permission bubbles,
+  // the pet menu/chooser, the update/attention bubble, the session HUD and the
+  // quota ring. This handler re-tops on EVERY loss of topmost, so it must never
+  // be used for a page/panel window (surface, terminal, plugin page, notice
+  // log, task brief, quick command, capture) — those are normal windows and
+  // have to yield when the user switches to another application.
   function guardAlwaysOnTop(winToGuard) {
     if (!isWin || !winToGuard || typeof winToGuard.on !== "function") return;
     winToGuard.on("always-on-top-changed", (_event, isOnTop) => {

@@ -1012,8 +1012,9 @@ function reapplyMacVisibility() {
   apply(contextMenuOwner);
   apply(_petMenu && _petMenu.getWindow());
   apply(_petChooser && _petChooser.getWindow());
-  apply(_quickCommand && _quickCommand.getWindow());
-  apply(_taskCapture && _taskCapture.getWindow());
+  // Deliberately NOT the quick-command or task-capture windows: they are
+  // page-level instruments, not pet parts. Re-applying topmost here would
+  // glue them over another application on macOS after a Space/dock refresh.
 }
 
 // ── State machine ──
@@ -1184,6 +1185,10 @@ function scheduleHwndRecovery() {
   }, 1000);
 }
 
+// Keep a PET-ATTACHED window in the topmost band (the pet, its hit window, a
+// permission bubble, the pet menu/chooser, a bubble). Never call this for a
+// page/panel window — the handler re-tops on every loss, which is exactly the
+// "glued over other applications" behaviour pages must not have.
 function guardAlwaysOnTop(w) {
   if (!isWin) return;
   w.on("always-on-top-changed", (_, isOnTop) => {
@@ -1587,7 +1592,8 @@ const _petSurfaceCtx = {
   // plugin window or the built-in Notes page). The id is validated by the same
   // `openPetSurface` every other route uses; the caller is not closed first.
   openSurface: (id, directive) => openPetSurface(id, directive),
-  guardAlwaysOnTop,
+  // No guardAlwaysOnTop for surfaces: a surface is a page and must not be
+  // re-topped. reapplyMacVisibility only touches the pet and its bubbles.
   reapplyMacVisibility,
   hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
 };
@@ -1609,7 +1615,8 @@ const _pluginSurfaceCtx = {
   getHitRectScreen,
   getPayload: (directive) => getPetSurfacePayload(directive),
   onAction: (actionId) => handlePetMenuAction(actionId),
-  guardAlwaysOnTop,
+  // A plugin page is not guarded: see the pet-surface context above. The
+  // pinned-widget path keeps its own topmost calls inside the module.
   reapplyMacVisibility,
   hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
 };
@@ -1630,7 +1637,7 @@ const _terminalSurfaceCtx = {
   getNearestWorkArea,
   getHitRectScreen,
   getPayload: (directive) => getPetSurfacePayload(directive),
-  guardAlwaysOnTop,
+  // The terminal is a page, not a pet part: no topmost guard.
   reapplyMacVisibility,
   hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
 };
@@ -1759,8 +1766,8 @@ const _quickCommandCtx = {
     // page strings, like the rest of the quick-command copy; no i18n edit.
     ...quickCommandResultLabels(lang),
   }),
-  guardAlwaysOnTop,
-  reapplyMacVisibility,
+  // No guardAlwaysOnTop / reapplyMacVisibility: the bar is a page-level
+  // surface and must not be forced back into the topmost band.
   hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
 };
 
@@ -1863,8 +1870,7 @@ const _taskCaptureCtx = {
     repeatOtherWeek: t("taskCaptureRepeatOtherWeek"),
     repeatPresets: t("taskCaptureRepeatPresets"),
   }),
-  guardAlwaysOnTop,
-  reapplyMacVisibility,
+  // Same reason as the quick-command bar: a page-level surface, not a pet part.
   hideFromTaskbar: (w) => forceHideFromTaskbarWin(w),
 };
 
@@ -1967,6 +1973,12 @@ function wireSettingsSubscribers() {
       // Both marks' accessible names are written in the pet's language.
       if (needsYouBadgeCount > 0) sendNeedsYouBadge();
       if (noticeLampCount > 0) sendNoticeLamp();
+      // An open surface (Settings, Library, Skills, Organisation, …) read its
+      // language once when it mounted. Without this it stayed in the old
+      // language for the rest of its life while the ring relabelled around it.
+      try { getPetSurface().refreshEnvironment(); } catch (err) {
+        console.warn("Clawd: surface language refresh failed:", err && err.message);
+      }
     }
     if ("size" in changes) currentSize = changes.size;
     if ("showTray" in changes) {
@@ -3347,6 +3359,12 @@ module.exports = function createClawdIntegration(aipaContext) {
      */
     setAppTheme: (themeId) => {
       appTheme = typeof themeId === "string" ? themeId : "";
+      // Same reason as the language refresh above: an open surface resolved
+      // its dark/light mode on mount and would otherwise keep the old skin
+      // until it was closed and reopened.
+      try { getPetSurface().refreshEnvironment(); } catch (err) {
+        console.warn("Clawd: surface theme refresh failed:", err && err.message);
+      }
     },
     /**
      * Skin for the permission bubble ("sao" | "clawd"). Applies to the next

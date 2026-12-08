@@ -26,9 +26,7 @@ const { BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
 
 const isMac = process.platform === "darwin";
-const isWin = process.platform === "win32";
 const isLinux = process.platform === "linux";
-const WIN_TOPMOST_LEVEL = "pop-up-menu";
 const LINUX_WINDOW_TYPE = "toolbar";
 
 // A working terminal, not a 550px pet panel. The plate is still the same
@@ -165,14 +163,15 @@ module.exports = function initTerminalSurface(ctx) {
     try {
       target.show();
       target.focus();
+      // Normal-band window: moveTop is the whole "open in front" step. The
+      // terminal is a page, so it must not be pinned above other applications.
       target.moveTop();
     } catch (err) {
       console.warn("Clawd: terminal surface could not reveal:", err && err.message);
       return;
     }
-    if (isWin) {
-      try { target.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL); } catch { /* not fatal */ }
-    }
+    // Re-applies visibility to the PET and its bubbles only; the terminal is
+    // not in that list, so this does not re-top it.
     if (typeof ctx.reapplyMacVisibility === "function") ctx.reapplyMacVisibility();
   }
 
@@ -255,8 +254,8 @@ module.exports = function initTerminalSurface(ctx) {
       try {
         entry.win.show();
         entry.win.focus();
+        // Raise within the normal band on re-open; never re-enter topmost.
         entry.win.moveTop();
-        if (isWin) entry.win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
       } catch (err) {
         console.warn("Clawd: terminal surface could not focus:", err && err.message);
       }
@@ -275,7 +274,10 @@ module.exports = function initTerminalSurface(ctx) {
         frame: false,
         transparent: true,
         backgroundColor: "#00000000",
-        alwaysOnTop: !isMac,
+        // The terminal is a page, not part of the pet: it may open in front,
+        // but it must go behind another application when the user switches to
+        // one instead of staying glued to the desktop's top.
+        alwaysOnTop: false,
         resizable: true,
         minWidth: Math.min(MIN_WIDTH, bounds.width),
         minHeight: Math.min(MIN_HEIGHT, bounds.height),
@@ -316,13 +318,11 @@ module.exports = function initTerminalSurface(ctx) {
     entry = record;
     attachPty(record, win, sessionId);
 
-    if (isWin) {
-      try { win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL); } catch { /* not fatal */ }
-    }
     if (isLinux) {
       try { win.setSkipTaskbar(true); } catch { /* not fatal */ }
     }
-    if (typeof ctx.guardAlwaysOnTop === "function") ctx.guardAlwaysOnTop(win);
+    // No guardAlwaysOnTop: it would re-top this page every time another window
+    // legitimately took the front. The guard stays reserved for pet windows.
 
     win.webContents.once("did-finish-load", () => sendShow(record));
     win.webContents.on("did-fail-load", (_event, _code, _desc, _url, isMainFrame) => {

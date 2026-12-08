@@ -36,10 +36,8 @@ const EDGE_MARGIN = 8;
 // and to the right so a stack stays distinguishable, then the clamp keeps it
 // on screen.
 const CASCADE_STEP = 26;
-const WIN_TOPMOST_LEVEL = "pop-up-menu";
 const LINUX_WINDOW_TYPE = "toolbar";
 const isMac = process.platform === "darwin";
-const isWin = process.platform === "win32";
 const isLinux = process.platform === "linux";
 
 // A local file either loads or does not; this only guards the reveal
@@ -180,15 +178,17 @@ module.exports = function initPetSurface(ctx) {
     try {
       win.show();
       win.focus();
-      // Within the always-on-top band, the newest surface is the one in front.
+      // Normal-band window: moveTop raises the newest surface above the other
+      // app windows, which is all "opens in front" needs. It must never be
+      // re-topped into the always-on-top band — a panel/page is not a pet part,
+      // and staying above other apps is exactly what the user asked to stop.
       win.moveTop();
     } catch (err) {
       console.warn("Clawd: pet surface could not reveal:", err && err.message);
       return;
     }
-    if (isWin) {
-      try { win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL); } catch { /* not fatal */ }
-    }
+    // Re-applies visibility to the PET and its bubbles only; the surface itself
+    // is deliberately not in that list, so this does not re-top the panel.
     if (typeof ctx.reapplyMacVisibility === "function") ctx.reapplyMacVisibility();
   }
 
@@ -313,8 +313,9 @@ module.exports = function initPetSurface(ctx) {
       try {
         existing.win.show();
         existing.win.focus();
+        // Raise the page within the normal band on re-open. No setAlwaysOnTop:
+        // a surface is a page, and must fall behind another app like one.
         existing.win.moveTop();
-        if (isWin) existing.win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
       } catch (err) {
         console.warn("Clawd: pet surface could not focus:", err && err.message);
       }
@@ -336,7 +337,11 @@ module.exports = function initPetSurface(ctx) {
         frame: false,
         transparent: true,
         backgroundColor: "#00000000",
-        alwaysOnTop: !isMac,
+        // A surface is a page (Library, Skills, Tasks, Plugin Center, …), not
+        // part of the pet. It may open in front, but when the user switches to
+        // another application it must go behind that application rather than
+        // covering it. Keep this false; the pet alone owns the topmost band.
+        alwaysOnTop: false,
         resizable: false,
         // Draggable by the surface row at the top of the plate (the page marks
         // it), so the window must be movable; everything else is fixed.
@@ -368,13 +373,12 @@ module.exports = function initPetSurface(ctx) {
     const detachHosts = attachHosts(id, win);
     entry.detachHosts = detachHosts;
 
-    if (isWin) {
-      try { win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL); } catch { /* not fatal */ }
-    }
     if (isLinux) {
       try { win.setSkipTaskbar(true); } catch { /* not fatal */ }
     }
-    if (typeof ctx.guardAlwaysOnTop === "function") ctx.guardAlwaysOnTop(win);
+    // No guardAlwaysOnTop here: that helper re-tops a window every time it
+    // loses topmost, which would glue this page back over other applications.
+    // The guard remains for the pet's own windows and bubbles.
 
     win.webContents.once("did-finish-load", () => {
       sendShow(win, id, directive);
@@ -511,6 +515,26 @@ module.exports = function initPetSurface(ctx) {
     if (typeof ctx.openSurface === "function") ctx.openSurface(id, directive);
   };
 
+  /**
+   * Re-send the environment (language, skin) to every mounted surface.
+   *
+   * A surface reads `document.documentElement.lang` once, inside `build()`,
+   * and nothing re-sends it afterwards. A window opened in English stayed
+   * English for its whole life, even after AIPA's language was switched to
+   * Chinese — the ring and menus relabelled, the surface did not. `build()`
+   * already re-mounts the panel from scratch, so a fresh show payload is
+   * enough; the panel re-reads its data through its own bridge.
+   *
+   * Windows still loading are skipped: their `did-finish-load` sends the
+   * payload again, and a pending directive must survive that first delivery.
+   */
+  function refreshEnvironment() {
+    for (const [id, entry] of windows) {
+      if (!entry.ready || !entry.win || entry.win.isDestroyed()) continue;
+      sendShow(entry.win, id, undefined);
+    }
+  }
+
   ipcMain.on("pet-surface-ready", handleReady);
   ipcMain.on("pet-surface-height", handleHeight);
   ipcMain.on("pet-surface-close", handleClose);
@@ -530,6 +554,7 @@ module.exports = function initPetSurface(ctx) {
     open,
     close,
     isOpen,
+    refreshEnvironment,
     cleanup,
     getWindow: (id) => {
       const entry = windows.get(id);

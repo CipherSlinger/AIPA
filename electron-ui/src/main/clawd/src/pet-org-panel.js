@@ -549,12 +549,19 @@
               id: text(position.id) || "pos-legacy-" + id + "-" + index,
               title: title,
               brief: typeof position.brief === "string" ? position.brief.trim() : "",
+              // A template position keeps both languages; the panel paints
+              // the one the interface is in. Renaming drops the preset, so a
+              // user's own wording is never translated.
+              presetTitle: position.presetTitle,
+              presetBrief: position.presetBrief,
             };
           })
           .filter(function (position) { return position !== null; });
         var node = {
           id: id,
           name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : "",
+          // The same bilingual preset the renderer's `deptDisplayName` reads.
+          presetName: raw.presetName,
           kind: normalizeKind(raw.kind),
           directory: text(raw.directory),
           charter: text(raw.charter),
@@ -1096,7 +1103,27 @@
       if (kind === "department") return copy.kindDepartment;
       return copy.kindUnknown;
     }
-    function nodeName(node) { return node.name || t().untitled; }
+    /**
+     * A template node stores its name in both languages (`presetName`), like
+     * the renderer's `deptDisplayName`. The panel used to paint the stored
+     * `name` only, so a tree created in English stayed English even after the
+     * interface switched to Chinese. A node the user renamed has no preset
+     * and keeps exactly the wording they typed.
+     */
+    function localizedPair(pair, fallback) {
+      if (!pair || typeof pair !== "object" || Array.isArray(pair)) return fallback;
+      var chosen = lang() === "zh" ? pair.zh : pair.en;
+      return typeof chosen === "string" && chosen ? chosen : fallback;
+    }
+    function nodeName(node) {
+      return localizedPair(node.presetName, node.name) || t().untitled;
+    }
+    function positionDisplayTitle(position) {
+      return localizedPair(position.presetTitle, position.title) || t().untitled;
+    }
+    function positionDisplayBrief(position) {
+      return localizedPair(position.presetBrief, position.brief);
+    }
     function teamsText(count) {
       return count === 1 ? fmt(t().teamOne, { n: count }) : fmt(t().teamMany, { n: count });
     }
@@ -1722,14 +1749,14 @@
           positionRow.className = "position-row";
           var positionTitle = document.createElement("span");
           positionTitle.className = "position-title";
-          positionTitle.textContent = position.title;
+          positionTitle.textContent = positionDisplayTitle(position);
           positionRow.appendChild(positionTitle);
 
           var positionActions = document.createElement("span");
           positionActions.className = "pos-actions";
           var up = miniButton(
             "pos-up-" + position.id, "↑",
-            fmt(copy.positionUp, { name: position.title }), p === 0,
+            fmt(copy.positionUp, { name: positionDisplayTitle(position) }), p === 0,
           );
           up.addEventListener("click", function (positionId) {
             return function () {
@@ -1740,7 +1767,7 @@
           positionActions.appendChild(up);
           var down = miniButton(
             "pos-down-" + position.id, "↓",
-            fmt(copy.positionDown, { name: position.title }), p === node.positions.length - 1,
+            fmt(copy.positionDown, { name: positionDisplayTitle(position) }), p === node.positions.length - 1,
           );
           down.addEventListener("click", function (positionId) {
             return function () {
@@ -1751,7 +1778,7 @@
           positionActions.appendChild(down);
           var editPosition = miniButton(
             "pos-edit-" + position.id, "✎",
-            fmt(copy.editPosition, { name: position.title }),
+            fmt(copy.editPosition, { name: positionDisplayTitle(position) }),
           );
           editPosition.addEventListener("click", function (positionId) {
             return function () { openPositionDialog(node.id, positionId); };
@@ -1759,7 +1786,7 @@
           positionActions.appendChild(editPosition);
           var delPosition = miniButton(
             "pos-del-" + position.id, "×",
-            fmt(copy.deletePosition, { name: position.title }),
+            fmt(copy.deletePosition, { name: positionDisplayTitle(position) }),
           );
           delPosition.addEventListener("click", function (positionId) {
             return function () { openDeletePositionDialog(node.id, positionId); };
@@ -1770,7 +1797,7 @@
 
           var positionBrief = document.createElement("span");
           positionBrief.className = "position-brief";
-          positionBrief.textContent = position.brief || copy.noBrief;
+          positionBrief.textContent = positionDisplayBrief(position) || copy.noBrief;
           item.appendChild(positionBrief);
           positionsList.appendChild(item);
         }
@@ -2342,11 +2369,11 @@
       openDialog({
         title: position ? copy.positionEditTitle : copy.positionNewTitle,
         fields: [
-          { name: "title", label: copy.titleLabel, value: position ? position.title : "", maxLength: 200 },
+          { name: "title", label: copy.titleLabel, value: position ? positionDisplayTitle(position) : "", maxLength: 200 },
           {
             name: "brief",
             label: copy.briefLabel,
-            value: position ? position.brief : "",
+            value: position ? positionDisplayBrief(position) : "",
             maxLength: 400,
           },
         ],
@@ -2377,7 +2404,7 @@
       if (!position) return;
       openDialog({
         title: copy.deleteTitle,
-        message: fmt(copy.deleteQuestion, { name: position.title }),
+        message: fmt(copy.deleteQuestion, { name: positionDisplayTitle(position) }),
         note: copy.deleteKeeps,
         fields: [],
         submitLabel: copy.confirmDelete,
