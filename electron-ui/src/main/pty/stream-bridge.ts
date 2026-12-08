@@ -268,11 +268,19 @@ export class StreamBridge extends EventEmitter {
         // Claude Code CLI emits {"type":"assistant","message":{...}} with full response
         const message = event.message as Record<string, unknown>
         const content = message?.content as Array<Record<string, unknown>> | undefined
+        // A synthetic assistant message carries the CLI's own diagnostic text,
+        // not model output. For a model rejection it arrives *before* the
+        // `result` envelope, so counting it as real text made the recovery
+        // think the turn had produced output and refuse to retry — the user
+        // saw the rejection painted as an assistant reply and a dead turn.
+        const synthetic = message?.model === '<synthetic>'
         if (Array.isArray(content)) {
           for (const block of content) {
             if (block.type === 'text' && block.text) {
-              this.turnSawText = true
-              this.emit('textDelta', { sessionId: sid, text: block.text as string })
+              if (!synthetic) {
+                this.turnSawText = true
+                this.emit('textDelta', { sessionId: sid, text: block.text as string })
+              }
             } else if (block.type === 'tool_use' && block.id) {
               this.turnSawToolUse = true
               const toolId = block.id as string
