@@ -14,8 +14,11 @@ import {
   listNavPlugins,
   reloadNavPlugins,
   openPluginFolder,
+  setNavPluginLanguage,
+  countNavPluginsByCategory,
 } from '../../plugins/nav-plugin-manager'
 import { pluginUrl } from '../../plugins/plugin-url'
+import { createPlugin } from '../../plugins/plugin-scaffold'
 import { migrateLegacyTasks, startWorkCalendarReminders, WORK_CALENDAR_ID } from '../../plugins/work-calendar-reminders'
 import {
   readPluginData,
@@ -91,12 +94,32 @@ function withPluginUrls<T extends { manifest: { id: string }; entryPath: string 
   return plugins.map(p => ({ ...p, url: pluginUrl(p.manifest.id, p.entryPath) }))
 }
 
+/**
+ * The list reply stays a plain array — the rail, the renderer store, Settings
+ * and the pet's preload all consume that shape. Each row carries its category
+ * and its display text already resolved for the current language (see
+ * `localizedManifest`), plus `titleAll` / `descriptionAll` for live switching.
+ * Category counts are a separate channel (`plugin:nav:categories`) rather than
+ * an extra property on the array, which structured-clone would drop.
+ */
+function pluginListPayload(plugins: ReturnType<typeof listNavPlugins>) {
+  return withPluginUrls(plugins)
+}
+
+/** Counts over the same rows the list returns, invalid rows included. */
+function categoryPayload() {
+  return countNavPluginsByCategory(listNavPlugins())
+}
+
 export function registerNavPluginHandlers(getWin: () => BrowserWindow | null, send: SendFn): void {
   const getWorkingDir = () => ((getPref as any)('workingDir') as string) || ''
+  // The pet resolves the UI language itself (en | zh | ko); main resolves
+  // `title` / `description` against the same value so the two never disagree.
+  setNavPluginLanguage(() => getClawdLanguage())
   initNavPluginManager(
     getWorkingDir,
     (plugins) => {
-      send('plugin:nav:updated', withPluginUrls(plugins))
+      send('plugin:nav:updated', pluginListPayload(plugins))
     }
   )
   // Tasks panel moved into the Work Calendar plugin — carry old data over
@@ -112,10 +135,26 @@ export function registerNavPluginHandlers(getWin: () => BrowserWindow | null, se
     }
   })
 
-  safeHandle('plugin:nav:list', () => withPluginUrls(listNavPlugins()))
-  safeHandle('plugin:nav:reload', () => withPluginUrls(reloadNavPlugins(getWorkingDir())))
+  safeHandle('plugin:nav:list', () => pluginListPayload(listNavPlugins()))
+  safeHandle('plugin:nav:reload', () => pluginListPayload(reloadNavPlugins(getWorkingDir())))
+  // Per-category counts for the Plugin Center's group headers. Reads the same
+  // scan the list paints, so the two cannot disagree.
+  safeHandle('plugin:nav:categories', () => categoryPayload())
   safeHandle('plugin:nav:openFolder', (_e, { pluginId }: { pluginId?: string } = {}) => {
     return openPluginFolder(pluginId || '')
+  })
+  // "New tool" in the Plugin Center: scaffold `~/.aipa/plugins/<id>/` from the
+  // starter files. The id is validated and the folder is never overwritten
+  // (plugin-scaffold.ts owns both rules). On success the list is reloaded so
+  // the new plugin is in the same answer the panel paints, then the panel
+  // opens it through the ordinary plugin surface route.
+  safeHandle('plugin:nav:create', (_e, args: { id?: unknown; name?: unknown } = {}) => {
+    const result = createPlugin({ id: args?.id, name: args?.name })
+    if (!result.ok) return { ...result, plugins: pluginListPayload(listNavPlugins()) }
+    return {
+      ...result,
+      plugins: pluginListPayload(reloadNavPlugins(getWorkingDir())),
+    }
   })
 
   // ── Host capabilities for plugins (gated by manifest.permissions) ──

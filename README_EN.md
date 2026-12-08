@@ -18,7 +18,7 @@ AIPA starts from the other direction. Launch it and no application window appear
 
 - **Tasks** carry a due day, repeat rule, materials and the conversations that produced them; the desk groups Needs you, In progress, Ready and Inbox.
 - **Brief** is the day's desk in one card, with a due chooser and Done/Undo in place; **Capture** turns a thought into a task from a global chord.
-- **Library** keeps the written record in one window: **Conversations**, **Memory** and **Archive** are its three tabs, and notes live in the Plugin Center.
+- **Library** keeps the written record in one window: **Conversations**, **Memory**, **Archive** and **Notes** are its four tabs.
 - **Terminal** is a real PTY in its own window; **Work Calendar** plans multi-day work and tracks person-days.
 
 ### Talk and answer
@@ -46,13 +46,14 @@ AIPA starts from the other direction. Launch it and no application window appear
 
 ### Settings
 
-- **Plugin Center** lists the installed add-ons and the built-in Notes page. Drag a plugin out of the window — or press **Pin to desktop** — to keep it on the desktop as a widget; each widget can lock its position, take 40/60/80/100% opacity and choose whether hovering focuses it, and pinned widgets reopen on the next launch.
+- **Plugin Center** groups installed add-ons by what they are — **data source**, **widget**, **theme**, **tool** or **page** — using an SAO-style manifest: `title` and `description` are locale objects (`en`, `zh`, `zh_TW`, `ja`, `ko`) resolved for the current UI language, and `category` is declared or derived from the id (`com.example.data.*` → data source, `*.widget.*` → widget, `*.theme.*` → theme, else tool). Drag a plugin out of the window — or press **Pin to desktop** — to keep it on the desktop as a widget; each widget can lock its position, take 40/60/80/100% opacity and choose whether hovering focuses it, and pinned widgets reopen on the next launch. The same window can **scaffold a new tool** (a valid `plugin.json` plus a working starter page) and carries a **development guide** covering the manifest, the `aipa:invoke` bridge, the sandbox and reloads.
 - **Settings** covers the engine (Codex, Claude Code, Gemini CLI, Qwen Code or DeepSeek), per-engine keys and models, the Codex API-key pool, permission mode, allowed folders, behaviour, pet, appearance, plugins, MCP and snippets.
 - Text snippets expand from `::keyword` in the composer instead of retyping boilerplate.
 - Pet size, theme and language are edited in the same surface.
 
 - **Skills is real equipment**: an engine, a model, four skills, one **API key** from the pool and up to two **MCP servers** can be equipped. Key cards show only a label, masked tail and endpoint host — never the key itself — and equipping one sets the active pool entry. Equipping an MCP server enables it for the engine (and disables it again when removed); under Gemini/Qwen/DeepSeek the slot says plainly that the engine does not read MCP. The loadout is validated against the live pool and MCP config on every save and pruned on load.
 - **Models are engine-independent**: any model card equips under any engine. A non-blocking hint says the selected engine may not serve it; if the engine rejects it, its own error is shown in chat rather than a silent substitution.
+- **Every card explains itself on hover and keyboard focus**: engine, model, skill, key and MCP cards, plus each slot around the doll, open one floating game-style tooltip with what the item is, its state and how to equip it. There is no fixed info bar under the doll; the plate gives that height back to the figure.
 
 ## A closer look
 

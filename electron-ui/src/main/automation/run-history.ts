@@ -164,6 +164,10 @@ export function normalizeRunRecord(raw: unknown): AutomationRunRecord | null {
   // never invent, which is why each entry is re-validated: `answeredBy` exists
   // exactly for approved/denied. A malformed entry is dropped, not the run.
   const approvals = normalizeRunApprovals(record.approvals)
+  // The engine's model fallback note, clipped like the error. A skip never ran
+  // anything, so it can never carry one (dropped below with the rest).
+  const fallbackText = typeof record.modelFallback === 'string' ? record.modelFallback.trim() : ''
+  const modelFallback = fallbackText ? fallbackText.slice(0, MAX_RUN_ERROR_CHARS) : undefined
   // A skipped run started nothing, whatever the file says: an occurrence a rail
   // refused cannot have begun a successor.
   const chain = status === 'skipped' ? undefined : normalizeRunChain(record.chain)
@@ -212,6 +216,7 @@ export function normalizeRunRecord(raw: unknown): AutomationRunRecord | null {
       ...(handbook ? { handbook } : {}),
       ...(skill ? { skill } : {}),
       ...(changedFiles ? { changedFiles } : {}),
+      ...(modelFallback ? { modelFallback } : {}),
       ...(chain ? { chain } : {}),
       ...(approvals ? { approvals } : {}),
     }
@@ -241,6 +246,9 @@ export function normalizeRunRecord(raw: unknown): AutomationRunRecord | null {
     ...(skill ? { skill } : {}),
     // Edits made before a failure are still real; the summary travels with them.
     ...(changedFiles ? { changedFiles } : {}),
+    // A fallback that happened before the failure is still what answered the
+    // turn that failed; keeping it explains which model ran.
+    ...(modelFallback ? { modelFallback } : {}),
     // A failure can name the successor it never started, just as a success can
     // name the one it did; the two are one field with two possible shapes.
     ...(chain ? { chain } : {}),

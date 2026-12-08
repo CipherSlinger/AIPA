@@ -1,11 +1,12 @@
 /**
- * pet-library-panel.js — Library: one surface, three tabs.
+ * pet-library-panel.js — Library: one surface, four tabs.
  *
  * The product used to expose History, Memory and Archive as three rows in the
- * pet menu's former page ring. They are one surface now: a tab rail over the same three
- * modules the menu and the surface page already host. This shell owns only the
- * rail, the three child hosts and the height contract; it never rewrites a
- * panel.
+ * pet menu's former page ring. They are one surface now: a tab rail over the same modules
+ * the menu and the surface page already host. Notes joined them when the
+ * Plugin Center dropped its Built-in group: Notes is AIPA's own page, not an
+ * installed add-on, so it belongs with the other own pages. This shell owns only the
+ * rail, the child hosts and the height contract; it never rewrites a panel.
  *
  * Each child is mounted exactly once into its own host element and keeps its
  * own header, filters, scrolling and keyboard handling. Inactive hosts are
@@ -27,6 +28,7 @@
     { id: "conversations", global: "PetHistoryPanel" },
     { id: "memory", global: "PetMemoryPanel" },
     { id: "archive", global: "PetArchivePanel" },
+    { id: "notes", global: "PetNotesPanel" },
   ];
 
   // Inline, like the menu's HUD chrome: the tab labels are part of this shell,
@@ -34,17 +36,17 @@
   var STRINGS = {
     en: {
       list: "Library sections",
-      tabs: ["Conversations", "Memory", "Archive"],
+      tabs: ["Conversations", "Memory", "Archive", "Notes"],
       unavailable: "This section is unavailable.",
     },
     zh: {
       list: "资料库分区",
-      tabs: ["会话", "记忆", "归档"],
+      tabs: ["会话", "记忆", "归档", "笔记"],
       unavailable: "此分区不可用。",
     },
     ko: {
       list: "자료실 섹션",
-      tabs: ["대화", "기억", "보관함"],
+      tabs: ["대화", "기억", "보관함", "노트"],
       unavailable: "이 섹션을 사용할 수 없습니다.",
     },
   };
@@ -89,6 +91,15 @@
     var heights = [];
     var scrollMemory = [];
     var active = clampTab(rememberedTab);
+    // A directive may name the tab to open (`{ tab: "notes" }`), which is how
+    // a route that used to open the notes surface lands on its new home.
+    if (hostOptions.directive && typeof hostOptions.directive.tab === "string") {
+      var wantedTab = -1;
+      for (var d = 0; d < TABS.length; d++) {
+        if (TABS[d].id === hostOptions.directive.tab) { wantedTab = d; break; }
+      }
+      if (wantedTab >= 0) active = wantedTab;
+    }
     var destroyed = false;
     var resizeObserver = null;
 
@@ -368,6 +379,14 @@
     return {
       focus: focusActive,
       destroy: destroy,
+      // A re-open of an already-mounted Library can name a tab (`{ tab }`), so
+      // "開笔记" from a route lands on Notes instead of the last tab.
+      applyDirective: function (directive) {
+        if (destroyed || !directive || typeof directive.tab !== "string") return;
+        for (var i = 0; i < TABS.length; i++) {
+          if (TABS[i].id === directive.tab) { activate(i, true); return; }
+        }
+      },
     };
   }
 

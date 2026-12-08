@@ -79,17 +79,65 @@ function pluginCenterText(value, max) {
   return text.length > max ? text.slice(0, max) : text;
 }
 
+// Categories the centre groups by. Anything else becomes a tool, the same
+// fallback main uses, so the panel never hosts a group it has no label for.
+var PLUGIN_CATEGORIES = ["data", "widget", "theme", "tool", "page"];
+
+function pluginCenterCategory(value) {
+  return PLUGIN_CATEGORIES.indexOf(value) >= 0 ? value : "tool";
+}
+
+/**
+ * Copy a locale map (`{ en, zh, zh-CN, zh_TW, ja, ko }`) field by field:
+ * bounded keys and bounded strings, unknown keys dropped. A missing map is
+ * `{}`, never `undefined`, so the panel can index it unconditionally.
+ */
+function pluginCenterLocaleMap(raw, max) {
+  var out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (var key in raw) {
+    if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
+    if (!/^[A-Za-z_-]{2,10}$/.test(key)) continue;
+    var text = pluginCenterText(raw[key], max);
+    if (text) out[key] = text;
+  }
+  return out;
+}
+
 function pluginCenterRow(raw) {
   if (!raw || typeof raw !== "object") return null;
   var manifest = raw.manifest && typeof raw.manifest === "object" ? raw.manifest : {};
   var id = pluginCenterText(manifest.id, 120);
   if (!id || !PLUGIN_CENTER_ID.test(id)) return null;
+  var title = pluginCenterText(raw.title, 200);
+  var description = pluginCenterText(raw.description, 600);
+  var author = manifest.author && typeof manifest.author === "object" ? manifest.author : {};
+  var bugs = manifest.bugs && typeof manifest.bugs === "object" ? manifest.bugs : {};
   return {
     id: id,
     name: pluginCenterText(manifest.name, 200) || id,
     nameEn: pluginCenterText(manifest.nameEn, 200),
-    description: pluginCenterText(manifest.description, 600),
+    description: description || pluginCenterText(manifest.description, 600),
     descriptionEn: pluginCenterText(manifest.descriptionEn, 600),
+    // v2 fields. `title` / `description` are already resolved for the current
+    // UI language by main; `titleAll` / `descriptionAll` let the panel switch
+    // language live without asking main again.
+    title: title || pluginCenterText(manifest.name, 200) || id,
+    titleAll: pluginCenterLocaleMap(raw.titleAll, 200),
+    descriptionAll: pluginCenterLocaleMap(raw.descriptionAll, 600),
+    lang: pluginCenterText(raw.lang, 10),
+    category: pluginCenterCategory(raw.category || manifest.category),
+    icon: pluginCenterText(manifest.icon, 200),
+    author: {
+      name: pluginCenterText(author.name, 200),
+      email: pluginCenterText(author.email, 200),
+      url: pluginCenterText(author.url, 500),
+    },
+    homepage: pluginCenterText(manifest.homepage, 500),
+    bugs: {
+      email: pluginCenterText(bugs.email, 200),
+      url: pluginCenterText(bugs.url, 500),
+    },
     version: pluginCenterText(manifest.version, 40),
     source: raw.source === "workspace" ? "workspace" : "global",
     valid: raw.valid !== false,
@@ -97,14 +145,57 @@ function pluginCenterRow(raw) {
   };
 }
 
+/** The five groups the centre paints, in display order. */
+var PLUGIN_CATEGORY_ORDER = ["data", "widget", "theme", "tool", "page"];
+
+/** Fill `rows` into their groups. Empty groups are listed with `count: 0`. */
+function pluginCenterGroups(rows) {
+  var counts = { data: 0, widget: 0, theme: 0, tool: 0, page: 0 };
+  for (var i = 0; i < rows.length; i++) counts[rows[i].category] += 1;
+  return PLUGIN_CATEGORY_ORDER.map(function (category) {
+    return {
+      category: category,
+      count: counts[category],
+      rows: rows.filter(function (row) { return row.category === category; }),
+    };
+  });
+}
+
+/**
+ * Shape a list/reload answer for the panel. `groups` is derived here so the
+ * panel paints the same grouping main would describe, and `categories` mirrors
+ * the count map main exposes on `plugin:nav:categories`.
+ */
 function pluginCenterAnswer(raw) {
-  if (!Array.isArray(raw)) return { ok: false, rows: [] };
+  if (!Array.isArray(raw)) return { ok: false, rows: [], groups: [], categories: {} };
   var rows = [];
   for (var i = 0; i < raw.length && rows.length < 200; i++) {
     var row = pluginCenterRow(raw[i]);
     if (row) rows.push(row);
   }
-  return { ok: true, rows: rows };
+  var groups = pluginCenterGroups(rows);
+  var categories = {};
+  for (var g = 0; g < groups.length; g++) categories[groups[g].category] = groups[g].count;
+  categories.total = rows.length;
+  return { ok: true, rows: rows, groups: groups, categories: categories };
+}
+
+// The id a new tool may choose. Stricter than PLUGIN_CENTER_ID because this
+// one becomes a folder name: lowercase kebab, starting with a letter. Main
+// validates it again (plugin-scaffold.ts) and refuses an existing folder.
+var PLUGIN_CREATE_ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+function pluginCreateAnswer(raw) {
+  if (!raw || typeof raw !== "object") return { ok: false, code: "failed", plugins: [] };
+  var rows = pluginCenterAnswer(raw.plugins);
+  return {
+    ok: raw.ok === true,
+    code: typeof raw.code === "string" ? raw.code : undefined,
+    id: typeof raw.id === "string" && PLUGIN_CENTER_ID.test(raw.id) ? raw.id : "",
+    plugins: rows.rows,
+    groups: rows.groups,
+    categories: rows.categories,
+  };
 }
 
 contextBridge.exposeInMainWorld("pluginsCenterAPI", {
@@ -123,11 +214,33 @@ contextBridge.exposeInMainWorld("pluginsCenterAPI", {
     ipcRenderer.send("pet-surface-open-surface", "plugin:" + id);
     return true;
   },
-  // Only the built-in pages the centre deliberately groups are openable here.
+  // Notes is no longer listed here (it lives in Library), but the route stays
+  // so a page that still means the notes surface can open it.
   openBuiltin: (surfaceId) => {
     if (surfaceId !== "notes") return false;
     ipcRenderer.send("pet-surface-open-surface", surfaceId);
     return true;
+  },
+  // Scaffold a new plugin folder. The panel validates the id for immediate
+  // feedback; main is the authority (unique, not reserved, never overwrite).
+  create: (id, name) => {
+    var pluginId = typeof id === "string" ? id.trim() : "";
+    if (!PLUGIN_CREATE_ID.test(pluginId) || pluginId.length > 40) {
+      return Promise.resolve({ ok: false, code: "invalid_id", plugins: [] });
+    }
+    var label = typeof name === "string" ? name.trim().slice(0, 60) : "";
+    return ipcRenderer.invoke("plugin:nav:create", { id: pluginId, name: label })
+      .then(pluginCreateAnswer)
+      .catch(function () { return { ok: false, code: "failed", plugins: [] }; });
+  },
+  // Reveal an existing plugin's folder in the OS file manager. The id is a
+  // scanned plugin id; main looks it up in its own scan and opens that path.
+  openFolder: (pluginId) => {
+    var id = typeof pluginId === "string" ? pluginId : "";
+    if (!PLUGIN_CENTER_ID.test(id)) return Promise.resolve(false);
+    return ipcRenderer.invoke("plugin:nav:openFolder", { pluginId: id })
+      .then(function (result) { return result === true; })
+      .catch(function () { return false; });
   },
 });
 
@@ -1094,11 +1207,20 @@ function skillEngineId(value) {
 }
 // A pool entry id / MCP server name: bounded, no control characters. Main
 // checks it against the live pool/config; this only keeps junk off the wire.
+var SKILL_ID_CONTROL_RE = new RegExp("[\\u0000-\\u001F\\u007F]");
+function skillToolIdShape(id) {
+  // The shared control/PROTO guards for an id that reaches main. skillToolId
+  // checks the same set, so the two can never disagree.
+  if (!id) return false;
+  if (SKILL_ID_CONTROL_RE.test(id)) return false;
+  if (id === "__proto__" || id === "constructor" || id === "prototype") return false;
+  return true;
+}
 function skillToolId(value, max) {
   if (typeof value !== "string") return "";
   var id = value.trim();
   if (!id || id.length > max) return "";
-  if (/[\u0000-\u001F\u007F]/.test(id)) return "";
+  if (!skillToolIdShape(id)) return "";
   return id;
 }
 function skillLoadoutPayload(raw) {
@@ -1128,6 +1250,42 @@ function skillLoadoutPayload(raw) {
   };
 }
 
+/**
+ * Per-engine credentials as the equipment screen paints them. Presence only
+ * for the key; base URL and default model are ordinary strings. A fallback
+ * (an older main process, or a refused load) is empty, never guessed.
+ */
+function emptySkillEngineConfig() {
+  return {
+    deepseek: { keyConfigured: false, baseUrl: "", model: "" },
+    gemini: { keyConfigured: false, baseUrl: "", model: "" },
+    qwen: { keyConfigured: false, baseUrl: "", model: "" },
+  };
+}
+
+function skillEngineConfigAnswer(result) {
+  if (!result || typeof result !== "object") return { ok: false, code: "bad_answer" };
+  var config = result.engineConfig && typeof result.engineConfig === "object"
+    ? result.engineConfig
+    : emptySkillEngineConfig();
+  var out = {};
+  for (var id in emptySkillEngineConfig()) {
+    if (!Object.prototype.hasOwnProperty.call(emptySkillEngineConfig(), id)) continue;
+    var row = config[id] && typeof config[id] === "object" ? config[id] : {};
+    out[id] = {
+      keyConfigured: row.keyConfigured === true,
+      baseUrl: typeof row.baseUrl === "string" ? row.baseUrl.slice(0, 300) : "",
+      model: typeof row.model === "string" ? row.model.slice(0, 120) : "",
+    };
+  }
+  return {
+    ok: result.ok === true,
+    code: typeof result.code === "string" ? result.code : undefined,
+    engineConfig: out,
+    engines: Array.isArray(result.engines) ? result.engines : null,
+  };
+}
+
 contextBridge.exposeInMainWorld("skillsPanelAPI", {
   list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
     return Array.isArray(rows) ? rows : [];
@@ -1138,7 +1296,7 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
     if (!result || result.ok !== true || !result.loadout) {
       return {
         ok: false, loadout: null, models: [], engines: [], installPackages: {},
-        engine: "codex", engineWritable: true, keys: [], keyActiveId: "",
+        engine: "codex", engineWritable: true, keys: [], keyActiveId: "", engineConfig: emptySkillEngineConfig(),
         mcpServers: [], mcpEngine: "", mcpConfigPath: "", mcpFormat: "",
         engineReadsMcp: false,
       };
@@ -1147,7 +1305,7 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
   }).catch(function () {
     return {
       ok: false, loadout: null, models: [], engines: [], installPackages: {},
-      engine: "codex", engineWritable: true, keys: [], keyActiveId: "",
+      engine: "codex", engineWritable: true, keys: [], keyActiveId: "", engineConfig: emptySkillEngineConfig(),
       mcpServers: [], mcpEngine: "", mcpConfigPath: "", mcpFormat: "",
       engineReadsMcp: false,
     };
@@ -1172,6 +1330,35 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
     });
   },
   onInstallProgress: (cb) => subscribe("engine:installProgress", cb),
+  // Per-engine key / base URL / default model. Moved from Settings: the
+  // engine card is where the engine is equipped, so its configuration is
+  // edited there. The key is write-only and only its presence comes back.
+  saveEngineConfig: (engine, values) => {
+    var id = skillEngineId(engine);
+    if (id !== "deepseek" && id !== "gemini" && id !== "qwen") {
+      return Promise.resolve({ ok: false, code: "invalid_engine", engineConfig: emptySkillEngineConfig() });
+    }
+    var source = values && typeof values === "object" ? values : {};
+    var payload = { engine: id };
+    if (source.key !== undefined) {
+      var key = typeof source.key === "string" ? source.key.trim() : "";
+      if (key.length > 512) return Promise.resolve({ ok: false, code: "invalid_key", engineConfig: emptySkillEngineConfig() });
+      payload.key = key;
+    }
+    if (source.baseUrl !== undefined) {
+      var url = typeof source.baseUrl === "string" ? source.baseUrl.trim() : "";
+      if (url.length > 300) return Promise.resolve({ ok: false, code: "invalid_base_url", engineConfig: emptySkillEngineConfig() });
+      payload.baseUrl = url;
+    }
+    if (source.model !== undefined) {
+      var model = typeof source.model === "string" ? source.model.trim() : "";
+      if (model.length > 120) return Promise.resolve({ ok: false, code: "invalid_model", engineConfig: emptySkillEngineConfig() });
+      payload.model = model;
+    }
+    return ipcRenderer.invoke("skills:engineConfig:save", payload)
+      .then(skillEngineConfigAnswer)
+      .catch(function () { return { ok: false, code: "write_failed", engineConfig: emptySkillEngineConfig() }; });
+  },
   read: (dirPath) => {
     var target = typeof dirPath === "string" ? dirPath : "";
     if (!target) return Promise.resolve({ ok: false, error: "no_path" });
@@ -1892,71 +2079,11 @@ function settingsSetModel(value) {
   });
 }
 
-// ── Engine selection / per-engine credentials ───────────────────────────────
-// The engine picker is a fixed vocabulary. Per-engine keys are write-only:
-// main answers presence, never the key. Gemini keys do not match the Codex
-// `sk-` shape, so this validator only refuses whitespace/control characters.
-var SETTINGS_ENGINE_IDS = SKILL_ENGINE_IDS;
-var SETTINGS_ENGINE_KEY_RE = /^[^\s\u0000-\u001F\u007F]{1,512}$/;
-var SETTINGS_ENGINE_MODEL_RE = /^[A-Za-z0-9._:/+-]{1,120}$/;
-
-function settingsEngineId(value) {
-  return typeof value === "string" && SETTINGS_ENGINE_IDS.indexOf(value) !== -1 ? value : "";
-}
-
-function settingsSetEngine(value) {
-  var id = settingsEngineId(value);
-  if (!id) return Promise.resolve({ ok: false, code: "invalid" });
-  return ipcRenderer.invoke("engine:set", id).then(function (result) {
-    if (!result || result.ok !== true) return { ok: false, code: "rejected" };
-    return { ok: true, selected: id };
-  }).catch(function (err) {
-    return { ok: false, code: "failed", error: settingsError(err) };
-  });
-}
-
-function settingsSetEngineKey(engine, value) {
-  var id = settingsEngineId(engine);
-  if (id !== "deepseek" && id !== "gemini" && id !== "qwen") {
-    return Promise.resolve({ ok: false, code: "invalid_engine" });
-  }
-  var key = typeof value === "string" ? value.trim() : "";
-  if (key && !SETTINGS_ENGINE_KEY_RE.test(key)) {
-    return Promise.resolve({ ok: false, code: "invalid_key" });
-  }
-  return ipcRenderer.invoke("engine:setKey", { engine: id, key: key }).then(function (result) {
-    if (!result || result.ok !== true) return { ok: false, code: "rejected" };
-    return { ok: true, hasKey: result.hasKey === true };
-  }).catch(function (err) {
-    return { ok: false, code: "failed", error: settingsError(err) };
-  });
-}
-
-function settingsSetEngineConfig(engine, baseUrl, model) {
-  var id = settingsEngineId(engine);
-  if (id !== "deepseek" && id !== "gemini" && id !== "qwen") {
-    return Promise.resolve({ ok: false, code: "invalid_engine" });
-  }
-  var url = typeof baseUrl === "string" ? baseUrl.trim() : "";
-  if (url && (url.length > 300 || !/^https?:\/\/[^\s]+$/.test(url))) {
-    return Promise.resolve({ ok: false, code: "invalid_base_url" });
-  }
-  var name = typeof model === "string" ? model.trim() : "";
-  if (name && !SETTINGS_ENGINE_MODEL_RE.test(name)) {
-    return Promise.resolve({ ok: false, code: "invalid_model" });
-  }
-  return ipcRenderer.invoke("engine:setConfig", {
-    engine: id,
-    baseUrl: url,
-    model: name,
-  }).then(function (result) {
-    if (!result || result.ok !== true) return { ok: false, code: "rejected" };
-    return { ok: true, baseUrl: url, model: name };
-  }).catch(function (err) {
-    return { ok: false, code: "failed", error: settingsError(err) };
-  });
-}
-
+// Per-engine credentials used to be written from here (`setEngine`,
+// `setEngineKey`, `setEngineConfig`). That section of Settings is gone: the
+// Skills equipment screen owns the engine choice and its key/base-URL/model
+// through `skillsPanelAPI.saveEngineConfig`. The Settings panel keeps the
+// global model picker and the single Codex key only.
 function settingsSetTheme(value) {
   var theme = settingsText(value, 20);
   if (SETTINGS_THEMES.indexOf(theme) === -1) return Promise.resolve({ ok: false, code: "invalid" });
@@ -3420,11 +3547,6 @@ contextBridge.exposeInMainWorld("settingsPanelAPI", {
   listModels: (cwd) => settingsListModels(cwd),
   setModel: (value) => settingsSetModel(value),
   setApiKey: (value) => settingsSetApiKey(value),
-  // Engine selection + per-engine credentials (write-only keys; presence out).
-  setEngine: (value) => settingsSetEngine(value),
-  setEngineKey: (engine, value) => settingsSetEngineKey(engine, value),
-  setEngineConfig: (engine, baseUrl, model) =>
-    settingsSetEngineConfig(engine, baseUrl, model),
   chooseFolder: (defaultPath) => settingsChooseFolder(defaultPath),
   setTheme: (value) => settingsSetTheme(value),
   setLanguage: (value) => settingsSetLanguage(value),

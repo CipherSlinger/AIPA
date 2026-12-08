@@ -19,6 +19,7 @@ import { createInterface } from 'readline'
 import { sanitizeEnv } from '../utils/cli-env'
 import { createLogger } from '../utils/logger'
 import { getEngineBaseUrl, getEngineKey, resolveEngineModel } from './keys'
+import { canRecoverModel, modelFallbackPayload } from './model-recovery'
 import { findOnPath } from './registry'
 import { GENERIC_CLI_SPECS, genericCliArgs, type GenericCliEngineId, type GenericCliSpec } from './specs'
 
@@ -105,6 +106,18 @@ export class GenericCliBridge extends EventEmitter {
   private history: HistoryTurn[] = []
   private lastArgs: GenericCliSendArgs | null = null
   private readonly textByItem = new Map<string, string>()
+  /**
+   * One-shot model fallback for the current turn. `fallbackUsed` survives the
+   * retry (so a second rejection cannot loop); `turnSawText`/`turnSawToolUse`
+   * are the "clean rejection" evidence — a turn that produced anything is
+   * never replayed. Both reset with the turn in `sendMessage`; the private
+   * retry path does not call it, so the guard survives the retry.
+   */
+  private fallbackUsed = false
+  private turnSawText = false
+  private turnSawToolUse = false
+  /** The model the current turn actually sent, for the fallback decision. */
+  private turnModel: string | undefined
 
   constructor(private readonly bridgeId: string, engineId: GenericCliEngineId) {
     super()
@@ -119,19 +132,45 @@ export class GenericCliBridge extends EventEmitter {
     const cwd = typeof args.cwd === 'string' && args.cwd ? args.cwd : process.cwd()
     this.lastArgs = { ...args, cwd }
     this.resetTurn()
+    this.fallbackUsed = false
+    await this.startTurn(args, cwd)
+  }
+
+  /**
+   * Compose and spawn one turn. Factored out of `sendMessage` so the one-shot
+   * model fallback below can start a second turn without re-entering the
+   * public API (which would reset the per-turn failure counters).
+   *
+   * `model` may be undefined: an explicit undefined means "no model" and lets
+   * the engine run its own default (this is what the fallback sends). It is
+   * kept distinct from an absent field, which resolves this engine's
+   * configured model as before.
+   */
+  private async startTurn(
+    args: GenericCliSendArgs,
+    cwd: string,
+    options: { model?: string } = {},
+  ): Promise<void> {
+    const prompt = typeof args.prompt === 'string' ? args.prompt : ''
     const composed = withHistory(this.history, prompt)
+    const explicitModel = Object.prototype.hasOwnProperty.call(options, 'model')
     // A model is independent of the engine: the equipped id is passed to
     // `--model` unchanged. The CLI decides whether it knows the id; if it does
     // not, its own error is reported on the turn. Only an absent id resolves to
     // this engine's configured model, so an engine with no selection still runs
-    // its default. `spec.acceptsModel` is used for that fallback only.
+    // its default. `spec.acceptsModel` is used for that fallback only. An
+    // explicit undefined (`explicitModel`) is the fallback's "use your own
+    // default" and also sends no `--model`.
     const requested = typeof args.model === 'string' ? args.model.trim() : ''
-    const model = requested || resolveEngineModel(this.engineId, undefined, this.spec.acceptsModel)
+    const model = explicitModel && !options.model
+      ? (this.spec.defaultModel || undefined)
+      : (requested || resolveEngineModel(this.engineId, undefined, this.spec.acceptsModel))
+    this.turnModel = explicitModel && !options.model ? undefined : (requested || undefined)
     const key = getEngineKey(this.engineId)
     const baseUrl = getEngineBaseUrl(this.engineId)
     const childEnv = {
       ...sanitizeEnv({}),
-      ...this.spec.env({ key, baseUrl, model }),
+      ...this.spec.env({ key, baseUrl, model: model || '' }),
     }
     const cliArgs = genericCliArgs(this.spec, {
       prompt: composed,
@@ -181,7 +220,7 @@ export class GenericCliBridge extends EventEmitter {
     })
 
     proc.on('close', code => {
-      this.handleClose(code)
+      this.handleClose(code, proc)
     })
 
     await new Promise<void>((resolve, reject) => {
@@ -195,6 +234,37 @@ export class GenericCliBridge extends EventEmitter {
     // Keep the user turn only after the process exists: a spawn failure must
     // not leave a phantom turn in the transcript.
     this.history.push({ role: 'user', text: prompt })
+  }
+
+  /**
+   * Run one turn without a model after the engine rejected the equipped id.
+   *
+   * Only called from a terminal result/close that happened before any text or
+   * tool call, so there is nothing to duplicate. The notice is emitted before
+   * the retry so a surface knows what the turn it is now watching is running
+   * on. A rejection of the retry itself is the second half of the
+   * `fallbackUsed` guard: it is reported normally, never retried again.
+   */
+  private recoverWithoutModel(): void {
+    const rejected = this.turnModel || ''
+    const args = this.lastArgs
+    if (!args || !rejected) return
+    log.warn(`model "${rejected}" rejected by ${this.engineId}; retrying without a model`)
+    this.emit('modelFallback', modelFallbackPayload(this.engineId, rejected, this.bridgeId))
+    // Nothing from the rejected attempt may leak into the retry's transcript.
+    this.accText = ''
+    this.rawText = ''
+    this.textByItem.clear()
+    this.stderrText = ''
+    this.lastError = ''
+    this.resultSeen = false
+    this.timedOut = false
+    const start = this.startTurn(args, args.cwd, { model: undefined })
+    start.catch(err => {
+      // A spawn failure of the retry is a real failure of the turn.
+      if (this.resultSeen) return
+      this.finish('error', this.accText, undefined, this.lastError || String(err))
+    })
   }
 
   async sendFollowUp(prompt: string): Promise<void> {
@@ -235,6 +305,8 @@ export class GenericCliBridge extends EventEmitter {
     this.accText = ''
     this.rawText = ''
     this.textByItem.clear()
+    this.turnSawText = false
+    this.turnSawToolUse = false
     if (this.timer) { clearTimeout(this.timer); this.timer = null }
   }
 
@@ -318,6 +390,9 @@ export class GenericCliBridge extends EventEmitter {
           ? event.tool_id
           : (typeof event.id === 'string' ? event.id : `tool-${Date.now()}`)
         const input = (event.parameters ?? event.input ?? event.args ?? {}) as Record<string, unknown>
+        // The turn is no longer a clean rejection; a model fallback must not
+        // replay it.
+        this.turnSawToolUse = true
         this.emit('toolUse', { sessionId: this.bridgeId, event: { id, name, input } })
         return
       }
@@ -401,6 +476,7 @@ export class GenericCliBridge extends EventEmitter {
       if (block.type === 'text' && typeof block.text === 'string') {
         this.emitText(key, block.text, delta)
       } else if (block.type === 'tool_use' && typeof block.id === 'string') {
+        this.turnSawToolUse = true
         this.emit('toolUse', {
           sessionId: this.bridgeId,
           event: {
@@ -449,6 +525,8 @@ export class GenericCliBridge extends EventEmitter {
     }
     if (!chunk) return
     this.accText += chunk
+    // Any assistant text disqualifies the clean-rejection model fallback.
+    this.turnSawText = true
     this.emit('textDelta', { sessionId: this.bridgeId, text: chunk, itemId: key })
   }
 
@@ -460,6 +538,29 @@ export class GenericCliBridge extends EventEmitter {
     durationMs?: number,
   ): void {
     if (this.resultSeen) return
+    // A clean model rejection is recovered before anything terminal is
+    // published: no `cli:result`/`cli:error`/`apiError` for an attempt that is
+    // about to be retried, so no surface shows a dead turn. `fallbackUsed`
+    // makes the recovery exactly once; the retry's own failure lands here and
+    // is reported normally.
+    if (subtype === 'error' && !this.fallbackUsed) {
+      const rejection = error || this.lastError
+      if (canRecoverModel({
+        engine: this.engineId,
+        model: this.turnModel,
+        alreadyRecovered: false,
+        sawText: this.turnSawText,
+        sawToolUse: this.turnSawToolUse,
+        rejectionText: rejection,
+      })) {
+        this.fallbackUsed = true
+        this.resultSeen = true
+        this.active = false
+        if (this.timer) { clearTimeout(this.timer); this.timer = null }
+        this.recoverWithoutModel()
+        return
+      }
+    }
     this.resultSeen = true
     if (this.timer) { clearTimeout(this.timer); this.timer = null }
     const finalText = typeof text === 'string' && text.trim()
@@ -488,7 +589,12 @@ export class GenericCliBridge extends EventEmitter {
     })
   }
 
-  private handleClose(code: number | null): void {
+  private handleClose(code: number | null, proc?: ChildProcess): void {
+    // A process superseded by the model fallback (or a concurrent turn) may
+    // still close; its exit must not finish the new turn, clear its handle, or
+    // publish anything (the rejected attempt is intentionally invisible). The
+    // retry publishes its own exit.
+    if (this.proc && proc && proc !== this.proc) return
     if (this.timer) { clearTimeout(this.timer); this.timer = null }
     if (!this.resultSeen) {
       if (this.aborted) {

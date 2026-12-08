@@ -149,7 +149,13 @@ function createInferenceProbe(options = {}) {
           // A failed timestamp write must not turn a working assistant into a
           // red error card. The probe itself answered.
         }
-        return { ok: true, model, latencyMs, error: null };
+        // The answer proves the credential and endpoint, but if the engine
+        // rejected the equipped model and ran its default, say so: the wizard
+        // must not report the equipped model as verified when it never ran.
+        const fallback = result && typeof result.modelFallback === "string" && result.modelFallback
+          ? result.modelFallback
+          : null;
+        return { ok: true, model, latencyMs, error: null, ...(fallback ? { fallback } : {}) };
       }
       return { ok: false, model, latencyMs, error: classifyInferenceError(result && result.error) };
     } catch (err) {

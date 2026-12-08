@@ -94,6 +94,13 @@ interface TurnResult {
   error?: string
   /** What this turn spent, when the engine reported it — failures included. */
   usage?: TurnUsage
+  /**
+   * The engine rejected the equipped model before running anything and the
+   * turn continued on its own default. One sentence naming both, carried onto
+   * the run outcome so the record and the completion announcement say the
+   * answer did not come from the requested model.
+   */
+  modelFallback?: string
 }
 
 /**
@@ -317,6 +324,17 @@ interface EngineRun {
  * that is never persisted and carries no per-call attribution, so it could only
  * double-count what the tool events already say.
  */
+function observeModelFallback(
+  bridge: EventEmitter,
+  sink: (message: string) => void,
+): () => void {
+  const onFallback = (data: { message?: string }) => {
+    if (typeof data?.message === 'string' && data.message) sink(data.message)
+  }
+  bridge.on('modelFallback', onFallback)
+  return () => bridge.off('modelFallback', onFallback)
+}
+
 function observeFileEdits(
   bridge: EventEmitter,
   files: ReturnType<typeof createChangedFilesCollector>,
@@ -351,6 +369,7 @@ function runCodexTurn(
   start: () => Promise<void>,
   timeoutMs: number,
   slot: TurnSlot,
+  readFallback: () => string = () => '',
 ): Promise<TurnResult> {
   return new Promise<TurnResult>((resolve) => {
     let settled = false
@@ -375,7 +394,9 @@ function runCodexTurn(
       bridge.off('turnError', onTurnError)
       bridge.off('processExit', onExit)
       bridge.off('tokenUsageUpdated', onUsage)
-      resolve(turnUsage ? { ...result, usage: turnUsage } : result)
+      const fallback = readFallback()
+      const withFallback = fallback ? { ...result, modelFallback: fallback } : result
+      resolve(turnUsage ? { ...withFallback, usage: turnUsage } : withFallback)
     }
 
     const onResult = (data: { subtype?: string }) => {
@@ -418,6 +439,8 @@ function createCodexRun(req: AutomationRunRequest, bridgeId: string, model: stri
   const bridge = codexBridgeManager.create(bridgeId)
   const changedFiles = createChangedFilesCollector()
   const detachFileEdits = observeFileEdits(bridge, changedFiles)
+  let fallbackNotice = ''
+  const detachModelFallback = observeModelFallback(bridge, message => { fallbackNotice = message })
   let turnText = ''
   let first = true
   const slot: TurnSlot = { timer: null }
@@ -444,6 +467,7 @@ function createCodexRun(req: AutomationRunRequest, bridgeId: string, model: stri
       const isFirst = first
       first = false
       if (isFirst) {
+        fallbackNotice = ''
         // Same argument construction as a manual chat turn — in particular it
         // injects the API key saved in Settings, which a bare `env: {}` omits.
         const args = buildCodexTurnArgs(
@@ -473,9 +497,9 @@ function createCodexRun(req: AutomationRunRequest, bridgeId: string, model: stri
             requireAuth: true,
           },
         )
-        return runCodexTurn(bridge, () => bridge.sendMessage(args), timeoutMs, slot)
+        return runCodexTurn(bridge, () => bridge.sendMessage(args), timeoutMs, slot, () => fallbackNotice)
       }
-      return runCodexTurn(bridge, () => bridge.sendFollowUp(prompt), timeoutMs, slot)
+      return runCodexTurn(bridge, () => bridge.sendFollowUp(prompt), timeoutMs, slot, () => fallbackNotice)
     },
     sessionId: () => bridge.getThreadId() ?? undefined,
     lastText: () => turnText,
@@ -487,6 +511,7 @@ function createCodexRun(req: AutomationRunRequest, bridgeId: string, model: stri
       desk.release()
       bridge.off('textDelta', collectText)
       detachFileEdits()
+      detachModelFallback()
       // Single-shot bridge: the thread is persisted, the app-server process is not.
       try { codexBridgeManager.abort(bridgeId) } catch { /* already stopped */ }
     },
@@ -517,6 +542,8 @@ function createClaudeRun(
   const bridge = streamBridgeManager.create(bridgeId)
   const changedFiles = createChangedFilesCollector()
   const detachFileEdits = observeFileEdits(bridge, changedFiles)
+  let fallbackNotice = ''
+  const detachModelFallback = observeModelFallback(bridge, message => { fallbackNotice = message })
   let streamed = ''
   let resultText = ''
   let sessionId: string | undefined
@@ -549,6 +576,7 @@ function createClaudeRun(
       streamed = ''
       resultText = ''
       turnUsage = undefined
+      fallbackNotice = ''
       return new Promise<TurnResult>((resolve) => {
         let settled = false
         let turnError = ''
@@ -593,9 +621,10 @@ function createClaudeRun(
             resultText = data.event.result
           }
           const subtype = typeof data?.subtype === 'string' ? data.subtype : 'success'
+          const fallback = fallbackNotice ? { modelFallback: fallbackNotice } : {}
           finish(subtype === 'success'
-            ? { ok: true, usage: turnUsage }
-            : { ok: false, error: turnError || `Turn ended with ${subtype}`, usage: turnUsage })
+            ? { ok: true, usage: turnUsage, ...fallback }
+            : { ok: false, error: turnError || `Turn ended with ${subtype}`, usage: turnUsage, ...fallback })
         }
         const onApiError = (data: { message?: string }) => {
           if (data?.message) turnError = String(data.message)
@@ -651,6 +680,7 @@ function createClaudeRun(
       desk.release()
       bridge.off('textDelta', collectText)
       detachFileEdits()
+      detachModelFallback()
       try { streamBridgeManager.abort(bridgeId) } catch { /* already stopped */ }
     },
   }
@@ -684,6 +714,8 @@ function createAdapterRun(
     : genericCliBridgeManager.create(bridgeId, engine)
   const changedFiles = createChangedFilesCollector()
   const detachFileEdits = observeFileEdits(bridge, changedFiles)
+  let fallbackNotice = ''
+  const detachModelFallback = observeModelFallback(bridge, message => { fallbackNotice = message })
   let streamed = ''
   let resultText = ''
   let first = true
@@ -698,6 +730,7 @@ function createAdapterRun(
     async send(prompt: string, timeoutMs: number): Promise<TurnResult> {
       streamed = ''
       resultText = ''
+      fallbackNotice = ''
       return new Promise<TurnResult>((resolve) => {
         let settled = false
         let turnError = ''
@@ -713,7 +746,8 @@ function createAdapterRun(
           bridge.off('result', onResult)
           bridge.off('apiError', onApiError)
           bridge.off('processExit', onExit)
-          resolve(usage ? { ...result, usage } : result)
+          const fallback = fallbackNotice ? { modelFallback: fallbackNotice } : {}
+          resolve(usage ? { ...result, usage, ...fallback } : { ...result, ...fallback })
         }
 
         const onResult = (data: {
@@ -781,6 +815,7 @@ function createAdapterRun(
     dispose: () => {
       bridge.off('textDelta', collectText)
       detachFileEdits()
+      detachModelFallback()
       try {
         if (engine === 'deepseek') deepSeekBridgeManager.abort(bridgeId)
         else genericCliBridgeManager.abort(bridgeId)
@@ -859,6 +894,7 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
   const systemPrefix = buildPersonaPromptPrefix(req.systemPrompt, req.outputStyle)
 
   const remaining = (): number => Math.min(TURN_TIMEOUT_MS, req.deadline - Date.now())
+  let modelFallback = ''
 
   try {
     for (let i = 0; i < req.prompts.length; i++) {
@@ -884,6 +920,9 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
         remaining(),
       )
       usage.add(turn.usage)
+      // A model fallback can happen on any turn of a multi-prompt run; the run
+      // record says so once, naming the last rejected id the engine reported.
+      if (turn.modelFallback) modelFallback = turn.modelFallback
       if (!turn.ok) {
         log.warn(`Automation ${jobId} step ${i + 1} failed: ${turn.error}`)
         // A failed turn may still have written a transcript (Claude reports its
@@ -897,6 +936,7 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
           memory: memoryDigest,
           handbook: handbook.digest,
           changedFiles: run.changedFiles(),
+          ...(modelFallback ? { modelFallback } : {}),
           ...(run.approvals() ? { approvals: run.approvals() } : {}),
         }
       }
@@ -917,6 +957,7 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
       memory: memoryDigest,
       handbook: handbook.digest,
       changedFiles: run.changedFiles(),
+      ...(modelFallback ? { modelFallback } : {}),
       ...(run.approvals() ? { approvals: run.approvals() } : {}),
     }
   } catch (err) {

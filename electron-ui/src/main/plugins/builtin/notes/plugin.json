@@ -1,9 +1,23 @@
 {
   "id": "aipa-notes",
-  "name": "便签笔记",
-  "nameEn": "Quick Notes",
-  "version": "2.1.0",
-  "description": "轻量级 Markdown 便签笔记与灵感速记，支持多分类、置顶与一键联动 AI 对话",
+  "category": "page",
+  "title": {
+    "en": "Quick Notes",
+    "zh": "便签笔记",
+    "zh_TW": "便籤筆記",
+    "ja": "クイックノート",
+    "ko": "빠른 메모"
+  },
+  "description": {
+    "en": "Lightweight Markdown notes and quick captures, with folders, pinning and one-click hand-off to the assistant.",
+    "zh": "轻量级 Markdown 便签笔记与灵感速记，支持多分类、置顶与一键联动 AI 对话",
+    "zh_TW": "輕量級 Markdown 便籤筆記與靈感速記，支援多分類、置頂與一鍵聯動 AI 對話",
+    "ja": "軽量な Markdown メモとひらめきの走り書き。分類、ピン留め、AI との連携に対応します。",
+    "ko": "가벼운 Markdown 메모와 아이디어 기록. 분류, 고정, AI 대화 연동을 지원합니다."
+  },
+  "version": "2.2.0",
+  "author": { "name": "AIPA" },
+  "homepage": "https://github.com/openai/codex",
   "icon": "NotebookPen",
   "location": "top",
   "order": 2,

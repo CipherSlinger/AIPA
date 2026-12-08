@@ -490,10 +490,10 @@ module.exports = function initPetSurface(ctx) {
 
   /**
    * A surface asking for another surface. The Plugin Center is the first
-   * caller: its "Open" rows ask for `plugin:<id>` or the built-in `notes`
-   * page. The id is not closed over by the page — the factory's
-   * `openPetSurface` re-validates it against both registries — and the asking
-   * window stays open, because opening a plugin is not a hand-off.
+   * caller: its "Open" rows ask for `plugin:<id>` (Notes is a Library tab now,
+   * not a surface of its own). The id is not closed over by the page — the
+   * factory's `openPetSurface` re-validates it against both registries — and
+   * the asking window stays open, because opening a plugin is not a hand-off.
    */
   const handleOpenSurface = (event, payload) => {
     const found = surfaceForSender(event);

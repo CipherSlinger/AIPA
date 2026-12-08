@@ -231,9 +231,6 @@ export async function registerLegacySendMessage(
   sink: BridgeSink,
   internal = false,
 ): Promise<{ success: boolean; sessionId?: string; error?: string }> {
-  const skipPermissions: boolean = !!(args.flags as string[] || []).includes('--dangerously-skip-permissions')
-  const permissionMode = args.permissionMode as string | undefined
-
   const existingBridgeId = args.activeBridgeId as string | undefined
   if (!internal) noteTurnConversation(args, existingBridgeId ?? null)
   if (existingBridgeId && !internal && streamBridgeManager.get(existingBridgeId)) {
@@ -264,12 +261,19 @@ export async function registerLegacySendMessage(
   }
   env.CLAUDECODE = ''
 
+  // The bridge owns the model fallback: it sees the result envelope, and a
+  // session-mode send resolves before the turn produces anything, so the
+  // decision cannot live here. `requestedModel` still travels as-is.
+  const skipPermissions: boolean = !!(args.flags as string[] || []).includes('--dangerously-skip-permissions')
+  const permissionMode = args.permissionMode as string | undefined
+  const requestedModel = typeof args.model === 'string' && args.model ? args.model : undefined
   if (!internal) {
     dreamNoteTurnStart(bridgeId, (args.cwd as string) || undefined)
   }
   try {
     await bridge.sendMessage({
       ...(args as any),
+      model: requestedModel,
       skipPermissions,
       permissionMode: permissionMode as import('../../../pty/stream-bridge').PermissionMode | undefined,
       // A background turn normally never resumes a user conversation. The one

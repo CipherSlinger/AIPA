@@ -67,6 +67,14 @@ export interface EngineNoticeStore {
   pushSandboxSetupFailure: (payload: unknown) => boolean
   /** Dismiss one row by id. Dedupe keeps the same text from returning. */
   dismissWarning: (id: string) => void
+  /**
+   * Ingest `cli:modelFallback`: the engine rejected the equipped model and the
+   * turn was retried on the engine default. It rides the warning stack (it is
+   * an honest one-line notice, dismissible and turn-scoped); the reroute slot
+   * is reserved for `model/rerouted`, which names both models itself. Returns
+   * false for malformed payloads.
+   */
+  pushModelFallback: (payload: unknown) => boolean
   /** Ingest `cli:modelRerouted`. Returns false for malformed/no-op payloads. */
   setReroute: (payload: unknown) => boolean
   /** A new turn is starting: its reroute line no longer describes it. */
@@ -140,6 +148,19 @@ function parseSandboxSetupFailure(
   }
 }
 
+/**
+ * `cli:modelFallback` has no protocol enum and no localization need: the main
+ * process already built the one sentence from the engine id and the rejected
+ * id. The renderer only validates it, so the notice never invents a cause.
+ */
+function parseModelFallback(payload: unknown): Omit<EngineWarningNotice, 'id'> | null {
+  const record = asRecord(payload)
+  if (!record) return null
+  const message = nonEmptyString(record.message)
+  if (!message) return null
+  return { kind: 'warning', message, details: null }
+}
+
 function parseReroute(payload: unknown): ModelRerouteNotice | null {
   const record = asRecord(payload)
   if (!record) return null
@@ -203,6 +224,14 @@ export function createEngineNoticeStore(): EngineNoticeStore {
       // different modes), so the dedupe key includes both fields, not just the
       // empty message.
       return addNotice(failure, `sandbox-setup:${failure.mode ?? 'unknown'}:${failure.details ?? ''}`)
+    },
+
+    pushModelFallback: (payload) => {
+      const fallback = parseModelFallback(payload)
+      if (!fallback) return false
+      // The rejected ids differ per fallback, so the message itself is the key;
+      // one turn can only fall back once anyway.
+      return addNotice(fallback, `model-fallback:${fallback.message}`)
     },
 
     dismissWarning: (id) => {

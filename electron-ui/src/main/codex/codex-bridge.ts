@@ -33,6 +33,7 @@
 import { spawn, ChildProcess } from 'child_process'
 import { createInterface } from 'readline'
 import { EventEmitter } from 'events'
+import { isModelRejection, modelFallbackPayload } from '../engines/model-recovery'
 import { getCodexPath } from './codex-resolver'
 import { sanitizeCodexEnv } from './codex-env'
 import { normalizeTurnCompleted } from './turn-outcome'
@@ -1336,8 +1337,18 @@ export class CodexBridge extends EventEmitter {
   private streamedTextItems = new Set<string>()
   private streamedThinkingKinds = new Map<string, 'summary' | 'content'>()
   // The `error` notification and a failed turn/completed describe the same
-  // failure; surface it once.
+// failure; surface it once.
   private errorTurnId: string | null = null
+  // ── One-shot model fallback ──
+  // A provider that refuses the requested id fails the turn before any item
+  // runs. `fallbackUsed` makes the recovery exactly once; the `saw*` flags are
+  // the clean-rejection evidence (a turn that produced text or a tool call is
+  // never replayed). All three reset when a new turn starts.
+  private fallbackUsed = false
+  private fallbackSuppressTurnId: string | null = null
+  private turnSawText = false
+  private turnSawToolUse = false
+  private turnModel: string | undefined
   // Item ids whose tool card has been opened, so a completed item without a
   // preceding item/started still gets one before its result resolves.
   private toolStarts = new Set<string>()
@@ -1433,7 +1444,10 @@ export class CodexBridge extends EventEmitter {
     // Step 3: warm the account-limit chip in the background, then send the
     // first user turn. The read is not awaited on purpose.
     this._primeRateLimits()
-    await this._startTurn(args.input ?? toUserInput(args.prompt), { model: args.model, effort: args.effort })
+    await this._startTurnWithModelRecovery(
+      args.input ?? toUserInput(args.prompt),
+      { model: args.model, effort: args.effort },
+    )
   }
 
   /**
@@ -1448,7 +1462,7 @@ export class CodexBridge extends EventEmitter {
     if (!this.currentThreadId) {
       throw new Error('No active thread to send follow-up to')
     }
-    await this._startTurn(input ?? toUserInput(prompt), turnOptions)
+    await this._startTurnWithModelRecovery(input ?? toUserInput(prompt), turnOptions)
   }
 
   /**
@@ -2140,7 +2154,7 @@ export class CodexBridge extends EventEmitter {
   private async _startTurn(
     input: CodexUserInput[],
     turnOptions: { model?: string; effort?: string } = {},
-  ): Promise<void> {
+  ): Promise<{ id: string } | null> {
     if (!this.currentThreadId) {
       throw new Error('No active thread')
     }
@@ -2160,6 +2174,110 @@ export class CodexBridge extends EventEmitter {
 
     this.currentTurnId = result?.turn?.id ?? null
     log.info(`Turn started: ${this.currentTurnId}`)
+    return result?.turn?.id ? { id: result.turn.id } : null
+  }
+
+  /**
+   * Start a turn, recovering once from a model rejection.
+   *
+   * The app-server accepts `turn/start` for an id it does not serve and fails
+   * the turn asynchronously, so the rejection is observed on the turn's own
+   * events, not by `_sendRequest` throwing. The caller's model reaches the
+   * first attempt unchanged; the retry omits it so Codex runs its own default.
+   */
+  private async _startTurnWithModelRecovery(
+    input: CodexUserInput[],
+    turnOptions: { model?: string; effort?: string } = {},
+  ): Promise<void> {
+    this.fallbackUsed = false
+    this.fallbackSuppressTurnId = null
+    this.turnSawText = false
+    this.turnSawToolUse = false
+    this.turnModel = turnOptions.model
+    let verdict = this._watchTurnVerdict()
+    let started = false
+    try {
+      await this._startTurn(input, turnOptions)
+      started = true
+    } catch (err) {
+      // `turn/start` itself can refuse the model (a JSON-RPC error). Nothing
+      // has run, so the same rule applies: retry once without it, but only
+      // when the caller supplied one and the message names the model.
+      this._cancelTurnVerdict()
+      verdict = Promise.resolve({ recoverable: false })
+      const message = err instanceof Error ? err.message : String(err)
+      if (!this.fallbackUsed && this.turnModel && isModelRejection('codex', message)) {
+        log.warn(`model "${this.turnModel}" rejected by Codex at turn/start`)
+        this.emit('modelFallback', modelFallbackPayload('codex', this.turnModel, this.bridgeSessionId))
+        this.fallbackUsed = true
+        await this._startTurn(input, { ...(turnOptions.effort ? { effort: turnOptions.effort } : {}) })
+        // The rejected attempt produced nothing; this is still the same turn.
+        this.turnModel = undefined
+        return
+      }
+      throw err
+    }
+    const outcome = await verdict
+    if (!started || !outcome.recoverable || this.fallbackUsed) return
+    log.warn(`model "${this.turnModel}" rejected by Codex; retrying with its default`)
+    this.emit('modelFallback', modelFallbackPayload('codex', this.turnModel || '', this.bridgeSessionId))
+    this.fallbackUsed = true
+    this.turnSawText = false
+    this.turnSawToolUse = false
+    // The retry is a fresh turn; its own events are the ones a surface sees.
+    await this._startTurn(input, { ...(turnOptions.effort ? { effort: turnOptions.effort } : {}) })
+    // A rejection of the retry is never in scope for another fallback.
+    this.turnModel = undefined
+  }
+
+  private verdictCleanup: (() => void) | null = null
+
+  private _cancelTurnVerdict(): void {
+    this.verdictCleanup?.()
+    this.verdictCleanup = null
+  }
+
+  /**
+   * Wait for the first attempt to either start producing (not recoverable) or
+   * fail before producing (recoverable when the failure names the model).
+   *
+   * Resolves as soon as the verdict is known, so a working turn is not held up.
+   * The listeners are registered before `turn/start` is sent, so an error the
+   * server emits immediately after the response cannot be missed.
+   * `processExit` settles it as not recoverable: the bridge is gone either way.
+   */
+  private _watchTurnVerdict(): Promise<{ recoverable: boolean }> {
+    return new Promise(resolve => {
+      let settled = false
+      const done = (recoverable: boolean) => {
+        if (settled) return
+        settled = true
+        this._cancelTurnVerdict()
+        resolve({ recoverable })
+      }
+      const onProgress = () => done(false)
+      const onExit = () => done(false)
+      // A `turnError` reaches this only when it was NOT a clean model
+      // rejection (the notification handler emits none for those and marks the
+      // turn suppressed instead), so it is never recoverable.
+      const onTurnError = () => done(false)
+      const onResult = () => done(false)
+      const onHeld = () => done(true)
+      this.verdictCleanup = () => {
+        this.off('textDelta', onProgress)
+        this.off('toolUse', onProgress)
+        this.off('turnError', onTurnError)
+        this.off('result', onResult)
+        this.off('processExit', onExit)
+        this.off('modelRejectionHeld', onHeld)
+      }
+      this.on('textDelta', onProgress)
+      this.on('toolUse', onProgress)
+      this.on('turnError', onTurnError)
+      this.on('result', onResult)
+      this.on('processExit', onExit)
+      this.on('modelRejectionHeld', onHeld)
+    })
   }
 
   /**
@@ -2727,6 +2845,24 @@ export class CodexBridge extends EventEmitter {
       case 'turn/completed': {
         const turn = params.turn as Record<string, unknown> | undefined
         const turnId = (turn?.id as string) ?? undefined
+        // The rejected attempt was replaced by the retry. Its failure and its
+        // empty result belong to a turn no surface ever saw; publishing either
+        // would show a dead turn, or end the retry's turn early.
+        if (this.fallbackSuppressTurnId && turnId === this.fallbackSuppressTurnId) {
+          log.info(`Suppressing rejected turn ${turnId} after model fallback`)
+          this.fallbackSuppressTurnId = null
+          // The retry already owns `currentTurnId`; clearing it here would
+          // detach the live turn from steer/interrupt. Only the per-turn item
+          // bookkeeping belongs to the rejected attempt.
+          this.streamedTextItems.clear()
+          this.streamedThinkingKinds.clear()
+          this.toolProgressLastAt.clear()
+          this.fileChangeItems.clear()
+          this.fileChangeCardIds.clear()
+          this.planDeltaBuffers.clear()
+          this.planDeltaLastEmit.clear()
+          break
+        }
         // The protocol's own status is the authority. Missing or unrecognised
         // is `unknown`, never `completed`: a stopped turn must not be dressed
         // up as a successful one.
@@ -2813,6 +2949,8 @@ export class CodexBridge extends EventEmitter {
         const itemId = (params.itemId as string) ?? ''
         if (itemId) this.streamedTextItems.add(itemId)
         if (delta) {
+          // Assistant text proves the turn was not a clean rejection.
+          this.turnSawText = true
           // 0.145 puts `turnId` on the notification itself (verified); carrying
           // it lets a consumer attribute the answer to its turn. No existing
           // field changes.
@@ -3061,10 +3199,31 @@ export class CodexBridge extends EventEmitter {
         const error = params.error as Record<string, unknown> | undefined
         const willRetry = Boolean(params.willRetry)
         const turnId = (params.turnId as string) ?? null
+        // The rejected attempt's own error was replaced by the retry.
+        if (this.fallbackSuppressTurnId && turnId === this.fallbackSuppressTurnId) break
+        const message = (error?.message as string) ?? 'Unknown error'
+        // A clean model rejection is decided here, before `turnError` is
+        // published: the recovery watcher runs synchronously inside this emit
+        // and cannot stop a listener that was registered earlier. The turn id
+        // is remembered so the failed `turn/completed` that follows is dropped
+        // too.
+        if (
+          !this.fallbackUsed
+          && !willRetry
+          && !this.turnSawText
+          && !this.turnSawToolUse
+          && !!this.turnModel
+          && isModelRejection('codex', message)
+        ) {
+          this.fallbackSuppressTurnId = turnId
+          // Internal signal for `_awaitTurnVerdict`; never wired to a sink.
+          this.emit('modelRejectionHeld', { turnId, model: this.turnModel })
+          break
+        }
         if (!willRetry && turnId) this.errorTurnId = turnId
         this.emit('turnError', {
           sessionId: sid,
-          message: (error?.message as string) ?? 'Unknown error',
+          message,
           details: (error?.additionalDetails as string) ?? undefined,
           // Typed protocol enum (string or tagged object); forwarded verbatim
           // so the renderer can explain the cause the engine actually named.
@@ -3328,6 +3487,10 @@ export class CodexBridge extends EventEmitter {
     const sid = this.bridgeSessionId
     const item = params.item as Record<string, unknown> | undefined
     if (!item) return
+    // Any tool-like item means the turn did work a replay would duplicate.
+    if (item.type !== 'agentMessage' && item.type !== 'message' && item.type !== 'reasoning') {
+      this.turnSawToolUse = true
+    }
 
     const itemType = (item.type as string) ?? ''
     const itemId = (item.id as string) ?? ''

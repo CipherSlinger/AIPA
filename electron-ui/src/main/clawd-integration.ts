@@ -64,6 +64,7 @@ export type ClawdPetMenuPanel =
   | 'runs'
   | 'memory'
   | 'notes'
+  | 'library'
   | 'plugins'
   | 'archive'
   | 'skills'
@@ -81,6 +82,13 @@ export type ClawdPetMenuPanel =
  */
 export interface ClawdPetMenuDirective {
   fresh?: boolean
+  /**
+   * Open the Library surface on this tab. Notes lives there now (the Plugin
+   * Center dropped its Built-in group), so a route that means "show the
+   * notes" says `{ tab: 'notes' }` instead of naming a second surface.
+   * Bounded in `sanitizePetMenuDirective`.
+   */
+  tab?: string
   /**
    * Reveal this task's row in the Tasks surface: select, scroll into view and
    * focus it. A missing id opens the list with a quiet inline note instead.
@@ -587,6 +595,16 @@ export function openClawdStartTaskRoute(taskId: unknown): boolean {
 /** The pet's Settings surface (not AIPA's modal, and never the main window). */
 export function openClawdSettingsRoute(): boolean {
   return openPetSurfaceRoute('settings')
+}
+
+/**
+ * The pet's Notes page. Notes used to be a row in the Plugin Center's
+ * Built-in group; it lives in the Library surface's Notes tab now, so this
+ * route opens Library and asks it for that tab. A Library already on screen
+ * switches in place (`applyDirective`), and a fresh window mounts on it.
+ */
+export function openClawdNotesRoute(): boolean {
+  return openPetSurfaceRoute('library', { tab: 'notes' })
 }
 
 /**

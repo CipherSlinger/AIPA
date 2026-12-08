@@ -47,12 +47,15 @@
  *     adapters do not, so the slot shows a plain hint under those engines
  *     instead of pretending the equipment has an effect.
  *
- * Engine information lives in a game-style hover/focus tooltip anchored to the
- * engine card (name, description, strengths, lacks, status). The same floating
- * tooltip explains a key (masked preview, endpoint host) and an MCP server
- * (transport, runtime, which engine reads it). The stat panel under the doll is
- * left for skills and models; clicking an engine still selects it (a second
- * click equips) but no longer paints strengths there.
+ * Every inventory card and every slot explains itself in one game-style
+ * hover/focus tooltip: an engine (description, strengths, lacks, status), a
+ * model (family, status, the non-blocking mismatch hint), a skill
+ * (description, source, availability, rarity), a key (masked tail, endpoint,
+ * state) and an MCP server (transport, runtime, enabled state, env/header key
+ * names, which engine reads it). A slot adds what it accepts, what is equipped
+ * and how to change it. There is no fixed info bar under the doll: the plate
+ * keeps its whole height for the figure and the slots. Clicking an engine
+ * still selects it; a second click equips it.
  *
  * Everything here is inline en/zh/ko. The panel never imports i18n.js or a
  * locale JSON file, and it uses no external assets or fonts.
@@ -149,7 +152,6 @@
           <button class="slot slot-mcp" id="slotMcp0" type="button" data-slot="mcp" data-index="0" data-focus-key="slot:mcp:0" data-accept="mcp"></button>
           <button class="slot slot-mcp" id="slotMcp1" type="button" data-slot="mcp" data-index="1" data-focus-key="slot:mcp:1" data-accept="mcp"></button>
         </div>
-        <div class="stat" id="stat" aria-live="polite"></div>
       </section>
       <section class="inventory" id="inventory">
         <div class="inv-head">
@@ -229,9 +231,28 @@
       installFailedLine: "Install failed · {error}",
       addKey: "Add key",
       addKeyTitle: "Add a {name} key",
-      addKeyBody: "{name} needs an API key before it can run. Settings → Engine has the key field and the Base URL.",
-      openSettings: "Open Settings",
-      openingSettings: "Opening Settings → Engine…",
+      addKeyBody: "{name} needs an API key before it can run. Enter it here; the same dialog has the Base URL and the default model.",
+      openSettings: "Configure",
+      // Engine configuration (moved from Settings → Engine)
+      configTitle: "Configure {name}",
+      configBody: "The key is stored encrypted and never shown again. Base URL and the default model are what the engine runs when the chat has no model of its own.",
+      configKey: "API key",
+      configKeyPlaceholder: "Paste the key",
+      configKeyStatus: "Key saved",
+      configKeyMissing: "No key saved",
+      configBaseUrl: "Base URL",
+      configModel: "Default model",
+      configSave: "Save",
+      configClearKey: "Clear key",
+      configCancel: "Cancel",
+      configSaved: "Engine configuration saved.",
+      configSaveFailed: "Could not save the engine configuration.",
+      configKeyInvalid: "That key cannot be used.",
+      configKeyRequired: "Enter a key first.",
+      configUrlInvalid: "Enter an http:// or https:// URL, or leave it empty.",
+      configModelInvalid: "The model id may contain letters, digits, . _ : / + and -.",
+      configGeminiUrl: "Gemini's endpoint comes from its CLI; there is no Base URL to set.",
+      configKeyCleared: "Key cleared.",
       installTitle: "Install {name}",
       installBody: "This runs npm install -g {pkg}. The package installs globally for your user and downloads from the network.",
       installConfirm: "Install",
@@ -256,19 +277,23 @@
       rarityEpic: "EPIC",
       rarityLegendary: "LEGENDARY",
       hint: "Drag to a slot · double-click to equip · Enter equips · Delete unequips",
-      inspectHint: "Click or focus a card to inspect it.",
       source: "SOURCE",
-      skillId: "SKILL ID",
-      modelId: "MODEL ID",
-      engineId: "ENGINE ID",
+      rarityLabel: "RARITY",
       status: "STATUS",
+      slotAccepts: "ACCEPTS",
+      slotChange: "CHANGE",
+      slotAcceptsEngine: "An engine card from the inventory. The equipped engine runs the next turn.",
+      slotAcceptsModel: "A model card from the inventory. That model runs the next turn.",
+      slotAcceptsSkill: "A skill card from the inventory.",
+      slotAcceptsKey: "An API-key card from the inventory. One key is active at a time.",
+      slotAcceptsMcp: "An MCP server card from the inventory. The toolset holds up to two.",
+      slotSwapHint: "Drag a matching card from the inventory, double-click a card to equip it, or focus a card and press Enter.",
       equipped: "Equipped",
       notEquipped: "Not equipped",
       personal: "PERSONAL",
       project: "PROJECT",
       unequipHint: "Double-click or press Delete to unequip.",
       emptySlotTitle: "Empty slot",
-      emptySlotBody: "Drag a matching card here, or focus a card and press Enter.",
       wrongCategory: "That card does not fit this slot.",
       allSlotsFull: "All four skill slots are full.",
       legacyHint: "Claude Code is a legacy engine; this build cannot equip it.",
@@ -398,9 +423,27 @@
       installFailedLine: "安装失败 · {error}",
       addKey: "添加密钥",
       addKeyTitle: "添加 {name} 密钥",
-      addKeyBody: "{name} 需要 API 密钥才能运行。设置 → 引擎 中有密钥与 Base URL 输入框。",
-      openSettings: "打开设置",
-      openingSettings: "正在打开 设置 → 引擎…",
+      addKeyBody: "{name} 需要 API 密钥才能运行。直接在这里填写；同一个对话框里还有基础 URL 和默认模型。",
+      openSettings: "配置",
+      configTitle: "配置 {name}",
+      configBody: "密钥加密保存，之后不会再显示。基础 URL 和默认模型用于对话没有指定模型时该引擎实际运行的内容。",
+      configKey: "API 密钥",
+      configKeyPlaceholder: "粘贴密钥",
+      configKeyStatus: "密钥已保存",
+      configKeyMissing: "尚未保存密钥",
+      configBaseUrl: "基础 URL",
+      configModel: "默认模型",
+      configSave: "保存",
+      configClearKey: "清除密钥",
+      configCancel: "取消",
+      configSaved: "引擎配置已保存。",
+      configSaveFailed: "无法保存引擎配置。",
+      configKeyInvalid: "该密钥不可用。",
+      configKeyRequired: "请先填写密钥。",
+      configUrlInvalid: "请填写 http:// 或 https:// 开头的地址，或留空。",
+      configModelInvalid: "模型 id 只能包含字母、数字和 . _ : / + -。",
+      configGeminiUrl: "Gemini 的地址由其 CLI 决定，无需设置基础 URL。",
+      configKeyCleared: "密钥已清除。",
       installTitle: "安装 {name}",
       installBody: "将执行 npm install -g {pkg}。该包会全局安装到你的用户目录，并从网络下载。",
       installConfirm: "安装",
@@ -425,19 +468,23 @@
       rarityEpic: "史诗",
       rarityLegendary: "传说",
       hint: "拖到槽位 · 双击装备 · Enter 装备 · Delete 卸下",
-      inspectHint: "点击或聚焦卡片查看详情。",
       source: "来源",
-      skillId: "技能 ID",
-      modelId: "模型 ID",
-      engineId: "引擎 ID",
+      rarityLabel: "稀有度",
       status: "状态",
+      slotAccepts: "可放入",
+      slotChange: "更换方式",
+      slotAcceptsEngine: "背包中的引擎卡片。装备的引擎运行下一轮。",
+      slotAcceptsModel: "背包中的模型卡片。该模型运行下一轮。",
+      slotAcceptsSkill: "背包中的技能卡片。",
+      slotAcceptsKey: "背包中的 API 密钥卡片。同一时间只有一个密钥生效。",
+      slotAcceptsMcp: "背包中的 MCP 服务器卡片。工具组最多两个。",
+      slotSwapHint: "从背包把对应卡片拖过来，双击卡片装备，或聚焦卡片后按 Enter。",
       equipped: "已装备",
       notEquipped: "未装备",
       personal: "个人",
       project: "项目",
       unequipHint: "双击或按 Delete 卸下。",
       emptySlotTitle: "空槽位",
-      emptySlotBody: "把对应类别的卡片拖到这里，或聚焦卡片后按 Enter。",
       wrongCategory: "这张卡片不能放进这个槽位。",
       allSlotsFull: "四个技能槽位都已装满。",
       legacyHint: "Claude Code 是旧版引擎，此版本无法装备。",
@@ -567,9 +614,27 @@
       installFailedLine: "설치 실패 · {error}",
       addKey: "키 추가",
       addKeyTitle: "{name} 키 추가",
-      addKeyBody: "{name}을(를) 실행하려면 API 키가 필요합니다. 설정 → 엔진에 키와 Base URL 입력란이 있습니다.",
-      openSettings: "설정 열기",
-      openingSettings: "설정 → 엔진 여는 중…",
+      addKeyBody: "{name}을(를) 실행하려면 API 키가 필요합니다. 여기에 바로 입력하세요. 같은 대화상자에 기본 URL과 기본 모델도 있습니다.",
+      openSettings: "구성",
+      configTitle: "{name} 구성",
+      configBody: "키는 암호화되어 저장되며 다시 표시되지 않습니다. 기본 URL과 기본 모델은 채팅이 자체 모델을 지정하지 않았을 때 이 엔진이 실행하는 값입니다.",
+      configKey: "API 키",
+      configKeyPlaceholder: "키 붙여넣기",
+      configKeyStatus: "키 저장됨",
+      configKeyMissing: "저장된 키 없음",
+      configBaseUrl: "기본 URL",
+      configModel: "기본 모델",
+      configSave: "저장",
+      configClearKey: "키 지우기",
+      configCancel: "취소",
+      configSaved: "엔진 구성이 저장되었습니다.",
+      configSaveFailed: "엔진 구성을 저장할 수 없습니다.",
+      configKeyInvalid: "사용할 수 없는 키입니다.",
+      configKeyRequired: "먼저 키를 입력하세요.",
+      configUrlInvalid: "http:// 또는 https:// 주소를 입력하거나 비워 두세요.",
+      configModelInvalid: "모델 id에는 문자, 숫자, . _ : / + - 만 사용할 수 있습니다.",
+      configGeminiUrl: "Gemini의 주소는 해당 CLI가 정하므로 기본 URL이 필요하지 않습니다.",
+      configKeyCleared: "키가 지워졌습니다.",
       installTitle: "{name} 설치",
       installBody: "npm install -g {pkg}를 실행합니다. 패키지는 사용자 전역에 설치되며 네트워크에서 다운로드됩니다.",
       installConfirm: "설치",
@@ -594,19 +659,23 @@
       rarityEpic: "영웅",
       rarityLegendary: "전설",
       hint: "슬롯으로 끌기 · 더블클릭 장착 · Enter 장착 · Delete 해제",
-      inspectHint: "카드를 클릭하거나 포커스해 확인하세요.",
       source: "출처",
-      skillId: "스킬 ID",
-      modelId: "모델 ID",
-      engineId: "엔진 ID",
+      rarityLabel: "희귀도",
       status: "상태",
+      slotAccepts: "받는 항목",
+      slotChange: "바꾸는 방법",
+      slotAcceptsEngine: "인벤토리의 엔진 카드입니다. 장착된 엔진이 다음 턴을 실행합니다.",
+      slotAcceptsModel: "인벤토리의 모델 카드입니다. 그 모델이 다음 턴을 실행합니다.",
+      slotAcceptsSkill: "인벤토리의 스킬 카드입니다.",
+      slotAcceptsKey: "인벤토리의 API 키 카드입니다. 한 번에 키 하나만 사용합니다.",
+      slotAcceptsMcp: "인벤토리의 MCP 서버 카드입니다. 도구 세트에는 최대 두 개.",
+      slotSwapHint: "인벤토리에서 맞는 카드를 끌어오거나, 카드를 더블클릭하거나, 카드에 포커스한 뒤 Enter를 누르세요.",
       equipped: "장착됨",
       notEquipped: "장착 안 됨",
       personal: "개인",
       project: "프로젝트",
       unequipHint: "더블클릭하거나 Delete로 해제하세요.",
       emptySlotTitle: "빈 슬롯",
-      emptySlotBody: "맞는 카드를 여기로 끌거나 카드에 포커스한 뒤 Enter를 누르세요.",
       wrongCategory: "이 카드는 이 슬롯에 맞지 않습니다.",
       allSlotsFull: "네 개의 스킬 슬롯이 모두 찼습니다.",
       legacyHint: "Claude Code는 레거시 엔진이라 이 빌드에서는 장착할 수 없습니다.",
@@ -922,7 +991,6 @@
     var bodyEl = sh.getElementById("body");
     var dollEl = sh.getElementById("doll");
     var figureCaption = sh.getElementById("figureCaption");
-    var statEl = sh.getElementById("stat");
     var inventoryEl = sh.getElementById("inventory");
     var invTitleEl = sh.getElementById("invTitle");
     var invCountEl = sh.getElementById("invCount");
@@ -965,16 +1033,26 @@
       selectedEngine: "codex",
       query: "",
       scope: "all",
-      inspect: null,
       // The engine card the last pointer click selected. Hover never sets it;
       // a click selects (and explains) a card, and only a click on the already
       // selected engine card equips it.
       selectedEngineCard: "",
-      // The engine card whose tooltip is open (hover or focus) and the timer
+      // Per-engine credentials and endpoint (presence only for the key). These
+      // are the fields the Settings engine section used to own; the engine
+      // card's "Configure" action edits them here.
+      engineConfig: {
+        deepseek: { keyConfigured: false, baseUrl: "", model: "" },
+        gemini: { keyConfigured: false, baseUrl: "", model: "" },
+        qwen: { keyConfigured: false, baseUrl: "", model: "" },
+      },
+      // The card or slot whose tooltip is open (hover or focus) and the timer
       // that closes it after the pointer leaves. One tooltip at a time.
-      tipCard: "",
-      tipKind: "",
+      tip: null,
       tipTimer: null,
+      // Focusing a card scrolls it into view, and that scroll fires on `.body`.
+      // A scroll this soon after a focus-open is the browser's, not the user's,
+      // so the tooltip re-anchors instead of closing under the keyboard user.
+      tipKeepOnScrollUntil: 0,
       clickEquip: null,
       drag: null,
       seal: null,
@@ -1086,14 +1164,6 @@
         : fmt(t().mcpIgnoreHint, { engine: familyLabel(effectiveEngineId()) });
     }
 
-    // The compact stat-row value for the READ BY row: the engine's name when
-    // it reads MCP, otherwise the plain "does not read MCP" phrase.
-    function mcpReadByValue() {
-      return engineReadsSelectedMcp()
-        ? familyLabel(effectiveEngineId())
-        : t().engineIgnoresMcp;
-    }
-
     function mcpRuntimeLabel(card) {
       if (!card || !card.runtime) return t().mcpRuntimeIdle;
       if (card.runtime === "starting") return t().mcpRuntimeStarting;
@@ -1146,9 +1216,8 @@
       return t().engineAvailable;
     }
 
-    // The stat panel states an engine's availability in plain terms so the
-    // copy and the registry can never drift apart: installed, needs install,
-    // needs key, or unsupported.
+    // An engine's availability in plain terms, so the copy and the registry
+    // can never drift apart: installed, needs install, needs key, unsupported.
     function engineStatusLabel(card) {
       if (!card || card.available) return t().engineInstalled;
       if (card.reason === "not_installed") return t().engineNeedsInstall;
@@ -1180,11 +1249,22 @@
     function engineCard(status) {
       var copy = t();
       var id = status.id;
+      var config = isKeyedEngine(id) ? engineConfigFor(id) : null;
+      // A keyed engine (DeepSeek / Gemini / Qwen) is configured here, beside
+      // the card: its key, base URL and default model. `hasKey` is the
+      // registry's presence boolean; the config view is the same truth and is
+      // available before the registry probe finishes.
+      var configurable = !!config;
+      var configured = configurable ? config.keyConfigured : status.hasKey === true;
       var available = status.available === true;
       var pkg = state.installPackages[id] || "";
       var action = "";
       if (!available) {
-        if (status.reason === "not_installed" && pkg) action = "install";
+        // A keyed engine (DeepSeek / Gemini / Qwen) has no CLI to install and
+        // its key is edited here, so it always takes the configure path. The
+        // CLI engines keep their install-first flow and fall back to Settings.
+        if (configurable) action = "add-key";
+        else if (status.reason === "not_installed" && pkg) action = "install";
         else if (status.reason === "key_missing" || status.reason === "not_authenticated") action = "add-key";
         else action = "hint";
       }
@@ -1193,7 +1273,7 @@
         id: id,
         name: copy[ENGINE_NAME_KEY[id]] || status.label || id,
         description: copy[ENGINE_DESC_KEY[id]] || status.degradedNotice || t().noDescription,
-        // The stat panel's strengths/lacks copy is per fix engine id, not a
+        // The tooltip's strengths/lacks copy is per fixed engine id, not a
         // registry field: the registry knows availability, not what an engine
         // is good at. Missing copy falls back to the one-line description.
         strengths: copy[ENGINE_STRENGTHS_KEY[id]] || "",
@@ -1204,7 +1284,9 @@
         installPackage: pkg,
         installHint: typeof status.installHint === "string" ? status.installHint : "",
         action: action,
-        hasKey: status.hasKey === true,
+        hasKey: configured,
+        configurable: configurable,
+        engineConfig: config,
         // Ghost cards stay selectable so they are real buttons: focusable,
         // clickable and inspectable. `ghost` is what forbids drag/equip.
         selectable: true,
@@ -1293,8 +1375,8 @@
     }
 
     // The equipped model's family, when it differs from the engine that will
-    // run it. Drives the one-line, non-blocking hint in the stat panel and
-    // engine tooltip; it never blocks a turn.
+    // run it. Drives the one-line, non-blocking hint in the engine and model
+    // tooltips; it never blocks a turn.
     function mismatchModel() {
       var modelId = state.loadout.model;
       if (!modelId) return null;
@@ -1634,190 +1716,8 @@
       }, 680);
     }
 
-    // ── Stat panel ────────────────────────────────────────────────────────
-    function statRow(label, value) {
-      var row = document.createElement("div");
-      row.className = "stat-row";
-      var key = document.createElement("span");
-      key.className = "stat-key";
-      key.textContent = label;
-      var val = document.createElement("span");
-      val.className = "stat-value";
-      val.textContent = value;
-      row.appendChild(key);
-      row.appendChild(val);
-      return row;
-    }
-
-    function paintStatForCard(card) {
-      statEl.textContent = "";
-      // Engine information lives only in the hover/focus tooltip, never here.
-      // Selecting or focusing an engine leaves the stat panel on its idle hint;
-      // skills and models keep their existing stat-panel behaviour.
-      if (!card || card.kind === "engine") {
-        statEl.classList.add("is-empty");
-        statEl.textContent = t().inspectHint;
-        return;
-      }
-      statEl.classList.remove("is-empty");
-      var head = document.createElement("div");
-      head.className = "stat-head";
-      var mark = document.createElement("span");
-      mark.className = "stat-mark";
-      mark.innerHTML = markFor(card.kind, card.id);
-      var titleWrap = document.createElement("span");
-      titleWrap.className = "stat-title-wrap";
-      var title = document.createElement("span");
-      title.className = "stat-title";
-      title.textContent = card.name;
-      var rarity = document.createElement("span");
-      rarity.className = "stat-rarity";
-      rarity.dataset.rarity = card.rarity;
-      rarity.textContent = rarityText(card.rarity);
-      titleWrap.appendChild(title);
-      titleWrap.appendChild(rarity);
-      head.appendChild(mark);
-      head.appendChild(titleWrap);
-      statEl.appendChild(head);
-
-      var desc = document.createElement("div");
-      desc.className = "stat-desc";
-      desc.textContent = card.kind === "key"
-        ? card.masked + " · " + (card.host || t().keyOfficial)
-        : card.description;
-      statEl.appendChild(desc);
-
-      // Engine info (strengths, lacks, status) lives only in the hover/focus
-      // tooltip now; the stat panel under the doll never paints it. Skills keep
-      // their description and lock notes below; models show a non-blocking
-      // mismatch hint when their family differs from the running engine.
-      if (card.ghost && card.kind !== "engine") {
-        var ghostNote = document.createElement("div");
-        ghostNote.className = "stat-note is-locked";
-        ghostNote.textContent = ghostLineText(card);
-        statEl.appendChild(ghostNote);
-      } else if (card.locked) {
-        var lockNote = document.createElement("div");
-        lockNote.className = "stat-note is-locked";
-        lockNote.textContent = card.kind === "key"
-          ? card.lockText
-          : unavailableText(card) + " " + t().replaceHint;
-        statEl.appendChild(lockNote);
-      }
-
-      // The MCP hint is not a lock: an engine that ignores MCP still holds the
-      // equipment, it just has no effect on its turns. Say so plainly.
-      if (card.kind === "mcp" && !engineReadsSelectedMcp()) {
-        var ignoreNote = document.createElement("div");
-        ignoreNote.className = "stat-note is-mismatch";
-        ignoreNote.textContent = fmt(t().mcpIgnoreHint, { engine: familyLabel(effectiveEngineId()) });
-        statEl.appendChild(ignoreNote);
-      }
-
-      if (card.kind === "model") {
-        var mismatch = mismatchModel();
-        if (mismatch && mismatch.id === card.id) {
-          var hint = document.createElement("div");
-          hint.className = "stat-note is-mismatch";
-          hint.textContent = mismatchHintText();
-          statEl.appendChild(hint);
-        }
-      }
-
-      var meta = document.createElement("div");
-      meta.className = "stat-meta";
-      if (card.kind === "skill") {
-        meta.appendChild(statRow(t().source,
-          card.row.source === "project" ? t().project : t().personal));
-        meta.appendChild(statRow(t().skillId, card.id));
-        if (card.locked) {
-          meta.appendChild(statRow(t().requiresLabel, missingText(card)));
-        }
-        if (card.installHint) {
-          meta.appendChild(statRow(t().installLabel, card.installHint));
-        }
-      } else if (card.kind === "model") {
-        meta.appendChild(statRow(t().modelId, card.id));
-        meta.appendChild(statRow(t().family, familyLabel(card.family)));
-        if (card.locked) {
-          meta.appendChild(statRow(t().requiresLabel, cardLockText(card)));
-        }
-      } else if (card.kind === "key") {
-        meta.appendChild(statRow(t().keyEndpoint, card.host || t().keyOfficial));
-        meta.appendChild(statRow(t().keyState, keyStateLine(card)));
-        if (!card.hasKey) meta.appendChild(statRow(t().status, t().keyNoSecret));
-        if (card.locked) {
-          meta.appendChild(statRow(t().requiresLabel, cardLockText(card)));
-        }
-      } else if (card.kind === "mcp") {
-        meta.appendChild(statRow(t().mcpTransport, card.type));
-        meta.appendChild(statRow(t().keyState, card.disabled ? t().mcpDisabled : t().mcpEnabled));
-        meta.appendChild(statRow(t().mcpRuntime, mcpRuntimeLabel(card)));
-        meta.appendChild(statRow(t().mcpReadBy, mcpReadByValue()));
-        if (card.envKeys && card.envKeys.length) {
-          meta.appendChild(statRow(t().mcp, fmt(t().mcpEnvKeys, { names: card.envKeys.join(", ") })));
-        }
-        if (card.headerKeys && card.headerKeys.length) {
-          meta.appendChild(statRow(t().mcp, fmt(t().mcpHeaderKeys, { names: card.headerKeys.join(", ") })));
-        }
-      } else {
-        // Unreachable for engines (engine cards return to the idle hint above);
-        // kept so any future card kind still gets a neutral status row.
-        meta.appendChild(statRow(t().status, isEquipped(card) ? t().equipped : t().notEquipped));
-      }
-      // Skills and models state equip status; key/MCP cards already say it in
-      // their own meta rows, so this generic row would only repeat it.
-      if (card.kind !== "engine" && card.kind !== "key" && card.kind !== "mcp") {
-        meta.appendChild(statRow(t().status, card.ghost
-          ? engineReasonText(card)
-          : isEquipped(card) ? t().equipped : t().notEquipped));
-      }
-      statEl.appendChild(meta);
-    }
-
-    function paintStatForSlot(el) {
-      statEl.textContent = "";
-      var kind = slotKind(el);
-      var id = slotId(el);
-      if (id) {
-        var card = cardByKey(kind, id);
-        if (card) {
-          paintStatForCard(card);
-          return;
-        }
-      }
-      statEl.classList.add("is-empty");
-      var head = document.createElement("div");
-      head.className = "stat-head is-empty";
-      var title = document.createElement("span");
-      title.className = "stat-title";
-      title.textContent = t().emptySlotTitle;
-      head.appendChild(title);
-      var label = document.createElement("span");
-      label.className = "stat-rarity";
-      label.textContent = slotLabel(el);
-      head.appendChild(label);
-      statEl.appendChild(head);
-      var body = document.createElement("div");
-      body.className = "stat-desc";
-      body.textContent = t().emptySlotBody;
-      statEl.appendChild(body);
-    }
-
-    function paintInspect() {
-      if (state.inspect && state.inspect.card) {
-        paintStatForCard(cardByKey(state.inspect.card.kind, state.inspect.card.id));
-        return;
-      }
-      if (state.inspect && state.inspect.slot) {
-        paintStatForSlot(state.inspect.slot);
-        return;
-      }
-      paintStatForCard(null);
-    }
-
-    // The engine card the user last clicked wears a quiet marker, so the stat
-    // panel and the card it describes stay legibly paired.
+    // The engine card the user last clicked wears a quiet marker, so the card
+    // it describes stays legibly paired with its tooltip.
     function markSelectedEngine() {
       var cards = sh.querySelectorAll(".card[data-kind='engine']");
       for (var i = 0; i < cards.length; i += 1) {
@@ -1827,13 +1727,15 @@
       }
     }
 
-    // ── Engine tooltip ─────────────────────────────────────────────────────
-    // A game-item tooltip: name, one-line description, STRENGTHS, a one-line
-    // LACKS and the availability status. It is absolutely positioned in the
-    // panel (never in the body scroll flow), so it cannot push layout or
-    // overlap the doll plate. It is clamped inside the 550px plate and flips
-    // above the card when there is no room below. Keyboard focus opens the
-    // same tooltip; mouseleave, blur, scroll and Escape close it.
+    // ── Item tooltip ───────────────────────────────────────────────────────
+    // One floating tooltip explains everything the plate can hold: an engine,
+    // model, skill, key or MCP card, and every slot around the doll. It is
+    // absolutely positioned in the panel (never in the body scroll flow), so it
+    // cannot push layout or overlap the doll plate. It is clamped inside the
+    // 550px plate and flips above/beside the anchor when there is no room
+    // below. Hover and keyboard focus open the same tooltip; mouseleave, blur,
+    // scroll, resize and Escape close it, with a 90ms grace after the pointer
+    // leaves so a short gap between card and tooltip does not flicker.
     function clearTipTimer() {
       if (state.tipTimer) {
         clearTimeout(state.tipTimer);
@@ -1841,45 +1743,64 @@
       }
     }
 
-    function hideEngineTooltip() {
+    function hideTooltip() {
       clearTipTimer();
-      state.tipCard = "";
-      state.tipKind = "";
+      state.tip = null;
       if (!tipEl) return;
       tipEl.hidden = true;
       tipEl.textContent = "";
-      // The stat panel still fills an idle hint for engines (they never occupy
-      // it themselves); the tooltip's content is not echoed there.
+      delete tipEl.dataset.detached;
     }
 
-    // Re-render the open tooltip from the current model/engine pair. The
-    // equipped model can change while an engine tooltip is open (drag, click,
-    // unequip), and the mismatch line must follow it.
-    function refreshEngineTooltip() {
-      if (!state.tipCard || !tipEl || tipEl.hidden) return;
-      var kind = state.tipKind || "engine";
-      var card = cardByKey(kind, state.tipCard);
-      if (!card) {
-        hideEngineTooltip();
+    // Rebuild the open tooltip from the current cards. Equipment can change
+    // while a tooltip is open (drag, click, unequip), and every line must
+    // follow it. A card repainted by render() is a fresh element, so the
+    // position is only re-measured while the original anchor is still in the
+    // document.
+    function refreshTooltip() {
+      if (!state.tip || !tipEl || tipEl.hidden) return;
+      if (state.tip.type === "slot") {
+        if (!state.tip.el || !state.tip.el.isConnected) {
+          hideTooltip();
+          return;
+        }
+        buildSlotTooltip(state.tip.el);
+        positionTooltip(state.tip.el);
         return;
       }
-      if (kind === "key") buildKeyTooltip(card);
-      else if (kind === "mcp") buildMcpTooltip(card);
-      else buildEngineTooltip(card);
+      var card = cardByKey(state.tip.kind, state.tip.id);
+      if (!card) {
+        hideTooltip();
+        return;
+      }
+      buildCardTooltip(card);
+      // A repaint replaces the card element, so re-anchor the tooltip to the
+      // card that now carries the same kind and id.
+      var fresh = cardElementFor(card.kind, card.id);
+      if (!fresh) {
+        hideTooltip();
+        return;
+      }
+      state.tip.el = fresh;
+      positionTooltip(fresh);
     }
 
-    // Close after the pointer leaves, unless focus is still on the card (so a
-    // keyboard user who tabs onto the card is not robbed of the tooltip).
-    function scheduleHideEngineTooltip() {
+    function cardElementFor(kind, id) {
+      var cards = sh.querySelectorAll(".card");
+      for (var i = 0; i < cards.length; i += 1) {
+        if (cards[i].dataset.kind === kind && cards[i].dataset.id === id) return cards[i];
+      }
+      return null;
+    }
+
+    // Close shortly after the pointer leaves or the anchor blurs, so a brief
+    // gap between two adjacent cards does not flicker. The next hover/focus
+    // clears the timer and repaints.
+    function scheduleHideTooltip() {
       clearTipTimer();
       state.tipTimer = setTimeout(function () {
         state.tipTimer = null;
-        var active = sh.activeElement;
-        if (active && active.classList && active.classList.contains("card") &&
-            active.dataset.kind === (state.tipKind || "engine") && active.dataset.id === state.tipCard) {
-          return;
-        }
-        hideEngineTooltip();
+        hideTooltip();
       }, 90);
     }
 
@@ -1895,19 +1816,12 @@
       tipEl.appendChild(row);
     }
 
-    // Engines, keys and MCP servers explain themselves in the floating tooltip;
-// skills fill the stat panel instead. One predicate keeps every handler in
-// step (hover, focus, dblclick, Escape).
-    function hasTooltip(card) {
-      return !!card && (card.kind === "engine" || card.kind === "key" || card.kind === "mcp");
-    }
-
-    function buildTipHead(card, statusText, stateName) {
+    function buildTipHead(markHtml, titleText, statusText, stateName) {
       var head = makeEl("div", "tip-head");
       var mark = makeEl("span", "tip-mark");
-      mark.innerHTML = markFor(card.kind, card.id);
+      mark.innerHTML = markHtml;
       var title = makeEl("span", "tip-title");
-      title.textContent = card.name;
+      title.textContent = titleText;
       var status = makeEl("span", "tip-status");
       status.dataset.state = stateName || "ok";
       status.textContent = statusText;
@@ -1918,52 +1832,17 @@
       return head;
     }
 
-    function buildKeyTooltip(card) {
-      tipEl.textContent = "";
-      buildTipHead(card, card.locked ? t().locked : t().keyEnabled,
-        card.locked ? "bad" : isEquipped(card) ? "ok" : "warn");
-      var desc = makeEl("div", "tip-desc");
-      desc.textContent = card.description;
-      tipEl.appendChild(desc);
-      // The masked preview and the endpoint host are the whole point of this
-      // card; the key itself is never in the payload and never painted.
-      note(t().key, card.name + " " + card.masked);
-      note(t().keyEndpoint, card.host || t().keyOfficial);
-      note(t().keyEnabled, keyStateLine(card));
-      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
-      if (card.locked) {
-        var lock = makeEl("div", "tip-note is-locked");
-        lock.textContent = cardLockText(card);
-        tipEl.appendChild(lock);
-      }
-    }
-
-    function buildMcpTooltip(card) {
-      tipEl.textContent = "";
-      buildTipHead(card, card.disabled ? t().mcpDisabled : t().mcpEnabled,
-        card.disabled ? "warn" : "ok");
-      var desc = makeEl("div", "tip-desc");
-      desc.textContent = card.description;
-      tipEl.appendChild(desc);
-      note(t().mcpTransport, card.type + (card.endpoint ? " · " + card.endpoint : ""));
-      note(t().mcpRuntime, mcpRuntimeLabel(card));
-      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
-      note(t().mcp, mcpEngineNote(),
-        engineReadsSelectedMcp() ? "is-good" : "is-mismatch");
-      if (card.envKeys && card.envKeys.length) {
-        note(t().mcpEnvKeys.split(":")[0], card.envKeys.join(", "));
-      }
-      if (card.headerKeys && card.headerKeys.length) {
-        note(t().mcpHeaderKeys.split(":")[0], card.headerKeys.join(", "));
-      }
-      var safe = makeEl("div", "tip-note is-lacks");
-      safe.textContent = t().mcpNoSecrets;
-      tipEl.appendChild(safe);
+    function buildCardTooltip(card) {
+      if (card.kind === "engine") buildEngineTooltip(card);
+      else if (card.kind === "model") buildModelTooltip(card);
+      else if (card.kind === "skill") buildSkillTooltip(card);
+      else if (card.kind === "key") buildKeyTooltip(card);
+      else buildMcpTooltip(card);
     }
 
     function buildEngineTooltip(card) {
       tipEl.textContent = "";
-      buildTipHead(card, engineStatusLabel(card),
+      buildTipHead(markFor(card.kind, card.id), card.name, engineStatusLabel(card),
         card.available ? "ok" : card.reason === "unsupported" ? "bad" : "warn");
 
       var desc = makeEl("div", "tip-desc");
@@ -1988,21 +1867,191 @@
       }
     }
 
-    function showEngineTooltip(card, anchorEl) {
-      if (!tipEl || state.closing || !card) return;
-      clearTipTimer();
-      state.tipCard = card.id;
-      state.tipKind = card.kind;
-      if (card.kind === "key") buildKeyTooltip(card);
-      else if (card.kind === "mcp") buildMcpTooltip(card);
-      else buildEngineTooltip(card);
+    function buildModelTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(markFor(card.kind, card.id), card.name,
+        isEquipped(card) ? t().equipped : t().notEquipped,
+        isEquipped(card) ? "ok" : "warn");
+
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = card.description;
+      tipEl.appendChild(desc);
+      if (card.family) note(t().family, familyLabel(card.family));
+      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
+
+      // The family is a hint, never a lock: say the engine may not serve this
+      // model, and that the engine's own error is what the chat shows.
+      if (card.family && card.family !== effectiveEngineId()) {
+        var hint = makeEl("div", "tip-note is-mismatch");
+        hint.textContent = fmt(t().modelMismatchHint, {
+          engine: familyLabel(effectiveEngineId()),
+          model: card.name || card.id,
+        });
+        tipEl.appendChild(hint);
+      }
+    }
+
+    function buildSkillTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(markFor(card.kind, card.id), card.name,
+        card.locked ? t().locked : isEquipped(card) ? t().equipped : t().notEquipped,
+        card.locked ? "bad" : isEquipped(card) ? "ok" : "warn");
+
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = card.description || t().noDescription;
+      tipEl.appendChild(desc);
+      note(t().source, card.row.source === "project" ? t().project : t().personal);
+      note(t().rarityLabel, rarityText(card.rarity));
+
+      if (card.locked) {
+        note(t().requiresLabel, missingText(card), "is-locked");
+        if (card.installHint) note(t().installLabel, card.installHint);
+        var lock = makeEl("div", "tip-note is-locked");
+        lock.textContent = unavailableText(card) + " " + t().replaceHint;
+        tipEl.appendChild(lock);
+      } else if (card.installHint) {
+        note(t().installLabel, card.installHint);
+      }
+    }
+
+    function buildKeyTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(markFor(card.kind, card.id), card.name,
+        card.locked ? t().locked : keyStateLine(card),
+        card.locked ? "bad" : card.enabled && !card.exhausted ? "ok" : "warn");
+
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = card.description;
+      tipEl.appendChild(desc);
+      // The masked preview and the endpoint host are the whole point of this
+      // card; the key itself is never in the payload and never painted.
+      note(t().key, card.masked || t().keyNoSecret);
+      note(t().keyEndpoint, card.host || t().keyOfficial);
+      // STATE, not the "Enabled" label: the value is the state itself.
+      note(t().keyState, keyStateLine(card));
+      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
+      if (card.locked) {
+        var lock = makeEl("div", "tip-note is-locked");
+        lock.textContent = cardLockText(card);
+        tipEl.appendChild(lock);
+      }
+    }
+
+    function buildMcpTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(markFor(card.kind, card.id), card.name,
+        card.disabled ? t().mcpDisabled : t().mcpEnabled,
+        card.disabled ? "warn" : "ok");
+
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = card.description;
+      tipEl.appendChild(desc);
+      note(t().mcpTransport, card.type + (card.endpoint ? " · " + card.endpoint : ""));
+      note(t().keyState, card.disabled ? t().mcpDisabled : t().mcpEnabled);
+      note(t().mcpRuntime, mcpRuntimeLabel(card));
+      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
+      note(t().mcpReadBy, mcpEngineNote(),
+        engineReadsSelectedMcp() ? "is-good" : "is-mismatch");
+      // Labels only: the "Env keys: {names}" line is split at the colon so the
+      // names render as the body. The zh/ko copy uses a full-width colon, so
+      // both spellings end the label.
+      if (card.envKeys && card.envKeys.length) {
+        note(t().mcpEnvKeys.split(/[:：]/)[0], card.envKeys.join(", "));
+      }
+      if (card.headerKeys && card.headerKeys.length) {
+        note(t().mcpHeaderKeys.split(/[:：]/)[0], card.headerKeys.join(", "));
+      }
+      var safe = makeEl("div", "tip-note is-lacks");
+      safe.textContent = t().mcpNoSecrets;
+      tipEl.appendChild(safe);
+    }
+
+    // What a slot accepts, in one plain sentence. The key and MCP slots say
+    // what equipment an entry becomes; the engine/model/skill slots name their
+    // inventory group.
+    function slotAcceptsText(kind) {
+      if (kind === "engine") return t().slotAcceptsEngine;
+      if (kind === "model") return t().slotAcceptsModel;
+      if (kind === "key") return t().slotAcceptsKey;
+      if (kind === "mcp") return t().slotAcceptsMcp;
+      return t().slotAcceptsSkill;
+    }
+
+    function slotOneLine(card, kind) {
+      if (kind === "key") {
+        return (card.masked || t().keyEnabled) + " · " + (card.host || t().keyOfficial);
+      }
+      if (kind === "mcp") {
+        return card.type + " · " + (card.disabled ? t().mcpDisabled : t().mcpEnabled);
+      }
+      if (card.ghost) return ghostLineText(card);
+      return card.description || t().noDescription;
+    }
+
+    function buildSlotTooltip(el) {
+      tipEl.textContent = "";
+      var kind = slotKind(el);
+      var id = slotId(el);
+      var card = id ? cardByKey(kind, id) : null;
+      var label = slotLabel(el);
+      if (card) {
+        buildTipHead(markFor(card.kind, card.id), label + " · " + card.name,
+          card.locked || card.ghost ? t().locked : t().equipped,
+          card.locked || card.ghost ? "bad" : "ok");
+        var desc = makeEl("div", "tip-desc");
+        desc.textContent = slotOneLine(card, kind);
+        tipEl.appendChild(desc);
+        note(t().slotAccepts, slotAcceptsText(kind));
+        note(t().slotChange, t().slotSwapHint);
+        if (card.ghost) {
+          var ghost = makeEl("div", "tip-note is-locked");
+          ghost.textContent = ghostLineText(card);
+          tipEl.appendChild(ghost);
+        } else if (card.locked) {
+          var lock = makeEl("div", "tip-note is-locked");
+          lock.textContent = card.kind === "key" ? card.lockText
+            : unavailableText(card) + " " + t().replaceHint;
+          tipEl.appendChild(lock);
+        }
+      } else {
+        buildTipHead(categoryGlyph(kind), label, t().slotEmpty, "warn");
+        note(t().slotAccepts, slotAcceptsText(kind));
+        note(t().slotChange, t().slotSwapHint);
+      }
+    }
+
+    function revealTip(anchorEl) {
+      if (!tipEl || state.closing || !anchorEl) return;
       tipEl.hidden = false;
       // Measure the real content before choosing a side, so the flip decision
       // uses the tooltip's true height rather than a guess.
       tipEl.style.left = "0px";
       tipEl.style.top = "0px";
       tipEl.dataset.side = "below";
+      delete tipEl.dataset.detached;
       positionTooltip(anchorEl);
+    }
+
+    function showCardTooltip(card, anchorEl) {
+      if (!tipEl || state.closing || !card) return;
+      clearTipTimer();
+      state.tip = { type: "card", kind: card.kind, id: card.id, el: anchorEl };
+      buildCardTooltip(card);
+      revealTip(anchorEl);
+    }
+
+    function showSlotTooltip(el) {
+      if (!tipEl || state.closing || !el) return;
+      clearTipTimer();
+      state.tip = { type: "slot", kind: slotKind(el), id: slotId(el) || "", el: el };
+      buildSlotTooltip(el);
+      revealTip(el);
+    }
+
+    // Keyboard focus may bring the card into view, which scrolls `.body`. That
+    // scroll must not close the tooltip the focus just opened.
+    function focusOpenedTooltip() {
+      state.tipKeepOnScrollUntil = Date.now() + 180;
     }
 
     function overlaps(a, b) {
@@ -2033,13 +2082,35 @@
       // only hard rule is: inside the plate and not over the doll plate. Below
       // the card is preferred; above it when there is no room; then beside it
       // (to whichever side has more space) when neither vertical slot clears
-      // the doll.
+      // the doll. A slot anchor sits inside the doll, so its first two
+      // candidates are the inventory lane under the plate and the header lane
+      // above it; those placements drop the pointer, since the arrow cannot
+      // reach across the plate.
       var candidates = [
         { side: "below", left: cardRect.left, top: cardRect.bottom + gap },
         { side: "above", left: cardRect.left, top: cardRect.top - gap - tipRect.height },
         { side: "right", left: cardRect.right + gap, top: cardRect.top },
         { side: "left", left: cardRect.left - gap - tipRect.width, top: cardRect.top },
       ];
+      if (dollRect && overlaps(cardRect, dollRect)) {
+        // A slot sits inside the doll plate. Its tooltip goes to the header lane
+        // above the plate or the inventory lane below it, never beside the slot.
+        candidates.unshift(
+          { side: "below", left: cardRect.left, top: dollRect.bottom + gap, detached: true },
+          { side: "above", left: cardRect.left, top: dollRect.top - gap - tipRect.height, detached: true }
+        );
+      } else if (dollRect && cardRect.top >= dollRect.bottom) {
+        // An inventory card below the plate: when neither above nor below the
+        // card can clear the doll, use the inventory lane under the doll rather
+        // than fall through to a placement that covers it.
+        candidates.splice(2, 0,
+          { side: "below", left: cardRect.left, top: dollRect.bottom + gap, detached: true });
+      } else if (dollRect && cardRect.bottom <= dollRect.top) {
+        // The header lane: a card in the top strip uses the space above the
+        // doll when there is no room beside it.
+        candidates.splice(2, 0,
+          { side: "above", left: cardRect.left, top: dollRect.top - gap - tipRect.height, detached: true });
+      }
       var chosen = null;
       for (var i = 0; i < candidates.length; i += 1) {
         var c = candidates[i];
@@ -2050,12 +2121,32 @@
           rect.top >= panelRect.top && rect.bottom <= panelRect.bottom;
         if (!inside) continue;
         if (dollRect && overlaps(rect, dollRect)) continue;
-        chosen = { side: c.side, left: left, top: top };
+        chosen = { side: c.side, left: left, top: top, detached: c.detached === true };
         break;
       }
+      if (!chosen && dollRect) {
+        // Still nothing cleared the doll. Prefer the inventory lane under the
+        // plate, then the header lane above it, before ever letting the tip
+        // cover the figure.
+        var lanes = [
+          { side: "below", top: dollRect.bottom + gap, detached: true },
+          { side: "above", top: dollRect.top - gap - tipRect.height, detached: true },
+        ];
+        for (var l = 0; l < lanes.length; l += 1) {
+          var laneTop = lanes[l].top;
+          if (laneTop < minTop || laneTop > maxTop) continue;
+          chosen = {
+            side: lanes[l].side,
+            left: Math.max(minLeft, Math.min(cardRect.left, maxLeft)),
+            top: laneTop,
+            detached: lanes[l].detached,
+          };
+          break;
+        }
+      }
       if (!chosen) {
-        // Nothing clears the doll (a very short panel): fall back to the
-        // below/above slot, clamped inside the plate, as before.
+        // The plate is too short for any clear placement: put the tip on the
+        // side of the card with the most room, clamped inside the plate.
         var fallbackTop = tipRect.height > (panelRect.bottom - cardRect.bottom - gap - margin) &&
           (cardRect.top - panelRect.top) > (panelRect.bottom - cardRect.bottom)
           ? cardRect.top - gap - tipRect.height
@@ -2067,6 +2158,8 @@
         };
       }
       tipEl.dataset.side = chosen.side;
+      if (chosen.detached) tipEl.dataset.detached = "true";
+      else delete tipEl.dataset.detached;
 
       tipEl.style.left = Math.round(chosen.left - panelRect.left) + "px";
       tipEl.style.top = Math.round(chosen.top - panelRect.top) + "px";
@@ -2150,6 +2243,22 @@
             ? familyLabel(card.family)
             : (t()[card.kind] || card.kind);
       titleLine.appendChild(tag);
+      // Keyed engines (DeepSeek / Gemini / Qwen) carry their configuration
+      // here: this button opens the key/base-URL/default-model dialog. The
+      // card body still selects and equips; the click is stopped before it.
+      if (card.kind === "engine" && card.configurable) {
+        var configBtn = document.createElement("button");
+        configBtn.type = "button";
+        configBtn.className = "card-config";
+        configBtn.textContent = t().openSettings;
+        configBtn.setAttribute("aria-label", fmt(t().configTitle, { name: card.name }));
+        configBtn.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          openEngineConfig(card);
+        });
+        titleLine.appendChild(configBtn);
+      }
       var desc = document.createElement("span");
       desc.className = "card-desc";
       if (card.kind === "key") {
@@ -2220,16 +2329,19 @@
 
       el.addEventListener("click", function (event) {
         event.preventDefault();
-        // An engine's explanation lives in its tooltip; the click only selects
-        // (and equips on the second click). It never paints engine info into
-        // the stat panel. A ghost's click still opens its install/key path —
-        // that dialog is the only consent boundary.
+        // An engine's click selects it (and equips it on the second click);
+        // its explanation lives in the hover/focus tooltip. A ghost's click
+        // still opens its install/key path — that dialog is the only consent
+        // boundary.
         var wasSelected = card.kind === "engine" && state.selectedEngineCard === card.id;
         if (card.kind === "engine") {
           state.selectedEngineCard = card.id;
           markSelectedEngine();
           if (card.ghost) {
-            openGhostAction(card);
+            // A keyed engine's ghost is its key+endpoint dialog; the CLI
+            // engines keep the install/key flow they had.
+            if (card.action === "add-key" && card.configurable) openEngineConfig(card);
+            else openGhostAction(card);
             return;
           }
           if (wasSelected && !isEquipped(card)) {
@@ -2239,52 +2351,37 @@
             // way instead of toggling the fresh equip away.
             state.clickEquip = { id: card.id, at: Date.now() };
             equip(card.kind, card.id);
-            showEngineTooltip(card, el);
+            showCardTooltip(card, el);
           }
           return;
         }
-        state.inspect = { card: { kind: card.kind, id: card.id } };
-        paintInspect();
+        showCardTooltip(card, el);
         if (card.ghost) openGhostAction(card);
       });
       el.addEventListener("focus", function () {
         // Keyboard focus shows the same tooltip as hover, so the explanation
-        // is not hover-only. Skills still fill the stat panel.
-        if (hasTooltip(card)) {
-          showEngineTooltip(card, el);
-          state.inspect = { card: { kind: card.kind, id: card.id } };
-          return;
-        }
-        state.inspect = { card: { kind: card.kind, id: card.id } };
-        paintInspect();
+        // is not hover-only.
+        showCardTooltip(card, el);
+        focusOpenedTooltip();
       });
       el.addEventListener("blur", function () {
-        if (hasTooltip(card)) hideEngineTooltip();
+        scheduleHideTooltip();
       });
-      if (hasTooltip(card)) {
-        el.addEventListener("mouseenter", function () {
-          showEngineTooltip(card, el);
-        });
-        el.addEventListener("mouseleave", function () {
-          hideEngineTooltip();
-        });
-      } else {
-        el.addEventListener("mouseenter", function () {
-          state.inspect = { card: { kind: card.kind, id: card.id } };
-          paintInspect();
-        });
-      }
+      // Hover and focus share one tooltip. Leaving closes it after the 90ms
+      // grace, unless focus moved onto the card itself.
+      el.addEventListener("mouseenter", function () {
+        showCardTooltip(card, el);
+      });
+      el.addEventListener("mouseleave", function () {
+        scheduleHideTooltip();
+      });
       el.addEventListener("dblclick", function (event) {
         event.preventDefault();
         // A ghost never starts anything from a double-click: the first click
         // already opened the dialog (or the key path), and installs require
         // that dialog's explicit confirm.
         if (card.ghost) {
-          if (hasTooltip(card)) showEngineTooltip(card, el);
-          else {
-            state.inspect = { card: { kind: card.kind, id: card.id } };
-            paintInspect();
-          }
+          showCardTooltip(card, el);
           return;
         }
         if (card.kind === "engine" && state.clickEquip &&
@@ -2301,8 +2398,7 @@
           return;
         }
         state.drag = { kind: card.kind, id: card.id };
-        state.inspect = { card: { kind: card.kind, id: card.id } };
-        paintInspect();
+        showCardTooltip(card, el);
         el.classList.add("is-dragging");
         if (event.dataTransfer) {
           try {
@@ -2422,8 +2518,7 @@
         adoptEquipment(answer);
         paintSlots();
         paintInventory();
-        paintInspect();
-        refreshEngineTooltip();
+        refreshTooltip();
         reportHeight();
       }).catch(function () { /* the last painted cards stand */ });
     }
@@ -2792,16 +2887,16 @@
       try { buttons[next].focus({ preventScroll: true }); } catch (err) { /* gone */ }
     }
     dialogLayer.addEventListener("keydown", onDialogKeydown);
-
-    function openSettingsPanel(name) {
-      showStatus(t().openingSettings, false);
-      var surface = window.petSurfaceAPI;
-      if (surface && typeof surface.openSurface === "function") {
-        surface.openSurface("settings");
-      } else {
-        showStatus(t().addKeyBody.replace("{name}", name), true);
-      }
-    }
+    // The engine-configuration form is its own dialog: Escape closes it even
+    // though the yes/no handler above only knows `state.dialog`.
+    dialogLayer.addEventListener("keydown", function (event) {
+      if (dialogLayer.hidden || state.dialog) return;
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dialogLayer.hidden = true;
+      dialogLayer.textContent = "";
+    });
 
     function openGhostAction(card) {
       if (!card || !card.ghost) return;
@@ -2815,12 +2910,15 @@
         return;
       }
       if (card.action === "add-key") {
+        // The key field lives in this panel now (the Settings engine section
+        // was removed), so the consent dialog opens the configure dialog
+        // rather than routing to another window.
         openDialog({
           title: fmt(t().addKeyTitle, { name: card.name }),
           body: fmt(t().addKeyBody, { name: card.name }),
           confirm: t().openSettings,
           cancel: t().installCancel,
-          onConfirm: function () { openSettingsPanel(card.name); },
+          onConfirm: function () { openEngineConfig(card); },
         });
         return;
       }
@@ -2850,6 +2948,198 @@
       });
     }
 
+    function adoptEngineConfigFromLoad(answer) {
+      // The load answer carries the per-engine view; an older main process
+      // omits it and the panel keeps the empty (never guessed) default.
+      if (answer && answer.engineConfig && typeof answer.engineConfig === "object") {
+        adoptEngineConfig(answer.engineConfig);
+      }
+    }
+
+    // ── Per-engine configuration ───────────────────────────────────────────
+    // The engine card is where the engine is equipped, so its key, base URL
+    // and default model live in a dialog opened from the same card. This is
+    // the Settings → Engine section moved here; the key stays write-only.
+    var KEYED_ENGINE_IDS = ["deepseek", "gemini", "qwen"];
+
+    function isKeyedEngine(id) {
+      return KEYED_ENGINE_IDS.indexOf(id) !== -1;
+    }
+
+    function engineConfigFor(id) {
+      var row = state.engineConfig && state.engineConfig[id];
+      return row && typeof row === "object"
+        ? { keyConfigured: row.keyConfigured === true, baseUrl: row.baseUrl || "", model: row.model || "" }
+        : { keyConfigured: false, baseUrl: "", model: "" };
+    }
+
+    function adoptEngineConfig(raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      for (var i = 0; i < KEYED_ENGINE_IDS.length; i += 1) {
+        var id = KEYED_ENGINE_IDS[i];
+        var row = source[id] && typeof source[id] === "object" ? source[id] : {};
+        state.engineConfig[id] = {
+          keyConfigured: row.keyConfigured === true,
+          baseUrl: typeof row.baseUrl === "string" ? row.baseUrl.slice(0, 300) : "",
+          model: typeof row.model === "string" ? row.model.slice(0, 120) : "",
+        };
+      }
+    }
+
+    function wantsEngineConfig(card) {
+      return !!card && card.kind === "engine" && isKeyedEngine(card.id);
+    }
+
+    /** The configure dialog. Write-only key; base URL hidden for Gemini. */
+    function openEngineConfig(card) {
+      if (!wantsEngineConfig(card)) return;
+      var copy = t();
+      var config = engineConfigFor(card.id);
+      var layer = sh.getElementById("dialogLayer");
+      var opener = sh.activeElement || null;
+      var dialog = makeEl("div", "dialog sao-dialog is-engine-config");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-labelledby", "skillEngineConfigTitle");
+
+      // The SAO plate is three bands: title, body, actions. A bare title at the
+// plate's top has no fill of its own, so it goes in the title band like the
+// consent dialogs.
+      var titleBand = makeEl("div", "sao-band sao-band-title");
+      var title = makeEl("h2", "dialog-title sao-title");
+      title.id = "skillEngineConfigTitle";
+      title.textContent = fmt(copy.configTitle, { name: card.name });
+      titleBand.appendChild(title);
+      dialog.appendChild(titleBand);
+
+      var bodyBand = makeEl("div", "sao-band sao-band-body");
+      var body = makeEl("p", "dialog-body");
+      body.textContent = copy.configBody;
+      bodyBand.appendChild(body);
+      var note = makeEl("p", "dialog-note");
+      note.id = "skillEngineConfigNote";
+      note.setAttribute("role", "status");
+      bodyBand.appendChild(note);
+      dialog.appendChild(bodyBand);
+
+      function fieldRow(labelText, id, type, value, placeholder) {
+        var row = makeEl("label", "config-field");
+        var label = makeEl("span", "config-label");
+        label.textContent = labelText;
+        var input = makeEl("input", "config-input");
+        input.id = id;
+        input.type = type;
+        input.autocomplete = "off";
+        input.spellcheck = false;
+        input.value = value || "";
+        input.placeholder = placeholder || "";
+        row.appendChild(label);
+        row.appendChild(input);
+        return { row: row, input: input };
+      }
+
+      var keyStatus = makeEl("span", "config-status" + (config.keyConfigured ? " is-ok" : ""));
+      keyStatus.textContent = config.keyConfigured ? copy.configKeyStatus : copy.configKeyMissing;
+      var keyField = fieldRow(copy.configKey, "skillEngineConfigKey", "password", "", copy.configKeyPlaceholder);
+      keyField.row.insertBefore(keyStatus, keyField.input);
+
+      var urlField = card.id === "gemini"
+        ? null
+        : fieldRow(copy.configBaseUrl, "skillEngineConfigUrl", "text", config.baseUrl,
+          card.id === "deepseek" ? "https://api.deepseek.com" : "");
+      var modelField = fieldRow(copy.configModel, "skillEngineConfigModel", "text", config.model,
+        card.id === "deepseek" ? "deepseek-chat" : (card.id === "gemini" ? "gemini-2.5-pro" : "qwen3-coder-plus"));
+
+      dialog.appendChild(keyField.row);
+      if (urlField) dialog.appendChild(urlField.row);
+      else {
+        var noUrl = makeEl("p", "config-note");
+        noUrl.textContent = copy.configGeminiUrl;
+        dialog.appendChild(noUrl);
+      }
+      dialog.appendChild(modelField.row);
+
+      var actions = makeEl("div", "sao-band sao-band-actions dialog-actions");
+      function actionButton(id, label, className, onClick) {
+        var btn = makeEl("button", "btn" + (className ? " " + className : ""));
+        btn.type = "button";
+        btn.id = id;
+        btn.textContent = label;
+        btn.addEventListener("click", function (event) {
+          event.preventDefault();
+          onClick();
+        });
+        actions.appendChild(btn);
+        return btn;
+      }
+      function close(restoreFocus) {
+        layer.hidden = true;
+        layer.textContent = "";
+        if (restoreFocus && opener && opener.isConnected && typeof opener.focus === "function") {
+          try { opener.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+        }
+      }
+      function showError(message) {
+        note.textContent = message;
+        note.classList.add("is-error");
+      }
+      actionButton("skillEngineConfigClear", copy.configClearKey, "", function () {
+        if (!api || typeof api.saveEngineConfig !== "function") return;
+        api.saveEngineConfig(card.id, { key: "" }).then(function (result) {
+          if (!result || result.ok !== true) { showError(copy.configSaveFailed); return; }
+          if (result.engineConfig) adoptEngineConfig(result.engineConfig);
+          if (result.engines) adoptEngineStatuses(result.engines);
+          keyStatus.classList.remove("is-ok");
+          keyStatus.textContent = copy.configKeyMissing;
+          render();
+          showStatus(copy.configKeyCleared, false);
+        }).catch(function () { showError(copy.configSaveFailed); });
+      });
+      actionButton("skillEngineConfigCancel", copy.configCancel, "", function () { close(true); });
+      actionButton("skillEngineConfigSave", copy.configSave, "primary", function () {
+        if (!api || typeof api.saveEngineConfig !== "function") {
+          showError(copy.configSaveFailed);
+          return;
+        }
+        var values = { model: modelField.input.value.trim() };
+        if (urlField) values.baseUrl = urlField.input.value.trim();
+        var key = keyField.input.value.trim();
+        if (key) values.key = key;
+        // Local shape checks first: the dialog can say what is wrong without a
+        // round trip, and main still validates every field.
+        if (!key && !config.keyConfigured) { showError(copy.configKeyRequired); return; }
+        if (values.baseUrl && !/^https?:\/\/\S+$/.test(values.baseUrl)) {
+          showError(copy.configUrlInvalid);
+          return;
+        }
+        if (values.model && !/^[A-Za-z0-9._:/+-]{1,120}$/.test(values.model)) {
+          showError(copy.configModelInvalid);
+          return;
+        }
+        api.saveEngineConfig(card.id, values).then(function (result) {
+          if (!result || result.ok !== true) {
+            var code = result && result.code;
+            showError(code === "invalid_key" ? copy.configKeyInvalid
+              : code === "invalid_base_url" ? copy.configUrlInvalid
+                : code === "invalid_model" ? copy.configModelInvalid
+                  : copy.configSaveFailed);
+            return;
+          }
+          if (result.engineConfig) adoptEngineConfig(result.engineConfig);
+          if (result.engines) adoptEngineStatuses(result.engines);
+          render();
+          close(true);
+          showStatus(copy.configSaved, false);
+        }).catch(function () { showError(copy.configSaveFailed); });
+      });
+      dialog.appendChild(actions);
+
+      layer.textContent = "";
+      layer.hidden = false;
+      layer.appendChild(dialog);
+      try { keyField.input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+    }
+
     function installErrorMessage(result, name) {
       if (result && result.code === "npm_missing") return t().npmMissing;
       if (result && result.code === "not_detected") {
@@ -2867,7 +3157,6 @@
       var id = card.id;
       var pkg = card.installPackage;
       state.installs[id] = { phase: "installing", pkg: pkg, error: "" };
-      state.inspect = { card: { kind: "engine", id: id } };
       // Return focus to the card so its accessible name announces the new
       // installing / failed state after the dialog closes.
       state.pendingFocus = "card:engine:" + id;
@@ -2912,10 +3201,10 @@
           error: "",
           detail: detail || (current && current.detail) || "",
         };
-        // Only the engine cards need repainting; the full render keeps focus
-        // and the stat panel on the card the user is watching.
+        // Only the engine cards need repainting; an open tooltip follows the
+        // card the user is watching rather than closing under the pointer.
         paintInventory();
-        paintInspect();
+        refreshTooltip();
         if (detail) {
           showStatus(fmt(t().installingStatus, {
             pkg: state.installs[event.engine].pkg || t().installConfirm,
@@ -2992,17 +3281,21 @@
 
     function wireSlot(el) {
       el.addEventListener("focus", function () {
-        state.inspect = { slot: el };
-        paintStatForSlot(el);
+        showSlotTooltip(el);
+        focusOpenedTooltip();
       });
       el.addEventListener("click", function (event) {
         event.preventDefault();
-        state.inspect = { slot: el };
-        paintStatForSlot(el);
+        showSlotTooltip(el);
       });
       el.addEventListener("mouseenter", function () {
-        state.inspect = { slot: el };
-        paintStatForSlot(el);
+        showSlotTooltip(el);
+      });
+      el.addEventListener("mouseleave", function () {
+        scheduleHideTooltip();
+      });
+      el.addEventListener("blur", function () {
+        scheduleHideTooltip();
       });
       el.addEventListener("dblclick", function (event) {
         event.preventDefault();
@@ -3054,20 +3347,9 @@
         }
       }
       if (best) {
+        // The focus handlers open the matching tooltip; arrow navigation just
+        // moves focus.
         try { best.focus({ preventScroll: true }); } catch (err) { try { best.focus(); } catch (err2) { /* gone */ } }
-        if (best.classList.contains("slot")) {
-          state.inspect = { slot: best };
-          paintStatForSlot(best);
-        } else if (best.dataset.kind === "engine") {
-          // The engine's explanation is its tooltip, opened by the focus
-          // handler; the stat panel keeps its idle hint.
-          state.inspect = null;
-        } else {
-          state.inspect = {
-            card: { kind: best.dataset.kind, id: best.dataset.id },
-          };
-          paintInspect();
-        }
       }
     }
 
@@ -3143,6 +3425,18 @@
         return;
       }
 
+      // The engine-configuration dialog is a form, not a yes/no box: Escape
+      // closes it and the panel stays open.
+      if (!dialogLayer.hidden) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          dialogLayer.hidden = true;
+          dialogLayer.textContent = "";
+        }
+        return;
+      }
+
       // The menu's document handler steps back on 0/Backspace before it
       // consults the editable target; in the search field those are text.
       if (isEditable(event.target) && (event.key === "Backspace" || event.key === "0")) {
@@ -3154,8 +3448,8 @@
         event.preventDefault();
         event.stopPropagation();
         // Escape closes an open tooltip first; a second press closes the panel.
-        if (state.tipCard) {
-          hideEngineTooltip();
+        if (state.tip) {
+          hideTooltip();
           return;
         }
         if (typeof hostOptions.close === "function") hostOptions.close();
@@ -3193,8 +3487,6 @@
           if (cardEl.kind === "engine") {
             state.selectedEngineCard = cardEl.id;
             markSelectedEngine();
-            // The engine's explanation is the tooltip, not the stat panel.
-            state.inspect = null;
           }
           return;
         }
@@ -3285,12 +3577,23 @@
 
     bodyEl.addEventListener("scroll", function () {
       // A tooltip is anchored to a card's viewport rect; scrolling would leave
-      // it pointing at the wrong place, so it closes instead of drifting.
-      if (state.tipCard) hideEngineTooltip();
+      // it pointing at the wrong place, so it closes instead of drifting. The
+      // one exception is the scroll the browser itself performs to reveal a
+      // card that keyboard focus just moved to: re-anchor instead.
+      if (state.tip) {
+        if (Date.now() < state.tipKeepOnScrollUntil && state.tip.el && state.tip.el.isConnected) {
+          // A browser reveal can scroll again on the next frame; scrollIntoView
+          // with instant behaviour here makes the card's rect final this tick.
+          try { state.tip.el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (err) { /* none */ }
+          positionTooltip(state.tip.el);
+        } else {
+          hideTooltip();
+        }
+      }
       reportHeight();
     }, { passive: true });
     window.addEventListener("resize", function () {
-      if (state.tipCard) hideEngineTooltip();
+      if (state.tip) hideTooltip();
     });
 
     // ── Render ─────────────────────────────────────────────────────────────
@@ -3298,8 +3601,7 @@
       paintChrome();
       paintSlots();
       paintInventory();
-      paintInspect();
-      refreshEngineTooltip();
+      refreshTooltip();
       reportHeight();
       applyPendingFocus();
       if (!state.booted) {
@@ -3421,6 +3723,7 @@
           adoptModels(answer.models);
           adoptEngineStatuses(answer.engines);
           adoptEquipment(answer);
+          adoptEngineConfigFromLoad(answer);
           state.installPackages = answer.installPackages && typeof answer.installPackages === "object"
             ? answer.installPackages
             : {};

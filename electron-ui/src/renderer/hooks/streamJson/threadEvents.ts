@@ -156,6 +156,16 @@ export function handleThreadEvent(event: string, data: any, ctx: StreamJsonEvent
     return true
   }
 
+  if (event === 'cli:modelFallback') {
+    // The equipped model was rejected and the turn was retried on the engine
+    // default. The main process already wrote the one sentence (engine id +
+    // rejected id); the composer shows it verbatim next to the other engine
+    // notices. It is per-turn only: a pref rewrite never happens.
+    if (!isNoticeForActiveConversation(data, activeBridgeIdRef.current)) return true
+    engineNoticeStore.pushModelFallback(data)
+    return true
+  }
+
   if (event === 'cli:modelRerouted') {
     // The picker named one model and the engine ran another. Keep both
     // ids in the strip until the next turn starts, so the mismatch is

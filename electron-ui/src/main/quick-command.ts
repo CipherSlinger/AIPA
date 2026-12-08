@@ -146,6 +146,8 @@ interface PendingStart {
   lastTextItem: string
   toolCount: number
   turnError: string
+  /** The engine rejected the equipped model; the turn continued on its default. */
+  modelFallback: string
   done: boolean
 }
 
@@ -671,6 +673,14 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         attempt.toolCount += 1
         return
       }
+      if (channel === 'cli:modelFallback') {
+        // The engine rejected the equipped model before running anything and
+        // the turn continued on its own default. Keep the one sentence; the
+        // result card shows it so the answer is not silently attributed to a
+        // model that never ran.
+        if (typeof data.message === 'string' && data.message) attempt.modelFallback = data.message
+        return
+      }
       if (channel === 'cli:turnError') {
         if (data.willRetry === true) return
         if (typeof data.message === 'string' && data.message) attempt.turnError = data.message
@@ -749,6 +759,10 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         meta.push({ label: labels.metaTools, value: String(attempt.toolCount) })
       }
       const message = trimReply(text) || labels.noReply
+      // The answer came from the engine's default, not the equipped model. The
+      // card states it in its details line so the reply is never attributed to
+      // a model that did not run; it is still an answer, not an error.
+      const note = attempt.modelFallback ? { note: attempt.modelFallback } : {}
       if (barAlive) {
         showResultCard({
           mode: 'answer',
@@ -756,6 +770,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           pill: labels.replyPill,
           message,
           meta,
+          ...note,
           ...(sessionId ? { sessionId } : {}),
         })
         return
@@ -772,6 +787,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           typed: true,
           ...(sessionId ? { sessionId } : {}),
           ...(meta.length ? { meta } : {}),
+          ...(attempt.modelFallback ? { detail: attempt.modelFallback } : {}),
         },
         8000,
         action => {
@@ -794,6 +810,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           title: labels.errorTitle,
           pill: labels.errorPill,
           message,
+          ...(attempt.modelFallback ? { note: attempt.modelFallback } : {}),
           ...(sessionId ? { sessionId } : {}),
         })
         return
@@ -809,6 +826,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           clickAction: 'open',
           typed: true,
           ...(sessionId ? { sessionId } : {}),
+          ...(attempt.modelFallback ? { detail: attempt.modelFallback } : {}),
         },
         9000,
         action => {
@@ -880,6 +898,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       lastTextItem: '',
       toolCount: 0,
       turnError: '',
+      modelFallback: '',
       done: false,
     }
     starting = attempt

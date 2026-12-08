@@ -41,6 +41,7 @@ import { getPref, setPref, getRawPref, setRawPref } from '../../config/config-ma
 import { ENGINE_INSTALL_PACKAGES } from '../../engines/install'
 import { modelFamilyOf, type ModelFamily } from '../../engines/model-family'
 import {
+  clearEngineDetectionCache,
   engineAvailability,
   getSelectedEngineId,
   isEngineId,
@@ -62,6 +63,16 @@ import {
   type SkillLoadoutSkills,
 } from '../../skills/skill-loadout'
 import { safeHandle } from './safe-handle'
+import {
+  getEngineBaseUrl,
+  getEngineKey,
+  getEngineModel,
+  KEYED_ENGINE_IDS,
+  setEngineBaseUrl,
+  setEngineKey,
+  setEngineModel,
+  type KeyedEngineId,
+} from '../../engines/keys'
 
 export interface SkillLoadoutModel {
   id: string
@@ -151,6 +162,13 @@ export interface SkillLoadoutView {
   keys: SkillLoadoutKey[]
   /** The `activeApiKeyId` preference as it stands ('' when unset). */
   keyActiveId: string
+  /**
+   * Per-engine credentials and endpoint, presence only for the key. These are
+   * the fields Settings used to own; the Skills screen edits them beside the
+   * engine card now. `keyConfigured` is a boolean — the key itself never
+   * leaves main.
+   */
+  engineConfig: Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }>
   mcpServers: SkillLoadoutMcp[]
   /** The engine whose MCP store these servers come from (`codex` | `claude`). */
   mcpEngine: string
@@ -312,6 +330,97 @@ function keyCard(entry: RawPoolEntry): SkillLoadoutKey {
     masked: maskedKey(entry.apiKey),
     usable: entry.enabled && !entry.exhausted && hasKey,
   }
+}
+
+/**
+ * Per-engine credentials and endpoint as the equipment screen paints them.
+ * Presence only for the key; the base URL and model are the values a turn
+ * would send. Gemini has no base-URL field (its CLI owns the endpoint).
+ */
+function engineConfigView(): Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }> {
+  const out = {} as Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }>
+  for (const id of KEYED_ENGINE_IDS) {
+    let keyConfigured = false
+    let baseUrl = ''
+    let model = ''
+    try { keyConfigured = Boolean(getEngineKey(id)) } catch { keyConfigured = false }
+    try { baseUrl = id === 'gemini' ? '' : getEngineBaseUrl(id) } catch { baseUrl = '' }
+    try { model = getEngineModel(id) } catch { model = '' }
+    out[id] = { keyConfigured, baseUrl, model }
+  }
+  return out
+}
+
+/** Shape checks shared by the key and config writers (same rules as engine:setConfig). */
+const ENGINE_KEY_RE = /^[^\s\u0000-\u001F\u007F]{1,512}$/
+const ENGINE_MODEL_RE = /^[A-Za-z0-9._:/+-]{1,120}$/
+
+export interface SkillEngineConfigArgs {
+  engine?: unknown
+  key?: unknown
+  baseUrl?: unknown
+  model?: unknown
+}
+
+export interface SkillEngineConfigResult {
+  ok: boolean
+  code?: string
+  engineConfig?: ReturnType<typeof engineConfigView>
+}
+
+function isKeyedEngine(value: unknown): value is KeyedEngineId {
+  return typeof value === 'string' && (KEYED_ENGINE_IDS as readonly string[]).includes(value)
+}
+
+function validBaseUrl(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return ''
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (!text || text.length > 300 || /[\s\u0000-\u001F\u007F]/.test(text)) return null
+  try {
+    const url = new URL(text)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? text : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Exported body of `skills:engineConfig:save`. Writes the per-engine key
+ * (write-only; an empty string clears), base URL and default model, then
+ * answers the whole config view so the panel repaints from stored state.
+ * Every field is optional: a caller that only sets the key does not rewrite
+ * the base URL.
+ */
+export function applySkillEngineConfig(raw: SkillEngineConfigArgs): SkillEngineConfigResult {
+  const payload = raw && typeof raw === 'object' ? raw : {}
+  if (!isKeyedEngine(payload.engine)) return { ok: false, code: 'invalid_engine' }
+  const engine = payload.engine
+
+  if (payload.key !== undefined) {
+    const key = typeof payload.key === 'string' ? payload.key.trim() : ''
+    if (key && !ENGINE_KEY_RE.test(key)) return { ok: false, code: 'invalid_key' }
+    try { setEngineKey(engine, key) } catch { return { ok: false, code: 'write_failed' } }
+  }
+
+  if (payload.baseUrl !== undefined) {
+    const baseUrl = validBaseUrl(payload.baseUrl)
+    if (baseUrl === null) return { ok: false, code: 'invalid_base_url' }
+    // Gemini's endpoint belongs to its CLI; a URL here would be silently
+    // ignored, so it is refused rather than stored.
+    if (engine === 'gemini' && baseUrl) return { ok: false, code: 'invalid_base_url' }
+    try { setEngineBaseUrl(engine, baseUrl) } catch { return { ok: false, code: 'write_failed' } }
+  }
+
+  if (payload.model !== undefined) {
+    const model = typeof payload.model === 'string' ? payload.model.trim() : ''
+    if (model && !ENGINE_MODEL_RE.test(model)) return { ok: false, code: 'invalid_model' }
+    try { setEngineModel(engine, model) } catch { return { ok: false, code: 'write_failed' } }
+  }
+
+  // A new key or endpoint changes availability, which the registry caches.
+  clearEngineDetectionCache()
+  return { ok: true, engineConfig: engineConfigView() }
 }
 
 function readActiveKeyId(): string {
@@ -610,6 +719,7 @@ export function buildSkillLoadoutView(): SkillLoadoutView {
     engineWritable: true,
     keys: pool.map(keyCard),
     keyActiveId: activeId,
+    engineConfig: engineConfigView(),
     mcpServers: servers,
     mcpEngine: info.engine,
     mcpConfigPath: info.path,
@@ -694,5 +804,14 @@ export function registerSkillLoadoutHandlers(): void {
   safeHandle('skills:loadout:load', () => buildSkillLoadoutView())
   safeHandle('skills:loadout:save', (_event, raw: SavePayload): SaveResult => {
     return applySkillLoadoutSave(raw)
+  })
+  // Per-engine credentials and endpoint, moved here from Settings. The engine
+  // card is where the user equips an engine, so its key and base URL belong
+  // beside it rather than in a second screen.
+  safeHandle('skills:engineConfig:save', (_event, raw: SkillEngineConfigArgs) => {
+    const result = applySkillEngineConfig(raw)
+    // A key/URL/model change can flip availability (key_missing), so the
+    // panel gets the fresh registry statuses in the same answer.
+    return { ...result, engines: listEngineStatuses() }
   })
 }

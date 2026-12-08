@@ -1134,6 +1134,9 @@ async function startRun(
     // engine conversation, which is also the case where nothing was observed;
     // a present-but-empty summary is the honest "no file edits seen".
     ...(outcome.changedFiles ? { changedFiles: outcome.changedFiles } : {}),
+    // The answer came from the engine's default, not the equipped model. Kept
+    // on the record so the history row can say so; the pref is untouched.
+    ...(outcome.modelFallback ? { modelFallback: outcome.modelFallback } : {}),
     // What the hidden run asked and how each request ended. The whole point of
     // holding instead of denying is that this is answerable afterwards.
     ...(outcome.approvals ? { approvals: outcome.approvals } : {}),

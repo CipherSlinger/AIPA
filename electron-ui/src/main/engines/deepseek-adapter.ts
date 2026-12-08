@@ -14,6 +14,7 @@
 import { EventEmitter } from 'events'
 import { createLogger } from '../utils/logger'
 import { getEngineBaseUrl, getEngineKey, getEngineModel } from './keys'
+import { modelFallbackPayload } from './model-recovery'
 
 const log = createLogger('engine:deepseek')
 
@@ -97,6 +98,15 @@ export class DeepSeekBridge extends EventEmitter {
   private accText = ''
   private lastArgs: DeepSeekSendArgs | null = null
   private startedAt = 0
+  /**
+   * One-shot model fallback. `fallbackUsed` makes the recovery exactly once
+   * per turn; `turnModel` is the id the current request actually carried, so
+   * the notice names the rejected id rather than a resolved default. The
+   * adapter holds no turn-visible evidence of its own: a non-2xx response
+   * happens before any delta is emitted, which is the clean rejection.
+   */
+  private fallbackUsed = false
+  private turnModel = ''
 
   constructor(private readonly bridgeId: string) {
     super()
@@ -108,6 +118,10 @@ export class DeepSeekBridge extends EventEmitter {
     if (!prompt.trim()) throw new Error('Missing prompt')
     this.lastArgs = { ...args }
     this.resetTurn()
+    this.fallbackUsed = false
+    // Filled from the request body in `run`; a fresh turn must not inherit the
+    // previous turn's id (the notice names what *this* request carried).
+    this.turnModel = ''
 
     const key = getEngineKey('deepseek')
     if (!key) {
@@ -131,6 +145,38 @@ export class DeepSeekBridge extends EventEmitter {
       if (this.resultSeen) return
       const message = err instanceof Error ? err.message : String(err)
       log.warn('adapter failed before a result:', message)
+      this.emit('apiError', { sessionId: this.bridgeId, errorType: 'request', message })
+      this.finish('error', this.accText, undefined, message)
+    })
+  }
+
+  /**
+   * Retry the current turn without the equipped model after the endpoint
+   * rejected it. The user's message is already in `messages` (it is pushed once
+   * per turn), so this only re-runs the request with the configured default.
+   * Emits the fallback notice first so a surface names what the turn is running
+   * on before it sees the answer. Exactly-once is enforced by `fallbackUsed`;
+   * a rejection of the retry is reported normally, never retried again.
+   */
+  private recoverWithoutModel(): void {
+    const rejected = this.turnModel
+    const key = getEngineKey('deepseek')
+    if (!rejected || !key) return
+    log.warn(`model "${rejected}" rejected by DeepSeek; retrying with the configured default`)
+    this.emit('modelFallback', modelFallbackPayload('deepseek', rejected, this.bridgeId))
+    this.resultSeen = false
+    this.active = true
+    this.accText = ''
+    this.startedAt = Date.now()
+    // An absent model now means "DeepSeek's own configured default", exactly
+    // like a first turn the caller sent without one. `sendFollowUp` rebuilds
+    // its model from `lastArgs`, so clear it there too; otherwise a follow-up
+    // would re-send the id that was just rejected.
+    const { model: _rejected, ...retryArgs } = this.lastArgs as DeepSeekSendArgs
+    this.lastArgs = retryArgs
+    void this.run(key).catch(err => {
+      if (this.resultSeen) return
+      const message = err instanceof Error ? err.message : String(err)
       this.emit('apiError', { sessionId: this.bridgeId, errorType: 'request', message })
       this.finish('error', this.accText, undefined, message)
     })
@@ -214,7 +260,12 @@ export class DeepSeekBridge extends EventEmitter {
     // equipped does this fall back to the configured DeepSeek model, so an
     // engine with no selection still has a working default.
     const requestedForDeepSeek = this.lastArgs?.model?.trim()
+    // The retry runs with no `lastArgs.model` (cleared by `recoverWithoutModel`)
+    // and therefore sends the configured default. `turnModel` stays the id the
+    // first attempt carried, so a second failure can never name an id that was
+    // not rejected.
     const model = requestedForDeepSeek || getEngineModel('deepseek')
+    this.turnModel = requestedForDeepSeek || ''
     const url = chatCompletionsUrl(getEngineBaseUrl('deepseek'))
     let usage: DeepSeekUsage | undefined
 
@@ -239,6 +290,15 @@ export class DeepSeekBridge extends EventEmitter {
       if (!response.ok) {
         const body = await response.text().catch(() => '')
         const kind = classifyDeepSeekError(response.status, body)
+        // A model rejection is a clean rejection: the endpoint refused the
+        // request before any token streamed. Retry once without the equipped id
+        // so the turn runs on the engine default instead of dying. This is the
+        // only recoverable status here (`kind === 'model'` names the id).
+        if (kind === 'model' && !this.fallbackUsed && this.turnModel) {
+          this.fallbackUsed = true
+          this.recoverWithoutModel()
+          return
+        }
         const safe = kind === 'auth'
           ? 'Authentication failed. Check the DeepSeek API key.'
           : kind === 'model'

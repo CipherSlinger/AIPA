@@ -4,6 +4,7 @@ import { EventEmitter } from 'events'
 import { getCliPath, getNodePath } from '../utils/cli-path'
 import { sanitizeEnv } from '../utils/cli-env'
 import { createLogger } from '../utils/logger'
+import { isModelRejection, modelFallbackPayload } from '../engines/model-recovery'
 
 const log = createLogger('stream-bridge')
 
@@ -27,6 +28,14 @@ export class StreamBridge extends EventEmitter {
   private proc: ChildProcess | null = null
   private bridgeSessionId: string
   private keepAliveTimer: NodeJS.Timeout | null = null
+  /** The arguments of the current turn, so a retry can re-run it verbatim. */
+  private lastArgs: CliSendMessageArgs | null = null
+  /** Per-turn model-fallback evidence. Reset by `sendMessage`/`sendFollowUp`. */
+  private fallbackUsed = false
+  private turnSawText = false
+  private turnSawToolUse = false
+  /** The id the current attempt sent, so the notice names the rejected one. */
+  private turnModel: string | undefined
 
   constructor(bridgeSessionId: string) {
     super()
@@ -34,6 +43,8 @@ export class StreamBridge extends EventEmitter {
   }
 
   async sendMessage(args: CliSendMessageArgs): Promise<void> {
+    this.lastArgs = { ...args }
+    this.resetTurnEvidence()
     // Resolve effective permission mode (permissionMode takes precedence over legacy skipPermissions)
     // The Codex guardian mode has no Claude CLI equivalent. The legacy fallback
     // must not pass an unknown `--permission-mode` value, so it degrades to the
@@ -56,6 +67,7 @@ export class StreamBridge extends EventEmitter {
     // is reported on the turn; AIPA never drops or substitutes it. Only an
     // absent id leaves `--model` off, so the CLI runs its default.
     const cliModel = typeof args.model === 'string' && args.model ? args.model : undefined
+    this.turnModel = cliModel
 
     const cliArgs = [
       getCliPath(),
@@ -93,20 +105,16 @@ export class StreamBridge extends EventEmitter {
       NO_COLOR: '1',
     })
 
-    this.proc = spawn(getNodePath(), cliArgs, {
-      cwd: args.cwd,
-      env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
-
-    this._attachOutputHandlers()
+    this._spawnTurn(cliArgs, args.cwd, env)
+    const spawned = this.proc
+    if (!spawned) throw new Error('Failed to start the Claude CLI')
     this._writeUserMessage(args.prompt, args.resumeSessionId)
 
     if (!isSessionMode) {
       // skip mode: close stdin now, wait for process to exit
-      this.proc.stdin!.end()
+      spawned.stdin!.end()
       return new Promise<void>((resolve, reject) => {
-        this.proc!.on('close', (code) => {
+        spawned.on('close', (code) => {
           if (code === 0 || code === null) resolve()
           else reject(new Error(`CLI exited with code ${code}`))
         })
@@ -119,6 +127,58 @@ export class StreamBridge extends EventEmitter {
         try { this.proc.stdin.write('{"type":"keep_alive"}\n') } catch { /* ignore */ }
       }
     }, 25000)
+  }
+
+  private _spawnTurn(cliArgs: string[], cwd: string, env: Record<string, string>): void {
+    if (this.keepAliveTimer) { clearInterval(this.keepAliveTimer); this.keepAliveTimer = null }
+    this.proc = spawn(getNodePath(), cliArgs, {
+      cwd,
+      env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    this._attachOutputHandlers()
+  }
+
+  /**
+   * Every per-turn fallback fact returns to its initial value. Called only
+   * when a caller starts a fresh turn; the retry below deliberately does not
+   * call it, so `fallbackUsed` stays true.
+   */
+  private resetTurnEvidence(): void {
+    this.fallbackUsed = false
+    this.turnSawText = false
+    this.turnSawToolUse = false
+    this.turnModel = undefined
+  }
+
+  /**
+   * Retry the current turn without a model after the CLI rejected the equipped
+   * id, and say so first.
+   *
+   * The legacy CLI reports a rejection as a terminal `result` envelope with
+   * `is_error: true`; the send call itself already resolved. A fresh process is
+   * spawned because the rejected one has ended (or is ending), and no session
+   * id exists to resume (the rejection preceded any turn). Only a clean
+   * rejection reaches here — `_handleStreamEvent` checks for text/tool output
+   * before calling it — so nothing the first attempt produced is replayed.
+   */
+  private _recoverWithoutModel(): void {
+    const args = this.lastArgs
+    const rejected = this.turnModel
+    if (!args || !rejected) return
+    log.warn(`model "${rejected}" rejected by the Claude CLI; retrying without a model`)
+    this.emit('modelFallback', modelFallbackPayload('claude', rejected, this.bridgeSessionId))
+    try { this.proc?.stdin?.end() } catch { /* already gone */ }
+    this.turnSawText = false
+    this.turnSawToolUse = false
+    // `sendMessage` resets the per-turn evidence synchronously at its top, so
+    // the guard must be set after the call — otherwise it would be cleared and
+    // a rejected retry could loop forever.
+    const retry = this.sendMessage({ ...args, model: undefined })
+    this.fallbackUsed = true
+    retry.catch(err => {
+      this.emit('stderr', String(err))
+    })
   }
 
   private _writeUserMessage(prompt: string, sessionId?: string): void {
@@ -137,8 +197,14 @@ export class StreamBridge extends EventEmitter {
   }
 
   private _attachOutputHandlers(): void {
-    const rl = createInterface({ input: this.proc!.stdout! })
+    // Capture the process this handler belongs to. A retry replaces `this.proc`
+    // before the rejected attempt's stdout/exit can be drained, and its output
+    // must not be attributed to the turn the retry is now running.
+    const proc = this.proc!
+    const current = () => proc === this.proc
+    const rl = createInterface({ input: proc.stdout! })
     rl.on('line', (line) => {
+      if (!current()) return
       const trimmed = line.trim()
       if (!trimmed) return
       log.debug('stdout:', trimmed.slice(0, 200))
@@ -151,12 +217,16 @@ export class StreamBridge extends EventEmitter {
       }
     })
 
-    this.proc!.stderr!.on('data', (data: Buffer) => {
+    proc.stderr!.on('data', (data: Buffer) => {
+      if (!current()) return
       log.debug('stderr:', data.toString().slice(0, 200))
       this.emit('stderr', data.toString())
     })
 
-    this.proc!.on('close', (code) => {
+    proc.on('close', (code) => {
+      // A replaced attempt exits after the retry already owns the turn. Its
+      // exit is not published: the surfaces must not see the turn end early.
+      if (!current()) return
       this.emit('processExit', { sessionId: this.bridgeSessionId, code })
       this.proc = null
     })
@@ -201,8 +271,10 @@ export class StreamBridge extends EventEmitter {
         if (Array.isArray(content)) {
           for (const block of content) {
             if (block.type === 'text' && block.text) {
+              this.turnSawText = true
               this.emit('textDelta', { sessionId: sid, text: block.text as string })
             } else if (block.type === 'tool_use' && block.id) {
+              this.turnSawToolUse = true
               const toolId = block.id as string
               const toolName = block.name as string
               const toolInput = (block.input ?? {}) as Record<string, unknown>
@@ -250,6 +322,7 @@ export class StreamBridge extends EventEmitter {
       case 'content_block_delta': {
         const delta = event.delta as Record<string, unknown>
         if (delta?.type === 'text_delta') {
+          this.turnSawText = true
           this.emit('textDelta', { sessionId: sid, text: delta.text as string })
         } else if (delta?.type === 'thinking_delta') {
           this.emit('thinkingDelta', { sessionId: sid, thinking: delta.thinking as string })
@@ -322,6 +395,24 @@ export class StreamBridge extends EventEmitter {
         //   - 'error_max_structured_output_retries'→ toast + stop streaming
         if (resultSubtype !== 'success') {
           log.warn('[result] Non-success result subtype:', resultSubtype, 'session:', sid)
+        }
+        // A model rejection is a terminal result with `is_error: true` whose
+        // text names the model. Retry once without a model only when nothing
+        // ran yet; a turn that produced text or a tool call is reported as the
+        // failure it is. The rejected result itself is never published, so a
+        // surface does not show a dead turn beside the retry.
+        const rejectionText = re.is_error === true
+          ? (typeof re.result === 'string' && re.result ? re.result : resultSubtype)
+          : ''
+        if (
+          !this.fallbackUsed
+          && this.turnModel
+          && !this.turnSawText
+          && !this.turnSawToolUse
+          && isModelRejection('claude', rejectionText)
+        ) {
+          this._recoverWithoutModel()
+          break
         }
         this.emit('result', {
           sessionId: sid,

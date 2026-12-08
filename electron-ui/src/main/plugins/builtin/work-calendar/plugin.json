@@ -1,10 +1,23 @@
 {
   "id": "aipa-work-calendar",
-  "name": "工作日历",
-  "nameEn": "Work Calendar",
-  "version": "1.5.8",
-  "description": "月历管理跨天任务与提醒，工作模型在插件顶部工具栏选择，AI 一键生成周报/月报，按季度自动生成 OKR，接入 GitHub 与本地文件夹工作源，按周/月维护人天投入",
-  "descriptionEn": "Month calendar for multi-day tasks and reminders; the work model is chosen in the plugin toolbar, then AI drafts weekly and monthly reports and quarterly OKRs; pull work from GitHub and local folders, and track person-days by week and month",
+  "category": "page",
+  "title": {
+    "en": "Work Calendar",
+    "zh": "工作日历",
+    "zh_TW": "工作日曆",
+    "ja": "ワークカレンダー",
+    "ko": "업무 달력"
+  },
+  "description": {
+    "en": "Month calendar for multi-day tasks and reminders; the work model is chosen in the plugin toolbar, then AI drafts weekly and monthly reports and quarterly OKRs; pull work from GitHub and local folders, and track person-days by week and month",
+    "zh": "月历管理跨天任务与提醒，工作模型在插件顶部工具栏选择，AI 一键生成周报/月报，按季度自动生成 OKR，接入 GitHub 与本地文件夹工作源，按周/月维护人天投入",
+    "zh_TW": "月曆管理跨天任務與提醒，工作模型在插件頂部工具列選擇，AI 一鍵生成週報/月報，按季度自動生成 OKR，接入 GitHub 與本機資料夾工作源，按週/月維護人天投入",
+    "ja": "複数日にまたがるタスクとリマインダーを月表示で管理。作業モデルはプラグイン上部のツールバーで選び、AI が週報・月報と四半期 OKR を下書きします。GitHub とローカルフォルダから作業を取り込み、週・月単位で人日を管理できます。",
+    "ko": "여러 날에 걸친 작업과 알림을 월 단위로 관리합니다. 작업 모델은 플러그인 상단 도구 모음에서 선택하고, AI가 주간·월간 보고서와 분기 OKR 초안을 작성합니다. GitHub와 로컬 폴더에서 작업을 가져오고 주·월 단위로 인일(人日) 투입을 기록합니다."
+  },
+  "version": "1.6.0",
+  "author": { "name": "AIPA" },
+  "homepage": "https://github.com/openai/codex",
   "icon": "CalendarDays",
   "location": "top",
   "order": 3,

@@ -335,6 +335,11 @@ export function wireCodexBridge(
   // snapshot is forwarded; the composer's rateLimitView owns the sparse merge.
   bridge.on('rateLimitsUpdated', (d) => sink('cli:rateLimitsUpdated', d))
 
+  // A model fallback is a fact about the turn, not a surface widget: the quick
+// ask and tutorial probe are internal turns and must be able to state which
+// model answered. Registered before the internal early return for that reason.
+bridge.on('modelFallback', (d) => sink('cli:modelFallback', d))
+
   // A background turn must not drive the desktop pet — it has no session id
   // the pet can attribute, and it would flip the state while the user reads.
   // It still has to release its attention bookkeeping when the process ends.
@@ -537,6 +542,7 @@ export function wireStreamBridge(
   bridge.on('notification', (d) => sink('cli:notification', d))
   bridge.on('planApprovalRequest', (d) => sink('cli:planApprovalRequest', d))
   bridge.on('apiError', (d) => sink('cli:apiError', d))
+  bridge.on('modelFallback', (d) => sink('cli:modelFallback', d))
   bridge.on('worktreeState', (d) => sink('cli:worktreeState', d))
   bridge.on('taskCompleted', (d) => sink('cli:taskCompleted', d))
 

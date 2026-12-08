@@ -80,6 +80,15 @@ export function wireEngineBridge(
     }
   })
 
+  // The equipped model was rejected and the turn was retried on the engine
+  // default. One sentence, already built from the engine id and the rejected
+  // id; every surface renders it as-is. Forwarded for internal turns too: the
+  // quick ask and the tutorial probe run as internal turns and must state
+  // which model answered. A private sink that does not care simply ignores it.
+  bridge.on('modelFallback', (d: Record<string, unknown>) => {
+    sink('cli:modelFallback', d)
+  })
+
   bridge.on('error', (d: Record<string, unknown>) => {
     const message = typeof d.message === 'string'
       ? d.message

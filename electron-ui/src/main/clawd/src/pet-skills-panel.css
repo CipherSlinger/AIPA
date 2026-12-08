@@ -279,8 +279,11 @@
 }
 
 /* ── Body ─────────────────────────────────────────────────────────────────── */
+/* A column so the doll can absorb a tall window; the inventory keeps its own
+   height and the body scrolls once the two together exceed the panel. */
 .body {
-  display: block;
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   padding: 4px 10px 8px;
@@ -300,6 +303,9 @@
 /* ── Paper doll ──────────────────────────────────────────────────────────── */
 .doll-wrap {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
   padding: 10px 10px 11px;
   border: 1px solid var(--hairline);
   background:
@@ -325,11 +331,16 @@
   z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr);
+  flex: 1 1 auto;
   /* Four rows: the three equipment rows around the figure, then the key +
-   * toolset strip under it. The figure still spans the first three, so adding
-   * the two new slots never shrinks the portrait — the strip takes its own
-   * row and the body scrolls the inventory into view at short panel heights. */
-  grid-template-rows: repeat(4, 60px);
+   * toolset strip under it. The figure spans the first three. 317px is the
+   * doll's own 261px (four 60px rows) plus the 56px the old info bar under it
+   * took (48px + its 8px gap): with the bar gone the plate keeps its height and
+   * the rows share that space instead of leaving a gap. Any further height is
+   * shared too; at the surface's 400px floor the plate stays whole and the
+   * body scrolls. */
+  grid-template-rows: repeat(4, minmax(60px, 1fr));
+  min-height: 317px;
   gap: 7px;
   align-items: stretch;
 }
@@ -343,6 +354,7 @@
   flex-direction: column;
   color: color-mix(in srgb, var(--accent) 56%, var(--muted));
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 .figure-grid {
@@ -355,9 +367,13 @@
   pointer-events: none;
 }
 .figure-portrait {
-  position: relative;
+  /* Out of flow: the sprite is scaled past the plate and clipped, so it must
+     never set the doll's row heights. The figure centres it; the sprite sits
+     below the asset's viewBox centre, so the centring is lifted by 17%. */
+  position: absolute;
+  left: 50%;
+  top: 50%;
   display: block;
-  flex: 0 1 auto;
   /* The pet asset carries generous transparent margins; scale the image past
      the plate and let the figure clip it, so Clawd fills the portrait. */
   width: 300px;
@@ -365,9 +381,7 @@
   height: auto;
   max-height: none;
   object-fit: contain;
-  /* The sprite sits below the asset's viewBox centre; lift it so the body,
-     eyes and legs centre inside the clipped figure. */
-  transform: translateY(-17%);
+  transform: translate(-50%, -67%);
   user-select: none;
   -webkit-user-drag: none;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35))
@@ -492,7 +506,6 @@
 }
 .slot-mark svg,
 .card-mark svg,
-.stat-mark svg,
 .slot-empty-glyph svg { display: block; width: 100%; height: 100%; }
 .slot-body {
   display: flex;
@@ -536,128 +549,8 @@
   color: var(--muted);
 }
 
-/* ── Stat / inspection panel ──────────────────────────────────────────────── */
-.stat {
-  position: relative;
-  z-index: 1;
-  margin-top: 8px;
-  min-height: 48px;
-  padding: 7px 9px;
-  border-left: 2px solid var(--accent-ink);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  font-size: 9px;
-  line-height: 14px;
-  color: var(--text);
-}
-.stat.is-empty { color: var(--muted); font-size: 8.5px; font-style: italic; }
-.stat-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.stat-head.is-empty { gap: 8px; }
-.stat-mark {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  color: var(--rarity, var(--accent-ink));
-}
-.stat-title-wrap {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  min-width: 0;
-}
-.stat-title {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text);
-}
-.stat-rarity {
-  flex: none;
-  font-size: 7px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--rarity, var(--muted));
-}
-.stat-desc {
-  margin-top: 2px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.stat-note {
-  margin-top: 3px;
-  font-size: 8px;
-  line-height: 12px;
-  overflow-wrap: anywhere;
-}
-.stat-note.is-locked { color: var(--error); }
-/* Strengths / lacks: the click-inspection copy. The label is a small caps
-   tag; the body carries the reading weight. */
-.stat-note.is-good,
-.stat-note.is-lacks {
-  display: block;
-  padding-left: 7px;
-  border-left: 1px solid var(--key-border);
-}
-.stat-note.is-good { border-left-color: color-mix(in srgb, var(--good) 56%, transparent); }
-.stat-note.is-lacks { border-left-color: color-mix(in srgb, var(--muted) 42%, transparent); }
-.stat-note-label {
-  display: inline-block;
-  margin-right: 5px;
-  font-size: 6.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.stat-note.is-good .stat-note-label { color: color-mix(in srgb, var(--good) 70%, var(--text)); }
-.stat-note-body {
-  font-size: 8.5px;
-  line-height: 12px;
-  color: var(--text);
-}
-.stat-note.is-lacks .stat-note-body {
-  color: color-mix(in srgb, var(--text) 72%, var(--muted));
-}
-.stat-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-top: 4px;
-}
-.stat-row {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  min-width: 0;
-}
-.stat-key {
-  flex: none;
-  font-size: 6.5px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.stat-value {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 8px;
-  letter-spacing: 0.02em;
-  color: var(--text);
-}
-
 /* ── Inventory ────────────────────────────────────────────────────────────── */
-.inventory { margin-top: 10px; }
+.inventory { flex: none; margin-top: 10px; }
 .inv-head {
   display: flex;
   align-items: center;
@@ -756,8 +649,8 @@
 }
 .card:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: -1px; }
 .card:active { transform: translateY(1px); }
-/* The engine card the last click selected. Hover never sets this: the stat
-   panel explains a card only after the user chooses it. */
+/* The engine card the last click selected. Hover never sets this: a click is
+   what selects an engine, and only a second click on it equips it. */
 .card[data-kind="engine"][data-selected="true"] {
   border-color: color-mix(in srgb, var(--accent) 68%, var(--hairline));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
@@ -794,7 +687,7 @@
 }
 .card.is-legacy:hover { border-color: var(--hairline); box-shadow: none; }
 /* Unavailable: dimmed, lock-tagged and visibly not equippable, while the
-   requires line and the stat panel explain exactly what is missing. */
+   requires line and the hover/focus tooltip explain exactly what is missing. */
 .card.is-locked {
   opacity: 0.58;
   border-left-style: dashed;
@@ -959,6 +852,94 @@
 }
 .dialog-actions { gap: 10px; }
 
+/* ── Engine configuration dialog ──────────────────────────────────────────── */
+/* A form, not a yes/no box: a column of labelled inputs in the same plate the
+   consent dialog uses. It is 380px wide, well inside the 550px lane. */
+.is-engine-config .dialog-body,
+.is-engine-config .dialog-note {
+  font-size: 9.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.is-engine-config .dialog-note.is-error { color: var(--error); }
+.config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 9px;
+}
+.config-label {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.config-status {
+  align-self: flex-start;
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.config-status.is-ok { color: var(--good); }
+.config-input {
+  width: 100%;
+  margin: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--key-border);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 9.5px;
+  outline: none;
+}
+.config-input:focus { border-color: var(--accent); }
+.config-note {
+  margin-top: 7px;
+  font-size: 8.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.is-engine-config .dialog-actions { margin-top: 13px; }
+
+/* The card's Configure action. A small ghost button pinned to the card's
+   top-right corner; the card body stays the select/equip target. */
+/* The card is `overflow: hidden`, so the action rides the title line inside
+   the body rather than the card's corner. It is a real button; its click is
+   stopped before the card's select/equip handler sees it. */
+.card-config {
+  appearance: none;
+  flex: none;
+  margin: 0 0 0 auto;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 6.5px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+}
+.card-config:hover,
+.card-config:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--ink, #241a05);
+}
+.card-config:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.tip-note.is-config {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--key-border);
+  color: var(--muted);
+}
+
 /* ── Footer ───────────────────────────────────────────────────────────────── */
 .foot {
   display: flex;
@@ -979,11 +960,13 @@
 }
 .foot-note.is-error { color: var(--error); }
 
-/* ── Engine tooltip ───────────────────────────────────────────────────────── */
-/* A game-item tooltip, absolutely positioned inside `.panel` (which already
-   clips at the plate). It never participates in layout, so it cannot push the
-   doll or inventory. Amber HUD plate with a hairline and small type; an arrow
-   points back at the card on the side the tooltip was placed. */
+/* ── Item tooltip ─────────────────────────────────────────────────────────── */
+/* One game-item tooltip for every card and slot, absolutely positioned inside
+   `.panel` (which already clips at the plate). It never participates in
+   layout, so it cannot push the doll or inventory. Amber HUD plate with a
+   hairline and small type; an arrow points back at the card on the side the
+   tooltip was placed, and is dropped for a slot (the pointer would have to
+   cross the doll). */
 .engine-tip {
   position: absolute;
   z-index: 40;
@@ -1047,6 +1030,10 @@
   border-bottom-color: transparent;
   border-left-color: transparent;
 }
+/* A slot tooltip sits in the plate lane, not beside the slot it explains, so
+   its pointer would aim across the doll; drop it and let the copy stand on
+   its own. */
+.engine-tip[data-detached="true"]::after { display: none; }
 .tip-head {
   display: flex;
   align-items: center;
@@ -1115,12 +1102,6 @@
 .tip-note.is-good .tip-note-label { color: color-mix(in srgb, var(--good) 70%, var(--text)); }
 .tip-note-body { font-size: 8px; line-height: 12px; color: var(--text); }
 
-/* The non-blocking mismatch hint in the stat panel under the doll. */
-.stat-note.is-mismatch {
-  padding-left: 7px;
-  border-left: 1px solid color-mix(in srgb, var(--accent) 56%, transparent);
-  color: var(--accent-ink);
-}
 
 /* ── Motion ───────────────────────────────────────────────────────────────── */
 @keyframes sealPop {

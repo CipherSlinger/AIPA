@@ -130,6 +130,9 @@ const PET_CHAT_CHANNELS = new Set([
   // source this panel reads.
   'cli:planUpdated',
   'cli:turnError',
+  // The equipped model was rejected and the turn continued on the engine
+  // default. The panel says so once instead of showing a dead turn.
+  'cli:modelFallback',
   'cli:result',
   'cli:permissionRequest',
   'cli:elicitation',

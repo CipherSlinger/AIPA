@@ -31,7 +31,7 @@ export async function runInternalTurn(
   args: Record<string, unknown>,
   signal?: AbortSignal,
   onText?: (text: string) => void,
-): Promise<{ success: boolean; text?: string; error?: string }> {
+): Promise<{ success: boolean; text?: string; error?: string; modelFallback?: string }> {
   // Nobody is waiting for a turn that was cancelled before it even started.
   if (signal?.aborted) return { success: false, error: 'aborted' }
 
@@ -64,6 +64,9 @@ export async function runInternalTurn(
   let resultText = ''
   let lastError = ''
   let failure = ''
+  // The engine rejected the equipped model and the turn continued on its own
+  // default. One sentence for the caller; the equipped pref is untouched.
+  let modelFallback = ''
   // The legacy Claude result envelope's real JSONL id. Never the bridge id.
   let envelopeSessionId = ''
   let settle: () => void = () => {}
@@ -118,6 +121,11 @@ export async function runInternalTurn(
       // before the answer existed and made every reply look empty.
       case 'cli:error':
         if (typeof data.error === 'string') lastError = data.error
+        break
+      case 'cli:modelFallback':
+        // Kept for the caller (the tutorial probe) so a successful test that
+        // ran on the engine default does not claim the equipped model worked.
+        if (typeof data.message === 'string' && data.message) modelFallback = data.message
         break
       case 'cli:permissionRequest': {
         // Nobody is watching this turn; deny instead of waiting for a reply.
@@ -261,7 +269,7 @@ export async function runInternalTurn(
   if (!text.trim()) {
     return { success: false, error: lastError || 'Empty response', ...visibility }
   }
-  return { success: true, text, ...visibility }
+  return { success: true, text, ...visibility, ...(modelFallback ? { modelFallback } : {}) }
 }
 
 /**

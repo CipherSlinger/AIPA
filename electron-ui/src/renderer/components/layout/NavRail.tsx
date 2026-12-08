@@ -17,7 +17,9 @@ import { AVATAR_PRESETS } from './avatarPresets'
 
 const AvatarPicker = React.lazy(() => import('./AvatarPicker'))
 
-const PLUGIN_HUB_ID = 'welcome-dashboard'
+// The old nested "Plugin Hub" (`welcome-dashboard`) was removed; main's scan
+// filters its id, so every plugin the rail receives is a top-section tool.
+const RETIRED_PLUGIN_IDS = new Set(['welcome-dashboard'])
 
 interface NavItemProps {
   icon: React.ReactNode
@@ -261,11 +263,11 @@ export default function NavRail() {
   const isSettingsActive = useUiStore(s => s.settingsModalOpen)
   const unreadSessionCount = useUiStore(s => s.unreadSessionCount)
 
-  // Hot-pluggable plugins — the Plugin Hub itself stays in the bottom section as a
-  // management entry; every plugin added through it goes to the top section.
+  // Hot-pluggable plugins. Every installed plugin is a top-section tool now:
+  // the nested hub that used to hold the bottom slot is retired, and the id
+  // is filtered here as well so an old store snapshot cannot resurrect it.
   const plugins = usePluginStore(s => s.plugins)
-  const topPlugins = plugins.filter(p => p.manifest.id !== PLUGIN_HUB_ID)
-  const bottomPlugins = plugins.filter(p => p.manifest.id === PLUGIN_HUB_ID)
+  const topPlugins = plugins.filter(p => !RETIRED_PLUGIN_IDS.has(p.manifest.id))
 
   // All nav icons normalized to 18px
   const iconSize = 18
@@ -369,21 +371,6 @@ export default function NavRail() {
         marginLeft: navExpanded ? -6 : -4,
         marginRight: navExpanded ? -6 : -4,
       }} />
-
-      {/* Dynamic Bottom Plugins */}
-      {bottomPlugins.map((plugin) => {
-        const isPluginActive = activeNavItem === `plugin:${plugin.manifest.id}`
-        return (
-          <NavItem
-            key={plugin.manifest.id}
-            icon={getPluginIcon(plugin.manifest.icon, iconSize)}
-            label={getPluginDisplayName(plugin.manifest, resolvedLocale)}
-            isActive={isPluginActive}
-            onClick={() => setActiveNavItem(`plugin:${plugin.manifest.id}`)}
-            expanded={navExpanded}
-          />
-        )
-      })}
 
       {/* Avatar -- shows persona emoji, preset avatar, or generic user icon */}
       <div style={{ position: 'relative', flexShrink: 0, marginBottom: 2 }}>

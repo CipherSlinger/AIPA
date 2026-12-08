@@ -1114,4 +1114,10 @@ export interface AutomationRunOutcome {
    * which is the same shape every record had before holds existed.
    */
   approvals?: AutomationRunApproval[]
+  /**
+   * The engine rejected the equipped model and the run continued on its own
+   * default. One sentence naming the engine and the rejected id; absent when no
+   * fallback happened. The equipped preference is never rewritten.
+   */
+  modelFallback?: string
 }

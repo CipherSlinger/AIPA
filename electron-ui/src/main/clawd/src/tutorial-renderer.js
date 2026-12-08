@@ -874,6 +874,11 @@
       },
         el("span", { class: "test-check", "aria-hidden": "true", html: "&#10003;" }),
         el("span", {}, testCopy("success").replace("{ms}", String(ms)))));
+      // The engine rejected the equipped model and answered on its own
+      // default. The probe is still a success; this states which model ran.
+      if (typeof inference.result?.fallback === "string" && inference.result.fallback) {
+        card.appendChild(el("p", { class: "test-note" }, inference.result.fallback));
+      }
     } else if (inference.status === "error") {
       const code = inference.result && inference.result.error;
       const key = TEST_FAIL_KEYS[code] || TEST_FAIL_KEYS.unknown;

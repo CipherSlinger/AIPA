@@ -2393,6 +2393,15 @@
           noteTurnActivity();
           appendAssistantText(typeof payload.text === "string" ? payload.text : "");
           break;
+        case "modelFallback": {
+          // The equipped model was rejected and the turn continued on the
+          // engine's default. One honest line, rendered verbatim, never an
+          // error card: the turn did not fail. The sentence is built in main
+          // from the engine id and the rejected id.
+          noteTurnActivity();
+          if (typeof payload.message === "string" && payload.message) showInfo(payload.message);
+          break;
+        }
         case "toolUse": {
           noteTurnActivity();
           var used = isObject(payload.event) ? payload.event : {};

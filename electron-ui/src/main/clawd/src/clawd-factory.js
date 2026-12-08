@@ -1377,6 +1377,12 @@ function sanitizePetMenuDirective(directive) {
       ? directive.prefill.slice(0, PET_DIRECTIVE_PREFILL_MAX)
       : directive.prefill;
   }
+  // A tab id names one of the Library shell's tabs; the shell ignores an id it
+  // does not know, so the bound only has to keep junk off the payload.
+  if (typeof directive.tab === "string") {
+    const tab = directive.tab.trim();
+    if (tab && tab.length <= 32 && /^[a-z][a-z0-9-]*$/.test(tab)) out.tab = tab;
+  }
   return Object.keys(out).length ? out : null;
 }
 

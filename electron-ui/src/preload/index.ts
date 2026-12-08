@@ -949,13 +949,34 @@ export type SessionSkillGeneralizeResultData =
       reason?: string
     }
 
+export type NavPluginCategory = 'data' | 'widget' | 'theme' | 'tool' | 'page'
+
+export interface NavPluginPerson {
+  name?: string
+  email?: string
+  url?: string
+}
+
 export interface NavPluginManifest {
   id: string
+  /** Primary display name (always a string after main-side normalisation). */
   name: string
   nameEn?: string
+  /** Every declared title translation, keyed by locale. */
+  titleAll: Record<string, string>
   version?: string
+  /** Primary description (always a string after main-side normalisation). */
   description?: string
+  descriptionEn?: string
+  /** Every declared description translation, keyed by locale. */
+  descriptionAll: Record<string, string>
+  category: NavPluginCategory
   icon?: string
+  author?: NavPluginPerson
+  homepage?: string
+  bugs?: { email?: string; url?: string }
+  engines?: Record<string, string>
+  resources?: unknown[]
   location?: 'top' | 'bottom'
   order?: number
   main: string
@@ -973,6 +994,26 @@ export interface NavPlugin {
   source: 'global' | 'workspace'
   valid: boolean
   error?: string
+  /** Category copied from the manifest for flat rows. */
+  category: NavPluginCategory
+  /** Display name resolved for the current UI language. */
+  title: string
+  /** Description resolved for the current UI language. */
+  description: string
+  /** All translations, so a surface can switch language without a round trip. */
+  titleAll: Record<string, string>
+  descriptionAll: Record<string, string>
+  /** UI language `title` / `description` were resolved for: en | zh | ko. */
+  lang: string
+}
+
+export interface NavPluginCategoryCounts {
+  data: number
+  widget: number
+  theme: number
+  tool: number
+  page: number
+  total: number
 }
 
 export interface PluginPullItem {
@@ -2363,6 +2404,23 @@ export interface CliModelReroutedEventData {
 }
 
 /**
+ * `cli:modelFallback` payload. The engine rejected the equipped model before
+ * the turn produced any text or tool call, so AIPA retried once without it and
+ * the engine ran its own default. The turn still completed; this is the honest
+ * one-line statement of what changed for that turn. It is per-turn only — the
+ * equipped model preference is never rewritten.
+ */
+export interface CliModelFallbackEventData {
+  sessionId?: string
+  /** Engine id (`codex` | `claude` | `gemini` | `qwen` | `deepseek`). */
+  engine?: string
+  /** The rejected id, verbatim. Never a credential. */
+  model?: string
+  /** A complete one-line sentence a surface may render as-is. */
+  message?: string
+}
+
+/**
  * `cli:accountUpdated` payload (`account/updated`, AccountUpdatedNotification).
  * Both fields are optional and nullable on the wire; `{}` means the account
  * changed but the notification named no new values. The composer chip is
@@ -3110,7 +3168,7 @@ const electronAPI = {
       // Engine-side notices: verbatim warnings, a model reroute the picker
       // would otherwise hide, an account change, and a changed skills
       // catalogue (Settings refetches on it).
-      'cli:engineWarning', 'cli:modelRerouted',
+      'cli:engineWarning', 'cli:modelRerouted', 'cli:modelFallback',
       'cli:accountUpdated', 'cli:skillsChanged',
       // Live MCP server startup/auth reports (Settings → MCP rows).
       'cli:mcpStartupStatusUpdated', 'cli:mcpOauthLoginCompleted',
@@ -3531,6 +3589,9 @@ const electronAPI = {
   // the caller can say whether anything actually changed.
   pluginNavReload: () =>
     ipcRenderer.invoke('plugin:nav:reload') as Promise<NavPlugin[]>,
+  /** Per-category counts for the Plugin Center's group headers. */
+  pluginNavCategories: () =>
+    ipcRenderer.invoke('plugin:nav:categories') as Promise<NavPluginCategoryCounts>,
   pluginNavOpenFolder: (pluginId?: string) =>
     ipcRenderer.invoke('plugin:nav:openFolder', { pluginId }) as Promise<boolean>,
   onPluginOpen: (callback: (pluginId: string) => void) => {
