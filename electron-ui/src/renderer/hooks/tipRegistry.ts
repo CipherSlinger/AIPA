@@ -30,7 +30,6 @@ export const TIPS: Tip[] = [
   { id: 'theme',         contentKey: 'tips.tip_theme',      minMessages: 3 },
   { id: 'language',      contentKey: 'tips.tip_language',    minMessages: 3 },
   { id: 'search',        contentKey: 'tips.tip_search',     minSessions: 2 },
-  { id: 'snippets',      contentKey: 'tips.tip_snippets',   minMessages: 25 },
   { id: 'focus',         contentKey: 'tips.tip_focus',      minMessages: 12 },
   { id: 'pin',           contentKey: 'tips.tip_pin',        minMessages: 6 },
   { id: 'clipboard',     contentKey: 'tips.tip_clipboard',  minMessages: 5 },

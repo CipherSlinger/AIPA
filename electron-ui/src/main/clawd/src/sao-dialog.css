@@ -412,7 +412,7 @@
    SAO's DialogTemplate sets `buttonSpacing: 110` on its button Row; two 40px
    discs with a 110px gap span 190px, well inside the 430px plate. `is-form`
    keeps the same centred pair for form dialogs (org create/edit/move,
-   settings add/edit/snippet/MCP) so both dialog kinds read alike. */
+   settings add/edit/MCP) so both dialog kinds read alike. */
 .sao-dialog.is-confirm .sao-band-actions,
 .sao-dialog.is-form .sao-band-actions {
   justify-content: center;

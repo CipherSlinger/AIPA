@@ -359,7 +359,6 @@ export interface AppPrefs {
   trashedWorkflows?: TrashedWorkflow[]
   scheduledPrompts?: ScheduledPrompt[]  // scheduled/recurring prompts (max 30, persisted via electron-store)
   promptHistory?: PromptHistoryItem[]   // prompt send history for analytics (max 200, persisted via electron-store)
-  textSnippets?: TextSnippet[]          // user-defined text snippets triggered by ::keyword (max 50)
   navExpanded?: boolean                 // expand NavRail to show icon + label (default false, icon-only)
   apiKeyPool?: ApiKeyEntry[]            // multi-key pool for auto-switching on quota exhaustion
   activeApiKeyId?: string              // id of currently active key (undefined = use apiKey field)
@@ -434,12 +433,6 @@ export interface ApiKeyEntry {
    * model pickers and the main process read. Absent until a fetch succeeds.
    */
   models?: AvailableModel[]
-}
-
-export interface TextSnippet {
-  id: string           // unique id
-  keyword: string      // trigger keyword (e.g., 'sig', 'email', 'addr') -- \w{1,32}, no spaces (see snippetRules.ts)
-  content: string      // snippet content to insert (max 4000 chars)
 }
 
 export interface Note {

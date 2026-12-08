@@ -617,8 +617,8 @@
   min-width: 0;
 }
 .inline-line .note { flex: 1 1 auto; padding-top: 3px; }
-/* Commit + dismiss rows (MCP add, snippet form) keep their height: the disc
-   pair is 28px, the same line box the labelled actions occupied. */
+/* Commit + dismiss rows (MCP add) keep their height: the disc pair is 28px,
+   the same line box the labelled actions occupied. */
 .inline-line--actions {
   align-items: center;
   justify-content: flex-start;
@@ -696,7 +696,7 @@
 .jump-chip:active { background: var(--wash-press); }
 .jump-chip:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 
-/* ── List rows (plugins, MCP servers, snippets) ──────────────────────────── */
+/* ── List rows (plugins, MCP servers) ────────────────────────────────────── */
 .item-list {
   display: flex;
   flex-direction: column;
@@ -806,55 +806,6 @@
   font-family: var(--ui-font);
   line-height: 15px;
 }
-.form-counter {
-  align-self: flex-end;
-  font-size: 7.5px;
-  line-height: 10px;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.trigger-preview {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.trigger-preview code {
-  padding: 1px 5px;
-  border: 1px solid color-mix(in srgb, var(--accent-ink) 42%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent-ink);
-  font-family: var(--ui-font);
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 12px;
-}
-.snippet-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-.snippet-head .note { flex: 1 1 auto; }
-.snippet-count {
-  flex: none;
-  font-size: 8px;
-  line-height: 12px;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.snippet-keyword {
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 13px;
-  color: var(--accent-ink);
-  font-family: var(--ui-font);
-  font-variant-ligatures: none;
-}
-
 /* ── In-panel dialog ──────────────────────────────────────────────────────── */
 .scrim {
   position: absolute;

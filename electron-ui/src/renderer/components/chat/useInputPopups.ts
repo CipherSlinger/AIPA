@@ -1,12 +1,11 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { SlashCommand, SLASH_COMMANDS } from './SlashCommandPopup'
 import { useChatStore, usePrefsStore, useUiStore } from '../../store'
-import { TextSnippet, Note, NoteCategory } from '../../types/app.types'
+import { Note, NoteCategory } from '../../types/app.types'
 import { useT } from '../../i18n'
 import { Terminal } from 'lucide-react'
 
 /** Shared empty fallbacks — see the note at their use sites. */
-const EMPTY_SNIPPETS: TextSnippet[] = []
 const EMPTY_NOTES: Note[] = []
 const EMPTY_NOTE_CATEGORIES: NoteCategory[] = []
 
@@ -40,22 +39,6 @@ export function useInputPopups({
   const [slashIndex, setSlashIndex] = useState(0)
   const [customCommands, setCustomCommands] = useState<SlashCommand[]>([])
 
-  // Text snippet state
-  const [snippetQuery, setSnippetQuery] = useState<string | null>(null)
-  const [snippetIndex, setSnippetIndex] = useState(0)
-
-  // Filtered snippets. Stable fallbacks: `prefs.textSnippets` is unset by
-// default, and a fresh `[]` here would re-key every downstream memo and effect.
-  const textSnippets: TextSnippet[] = prefs.textSnippets ?? EMPTY_SNIPPETS
-  const filteredSnippets =
-    snippetQuery !== null && textSnippets.length > 0
-      ? textSnippets
-          .filter((s) =>
-            s.keyword.toLowerCase().startsWith(snippetQuery.toLowerCase()),
-          )
-          .slice(0, 8)
-      : []
-
   // Filtered notes for @note: popup (Iteration 438)
   const allNotes: Note[] = prefs.notes ?? EMPTY_NOTES
   const noteCategories: NoteCategory[] = prefs.noteCategories ?? EMPTY_NOTE_CATEGORIES
@@ -81,7 +64,6 @@ export function useInputPopups({
         setNoteIndex(0)
         setAtQuery(null)
         setSlashQuery(null)
-        setSnippetQuery(null)
         return
       }
       setNoteQuery(null)
@@ -99,14 +81,6 @@ export function useInputPopups({
         setAtQuery(null)
       } else if (!atMatch) {
         setSlashQuery(null)
-      }
-      // Detect ::keyword for text snippets
-      const snippetMatch = textBefore.match(/::(\w*)$/)
-      if (snippetMatch && !atMatch && !slashMatch) {
-        setSnippetQuery(snippetMatch[1])
-        setSnippetIndex(0)
-      } else {
-        setSnippetQuery(null)
       }
     },
     [],
@@ -127,26 +101,6 @@ export function useInputPopups({
         setInput(replaced)
       }
       setAtQuery(null)
-      textareaRef.current?.focus()
-    },
-    [input, setInput, textareaRef],
-  )
-
-  // Handle snippet selection
-  const handleSnippetSelect = useCallback(
-    (snippet: TextSnippet) => {
-      const cursor = textareaRef.current?.selectionStart ?? input.length
-      const textBefore = input.slice(0, cursor)
-      const textAfter = input.slice(cursor)
-      const snippetMatch = textBefore.match(/::(\w*)$/)
-      if (snippetMatch) {
-        const replaced =
-          textBefore.slice(0, textBefore.length - snippetMatch[0].length) +
-          snippet.content +
-          textAfter
-        setInput(replaced)
-      }
-      setSnippetQuery(null)
       textareaRef.current?.focus()
     },
     [input, setInput, textareaRef],
@@ -356,15 +310,6 @@ export function useInputPopups({
     setSlashIndex,
     customCommands,
     handleSlashSelect,
-    // Snippets
-    snippetQuery,
-    setSnippetQuery,
-    snippetIndex,
-    setSnippetIndex,
-    filteredSnippets,
-    // Pre-filter total: lets the popup tell "none created" from "none match".
-    snippetCount: textSnippets.length,
-    handleSnippetSelect,
     // Trigger parser
     parsePopupTriggers,
   }

@@ -108,6 +108,7 @@
       moreNote: "Changes save as you apply them",
       loadFailed: "Could not read settings.",
       saved: "Saved",
+      save: "Save",
       saveFailed: "Could not save.",
       themeLight: "Light",
       themeDark: "Dark",
@@ -230,7 +231,6 @@
       navAppearance: "Look",
       navPlugins: "Plugins",
       navMcp: "MCP",
-      navSnippets: "Snippets",
       navShortcuts: "Shortcuts",
       navVersion: "Version",
       navOrg: "Organisation",
@@ -314,37 +314,6 @@
       mcpReloadNoEngine: "No running engine to reload.",
       mcpReloadFailed: "The engine did not accept the reload.",
       mcpSecretsNote: "Credential values are never shown; only their key names are listed.",
-      snippets: "Text snippets",
-      snippetsHint: "Type ::keyword in a message to insert its text.",
-      snippetsCount: "{count} / {max}",
-      snippetsNone: "No snippets yet.",
-      snippetsSearch: "Search snippets",
-      snippetsAdd: "Add snippet",
-      snippetsEdit: "Edit snippet",
-      snippetsKeyword: "Keyword",
-      snippetsKeywordPlaceholder: "signature",
-      snippetsContent: "Text",
-      snippetsContentPlaceholder: "Text inserted for the keyword",
-      snippetsTrigger: "Trigger",
-      snippetsSave: "Save",
-      snippetsCancel: "Cancel",
-      snippetsLoadFailed: "Could not read the snippets.",
-      snippetsMalformed: "The saved snippets could not be read safely; no change was made.",
-      snippetsEmptyKeyword: "Enter a keyword.",
-      snippetsKeywordTooLong: "Keyword is too long (max {max}).",
-      snippetsKeywordInvalid: "Use letters, digits and underscores only.",
-      snippetsKeywordDuplicate: "That keyword is already used.",
-      snippetsContentEmpty: "Enter the text.",
-      snippetsContentTooLong: "Text is too long (max {max}).",
-      snippetsLimit: "The list is full (max {max}).",
-      snippetsAdded: "Snippet added.",
-      snippetsUpdated: "Snippet saved.",
-      snippetsDeleted: "Snippet deleted.",
-      snippetsSaveFailed: "The snippet list did not confirm the change.",
-      snippetsDeleteTitle: "Delete this snippet?",
-      snippetsDeleteBody: "Remove ::{keyword}? Its text is deleted with it.",
-      snippetsNoMatches: "No snippets match.",
-      snippetsContentCounter: "{count} / {max}",
     },
     zh: {
       eyebrow: "设置",
@@ -363,6 +332,7 @@
       moreNote: "应用后立即保存",
       loadFailed: "无法读取设置。",
       saved: "已保存",
+      save: "保存",
       saveFailed: "保存失败。",
       themeLight: "浅色",
       themeDark: "深色",
@@ -485,7 +455,6 @@
       navAppearance: "外观",
       navPlugins: "插件",
       navMcp: "MCP",
-      navSnippets: "片段",
       navShortcuts: "快捷键",
       navVersion: "版本",
       navOrg: "组织",
@@ -569,37 +538,6 @@
       mcpReloadNoEngine: "没有可重新加载的运行中引擎。",
       mcpReloadFailed: "引擎未接受重新加载。",
       mcpSecretsNote: "绝不显示凭据值，只列出键名。",
-      snippets: "文本片段",
-      snippetsHint: "在消息中输入 ::关键词 即可插入对应文本。",
-      snippetsCount: "{count} / {max}",
-      snippetsNone: "尚无片段。",
-      snippetsSearch: "搜索片段",
-      snippetsAdd: "添加片段",
-      snippetsEdit: "编辑片段",
-      snippetsKeyword: "关键词",
-      snippetsKeywordPlaceholder: "signature",
-      snippetsContent: "文本",
-      snippetsContentPlaceholder: "关键词对应的插入文本",
-      snippetsTrigger: "触发",
-      snippetsSave: "保存",
-      snippetsCancel: "取消",
-      snippetsLoadFailed: "无法读取片段。",
-      snippetsMalformed: "无法安全读取已保存的片段；未做任何更改。",
-      snippetsEmptyKeyword: "请输入关键词。",
-      snippetsKeywordTooLong: "关键词过长（最多 {max}）。",
-      snippetsKeywordInvalid: "只能使用字母、数字和下划线。",
-      snippetsKeywordDuplicate: "该关键词已被使用。",
-      snippetsContentEmpty: "请输入文本。",
-      snippetsContentTooLong: "文本过长（最多 {max}）。",
-      snippetsLimit: "片段列表已满（最多 {max}）。",
-      snippetsAdded: "片段已添加。",
-      snippetsUpdated: "片段已保存。",
-      snippetsDeleted: "片段已删除。",
-      snippetsSaveFailed: "片段列表未确认该更改。",
-      snippetsDeleteTitle: "删除此片段？",
-      snippetsDeleteBody: "移除 ::{keyword}？文本也会一并删除。",
-      snippetsNoMatches: "没有匹配的片段。",
-      snippetsContentCounter: "{count} / {max}",
     },
     ko: {
       eyebrow: "설정",
@@ -618,6 +556,7 @@
       moreNote: "적용하면 바로 저장됩니다",
       loadFailed: "설정을 읽지 못했습니다.",
       saved: "저장됨",
+      save: "저장",
       saveFailed: "저장하지 못했습니다.",
       themeLight: "라이트",
       themeDark: "다크",
@@ -740,7 +679,6 @@
       navAppearance: "모양",
       navPlugins: "플러그인",
       navMcp: "MCP",
-      navSnippets: "스니펫",
       navShortcuts: "단축키",
       navVersion: "버전",
       navOrg: "조직",
@@ -824,37 +762,6 @@
       mcpReloadNoEngine: "다시 불러올 실행 중인 엔진이 없습니다.",
       mcpReloadFailed: "엔진이 다시 불러오기를 수락하지 않았습니다.",
       mcpSecretsNote: "자격 증명 값은 표시하지 않으며 키 이름만 나열합니다.",
-      snippets: "텍스트 스니펫",
-      snippetsHint: "메시지에서 ::키워드를 입력하면 해당 텍스트가 삽입됩니다.",
-      snippetsCount: "{count} / {max}",
-      snippetsNone: "스니펫이 없습니다.",
-      snippetsSearch: "스니펫 검색",
-      snippetsAdd: "스니펫 추가",
-      snippetsEdit: "스니펫 편집",
-      snippetsKeyword: "키워드",
-      snippetsKeywordPlaceholder: "signature",
-      snippetsContent: "텍스트",
-      snippetsContentPlaceholder: "키워드에 삽입할 텍스트",
-      snippetsTrigger: "트리거",
-      snippetsSave: "저장",
-      snippetsCancel: "취소",
-      snippetsLoadFailed: "스니펫을 읽지 못했습니다.",
-      snippetsMalformed: "저장된 스니펫을 안전하게 읽을 수 없어 변경하지 않았습니다.",
-      snippetsEmptyKeyword: "키워드를 입력하세요.",
-      snippetsKeywordTooLong: "키워드가 너무 깁니다 (최대 {max}).",
-      snippetsKeywordInvalid: "영문, 숫자, 밑줄만 사용할 수 있습니다.",
-      snippetsKeywordDuplicate: "이미 사용 중인 키워드입니다.",
-      snippetsContentEmpty: "텍스트를 입력하세요.",
-      snippetsContentTooLong: "텍스트가 너무 깁니다 (최대 {max}).",
-      snippetsLimit: "목록이 가득 찼습니다 (최대 {max}).",
-      snippetsAdded: "스니펫을 추가했습니다.",
-      snippetsUpdated: "스니펫을 저장했습니다.",
-      snippetsDeleted: "스니펫을 삭제했습니다.",
-      snippetsSaveFailed: "스니펫 목록이 변경을 확인하지 못했습니다.",
-      snippetsDeleteTitle: "이 스니펫을 삭제할까요?",
-      snippetsDeleteBody: "::{keyword}을(를) 삭제할까요? 텍스트도 함께 삭제됩니다.",
-      snippetsNoMatches: "일치하는 스니펫이 없습니다.",
-      snippetsContentCounter: "{count} / {max}",
     },
   };
 
@@ -882,10 +789,6 @@
   var PANEL_NPM_ALLOWED_RE = /^[@A-Za-z0-9._\/-]+$/;
   var PANEL_MCP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
   var PANEL_MCP_TYPES = ["stdio", "http", "sse"];
-  var PANEL_SNIPPET_LIMIT = 50;
-  var PANEL_SNIPPET_KEYWORD_MAX = 32;
-  var PANEL_SNIPPET_CONTENT_MAX = 4000;
-  var PANEL_SNIPPET_KEYWORD_RE = /^[A-Za-z0-9_]{1,32}$/;
 
   function fill(template, params) {
     var out = String(template || "");
@@ -985,21 +888,6 @@
       mcpReloading: false,
       mcpNote: "",
       mcpNoteTone: "",
-      // Text snippets: the stored list and the inline editor.
-      snippets: [],
-      snippetsLoaded: false,
-      snippetsError: "",
-      snippetFormOpen: false,
-      snippetEditId: "",
-      snippetKeyword: "",
-      snippetContent: "",
-      snippetQuery: "",
-      snippetPending: false,
-      // The latest intended whole document and a one-slot coalescer: a burst
-      // of edits becomes at most one extra write after the one in flight.
-      snippetWriteDoc: null,
-      snippetWriting: false,
-      snippetQueued: null,
       // One in-panel dialog at a time (no native prompt/confirm).
       dialog: null,
       dialogReturn: "",
@@ -1275,41 +1163,6 @@
       return out;
     }
 
-    function normalizeSnippets(raw) {
-      var out = [];
-      var seenIds = Object.create(null);
-      var seenKeywords = Object.create(null);
-      if (!Array.isArray(raw)) return out;
-      for (var i = 0; i < raw.length; i++) {
-        var row = raw[i];
-        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
-        var id = textValue(row.id);
-        var keyword = snippetKeyword(row.keyword);
-        var content = typeof row.content === "string" ? row.content.trim() : "";
-        if (!id || seenIds[id] || !keyword || !content) continue;
-        if (!PANEL_SNIPPET_KEYWORD_RE.test(keyword)) continue;
-        var lower = keyword.toLowerCase();
-        if (seenKeywords[lower]) continue;
-        if (content.length > PANEL_SNIPPET_CONTENT_MAX) continue;
-        seenIds[id] = true;
-        seenKeywords[lower] = true;
-        // Unknown fields survive an edit: they are copied back verbatim.
-        var next = {};
-        var keys = Object.keys(row);
-        for (var j = 0; j < keys.length; j++) {
-          if (keys[j] === "id" || keys[j] === "keyword" || keys[j] === "content") continue;
-          if (keys[j] === "__proto__" || keys[j] === "constructor" || keys[j] === "prototype") continue;
-          next[keys[j]] = row[keys[j]];
-        }
-        next.id = id;
-        next.keyword = keyword;
-        next.content = content;
-        out.push(next);
-        if (out.length >= PANEL_SNIPPET_LIMIT) break;
-      }
-      return out;
-    }
-
     function themeLabel(id) {
       var copy = t();
       if (id === "light") return copy.themeLight;
@@ -1427,14 +1280,6 @@
     function canMcpReload() {
       var apiObject = bridge();
       return !!(apiObject && typeof apiObject.mcpReload === "function");
-    }
-    function canSnippetRead() {
-      var apiObject = bridge();
-      return !!(apiObject && typeof apiObject.loadSnippets === "function");
-    }
-    function canSnippetWrite() {
-      var apiObject = bridge();
-      return !!(canSnippetRead() && typeof apiObject.saveSnippets === "function");
     }
 
     function errorText(err) {
@@ -3090,318 +2935,6 @@
       return made.row;
     }
 
-    // ── Snippets ─────────────────────────────────────────────────────────────
-    function snippetKeyword(value) {
-      return typeof value === "string" ? value.replace(/\s+/g, "").trim() : "";
-    }
-
-    function snippetPreview(content) {
-      return String(content || "").replace(/\s+/g, " ").trim();
-    }
-
-    function snippetRefusalText(code, detail) {
-      var copy = t();
-      if (code === "keyword_empty") return copy.snippetsEmptyKeyword;
-      if (code === "keyword_too_long") {
-        return fill(copy.snippetsKeywordTooLong, { max: PANEL_SNIPPET_KEYWORD_MAX });
-      }
-      if (code === "keyword_invalid") return copy.snippetsKeywordInvalid;
-      if (code === "keyword_duplicate") return copy.snippetsKeywordDuplicate;
-      if (code === "content_empty") return copy.snippetsContentEmpty;
-      if (code === "content_too_long") {
-        return fill(copy.snippetsContentTooLong, { max: PANEL_SNIPPET_CONTENT_MAX });
-      }
-      if (code === "limit") return fill(copy.snippetsLimit, { max: PANEL_SNIPPET_LIMIT });
-      if (code === "malformed") return copy.snippetsMalformed;
-      if (code === "unconfirmed") return copy.snippetsSaveFailed;
-      if (detail) return String(detail).slice(0, 200);
-      return copy.saveFailed;
-    }
-
-    function snippetDraft() {
-      var keyword = snippetKeyword(state.snippetKeyword);
-      var content = state.snippetContent.trim();
-      if (!keyword) return { ok: false, code: "keyword_empty" };
-      if (keyword.length > PANEL_SNIPPET_KEYWORD_MAX) {
-        return { ok: false, code: "keyword_too_long" };
-      }
-      if (!PANEL_SNIPPET_KEYWORD_RE.test(keyword)) {
-        return { ok: false, code: "keyword_invalid" };
-      }
-      var existing = snippetBaseList();
-      var lower = keyword.toLowerCase();
-      for (var i = 0; i < existing.length; i++) {
-        var row = existing[i];
-        if (row.id === state.snippetEditId) continue;
-        if (String(row.keyword).toLowerCase() === lower) {
-          return { ok: false, code: "keyword_duplicate" };
-        }
-      }
-      if (!state.snippetEditId && existing.length >= PANEL_SNIPPET_LIMIT) {
-        return { ok: false, code: "limit" };
-      }
-      if (!content) return { ok: false, code: "content_empty" };
-      if (content.length > PANEL_SNIPPET_CONTENT_MAX) {
-        return { ok: false, code: "content_too_long" };
-      }
-      return { ok: true, keyword: keyword, content: content };
-    }
-
-    function newSnippetId() {
-      return "snip-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
-    }
-
-    function snippetRow(snippet) {
-      var copy = t();
-      var domId = safeDomId(snippet.id);
-      var row = document.createElement("div");
-      row.className = "item-row";
-      var main = document.createElement("div");
-      main.className = "item-main";
-      var keyword = document.createElement("div");
-      keyword.className = "snippet-keyword";
-      keyword.textContent = "::" + snippet.keyword;
-      main.appendChild(keyword);
-      var preview = document.createElement("div");
-      preview.className = "item-meta";
-      preview.textContent = snippetPreview(snippet.content);
-      preview.title = snippetPreview(snippet.content);
-      main.appendChild(preview);
-      row.appendChild(main);
-
-      var actions = document.createElement("div");
-      actions.className = "item-actions";
-      var edit = smallButton("snippet-edit-" + domId, copy.edit, "", function () {
-        state.snippetEditId = snippet.id;
-        state.snippetKeyword = snippet.keyword;
-        state.snippetContent = snippet.content;
-        state.snippetFormOpen = false;
-        state.focusKey = "snippet-keyword";
-        render();
-      });
-      edit.disabled = !canSnippetWrite();
-      actions.appendChild(edit);
-      var remove = smallButton("snippet-delete-" + domId, copy.delete, "is-danger", function () {
-        openDialog({ kind: "delete-snippet", id: snippet.id, keyword: snippet.keyword, error: "" },
-          "dialogConfirm");
-      });
-      remove.disabled = !canSnippetWrite();
-      actions.appendChild(remove);
-      row.appendChild(actions);
-      return row;
-    }
-
-    function snippetFormRow() {
-      var copy = t();
-      var editing = !!state.snippetEditId;
-      var made = makeRow(editing ? copy.snippetsEdit : copy.snippetsAdd);
-      // Editable while a save is in flight: the next submit replaces the queued
-      // document instead of appending a second write.
-      var writable = canSnippetWrite();
-      var draft = snippetDraft();
-      var typed = state.snippetKeyword.trim().length > 0 || state.snippetContent.trim().length > 0;
-      var refusal = !draft.ok && typed ? draft : null;
-
-      var grid = document.createElement("div");
-      grid.className = "form-grid";
-
-      var keywordField = document.createElement("label");
-      keywordField.className = "form-field";
-      var keywordCaption = document.createElement("span");
-      keywordCaption.className = "form-caption";
-      keywordCaption.textContent = copy.snippetsKeyword;
-      var keywordInput = document.createElement("input");
-      keywordInput.className = "control";
-      keywordInput.id = "snippet-keyword";
-      keywordInput.type = "text";
-      keywordInput.spellcheck = false;
-      keywordInput.autocomplete = "off";
-      keywordInput.placeholder = copy.snippetsKeywordPlaceholder;
-      keywordInput.value = state.snippetKeyword;
-      keywordInput.disabled = !writable;
-      keywordInput.addEventListener("input", function () {
-        state.snippetKeyword = keywordInput.value;
-        state.snippetFormOpen = true;
-        // The trigger preview, counter and Save gate are derived from this
-        // value, so the row repaints while it is typed.
-        state.focusKey = "snippet-keyword";
-        render();
-      });
-      keywordInput.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" && !event.isComposing) {
-          event.preventDefault();
-          submitSnippet();
-        }
-      });
-      keywordField.appendChild(keywordCaption);
-      keywordField.appendChild(keywordInput);
-      grid.appendChild(keywordField);
-
-      var trigger = document.createElement("div");
-      trigger.className = "trigger-preview";
-      trigger.appendChild(noteNode(copy.snippetsTrigger, ""));
-      var chip = document.createElement("code");
-      var normalized = snippetKeyword(state.snippetKeyword);
-      chip.textContent = normalized ? "::" + normalized : "::";
-      trigger.appendChild(chip);
-      grid.appendChild(trigger);
-
-      var contentField = document.createElement("label");
-      contentField.className = "form-field";
-      var contentCaption = document.createElement("span");
-      contentCaption.className = "form-caption";
-      contentCaption.textContent = copy.snippetsContent;
-      var contentInput = document.createElement("textarea");
-      contentInput.className = "control textarea";
-      contentInput.id = "snippet-content";
-      contentInput.rows = 3;
-      contentInput.spellcheck = false;
-      contentInput.placeholder = copy.snippetsContentPlaceholder;
-      contentInput.value = state.snippetContent;
-      contentInput.disabled = !writable;
-      contentInput.addEventListener("input", function () {
-        state.snippetContent = contentInput.value;
-        state.snippetFormOpen = true;
-        state.focusKey = "snippet-content";
-        render();
-      });
-      contentField.appendChild(contentCaption);
-      contentField.appendChild(contentInput);
-      grid.appendChild(contentField);
-
-      var counter = document.createElement("div");
-      counter.className = "form-counter";
-      counter.textContent = fill(copy.snippetsContentCounter, {
-        count: String(state.snippetContent.trim().length),
-        max: String(PANEL_SNIPPET_CONTENT_MAX),
-      });
-      grid.appendChild(counter);
-      made.control.appendChild(grid);
-
-      if (refusal) {
-        made.control.appendChild(noteNode(snippetRefusalText(refusal.code), "error"));
-      }
-
-      var line = document.createElement("div");
-      line.className = "inline-line inline-line--actions";
-      // The snippet form's commit + dismiss pair is SAO's compact disc pair.
-      var save = document.createElement("button");
-      save.className = "sao-circle sao-circle--ok is-compact";
-      save.id = "snippet-save";
-      save.type = "button";
-      save.textContent = "";
-      save.setAttribute("aria-label", copy.snippetsSave);
-      save.disabled = !writable || !draft.ok;
-      // The accessible name stays the verb; the reason a save is refused
-      // rides on the title only when there is one.
-      save.title = draft.ok ? copy.snippetsSave : copy.snippetsSave + " — " + snippetRefusalText(draft.code);
-      save.addEventListener("click", function (event) {
-        event.preventDefault();
-        submitSnippet();
-      });
-      var cancel = document.createElement("button");
-      cancel.className = "sao-circle sao-circle--cancel is-compact";
-      cancel.id = "snippet-cancel";
-      cancel.type = "button";
-      cancel.textContent = "";
-      cancel.setAttribute("aria-label", copy.snippetsCancel);
-      cancel.title = copy.snippetsCancel;
-      cancel.disabled = !!state.snippetWriting;
-      cancel.addEventListener("click", function (event) {
-        event.preventDefault();
-        closeSnippetForm();
-      });
-      line.appendChild(save);
-      line.appendChild(cancel);
-      made.control.appendChild(line);
-      return made.row;
-    }
-
-    function snippetListRow() {
-      var copy = t();
-      var made = makeRow(copy.snippets);
-      if (!state.snippetsLoaded) {
-        made.control.appendChild(readOnlyValue(
-          state.snippetsError || copy.missing, { missing: true, title: state.snippetsError }));
-        return made.row;
-      }
-      if (state.snippetsError && !state.snippets.length) {
-        made.control.appendChild(noteNode(state.snippetsError, "error"));
-      }
-      var head = document.createElement("div");
-      head.className = "snippet-head";
-      head.appendChild(noteNode(copy.snippetsHint, ""));
-      var count = document.createElement("span");
-      count.className = "snippet-count";
-      count.textContent = fill(copy.snippetsCount, {
-        count: String(state.snippets.length),
-        max: String(PANEL_SNIPPET_LIMIT),
-      });
-      head.appendChild(count);
-      made.control.appendChild(head);
-
-      if (state.snippets.length > 6) {
-        var search = document.createElement("input");
-        search.className = "control";
-        search.id = "snippet-search";
-        search.type = "text";
-        search.spellcheck = false;
-        search.placeholder = copy.snippetsSearch;
-        search.setAttribute("aria-label", copy.snippetsSearch);
-        search.value = state.snippetQuery;
-        search.addEventListener("input", function () {
-          state.snippetQuery = search.value;
-          state.focusKey = "snippet-search";
-          render();
-        });
-        search.addEventListener("keydown", function (event) {
-          if (event.key === "Enter" && !event.isComposing) {
-            event.preventDefault();
-            state.focusKey = "snippet-search";
-            render();
-          }
-        });
-        made.control.appendChild(search);
-      }
-
-      var query = state.snippetQuery.trim().toLowerCase();
-      var visible = [];
-      for (var i = 0; i < state.snippets.length; i++) {
-        var row = state.snippets[i];
-        if (row.id === state.snippetEditId) continue;
-        if (query &&
-          String(row.keyword).toLowerCase().indexOf(query) === -1 &&
-          String(row.content).toLowerCase().indexOf(query) === -1) continue;
-        visible.push(row);
-      }
-
-      if (state.snippets.length && !visible.length) {
-        made.control.appendChild(noteNode(copy.snippetsNoMatches, ""));
-      } else if (!state.snippets.length) {
-        made.control.appendChild(noteNode(copy.snippetsNone, ""));
-      } else {
-        var list = document.createElement("div");
-        list.className = "item-list";
-        for (var j = 0; j < visible.length; j++) list.appendChild(snippetRow(visible[j]));
-        made.control.appendChild(list);
-      }
-
-      if (!state.snippetFormOpen && !state.snippetEditId) {
-        var add = smallButton("snippet-add", copy.snippetsAdd, "", function () {
-          state.snippetFormOpen = true;
-          state.snippetEditId = "";
-          state.snippetKeyword = "";
-          state.snippetContent = "";
-          state.focusKey = "snippet-keyword";
-          render();
-        });
-        add.disabled = !canSnippetWrite() ||
-          state.snippets.length >= PANEL_SNIPPET_LIMIT;
-        made.control.appendChild(add);
-      }
-      return made.row;
-    }
-
     function appendSection(title, rows, index) {
       var section = makeSection(title, index);
       for (var i = 0; i < rows.length; i++) section.fields.appendChild(rows[i]);
@@ -3427,7 +2960,6 @@
       if (dlg.kind === "add-dir") return copy.addDirectory;
       if (dlg.kind === "delete-plugin") return copy.pluginUninstallTitle;
       if (dlg.kind === "remove-mcp") return copy.mcpRemoveTitle;
-      if (dlg.kind === "delete-snippet") return copy.snippetsDeleteTitle;
       return copy.eyebrow;
     }
     function dialogBodyFor(dlg) {
@@ -3436,7 +2968,6 @@
       if (dlg.kind === "remove-folder") return fill(copy.removeFolderBody, { path: dlg.dir });
       if (dlg.kind === "delete-plugin") return fill(copy.pluginUninstallBody, { name: dlg.name });
       if (dlg.kind === "remove-mcp") return fill(copy.mcpRemoveBody, { name: dlg.name });
-      if (dlg.kind === "delete-snippet") return fill(copy.snippetsDeleteBody, { keyword: dlg.keyword });
       return "";
     }
     function dialogField(captionText, input, hint) {
@@ -3471,8 +3002,7 @@
 
     function isSimpleConfirm(kind) {
       return kind === "delete-key" || kind === "remove-folder" ||
-        kind === "delete-plugin" || kind === "remove-mcp" ||
-        kind === "delete-snippet";
+        kind === "delete-plugin" || kind === "remove-mcp";
     }
 
     function prefersReducedMotion() {
@@ -3551,12 +3081,11 @@
       var simple = isSimpleConfirm(dlg.kind);
       dialogEl.classList.toggle("is-confirm", simple);
       dialogEl.classList.toggle("is-form", !simple);
-      var cancelLabel = copy.cancel || copy.mcpCancel || copy.snippetsCancel || "Cancel";
+      var cancelLabel = copy.mcpCancel || "Cancel";
       var confirmLabel = dlg.kind === "delete-key"
-        || dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp"
-        || dlg.kind === "delete-snippet" ? copy.confirmDelete
+        || dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp" ? copy.confirmDelete
         : dlg.kind === "remove-folder" ? copy.confirmRemove
-          : dlg.kind === "edit-key" ? copy.snippetsSave : copy.add;
+          : dlg.kind === "edit-key" ? copy.save : copy.add;
       // Every dialog kind uses the discs now; the confirmations centre them in
       // the band, the form dialogs centre the same pair through `.is-form`.
       dialogCancelEl.className = "sao-circle sao-circle--cancel";
@@ -3569,15 +3098,13 @@
       dialogConfirmEl.title = confirmLabel;
       dialogConfirmEl.classList.toggle("is-danger",
         dlg.kind === "delete-key" || dlg.kind === "remove-folder" ||
-        dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp" ||
-        dlg.kind === "delete-snippet");
+        dlg.kind === "delete-plugin" || dlg.kind === "remove-mcp");
       var writable = dlg.kind === "delete-key" || dlg.kind === "edit-key"
         ? canPoolWrite()
         : dlg.kind === "remove-folder" ? canFolderWrite()
           : dlg.kind === "delete-plugin" ? canPluginWrite()
             : dlg.kind === "remove-mcp" ? canMcpWrite()
-              : dlg.kind === "delete-snippet" ? canSnippetWrite()
-                : canPermissionsWrite();
+              : canPermissionsWrite();
       dialogConfirmEl.disabled = !writable;
     }
 
@@ -3654,7 +3181,6 @@
       else if (dlg.kind === "remove-folder") confirmRemoveFolder(dlg);
       else if (dlg.kind === "delete-plugin") confirmDeletePlugin(dlg);
       else if (dlg.kind === "remove-mcp") confirmRemoveMcp(dlg);
-      else if (dlg.kind === "delete-snippet") confirmDeleteSnippet(dlg);
     }
 
     // ── Key pool actions ─────────────────────────────────────────────────────
@@ -4398,177 +3924,6 @@
       render();
     }
 
-    // ── Snippet actions ──────────────────────────────────────────────────────
-    function applySnippets(raw) {
-      state.snippets = normalizeSnippets(raw);
-      state.snippetsLoaded = true;
-      state.snippetsError = "";
-    }
-
-    function loadSnippetsList() {
-      if (!canSnippetRead()) return;
-      call("loadSnippets", []).then(function (result) {
-        if (state.closing) return;
-        if (result && result.ok === true) {
-          applySnippets(result.snippets);
-        } else {
-          state.snippets = [];
-          state.snippetsLoaded = true;
-          state.snippetsError = result && result.code === "malformed"
-            ? t().snippetsMalformed
-            : (result && result.error ? String(result.error).slice(0, 200) : t().snippetsLoadFailed);
-        }
-        render();
-      }).catch(function (err) {
-        if (state.closing) return;
-        state.snippets = [];
-        state.snippetsLoaded = true;
-        state.snippetsError = errorText(err) || t().snippetsLoadFailed;
-        render();
-      });
-    }
-
-    function resetSnippetForm() {
-      state.snippetFormOpen = false;
-      state.snippetEditId = "";
-      state.snippetKeyword = "";
-      state.snippetContent = "";
-    }
-
-    function closeSnippetForm() {
-      resetSnippetForm();
-      state.focusKey = "snippet-add";
-      render();
-    }
-
-    // The latest intended document: while a write is in flight, later edits
-    // build on the queued intent rather than on the not-yet-confirmed store.
-    function snippetBaseList() {
-      return Array.isArray(state.snippetWriteDoc) ? state.snippetWriteDoc : state.snippets;
-    }
-
-    function finishSnippetAction(action, dlg) {
-      var copy = t();
-      if (dlg) {
-        if (state.dialog === dlg) {
-          state.dialog = null;
-          state.dialogReturn = "";
-        }
-        state.focusKey = "snippet-add";
-      } else {
-        resetSnippetForm();
-        state.focusKey = "snippet-add";
-      }
-      setNote(action === "added" ? copy.snippetsAdded
-        : action === "updated" ? copy.snippetsUpdated : copy.snippetsDeleted, "ok");
-    }
-
-    function startSnippetWrite(next, action, dlg) {
-      state.snippetWriting = true;
-      state.snippetQueued = null;
-      enqueueOp("snippets", "snippets:save", function () {
-        return call("saveSnippets", [next]);
-      }, function (result) {
-        state.snippetWriting = false;
-        var ok = result && result.ok === true && Array.isArray(result.snippets);
-        if (ok) {
-          applySnippets(result.snippets);
-        } else {
-          var message = snippetRefusalText(result && result.code ? result.code : "",
-            result && result.error);
-          setNote(message, "error");
-          if (dlg) dlg.error = message;
-          if (result && Array.isArray(result.snippets)) applySnippets(result.snippets);
-          else loadSnippetsList();
-        }
-        // A burst becomes at most one extra write: the last queued document
-        // replaces every intermediate one.
-        var queued = state.snippetQueued;
-        state.snippetQueued = null;
-        if (queued) {
-          startSnippetWrite(queued.list, queued.action, queued.dlg);
-          return;
-        }
-        state.snippetPending = false;
-        state.snippetWriteDoc = null;
-        if (ok) finishSnippetAction(action, dlg);
-        render();
-      });
-      render();
-    }
-
-    function saveSnippetList(next, action, dlg) {
-      if (!canSnippetWrite()) return;
-      state.snippetWriteDoc = next;
-      state.snippetPending = true;
-      if (state.snippetWriting) {
-        state.snippetQueued = { list: next, action: action, dlg: dlg };
-        render();
-        return;
-      }
-      startSnippetWrite(next, action, dlg);
-    }
-
-    function submitSnippet() {
-      if (!canSnippetWrite()) return;
-      var draft = snippetDraft();
-      if (!draft.ok) {
-        setNote(snippetRefusalText(draft.code), "error");
-        state.focusKey = "snippet-keyword";
-        render();
-        return;
-      }
-      var base = snippetBaseList();
-      var editingId = state.snippetEditId;
-      if (editingId) {
-        var found = false;
-        var next = [];
-        for (var i = 0; i < base.length; i++) {
-          var row = base[i];
-          if (row.id === editingId) {
-            found = true;
-            next.push(Object.assign({}, row, {
-              keyword: draft.keyword,
-              content: draft.content,
-            }));
-          } else {
-            next.push(row);
-          }
-        }
-        // The row can vanish only through an outside write; closing is more
-        // honest than reporting a save into nothing.
-        if (!found) {
-          resetSnippetForm();
-          state.snippetWriteDoc = null;
-          render();
-          return;
-        }
-        saveSnippetList(next, "updated", null);
-      } else {
-        saveSnippetList(base.concat([{
-          id: newSnippetId(),
-          keyword: draft.keyword,
-          content: draft.content,
-        }]), "added", null);
-      }
-    }
-
-    function confirmDeleteSnippet(dlg) {
-      var copy = t();
-      if (!canSnippetWrite()) return;
-      var base = snippetBaseList();
-      var next = [];
-      for (var i = 0; i < base.length; i++) {
-        if (base[i].id !== dlg.id) next.push(base[i]);
-      }
-      if (next.length === base.length) {
-        dlg.error = copy.snippetsSaveFailed;
-        render();
-        return;
-      }
-      saveSnippetList(next, "deleted", dlg);
-    }
-
     // A compact index for a panel that has outgrown one screen. It is part of
     // the body, sticky at the top of the scroll lane, so the header and footer
     // stay fixed and the rows still scroll beneath it.
@@ -4674,12 +4029,6 @@
           rows: state.mcpAddOpen
             ? [mcpConfigRow(), mcpListRow(), mcpAddRow(), mcpReloadRow()]
             : [mcpConfigRow(), mcpListRow(), mcpReloadRow()],
-        },
-        {
-          navKey: "navSnippets", title: copy.snippets,
-          rows: state.snippetFormOpen || state.snippetEditId
-            ? [snippetFormRow(), snippetListRow()]
-            : [snippetListRow()],
         },
         { navKey: "navShortcuts", title: copy.shortcuts, rows: [shortcutRow()] },
         { navKey: "navVersion", title: copy.version, rows: [versionRow()] },
@@ -5005,18 +4354,6 @@
       state.mcpReloading = false;
       state.mcpNote = "";
       state.mcpNoteTone = "";
-      state.snippets = [];
-      state.snippetsLoaded = false;
-      state.snippetsError = "";
-      state.snippetFormOpen = false;
-      state.snippetEditId = "";
-      state.snippetKeyword = "";
-      state.snippetContent = "";
-      state.snippetQuery = "";
-      state.snippetPending = false;
-      state.snippetWriteDoc = null;
-      state.snippetWriting = false;
-      state.snippetQueued = null;
       state.dialog = null;
       state.dialogReturn = "";
       setNote("", "");
@@ -5052,7 +4389,6 @@
         loadPlugins();
         loadMcp();
         loadMcpRuntime();
-        loadSnippetsList();
       }).catch(function () {
         if (state.closing) return;
         state.summary = emptySummary();

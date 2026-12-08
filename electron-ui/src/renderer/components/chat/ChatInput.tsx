@@ -1,7 +1,7 @@
 // ChatInput — thin orchestrator after Iteration 432 decomposition (further decomposed Iteration 455)
 // Sub-modules: ChatInputAttachments, ChatInputPasteChips, ChatInputComposeStatus,
 //              ChatInputSendButton, useChatInputKeyboard, ContextUsageMeter,
-//              SnippetPopup, GhostTextOverlay, CharWordCounter
+//              GhostTextOverlay, CharWordCounter
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { Sparkles } from 'lucide-react'
@@ -18,7 +18,6 @@ import ChatInputPasteChips from './ChatInputPasteChips'
 import ChatInputComposeStatus from './ChatInputComposeStatus'
 import ChatInputSendButton from './ChatInputSendButton'
 import ContextUsageMeter from './ContextUsageMeter'
-import SnippetPopup from './SnippetPopup'
 import GhostTextOverlay from './GhostTextOverlay'
 import CharWordCounter from './CharWordCounter'
 import { PLACEHOLDER_KEYS } from './chatInputConstants'
@@ -160,7 +159,7 @@ export default function ChatInput({
   // Image/file attachments
   const { attachments, fileAttachments, isSavingImages, hasPendingImageSaves, handlePaste, addFiles, addFileAttachments, addImagePaths, addImageAttachment, removeAttachment, removeFileAttachment, clearAttachments } = useImagePaste({ enabled: imagesEnabled })
 
-  // Input popups (@mention, /slash, ::snippet)
+  // Input popups (@mention, /slash)
   const popups = useInputPopups({
     input,
     setInput,
@@ -598,17 +597,6 @@ export default function ChatInput({
           {popups.atQuery !== null && <AtMentionPopup query={popups.atQuery} onSelect={popups.handleAtSelect} onDismiss={() => popups.setAtQuery(null)} anchorRef={inputWrapRef as React.RefObject<HTMLElement>} />}
           {popups.noteQuery !== null && <NotePopup query={popups.noteQuery} notes={popups.filteredNotes} categories={popups.noteCategories} selectedIndex={popups.noteIndex} onSelect={popups.handleNoteSelect} onDismiss={() => popups.setNoteQuery(null)} onHover={popups.setNoteIndex} />}
           {popups.slashQuery !== null && <SlashCommandPopup query={popups.slashQuery} onSelect={popups.handleSlashSelect} onDismiss={() => popups.setSlashQuery(null)} selectedIndex={popups.slashIndex} onHover={popups.setSlashIndex} extraCommands={popups.customCommands} />}
-          {/* Text snippet popup */}
-          {popups.snippetQuery !== null && (
-            <SnippetPopup
-              snippets={popups.filteredSnippets}
-              totalCount={popups.snippetCount}
-              selectedIndex={popups.snippetIndex}
-              onSelect={popups.handleSnippetSelect}
-              onHover={popups.setSnippetIndex}
-              onDismiss={() => popups.setSnippetQuery(null)}
-            />
-          )}
           {/* Textarea */}
           <div style={{ position: 'relative', flex: 1 }}>
             {/* Text drop zone indicator (Iteration 431) */}

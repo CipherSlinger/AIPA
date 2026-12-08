@@ -10,12 +10,6 @@ interface KeyboardDeps {
   popups: {
     atQuery: string | null
     slashQuery: string | null
-    snippetQuery: string | null
-    filteredSnippets: { id: string; keyword: string; content: string }[]
-    snippetIndex: number
-    setSnippetIndex: React.Dispatch<React.SetStateAction<number>>
-    handleSnippetSelect: (snippet: { id: string; keyword: string; content: string }) => void
-    setSnippetQuery: (q: string | null) => void
   }
   paste: {
     pastedUrl: string | null
@@ -48,18 +42,6 @@ export function useChatInputKeyboard(deps: KeyboardDeps) {
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (popups.atQuery !== null && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape')) return
     if (popups.slashQuery !== null && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape')) return
-    // Snippet popup keyboard navigation
-    if (popups.snippetQuery !== null && popups.filteredSnippets.length > 0) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); popups.setSnippetIndex(i => Math.min(i + 1, popups.filteredSnippets.length - 1)); return }
-      if (e.key === 'ArrowUp') { e.preventDefault(); popups.setSnippetIndex(i => Math.max(i - 1, 0)); return }
-      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); popups.handleSnippetSelect(popups.filteredSnippets[popups.snippetIndex]); return }
-      if (e.key === 'Escape') { e.preventDefault(); popups.setSnippetQuery(null); return }
-    }
-    // The empty "no snippets yet" row has nothing to select, but Escape must
-    // still close it — otherwise the only way out is to delete the `::` text.
-    if (popups.snippetQuery !== null && popups.filteredSnippets.length === 0 && e.key === 'Escape') {
-      e.preventDefault(); popups.setSnippetQuery(null); return
-    }
 
     if (e.key === 'ArrowUp' && !e.shiftKey && popups.atQuery === null && popups.slashQuery === null) {
       const ta = textareaRef.current
