@@ -494,6 +494,249 @@ kbd {
    noise, not empty content: one pulsing bar in the muted ink. */
 .result-text.waiting { color: var(--muted); font-style: italic; }
 
+/* A quiet line below the answer: the engine rejected the equipped model and
+   answered on its own default. It states a fact, so it stays muted and never
+   takes the error colour — the turn succeeded. */
+.result-note {
+  margin: 8px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--line, var(--border));
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── Markdown answer ─────────────────────────────────────────────────────────
+   A proper reading surface in the same instrument. The renderer builds DOM
+   nodes (never innerHTML), so every model character arrives as a text node;
+   these rules only shape the constructs it recognises. Prose keeps the card's
+   measure and ink, headings carry the amber eyebrow rule, inline code sits in
+   a hairline chip, and a fenced block is a --field-bg well with its own
+   horizontal scroll — the plate itself never widens. */
+.result-text.md {
+  display: flow-root;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.6;
+}
+.result-text.md > :first-child { margin-top: 0; }
+.result-text.md > :last-child { margin-bottom: 0; }
+
+.md-p {
+  margin: 0 0 7px;
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  color: var(--row-text);
+}
+.result-phase[data-mode="answer"] .md-p { color: var(--text); }
+
+/* Headings: the eyebrow's amber rule sits above the words, shrinking with the
+   level. No display font is introduced; weight and spacing carry hierarchy. */
+.md-h {
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+.md-h::before {
+  content: "";
+  display: block;
+  height: 1px;
+  margin-bottom: 4px;
+  background: var(--amber);
+}
+.md-h1 { margin: 10px 0 6px; font-size: 14px; font-weight: 700; }
+.md-h1::before { width: 26px; }
+.md-h2 { margin: 9px 0 5px; font-size: 13px; font-weight: 700; }
+.md-h2::before { width: 20px; }
+.md-h3 { margin: 8px 0 4px; font-size: 12px; font-weight: 700; }
+.md-h3::before { width: 15px; }
+.md-h4, .md-h5, .md-h6 {
+  margin: 7px 0 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.md-h4::before { width: 11px; }
+.md-h5::before { width: 9px; }
+.md-h6::before { width: 7px; }
+
+.md-strong { font-weight: 700; color: var(--text); }
+.md-em { font-style: italic; }
+
+/* Inline code: a hairline chip, same mono face as the plate. */
+.md-code-inline {
+  padding: 0 3px;
+  border: 1px solid var(--field-border);
+  background: color-mix(in srgb, var(--field-bg) 82%, transparent);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.94em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Links are visible and in the accent ink, but the page has no external-open
+   path, so they stay non-clickable; the destination is on hover instead. */
+.md-link {
+  color: var(--accent-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+.md-link:hover { text-decoration: underline; }
+.md-image-alt { color: var(--muted); font-style: italic; }
+
+/* Lists: markers aligned on the same axis at both levels. */
+.md-list {
+  margin: 0 0 7px;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--row-text);
+}
+.md-list-nested { margin: 2px 0 0; padding-left: 14px; }
+.md-li { margin: 1px 0; }
+.md-li::marker { color: var(--accent-ink); }
+.md-task { list-style: none; position: relative; }
+.md-check {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border: 1px solid var(--field-border);
+  vertical-align: -1px;
+}
+.md-check.is-checked {
+  border-color: var(--amber);
+  background: var(--amber-fill);
+}
+.md-check.is-checked::after {
+  content: "✓";
+  display: block;
+  color: var(--ink);
+  font-size: 8px;
+  line-height: 8px;
+  text-align: center;
+}
+
+/* Blockquote: the 2px amber rule, quiet ink, faint amber wash. */
+.md-quote {
+  margin: 0 0 7px;
+  padding: 2px 0 2px 9px;
+  border-left: 2px solid var(--amber);
+  background: color-mix(in srgb, var(--amber) 6%, transparent);
+  color: var(--muted);
+}
+.md-quote .md-p { margin: 0; color: var(--muted); }
+.md-quote .md-list { margin: 0; color: var(--muted); }
+
+.md-hr {
+  height: 0;
+  margin: 9px 0;
+  border: 0;
+  border-top: 1px solid var(--row-line);
+}
+
+/* Fenced code: the ring's field well, a language tag, and one horizontal
+   scroller. The <pre> is max-content inside the scroller so a long line
+   scrolls rather than widening the plate. */
+.md-code {
+  max-width: 100%;
+  margin: 7px 0;
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  overflow: hidden;
+}
+.md-code-lang {
+  display: block;
+  padding: 3px 7px;
+  border-bottom: 1px solid var(--row-line);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-shadow: 0 0 0.6px currentColor;
+}
+.md-code-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+.md-code pre {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  min-height: 14px;
+  margin: 0;
+  padding: 7px 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0.01em;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  user-select: text;
+}
+.md-code-scroll::-webkit-scrollbar { height: 6px; }
+.md-code-scroll::-webkit-scrollbar-track { background: transparent; }
+.md-code-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+  border-radius: 3px;
+}
+.md-code-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted) 64%, transparent);
+}
+
+/* Tables: hairlines and tabular figures; the wrapper scrolls, not the card. */
+.md-table-wrap {
+  max-width: 100%;
+  margin: 7px 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.md-table th,
+.md-table td {
+  padding: 4px 7px;
+  border: 1px solid var(--row-line);
+  text-align: left;
+  vertical-align: top;
+}
+.md-table th {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--accent-ink);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.md-table td { color: var(--row-text); }
+.md-table .is-center { text-align: center; }
+.md-table .is-right { text-align: right; }
+.md-table-wrap::-webkit-scrollbar { height: 6px; }
+.md-table-wrap::-webkit-scrollbar-track { background: transparent; }
+.md-table-wrap::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+  border-radius: 3px;
+}
+
 /* Footer: the ring's sub-info band, with the one real action at its right.
    `margin-top: auto` keeps it pinned to the plate's bottom when the body is
    shorter than the window, so the Done control never floats mid-plate. */
@@ -600,7 +843,8 @@ kbd {
       <span class="status" id="resultStatus" aria-live="polite"></span>
     </div>
     <div class="result-body" id="resultBody" role="region" aria-live="polite" tabindex="0">
-      <p class="result-text" id="resultText"></p>
+      <div class="result-text" id="resultText"></div>
+      <div class="result-note" id="resultNote" hidden></div>
     </div>
     <div class="foot result-foot" id="resultFoot">
       <span class="hint" id="resultMeta" hidden></span>
@@ -643,6 +887,7 @@ kbd {
   var resultHead = document.getElementById("resultHead");
   var resultBody = document.getElementById("resultBody");
   var resultText = document.getElementById("resultText");
+  var resultNote = document.getElementById("resultNote");
   var resultFoot = document.getElementById("resultFoot");
   var resultMeta = document.getElementById("resultMeta");
   var resultProgress = document.getElementById("resultProgress");
@@ -713,6 +958,540 @@ kbd {
   var ageFormat = null;
   var SUGGEST_LIMIT = 5;
 
+  // ── Markdown renderer ──────────────────────────────────────────────────────
+  // A small, dependency-free subset, built as DOM nodes: the model's text is
+  // never parsed as HTML, so an <img onerror> or a javascript: href in the
+  // answer cannot become a live element. Inline transforms only ever create
+  // text nodes and the few element types below. The parser is a pure
+  // function of the string, so it can be re-run safely on every frame while a
+  // reply streams.
+  var MD_MAX_DEPTH = 2;             // a list nests at most one level
+  var mdPendingText = "";
+  var mdFrame = 0;
+  // The last painted text, so a duplicate result event is a no-op.
+  var mdPainted = "";
+
+  // A fence's info string becomes a tag only when it names a known language;
+  // an unknown or hostile label ("<img …>", a path) simply gets no tag.
+  var MD_LANGS = {
+    js: 1, javascript: 1, jsx: 1, ts: 1, typescript: 1, tsx: 1, json: 1, jsonc: 1,
+    py: 1, python: 1, rb: 1, ruby: 1, go: 1, rust: 1, rs: 1, java: 1, kotlin: 1,
+    kt: 1, swift: 1, c: 1, h: 1, cpp: 1, "c++": 1, cs: 1, csharp: 1, php: 1,
+    sh: 1, bash: 1, zsh: 1, fish: 1, powershell: 1, ps1: 1, bat: 1, cmd: 1,
+    sql: 1, html: 1, htm: 1, xml: 1, css: 1, scss: 1, sass: 1, less: 1,
+    yaml: 1, yml: 1, toml: 1, ini: 1, dockerfile: 1, makefile: 1, diff: 1,
+    patch: 1, graphql: 1, gql: 1, md: 1, markdown: 1, txt: 1, text: 1,
+    plaintext: 1, log: 1, lua: 1, r: 1, scala: 1, dart: 1, elixir: 1, ex: 1,
+    vue: 1, svelte: 1, proto: 1, csv: 1, tsv: 1
+  };
+
+  function mdEl(tag, className) {
+    var el = document.createElement(tag);
+    if (className) el.className = className;
+    return el;
+  }
+
+  /**
+   * The only external URL a link may expose: http, https or mailto, and
+   * nothing with control characters. Anything else (javascript:, data:,
+   * vbscript:, file:, a scheme-less blob) is stripped. The card has no
+   * external-open channel, so a surviving href is hover-only — no click
+   * handler navigates anywhere.
+   */
+  function mdSafeHref(raw) {
+    var value = String(raw == null ? "" : raw).trim();
+    if (!value) return "";
+    if (/[\u0000-\u001f\u007f]/.test(value)) return "";
+    var scheme = /^([a-zA-Z][a-zA-Z0-9+.\-]*):/.exec(value);
+    if (!scheme) return "";
+    var name = scheme[1].toLowerCase();
+    if (name === "http" || name === "https") {
+      // A bare scheme with no authority is not a usable link.
+      return /^https?:\/\/[^\s/]+/i.test(value) ? value : "";
+    }
+    if (name === "mailto") {
+      return /^mailto:[^\s@]+@/i.test(value) ? value : "";
+    }
+    return "";
+  }
+
+  /**
+   * Inline Markdown → an array of nodes. Code spans claim their text before
+   * any other marker is considered, so `**` inside backticks stays literal.
+   */
+  function inlineNodes(text) {
+    var nodes = [];
+    var src = String(text == null ? "" : text);
+    if (!src) return nodes;
+    var buf = "";
+    function flush() {
+      if (buf) { nodes.push(document.createTextNode(buf)); buf = ""; }
+    }
+    var i = 0;
+    while (i < src.length) {
+      var ch = src.charAt(i);
+      // Escaped punctuation is literal.
+      if (ch === "\\" && i + 1 < src.length && /[\\`*_{}\[\]()#+\-.!|>~]/.test(src.charAt(i + 1))) {
+        buf += src.charAt(i + 1);
+        i += 2;
+        continue;
+      }
+      // Code span: a run of backticks with a matching run.
+      if (ch === "`") {
+        var run = 1;
+        while (src.charAt(i + run) === "`") run++;
+        var close = src.indexOf(src.substr(i, run), i + run);
+        if (close !== -1) {
+          flush();
+          var codeText = src.slice(i + run, close);
+          if (codeText.length > 1 && codeText.charAt(0) === " " && codeText.charAt(codeText.length - 1) === " ") {
+            codeText = codeText.slice(1, -1);
+          }
+          var codeEl = mdEl("code", "md-code-inline");
+          codeEl.textContent = codeText;
+          nodes.push(codeEl);
+          i = close + run;
+          continue;
+        }
+        buf += src.substr(i, run);
+        i += run;
+        continue;
+      }
+      // Image: rendered as its alt text, never fetched (CSP has no img-src).
+      if (ch === "!" && src.charAt(i + 1) === "[") {
+        var img = /^!\[([^\]]*)\]\(([^)\s]*)(?:\s+"([^"]*)")?\)/.exec(src.slice(i));
+        if (img) {
+          flush();
+          var alt = img[1] || "image";
+          var imgSpan = mdEl("span", "md-image-alt");
+          imgSpan.textContent = alt;
+          nodes.push(imgSpan);
+          i += img[0].length;
+          continue;
+        }
+      }
+      // Link.
+      if (ch === "[") {
+        var link = /^\[([^\]]*)\]\(([^)\s]*)(?:\s+"([^"]*)")?\)/.exec(src.slice(i));
+        if (link) {
+          flush();
+          var label = link[1];
+          var href = mdSafeHref(link[2]);
+          // The page has no external-open channel, so a link is visible
+          // accent text with its destination on hover — never a navigable
+          // anchor. An unsafe destination drops to plain body text.
+          if (href) {
+            var span = mdEl("span", "md-link");
+            // Assign the property, not innerHTML: the tooltip is inert text.
+            span.title = link[3] ? link[3] + " — " + href : href;
+            appendInline(span, label);
+            nodes.push(span);
+          } else {
+            appendInlineNodes(nodes, label);
+          }
+          i += link[0].length;
+          continue;
+        }
+      }
+      // Strong: ** or __ (checked before emphasis).
+      if (ch === "*" && src.charAt(i + 1) === "*") {
+        var strongClose = src.indexOf("**", i + 2);
+        if (strongClose > i + 2) {
+          flush();
+          var strong = mdEl("strong", "md-strong");
+          appendInline(strong, src.slice(i + 2, strongClose));
+          nodes.push(strong);
+          i = strongClose + 2;
+          continue;
+        }
+      }
+      if (ch === "_" && src.charAt(i + 1) === "_") {
+        var uClose = src.indexOf("__", i + 2);
+        if (uClose > i + 2) {
+          flush();
+          var strongU = mdEl("strong", "md-strong");
+          appendInline(strongU, src.slice(i + 2, uClose));
+          nodes.push(strongU);
+          i = uClose + 2;
+          continue;
+        }
+      }
+      // Emphasis: * or _.
+      if (ch === "*" || ch === "_") {
+        var emClose = src.indexOf(ch, i + 1);
+        if (emClose > i + 1 && !/\s/.test(src.charAt(i + 1))) {
+          flush();
+          var em = mdEl("em", "md-em");
+          appendInline(em, src.slice(i + 1, emClose));
+          nodes.push(em);
+          i = emClose + 1;
+          continue;
+        }
+      }
+      // Hard line break (two trailing spaces before a newline).
+      if (ch === "\n") {
+        if (/ {2}$/.test(buf)) {
+          buf = buf.replace(/ +$/, "");
+          flush();
+          nodes.push(document.createElement("br"));
+          i++;
+          continue;
+        }
+        buf += "\n";
+        i++;
+        continue;
+      }
+      buf += ch;
+      i++;
+    }
+    flush();
+    return nodes;
+  }
+
+  function appendInline(parent, text) {
+    var nodes = inlineNodes(text);
+    for (var i = 0; i < nodes.length; i++) parent.appendChild(nodes[i]);
+  }
+
+  function appendInlineNodes(nodes, text) {
+    var parts = inlineNodes(text);
+    for (var i = 0; i < parts.length; i++) nodes.push(parts[i]);
+  }
+
+  function mdFenceOpen(line) {
+    var m = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!m) return null;
+    var info = m[3].trim();
+    // A backtick fence cannot carry a backtick in its info string.
+    if (m[2].charAt(0) === "`" && info.indexOf("`") !== -1) return null;
+    var lang = info.split(/\s+/)[0] || "";
+    lang = lang.replace(/^\{?\.?/, "").replace(/\}$/, "");
+    if (!MD_LANGS[lang.toLowerCase()]) lang = "";
+    return { marker: m[2].charAt(0), length: m[2].length, lang: lang };
+  }
+
+  function mdFenceClose(line, fence) {
+    var m = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+    if (!m) return false;
+    return m[1].charAt(0) === fence.marker && m[1].length >= fence.length;
+  }
+
+  function mdBuildCode(lang, codeText) {
+    var wrap = mdEl("div", "md-code");
+    if (lang) {
+      var tag = mdEl("div", "md-code-lang");
+      tag.textContent = lang;
+      wrap.appendChild(tag);
+    }
+    var scroll = mdEl("div", "md-code-scroll");
+    var pre = document.createElement("pre");
+    var code = document.createElement("code");
+    code.textContent = codeText;
+    pre.appendChild(code);
+    scroll.appendChild(pre);
+    wrap.appendChild(scroll);
+    return wrap;
+  }
+
+  // ── Block parsing ──
+  // A line-oriented parser for the supported subset. It is deliberately
+  // forgiving: an unrecognised line is a paragraph, and an unterminated fence
+  // is an open code block that settles into the same block at done.
+  function mdSplitRow(line) {
+    var cells = [];
+    var current = "";
+    var row = line.trim();
+    if (row.charAt(0) === "|") row = row.slice(1);
+    if (row.charAt(row.length - 1) === "|" && row.charAt(row.length - 2) !== "\\") row = row.slice(0, -1);
+    for (var i = 0; i < row.length; i++) {
+      var ch = row.charAt(i);
+      if (ch === "\\" && row.charAt(i + 1) === "|") { current += "|"; i++; continue; }
+      if (ch === "|") { cells.push(current.trim()); current = ""; continue; }
+      current += ch;
+    }
+    cells.push(current.trim());
+    return cells;
+  }
+
+  function mdIsSeparatorRow(line) {
+    // GFM requires a pipe somewhere in the table; without one, `---` is a
+    // horizontal rule, not a one-column delimiter row.
+    if (line.indexOf("|") === -1) return false;
+    var cells = mdSplitRow(line);
+    if (!cells.length) return false;
+    for (var i = 0; i < cells.length; i++) {
+      if (!/^:?-{1,}:?$/.test(cells[i])) return false;
+    }
+    return true;
+  }
+
+  function mdAlignOf(cell) {
+    var left = cell.charAt(0) === ":";
+    var right = cell.charAt(cell.length - 1) === ":";
+    if (left && right) return "center";
+    if (right) return "right";
+    return "";
+  }
+
+  function mdPushInlines(parent, text) {
+    var nodes = inlineNodes(text);
+    for (var i = 0; i < nodes.length; i++) parent.appendChild(nodes[i]);
+  }
+
+  function mdIsBlockStart(lines, index) {
+    var line = lines[index];
+    if (!line) return false;
+    if (mdFenceOpen(line)) return true;
+    if (/^ {0,3}#{1,6}(\s|$)/.test(line)) return true;
+    if (/^ {0,3}>/.test(line)) return true;
+    if (/^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) return true;
+    if (/^ {0,3}([-*+]|\d{1,9}[.)])\s+/.test(line)) return true;
+    if (index + 1 < lines.length && line.indexOf("|") !== -1 && mdIsSeparatorRow(lines[index + 1])) return true;
+    return false;
+  }
+
+  function mdBuildList(lines, start, depth) {
+    var first = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(lines[start]);
+    if (!first) {
+      var empty = mdEl("ul", "md-list");
+      empty._consumed = start + 1;
+      return empty;
+    }
+    // Every item at the list's own marker column is a sibling; anything more
+    // indented is a sub-list (one level, then folded). Without a base column
+    // the recursive call would re-see the same indent and nest forever.
+    var base = first[1].length;
+    var ordered = /^\d/.test(first[2]);
+    var list = mdEl(ordered ? "ol" : "ul", "md-list" + (depth ? " md-list-nested" : ""));
+    var i = start;
+    var sawItem = false;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (/^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) break;
+      var m = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line);
+      if (!m) break;
+      var indent = m[1].length;
+      if (indent < base) break;
+      // A marker of the other kind at the same column starts a new list.
+      if (indent === base && /^\d/.test(m[2]) !== ordered) break;
+      if (indent > base) {
+        if (depth < MD_MAX_DEPTH) {
+          var nested = mdBuildList(lines, i, depth + 1);
+          var owner = list.lastChild;
+          if (owner) owner.appendChild(nested);
+          else list.appendChild(nested);
+          i = nested._consumed;
+          continue;
+        }
+        // Too deep: fold it into the current item's text rather than drop it.
+        if (list.lastChild) {
+          list.lastChild.appendChild(document.createElement("br"));
+          mdPushInlines(list.lastChild, m[3]);
+        }
+        i++;
+        continue;
+      }
+      var text = m[3];
+      var li = document.createElement("li");
+      li.className = "md-li";
+      // Task list: `- [x] done`.
+      var task = /^\[([ xX])\](?:\s+|$)/.exec(text);
+      if (task) {
+        text = text.slice(task[0].length);
+        li.className = "md-li md-task";
+        var box = mdEl("span", "md-check" + (task[1].toLowerCase() === "x" ? " is-checked" : ""));
+        box.setAttribute("aria-hidden", "true");
+        li.appendChild(box);
+      }
+      mdPushInlines(li, text);
+      list.appendChild(li);
+      sawItem = true;
+      i++;
+    }
+    list._consumed = sawItem ? i : start + 1;
+    return list;
+  }
+
+  function mdBuildTable(lines, start) {
+    var headers = mdSplitRow(lines[start]);
+    var aligns = mdSplitRow(lines[start + 1]).map(mdAlignOf);
+    var table = mdEl("table", "md-table");
+    var thead = document.createElement("thead");
+    var hrow = document.createElement("tr");
+    for (var c = 0; c < headers.length; c++) {
+      var th = document.createElement("th");
+      if (aligns[c]) th.className = "is-" + aligns[c];
+      mdPushInlines(th, headers[c]);
+      hrow.appendChild(th);
+    }
+    thead.appendChild(hrow);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    var i = start + 2;
+    var any = false;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.trim() || line.indexOf("|") === -1) break;
+      if (mdFenceOpen(line) || /^ {0,3}#{1,6}(\s|$)/.test(line)) break;
+      var cells = mdSplitRow(line);
+      var row = document.createElement("tr");
+      for (var j = 0; j < headers.length; j++) {
+        var td = document.createElement("td");
+        if (aligns[j]) td.className = "is-" + aligns[j];
+        mdPushInlines(td, cells[j] || "");
+        row.appendChild(td);
+      }
+      tbody.appendChild(row);
+      any = true;
+      i++;
+    }
+    if (any) table.appendChild(tbody);
+    var wrap = mdEl("div", "md-table-wrap");
+    wrap.appendChild(table);
+    wrap._consumed = i;
+    return wrap;
+  }
+
+  function mdParse(text) {
+    var root = document.createDocumentFragment();
+    var lines = String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n");
+    var i = 0;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.trim()) { i++; continue; }
+
+      // Fenced code: an unterminated fence is still an open code block.
+      var fence = mdFenceOpen(line);
+      if (fence) {
+        var codeLines = [];
+        i++;
+        var closed = false;
+        while (i < lines.length) {
+          if (mdFenceClose(lines[i], fence)) { closed = true; i++; break; }
+          codeLines.push(lines[i]);
+          i++;
+        }
+        var codeNode = mdBuildCode(fence.lang, codeLines.join("\n"));
+        if (!closed) codeNode.classList.add("is-open");
+        root.appendChild(codeNode);
+        continue;
+      }
+
+      // ATX heading.
+      var heading = /^ {0,3}(#{1,6})(\s+.*?)?\s*#*\s*$/.exec(line);
+      if (heading) {
+        var level = heading[1].length;
+        var h = document.createElement("h" + level);
+        h.className = "md-h md-h" + level;
+        mdPushInlines(h, (heading[2] || "").trim());
+        root.appendChild(h);
+        i++;
+        continue;
+      }
+
+      // Horizontal rule (before list: `* * *` is not a list).
+      if (/^ {0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+        root.appendChild(mdEl("hr", "md-hr"));
+        i++;
+        continue;
+      }
+
+      // Blockquote: gather the run, strip the marker, parse the inside.
+      if (/^ {0,3}>/.test(line)) {
+        var quoteLines = [];
+        while (i < lines.length && /^ {0,3}>/.test(lines[i])) {
+          quoteLines.push(lines[i].replace(/^ {0,3}> ?/, ""));
+          i++;
+        }
+        var quote = mdEl("blockquote", "md-quote");
+        quote.appendChild(mdParse(quoteLines.join("\n")));
+        root.appendChild(quote);
+        continue;
+      }
+
+      // Table: a header row immediately followed by a separator row.
+      if (line.indexOf("|") !== -1 && i + 1 < lines.length && mdIsSeparatorRow(lines[i + 1])) {
+        var tableNode = mdBuildTable(lines, i);
+        root.appendChild(tableNode);
+        i = tableNode._consumed;
+        continue;
+      }
+
+      // List.
+      if (/^ {0,3}([-*+]|\d{1,9}[.)])\s+/.test(line)) {
+        var listNode = mdBuildList(lines, i, 0);
+        root.appendChild(listNode);
+        i = listNode._consumed;
+        continue;
+      }
+
+      // Paragraph: run until the next blank line or block start.
+      var paraLines = [line];
+      i++;
+      while (i < lines.length && lines[i].trim() && !mdIsBlockStart(lines, i)) {
+        paraLines.push(lines[i]);
+        i++;
+      }
+      var p = mdEl("p", "md-p");
+      // A source line break inside one paragraph is a <br>, the way chat
+      // answers are written; a blank line is what starts a new paragraph.
+      for (var pl = 0; pl < paraLines.length; pl++) {
+        if (pl > 0) p.appendChild(document.createElement("br"));
+        mdPushInlines(p, paraLines[pl].replace(/\s+$/, ""));
+      }
+      root.appendChild(p);
+    }
+    return root;
+  }
+
+  /**
+   * Paint a streaming answer. The parser runs on the animation frame at most,
+   * and only when the text actually changed since the last paint.
+   */
+  function paintMarkdown(text) {
+    // A synchronous final paint supersedes any frame still queued with an
+    // older prefix; without this the pending rAF would repaint stale text.
+    if (mdFrame) {
+      window.cancelAnimationFrame(mdFrame);
+      mdFrame = 0;
+    }
+    var value = String(text == null ? "" : text);
+    if (value === mdPainted && resultText.classList.contains("md")) return;
+    mdPainted = value;
+    var frag = mdParse(value);
+    resultText.replaceChildren(frag);
+    resultText.classList.add("md");
+    resultText.classList.remove("waiting");
+  }
+
+  function scheduleMarkdown(text) {
+    mdPendingText = String(text == null ? "" : text);
+    if (mdFrame) return;
+    mdFrame = window.requestAnimationFrame(function () {
+      mdFrame = 0;
+      paintMarkdown(mdPendingText);
+      requestResultHeight();
+    });
+  }
+
+  function cancelMarkdown() {
+    if (mdFrame) {
+      window.cancelAnimationFrame(mdFrame);
+      mdFrame = 0;
+    }
+    mdPendingText = "";
+    mdPainted = "";
+  }
+
+  /** Plain text is the error path and the placeholder path; never Markdown. */
+  function paintPlain(text, waiting) {
+    cancelMarkdown();
+    resultText.classList.remove("md");
+    resultText.classList.toggle("waiting", !!waiting);
+    resultText.textContent = String(text == null ? "" : text);
+    mdPainted = String(text == null ? "" : text);
+  }
+
   function applyLabels() {
     eyebrow.textContent = labels.ask;
     input.placeholder = labels.placeholder;
@@ -737,6 +1516,12 @@ kbd {
     // to grow: the head + the answer's full height + the footer + the gutter.
     // The card asks for that, main clamps it into the result band and the work
     // area, and the body's own overflow scrolls whatever does not fit.
+    //
+    // The answer is now block DOM (headings, lists, wells), not a single
+    // pre-wrap line box, so its natural height is the body's scrollHeight
+    // with the body free to size to its content. Read the text's own height
+    // instead: the body may already be clipped by the previous, shorter
+    // window, which would make scrollHeight plateau one step behind growth.
     var rect = panel.getBoundingClientRect();
     var head = resultHead ? resultHead.offsetHeight : 0;
     var foot = resultFoot ? resultFoot.offsetHeight : 0;
@@ -760,7 +1545,7 @@ kbd {
     resultPhase.hidden = false;
     resultPhase.dataset.mode = state || "running";
     resultBody.scrollTop = 0;
-    resultText.textContent = "";
+    paintPlain("", false);
     resultMeta.hidden = true;
     resultPill.hidden = true;
     resultProgress.hidden = true;
@@ -769,8 +1554,7 @@ kbd {
     if ((state || "running") === "running") {
       resultStatus.textContent = (data && data.label) || labels.thinking;
       resultProgress.hidden = false;
-      resultText.textContent = labels.thinking;
-      resultText.classList.add("waiting");
+      paintPlain(labels.thinking, true);
     }
     doneBtn.focus();
     requestResultHeight();
@@ -804,8 +1588,7 @@ kbd {
       resultStatus.textContent = data.label || labels.thinking;
       resultPill.hidden = true;
       resultProgress.hidden = false;
-      resultText.textContent = data.message || labels.thinking;
-      resultText.classList.add("waiting");
+      paintPlain(data.message || labels.thinking, true);
       requestResultHeight();
       return;
     }
@@ -816,9 +1599,8 @@ kbd {
       resultStatus.textContent = "";
       resultPill.hidden = true;
       resultProgress.hidden = false;
-      resultText.classList.remove("waiting");
-      resultText.textContent = data.text || "";
-      requestResultHeight();
+      // Parse on the frame at most; a burst of deltas costs one paint.
+      scheduleMarkdown(data.text || "");
       return;
     }
 
@@ -827,8 +1609,11 @@ kbd {
     resultEyebrow.textContent = data.title || (mode === "error" ? labels.errorTitle : labels.replyTitle);
     resultStatus.textContent = "";
     resultProgress.hidden = true;
-    resultText.classList.remove("waiting");
-    resultText.textContent = data.message || "";
+    // Paint the final answer synchronously so the frame that shows Done also
+    // shows the finished document (an unterminated fence settles to a block).
+    // Error cards stay plain text, never Markdown.
+    if (mode === "error") paintPlain(data.message || "", false);
+    else paintMarkdown(data.message || "");
     if (data.pill) {
       resultPill.textContent = data.pill;
       resultPill.dataset.mode = mode;
@@ -846,6 +1631,15 @@ kbd {
       resultMeta.hidden = parts.length === 0;
     } else {
       resultMeta.hidden = true;
+    }
+    // The engine rejected the equipped model and answered on its own default.
+    // The note sits under the meta line, verbatim; it is not an error state.
+    if (typeof data.note === "string" && data.note) {
+      resultNote.textContent = data.note;
+      resultNote.hidden = false;
+    } else {
+      resultNote.textContent = "";
+      resultNote.hidden = true;
     }
     resultBody.scrollTop = 0;
     requestResultHeight();
@@ -865,8 +1659,9 @@ kbd {
     resultPill.hidden = true;
     resultMeta.hidden = true;
     resultProgress.hidden = true;
-    resultText.textContent = "";
-    resultText.classList.remove("waiting");
+    resultNote.hidden = true;
+    resultNote.textContent = "";
+    paintPlain("", false);
     resultBody.scrollTop = 0;
   }
 

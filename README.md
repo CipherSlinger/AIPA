@@ -26,7 +26,7 @@ AIPA starts from the other direction. Launch it and no application window appear
 - **Chat** streams a Codex turn with one-line tool calls and keeps fenced code verbatim. A Codex **progress card** follows the plan it reports: `2/5 · current step` on the task row, the full checklist in the task detail, and a live collapsible list above the pet composer.
 - **Auto Review** joins the permission modes: Codex reviews low-risk actions itself (`approvalsReviewer: auto_review` + `on-request`, still `workspace-write`), while anything it escalates keeps the human approval card. If the engine rejects the field, the turn falls back to manual review with a one-time notice.
 - It answers the three requests a turn can raise: a permission card, a question in its real shape, and a plan approval.
-- **Ask** runs a quick question from anywhere; the clipboard chord sends the clipboard to the pet; **Recent** reopens a conversation.
+- **Ask** runs a quick question from anywhere into a HUD result card that renders the answer's Markdown — headings, lists, quotes, tables and labelled code wells — with a dependency-free renderer that never executes raw HTML or unsafe link schemes; the card stays open until Done, Enter or Escape. The clipboard chord sends the clipboard to the pet owner.
 - **Experts** (personas) store reusable voices, prompts, models and output styles; they live in **Skills** beside skills and workflows.
 
 ### Organisation and people
