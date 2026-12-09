@@ -61,6 +61,13 @@ const RESULT_MIN_HEIGHT = 228
 const RESULT_MAX_HEIGHT = 420
 const HISTORY_LIMIT = 40
 const HISTORY_MAX_CHARS = 2000
+/**
+ * A remembered answer rides its ask row so picking that ask can show what was
+ * said last time. 4000 characters is roughly a screenful of prose: enough to
+ * recognise the reply in the preview and open it fully, bounded so the on-disk
+ * history and the one-shot bar payload cannot grow without limit.
+ */
+const HISTORY_ANSWER_MAX_CHARS = 4000
 const EDGE_MARGIN = 8
 const PET_GAP = 10
 /**
@@ -149,12 +156,23 @@ export interface QuickCommandOpenOptions {
 interface QuickCommandShowLabels extends QuickCommandLabels {
   historyLabel: string
   historyHint: string
+  /** "Last answer" band shown when a remembered ask is picked. */
+  lastAnswerLabel: string
+  /** The band's affordance to open the full answer card. */
+  lastAnswerOpen: string
+  /** The card's action to return to the ask without losing the text. */
+  lastAnswerBack: string
 }
 
-/** One accepted ask. `at` is an epoch millisecond stamp for the row's age. */
+/** One accepted ask. `at` is an epoch millisecond stamp for the row's age.
+ * `answer` is the successful reply the card showed for this ask (the row can
+ * still be awaiting or never have had one); `sessionId` opens the thread it
+ * came from. Older history files predate both fields and simply lack them. */
 interface HistoryEntry {
   text: string
   at: number
+  answer?: string
+  sessionId?: string
 }
 
 interface QuickCommandI18nModule {
@@ -177,6 +195,8 @@ export interface QuickCommandContext {
 
 interface PendingStart {
   cancelled: boolean
+  /** The accepted question, kept so its answer can be written to history. */
+  prompt: string
   bridgeId: string | null
   /**
    * The id the pet is animating this turn under. It starts as a synthetic
@@ -229,6 +249,21 @@ function sanitizeHistoryText(value: unknown): string {
 }
 
 /**
+ * The stored answer is trusted content read from this app's own userData, but
+ * it is bounded on the way in and out: a hostile or corrupted file cannot make
+ * the bar load megabytes, and a run of whitespace must not become an "answer".
+ * Trimming is done on the raw value so leading blank lines do not survive.
+ */
+function sanitizeHistoryAnswer(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  return trimmed.length > HISTORY_ANSWER_MAX_CHARS
+    ? trimmed.slice(0, HISTORY_ANSWER_MAX_CHARS)
+    : trimmed
+}
+
+/**
  * The page round-trips the screenshot it was shown, so this is a boundary:
  * only a bounded inline PNG/JPEG data URL is accepted. The bytes are already
  * in memory; no path or URL from the page is ever read.
@@ -264,7 +299,13 @@ function sanitizeAttachment(raw: unknown): QuickAskAttachment | null {
  * getLabels is owned by the pet factory. Read them from the same table here so
  * the new strings still live in i18n.js for all three languages.
  */
-function readHistoryLabels(lang: string): { historyLabel: string; historyHint: string } {
+function readHistoryLabels(lang: string): {
+  historyLabel: string
+  historyHint: string
+  lastAnswerLabel: string
+  lastAnswerOpen: string
+  lastAnswerBack: string
+} {
   try {
     const table = require('./clawd/src/i18n') as QuickCommandI18nModule
     const translate = typeof table.createTranslator === 'function'
@@ -273,11 +314,20 @@ function readHistoryLabels(lang: string): { historyLabel: string; historyHint: s
     return {
       historyLabel: translate('quickCommandHistoryLabel'),
       historyHint: translate('quickCommandHistoryHint'),
+      lastAnswerLabel: translate('quickCommandLastAnswerLabel'),
+      lastAnswerOpen: translate('quickCommandLastAnswerOpen'),
+      lastAnswerBack: translate('quickCommandLastAnswerBack'),
     }
   } catch {
     // A missing table must not take the bar down; the history surfaces just
     // render without captions.
-    return { historyLabel: '', historyHint: '' }
+    return {
+      historyLabel: '',
+      historyHint: '',
+      lastAnswerLabel: '',
+      lastAnswerOpen: '',
+      lastAnswerBack: '',
+    }
   }
 }
 
@@ -360,7 +410,14 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         const at = typeof record.at === 'number' && Number.isFinite(record.at) && record.at > 0
           ? record.at
           : 0
-        entries.push({ text, at })
+        const answer = sanitizeHistoryAnswer(record.answer)
+        const sessionId = isValidSessionId(record.sessionId) ? record.sessionId : ''
+        entries.push({
+          text,
+          at,
+          ...(answer ? { answer } : {}),
+          ...(sessionId ? { sessionId } : {}),
+        })
         if (entries.length >= HISTORY_LIMIT) break
       }
       return entries
@@ -391,11 +448,59 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
   function rememberPrompt(prompt: string): void {
     const text = sanitizeHistoryText(prompt)
     if (!text) return
-    const next: HistoryEntry[] = [{ text, at: Date.now() }]
+    // A re-asked prompt keeps the answer it had before: the row is refreshed to
+    // the front with its new timestamp, and `attachAnswer` will overwrite the
+    // answer once this turn lands (a failed re-ask then keeps the old one,
+    // which is still the answer the user saw for this exact wording).
+    const previous = history.find(entry => entry.text === text)
+    const next: HistoryEntry[] = [{
+      text,
+      at: Date.now(),
+      ...(previous?.answer ? { answer: previous.answer } : {}),
+      ...(previous?.sessionId ? { sessionId: previous.sessionId } : {}),
+    }]
     for (const entry of history) {
       if (entry.text === text) continue
       next.push(entry)
       if (next.length >= HISTORY_LIMIT) break
+    }
+    history = next
+    persistHistory(next)
+  }
+
+  /**
+   * Write the successful answer back onto the row `rememberPrompt` created for
+   * this ask. Called from `finishTurn` after a success; a failed, interrupted
+   * or unknown turn never reaches it, so those rows keep whatever answer they
+   * already had (usually none). `rememberPrompt` normally ran before the turn
+   * finished, but the finish can beat the dispatch promise, so the row is
+   * created here if the submit path has not landed yet.
+   */
+  function attachAnswer(prompt: string, answer: string, sessionId: string): void {
+    const text = sanitizeHistoryText(prompt)
+    const value = sanitizeHistoryAnswer(answer)
+    if (!text || !value) return
+    const id = isValidSessionId(sessionId) ? sessionId : ''
+    let found = false
+    const next: HistoryEntry[] = history.map(entry => {
+      if (entry.text !== text) return entry
+      found = true
+      return {
+        ...entry,
+        answer: value,
+        ...(id ? { sessionId: id } : {}),
+      }
+    })
+    if (!found) {
+      // The turn finished before the accepted-submit path wrote the row; add it
+      // at the front with this answer so the knowledge is not lost.
+      next.unshift({
+        text,
+        at: Date.now(),
+        answer: value,
+        ...(id ? { sessionId: id } : {}),
+      })
+      if (next.length > HISTORY_LIMIT) next.length = HISTORY_LIMIT
     }
     history = next
     persistHistory(next)
@@ -709,7 +814,14 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         // Continuations are refused at submit time instead.
         busy: false,
         // Newest first, all of them: the page shows five and recalls the rest.
-        history: historyForBar.map(entry => ({ text: entry.text, at: entry.at })),
+        // An answer travels only when there is one; the page treats a missing
+        // answer as "this ask has no previous reply to preview".
+        history: historyForBar.map(entry => ({
+          text: entry.text,
+          at: entry.at,
+          ...(entry.answer ? { answer: entry.answer } : {}),
+          ...(entry.sessionId ? { sessionId: entry.sessionId } : {}),
+        })),
         // One word for the decision, one human name for what it will touch.
         // The page never sends an id back; it only says which half of the chip
         // the user chose, and main resolves that against this captured target.
@@ -1051,6 +1163,11 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         meta.push({ label: labels.metaTools, value: String(attempt.toolCount) })
       }
       const message = trimReply(text) || labels.noReply
+      // A successful turn is the only thing that earns a remembered answer: the
+      // ask row now carries what the card showed, so picking it again can show
+      // the same answer. A no-text reply ("(no text reply)") is stored too — it
+      // is exactly what the user saw, and its absence would be confusing.
+      attachAnswer(attempt.prompt, message, sessionId)
       // The answer came from the engine's default, not the equipped model. The
       // card states it in its details line so the reply is never attributed to
       // a model that did not run; it is still an answer, not an error.
@@ -1152,6 +1269,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
 
     const attempt: PendingStart = {
       cancelled: false,
+      prompt,
       bridgeId: null,
       // The bridge id is only known after dispatch resolves; until then the
       // pet animates this turn under a private, stable per-attempt id.
@@ -1309,6 +1427,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     if (!isSender(event) || !barWin || barWin.isDestroyed()) return
     const payload = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
     const requested = payload && typeof payload.extra === 'number' ? payload.extra : 0
+    // The page can read a remembered answer on the result card without running
+    // a turn. `history: true` says "this is a result-shaped card" so main uses
+    // the result band and keeps the card alive on blur; `history: false` is the
+    // Back path and returns the window to the input bar. A page that never
+    // sends the flag keeps the phase main already decided.
+    if (payload?.history === true) resultSession = true
+    else if (payload?.history === false) resultSession = false
     const height = resultSession
       ? clamp(
           Math.round(Number.isFinite(requested) ? requested : RESULT_MIN_HEIGHT),

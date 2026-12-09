@@ -46,9 +46,16 @@ contextBridge.exposeInMainWorld("quickCommandAPI", {
   },
   close: () => ipcRenderer.send("quick-command-close"),
   // The page measures its suggestion list; main owns the ceiling and the
-  // work-area clamp, so this is only "I need this many more pixels".
-  resize: (extra) =>
-    ipcRenderer.send("quick-command-resize", { extra: Number(extra) || 0 }),
+  // work-area clamp, so this is only "I need this many more pixels". The
+  // optional `history` flag says the plate is showing the result card for a
+  // remembered answer (`true`) or has returned to the input bar (`false`);
+  // omitted keeps the phase main already decided, as every live path does.
+  resize: (extra, history) => {
+    const payload = { extra: Number(extra) || 0 };
+    if (history === true) payload.history = true;
+    else if (history === false) payload.history = false;
+    ipcRenderer.send("quick-command-resize", payload);
+  },
   // The card's Copy action. The main process owns the OS clipboard: a hidden
   // or unfocused window cannot use the web clipboard API reliably, and this
   // page is often shown without focus once the answer lands.

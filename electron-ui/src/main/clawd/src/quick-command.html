@@ -460,6 +460,89 @@ body { padding: 8px; }
   to   { opacity: 1; transform: none; }
 }
 
+/* ── Previous answer ─────────────────────────────────────────────────────────
+   What the picked ask was answered with last time. The band is the card's own
+   well (field surface, hairline, cut corners) with a compact head row; the
+   answer is rendered by the same safe Markdown renderer as the result card but
+   clipped to a few lines. It stands in for the suggestion list once the field
+   carries text, so it never sits beside it. Opening it shows the whole reply in
+   the full card; the band itself is read-only and scrolls past its ceiling. */
+.preview {
+  flex: none;
+  margin-top: 7px;
+  animation: suggestIn 200ms var(--ease-out-quart) both;
+}
+.preview-band {
+  padding: 7px 9px 8px;
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+.preview-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--row-line);
+}
+.preview-label {
+  flex: none;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  text-shadow: 0 0 0.6px currentColor;
+}
+.preview-age {
+  flex: none;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.preview-open {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--field-border);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color var(--motion-local), color var(--motion-local);
+}
+.preview-open:hover,
+.preview-open:focus-visible {
+  border-color: var(--amber);
+  color: var(--accent-ink);
+  outline: none;
+}
+.preview-open:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: 2px;
+}
+/* A few lines is a recognisable piece of the answer; the full text lives in
+   the card. The clip stays on the text, not the band, so the head is whole. */
+.preview-body {
+  max-height: 64px;
+  margin-top: 6px;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 62%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 62%, transparent 100%);
+}
+.preview-body.md { font-size: 11.5px; }
+.preview-body .md-p,
+.preview-body .md-list { font-size: 11.5px; }
+
 /* ── Footer ─────────────────────────────────────────────────────────────────
    The ring's sub-info hint row: one plate of footer glass, uppercase mono,
    keycaps as hairlines. It is the instrument's foot, not loose type. */
@@ -886,6 +969,7 @@ kbd {
   .panel { transition: none; }
   .target { transition: none; }
   .suggest-row { animation: none; transition: none; }
+  .preview { animation: none; }
   .progress span { animation: none; width: 100%; opacity: 0.5; }
 }
 </style>
@@ -924,6 +1008,20 @@ kbd {
     <textarea id="input" rows="1" spellcheck="false" autocomplete="off"
               aria-label="Quick command"></textarea>
   </form>
+  <!-- The previous answer for the ask just recalled. It sits directly under the
+       field: the suggestion list is hidden as soon as the field is non-empty,
+       so the two never compete for the same rows. -->
+  <div class="preview" id="preview" hidden>
+    <div class="preview-band">
+      <div class="preview-head">
+        <span class="preview-label" id="previewLabel"></span>
+        <span class="preview-age" id="previewAge"></span>
+        <span class="spacer2"></span>
+        <button class="preview-open" id="previewOpen" type="button"></button>
+      </div>
+      <div class="result-text md preview-body" id="previewBody"></div>
+    </div>
+  </div>
   <div class="suggest" id="suggest" hidden>
     <div class="suggest-label" id="suggestLabel"></div>
     <div class="suggest-list" id="suggestList" role="listbox"></div>
@@ -956,6 +1054,9 @@ kbd {
       <span class="hint" id="resultMeta" hidden></span>
       <span class="hint"><kbd>Enter</kbd><kbd>Esc</kbd></span>
       <span class="spacer2"></span>
+      <!-- A read of a remembered answer returns to the ask rather than closing;
+           a live turn's card never shows it. -->
+      <button class="done-btn done-btn--plain" id="backBtn" type="button" hidden></button>
       <button class="done-btn done-btn--plain" id="copyBtn" type="button">Copy</button>
       <button class="done-btn" id="doneBtn" type="button">Done</button>
     </div>
@@ -1005,6 +1106,12 @@ kbd {
   var attachMeta = document.getElementById("attachMeta");
   var attachRemove = document.getElementById("attachRemove");
   var attachNote = document.getElementById("attachNote");
+  var previewEl = document.getElementById("preview");
+  var previewLabel = document.getElementById("previewLabel");
+  var previewAge = document.getElementById("previewAge");
+  var previewOpen = document.getElementById("previewOpen");
+  var previewBody = document.getElementById("previewBody");
+  var backBtn = document.getElementById("backBtn");
 
   var labels = {
     ask: "Quick command",
@@ -1044,7 +1151,10 @@ kbd {
     // Filled from i18n.js by main on every open; empty here so no English
     // string is baked into this page.
     historyLabel: "",
-    historyHint: ""
+    historyHint: "",
+    lastAnswerLabel: "",
+    lastAnswerOpen: "",
+    lastAnswerBack: ""
   };
 
   var ready = false;
@@ -1056,6 +1166,9 @@ kbd {
   // Last height the page asked main for in the result phase, so streamed
   // tokens do not spam the resize channel.
   var lastResultHeight = -1;
+  // Last `history` phase flag sent on the resize channel, so a deduplicated
+  // result height cannot suppress a necessary phase flip.
+  var lastResizeHistory = null;
   var composing = false;
   // True only for the keystroke that confirmed an IME composition. The submit
   // event fires during that same keydown, before the flag can be cleared.
@@ -1079,6 +1192,13 @@ kbd {
   var draft = "";
   // Last extra height sent to main, so idle keystrokes do not spam resize.
   var lastExtra = -1;
+  // The history entry whose previous answer is currently previewed, or null.
+  // An entry object (not an index) so a re-render of history cannot point the
+  // preview at a different row.
+  var previewEntry = null;
+  // True while the result phase shows a remembered answer rather than a live
+  // turn. Enter/Escape close the plate either way; Back returns to the ask.
+  var readingHistory = false;
   var ageFormat = null;
   var SUGGEST_LIMIT = 5;
 
@@ -1625,6 +1745,11 @@ kbd {
     suggestLabel.textContent = labels.historyLabel;
     suggestList.setAttribute("aria-label", labels.historyLabel);
     historyHintText.textContent = labels.historyHint;
+    previewLabel.textContent = labels.lastAnswerLabel;
+    previewOpen.textContent = labels.lastAnswerOpen;
+    previewOpen.title = labels.lastAnswerOpen;
+    previewOpen.setAttribute("aria-label", labels.lastAnswerOpen);
+    backBtn.textContent = labels.lastAnswerBack;
     doneBtn.textContent = labels.done;
     copyBtn.textContent = labels.copy;
     panel.setAttribute("aria-label", labels.ask);
@@ -1654,9 +1779,18 @@ kbd {
     var stack = 16;                        // body 8px top + foot 8px top
     var chrome = Math.round(rect.height - resultBody.getBoundingClientRect().height);
     var wanted = Math.round(chrome + head + foot + stack + resultText.scrollHeight + bodyPad);
-    if (wanted === lastResultHeight) return;
-    lastResultHeight = wanted;
-    if (api && typeof api.resize === "function") api.resize(wanted);
+    // The phase flag tracks the plate being result-shaped, not the history read
+    // specifically: a live card is in the result phase too and must keep main
+    // there. `inResult` is false only on the input bar (including after Back).
+    var phase = inResult;
+    if (wanted !== lastResultHeight || phase !== lastResizeHistory) {
+      lastResultHeight = wanted;
+      lastResizeHistory = phase;
+      // Tell main which band this plate wants. A live card already raised
+      // `resultSession`; a history read switched the page on its own, so this
+      // is what keeps main's result band, blur-hold and close path in step.
+      if (api && typeof api.resize === "function") api.resize(wanted, phase);
+    }
   }
 
   /**
@@ -1730,6 +1864,10 @@ kbd {
     }
 
     // done
+    // A live turn's card never offers "Back to ask"; that action belongs only
+    // to a history read, which is opened by openPreviousAnswer.
+    readingHistory = false;
+    backBtn.hidden = true;
     resultPhase.dataset.mode = mode;
     resultEyebrow.textContent = data.title || (mode === "error" ? labels.errorTitle : labels.replyTitle);
     resultStatus.textContent = "";
@@ -1777,7 +1915,10 @@ kbd {
 
   function resetResult() {
     inResult = false;
+    readingHistory = false;
+    backBtn.hidden = true;
     lastResultHeight = -1;
+    lastResizeHistory = null;
     resultPhase.hidden = true;
     askPhase.hidden = false;
     resultPhase.dataset.mode = "answer";
@@ -1939,6 +2080,13 @@ kbd {
       var margin = parseFloat(window.getComputedStyle(suggestEl).marginTop) || 0;
       extra += Math.round(suggestEl.getBoundingClientRect().height + margin);
     }
+    // The previous-answer band grows the same window as the list and the chip.
+    // Its own CSS clip keeps a long answer to a few lines, so what it adds is
+    // bounded; main still owns the ceiling and the work-area clamp.
+    if (!previewEl.hidden) {
+      var previewMargin = parseFloat(window.getComputedStyle(previewEl).marginTop) || 0;
+      extra += Math.round(previewEl.getBoundingClientRect().height + previewMargin);
+    }
     if (extra === lastExtra) return;
     lastExtra = extra;
     if (api && typeof api.resize === "function") api.resize(extra);
@@ -2004,6 +2152,104 @@ kbd {
   }
 
   /**
+   * Paint the previous answer of one remembered ask, or clear the band when
+   * there is nothing to show. The answer goes through the same safe Markdown
+   * renderer as the result card; a plain answer the parser cannot improve on
+   * still reads as text, and a hostile string cannot become HTML.
+   *
+   * The age badge is the ask's own age, not the answer's: they were produced
+   * in the same turn.
+   */
+  function renderPreview(entry) {
+    if (!entry || typeof entry.answer !== "string" || !entry.answer) {
+      previewEntry = null;
+      hidePreview();
+      return;
+    }
+    previewEntry = entry;
+    previewEl.hidden = false;
+    previewLabel.textContent = labels.lastAnswerLabel;
+    var age = formatAge(entry.at);
+    previewAge.textContent = age;
+    previewAge.hidden = !age;
+    previewOpen.textContent = labels.lastAnswerOpen;
+    previewOpen.title = labels.lastAnswerOpen;
+    // A dedicated render, not the result card's paintMarkdown: that one owns
+    // the card's text node and its duplicate-paint cache. Same parser, same
+    // DOM-only construction.
+    previewBody.replaceChildren(mdParse(entry.answer));
+    previewBody.classList.add("md");
+    requestHeight();
+  }
+
+  function hidePreview() {
+    if (previewEl.hidden) {
+      previewEntry = null;
+      return;
+    }
+    previewEntry = null;
+    previewEl.hidden = true;
+    previewBody.replaceChildren();
+    // On a history read the card owns the window; asking for the input bar's
+    // extra would be a no-op main would clamp into the wrong band. The read
+    // re-renders the preview on its way back.
+    if (!inResult) requestHeight();
+  }
+
+  /**
+   * Show a remembered answer on the result card. This is a read of history,
+   * never a turn: main is not asked to start anything, and the card carries
+   * the ask as its eyebrow, the stored reply body and the REPLY pill, exactly
+   * like a live answer. Back returns to the input with its text intact.
+   */
+  function openPreviousAnswer(entry) {
+    if (!entry || typeof entry.answer !== "string" || !entry.answer) return;
+    // Set before entering: enterResult measures and sends a resize, and that
+    // request must already name the result phase so main puts this card in the
+    // result band (and keeps it up on blur) instead of the input bar's band.
+    readingHistory = true;
+    enterResult("answer", {});
+    resultPhase.dataset.mode = "answer";
+    resultEyebrow.textContent = entry.text;
+    resultStatus.textContent = "";
+    resultProgress.hidden = true;
+    paintMarkdown(entry.answer);
+    resultPill.textContent = labels.replyPill;
+    resultPill.dataset.mode = "answer";
+    resultPill.hidden = false;
+    resultMeta.hidden = true;
+    resultNote.hidden = true;
+    resultNote.textContent = "";
+    backBtn.hidden = false;
+    // The card is a reading surface: Done/Back own the keyboard, not the input.
+    try { doneBtn.focus(); } catch (err) { /* not focusable yet */ }
+    requestResultHeight();
+    requestResultHeightSoon();
+  }
+
+  /**
+   * Leave a history read and put the input bar back with its text (and the
+   * preview) as it was. Main is told nothing: the window was never a turn, so
+   * it is still the same input session and only needs its height re-requested.
+   */
+  function closePreviousAnswer() {
+    if (!readingHistory) return;
+    readingHistory = false;
+    backBtn.hidden = true;
+    resetResult();
+    // Tell main this plate is an input bar again before its measured height
+    // follows; otherwise the next resize would be clamped into the result
+    // band. The placeholder number is immediately superseded by requestHeight.
+    if (api && typeof api.resize === "function") api.resize(0, false);
+    // resetResult restores the ask phase; let the list/preview re-measure.
+    lastExtra = -1;
+    renderSuggestions();
+    renderPreview(previewEntry);
+    autoGrow();
+    try { input.focus(); } catch (err) { /* window may be going away */ }
+  }
+
+  /**
    * Clicking or Enter-on-selection fills the field; it never sends. The list
    * disappears because the field is no longer empty, which also shrinks the
    * window back.
@@ -2018,6 +2264,7 @@ kbd {
     try { input.focus(); } catch (err) { /* window may be going away */ }
     placeCaretAtEnd();
     renderSuggestions();
+    renderPreview(entry);
     autoGrow();
   }
 
@@ -2046,13 +2293,16 @@ kbd {
         selected = -1;
         placeCaretAtEnd();
         renderSuggestions();
+        hidePreview();
         return true;
       }
     }
-    input.value = history[recallIndex].text;
+    var entry = history[recallIndex];
+    input.value = entry.text;
     selected = -1;
     placeCaretAtEnd();
     renderSuggestions();
+    renderPreview(entry);
     autoGrow();
     return true;
   }
@@ -2101,6 +2351,9 @@ kbd {
       return;
     }
     if (!api) return;
+    // A submitted ask starts a new turn; the old answer's preview must go with
+    // it (and the window must shrink before main sizes the card).
+    hidePreview();
     setPending(true);
     // Main dismisses this input popup as soon as the turn is accepted; the pet
     // animates the wait and the answer opens in a result card when it lands.
@@ -2146,7 +2399,11 @@ kbd {
         if (!item || typeof item.text !== "string" || !item.text) continue;
         history.push({
           text: item.text,
-          at: typeof item.at === "number" ? item.at : 0
+          at: typeof item.at === "number" ? item.at : 0,
+          // An older history file (or a failed turn) has no answer; the row is
+          // still listed, it just offers no preview when picked.
+          answer: typeof item.answer === "string" ? item.answer : "",
+          sessionId: typeof item.sessionId === "string" ? item.sessionId : ""
         });
       }
     }
@@ -2155,6 +2412,12 @@ kbd {
     draft = "";
     lastExtra = -1;
     ageFormat = null;
+    // Every open starts with no previous-answer band; only picking a row shows
+    // one. Nothing from a previous open may survive here.
+    previewEntry = null;
+    hidePreview();
+    readingHistory = false;
+    backBtn.hidden = true;
     // A reopen always starts on the input bar, whatever the previous open left.
     resetResult();
 
@@ -2269,8 +2532,11 @@ kbd {
     composing = false;
   });
   input.addEventListener("input", function () {
-    // Any text hides the list; clearing the field brings it back.
+    // Any text hides the list; clearing the field brings it back. It also
+    // ends a previous-answer preview: once the question diverges from the one
+    // that got that answer, showing it would be answering a different ask.
     selected = -1;
+    hidePreview();
     renderSuggestions();
     autoGrow();
   });
@@ -2340,6 +2606,23 @@ kbd {
       event.preventDefault();
       if (api) api.close();
     }
+  });
+
+  /**
+   * Open the previewed answer fully in the card. This is a read of history,
+   * not a turn, so the input is not submitted and main is not asked to run
+   * anything. Back (or Done/Escape) leaves it.
+   */
+  previewOpen.addEventListener("click", function (event) {
+    event.preventDefault();
+    if (!previewEntry) return;
+    openPreviousAnswer(previewEntry);
+  });
+
+  // Back returns to the ask without losing the typed text or the preview.
+  backBtn.addEventListener("click", function (event) {
+    event.preventDefault();
+    closePreviousAnswer();
   });
 
   // Done is a real, focusable button inside the plate footer. A click and the
