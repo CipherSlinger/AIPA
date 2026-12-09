@@ -613,9 +613,9 @@ body { position: relative; }
   // keyed off the same `lang` the list uses, so there is no extra payload key
   // and no i18n import.
   var INLINE_LABELS = {
-    en: { plugins: "Plugins", library: "Library", market: "Skills" },
-    zh: { plugins: "插件中心", library: "资料库", market: "技能" },
-    ko: { plugins: "플러그인", library: "자료실", market: "스킬" }
+    en: { plugins: "Widgets", library: "Library", market: "Skills" },
+    zh: { plugins: "组件中心", library: "资料库", market: "技能" },
+    ko: { plugins: "위젯", library: "자료실", market: "스킬" }
   };
 
   function isLight() {
@@ -659,7 +659,7 @@ body { position: relative; }
     // The Plugin Center: the installed add-ons and the one built-in page that
     // sits with them. It is a surface of its own and is always offered (there
     // is no app callback to gate).
-    { action: "plugins", key: "4", label: "plugins", available: null, accent: "#f3af12", glyph: "plugins", fallback: "Plugins" },
+    { action: "plugins", key: "4", label: "plugins", available: null, accent: "#f3af12", glyph: "plugins", fallback: "Widgets" },
     // Settings is frequent enough to stand on the first level.
     { action: "settings", key: "5", label: "settings", available: "settings", accent: "#f3af12", glyph: "gear", fallback: "Settings" },
   ];

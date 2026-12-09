@@ -125,9 +125,9 @@
   // stacking on top of each other.
   var NAME_IN_ROW = { review: true, library: true, market: true };
   var SURFACE_NAMES = {
-    en: { chat: "Chat", history: "History", memory: "Memory", archive: "Archive", library: "Library", notes: "Notes", plugins: "Plugins", runs: "Run activity", skills: "Skills", workflows: "Workflows", market: "Skills", org: "Organisation", personas: "Experts", settings: "Settings", brief: "Brief", notices: "Notices", review: "Review", capture: "Capture", tasks: "Tasks" },
-    zh: { chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", library: "资料库", notes: "笔记", plugins: "插件中心", runs: "运行活动", skills: "技能", workflows: "工作流", market: "技能", org: "组织结构", personas: "专家", settings: "设置", brief: "简报", notices: "通知中心", review: "回顾", capture: "记一笔", tasks: "任务" },
-    ko: { chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", library: "자료실", notes: "노트", plugins: "플러그인", runs: "실행 기록", skills: "스킬", workflows: "워크플로", market: "스킬", org: "조직", personas: "전문가", settings: "설정", brief: "브리핑", notices: "알림 센터", review: "리뷰", capture: "기록", tasks: "작업" },
+    en: { chat: "Chat", history: "History", memory: "Memory", archive: "Archive", library: "Library", notes: "Notes", plugins: "Widgets", runs: "Run activity", skills: "Skills", workflows: "Workflows", market: "Skills", org: "Organisation", personas: "Experts", settings: "Settings", brief: "Brief", notices: "Notices", review: "Review", capture: "Capture", tasks: "Tasks" },
+    zh: { chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", library: "资料库", notes: "笔记", plugins: "组件中心", runs: "运行活动", skills: "技能", workflows: "工作流", market: "技能", org: "组织结构", personas: "专家", settings: "设置", brief: "简报", notices: "通知中心", review: "回顾", capture: "记一笔", tasks: "任务" },
+    ko: { chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", library: "자료실", notes: "노트", plugins: "위젯", runs: "실행 기록", skills: "스킬", workflows: "워크플로", market: "스킬", org: "조직", personas: "전문가", settings: "설정", brief: "브리핑", notices: "알림 센터", review: "리뷰", capture: "기록", tasks: "작업" },
   };
   var CLOSE_LABELS = { en: "Close", zh: "关闭", ko: "닫기" };
 
@@ -247,6 +247,11 @@
     var globalName = PANELS[surfaceId];
     var meta = globalName ? window[globalName] : null;
 
+    // The organisation surface is the one plate the user asked to see through:
+    // the chart itself is the object, and the window only frames it. Every
+    // other surface keeps the near-opaque plate (pet-surface.css keys the
+    // transparent skin off this attribute alone).
+    document.documentElement.dataset.clear = surfaceId === "org" ? "true" : "false";
     document.documentElement.lang = typeof data.lang === "string" ? data.lang : "en";
     var mode = data.mode === "light" ? "light" : "dark";
     document.documentElement.dataset.mode = mode;
