@@ -47,7 +47,7 @@ AIPA starts from the other direction. Launch it and no application window appear
 
 ### Settings
 
-- **Plugin Center** groups installed add-ons by what they are — **data source**, **widget**, **theme**, **tool** or **page** — using an SAO-style manifest: `title` and `description` are locale objects (`en`, `zh`, `zh_TW`, `ja`, `ko`) resolved for the current UI language, and `category` is declared or derived from the id (`com.example.data.*` → data source, `*.widget.*` → widget, `*.theme.*` → theme, else tool). A plugin card has no buttons: **click** it to open the plugin, **drag** it out of the window to keep it on the desktop as a widget (its right-click menu also lists Open, Open plugin folder and Pin for keyboard users). A pinned widget moves and resizes freely; its right-click menu's **Lock position & size** fixes both, and 40/60/80/100% opacity, hover focus, reload and remove sit in the same menu. Pinned widgets reopen on the next launch. The same window can **scaffold a new tool** (a valid `plugin.json` plus a working starter page) and carries a **development guide** covering the manifest, the `aipa:invoke` bridge, the sandbox and reloads.
+- **Widgets** (组件中心) groups installed add-ons by what they are — **data source**, **widget**, **theme**, **tool** or **page** — using an SAO-style manifest: `title` and `description` are locale objects (`en`, `zh`, `zh_TW`, `ja`, `ko`) resolved for the current UI language, and `category` is declared or derived from the id (`com.example.data.*` → data source, `*.widget.*` → widget, `*.theme.*` → theme, else tool). A plugin card has no buttons: **click** it to open the plugin, **drag** it out of the window to keep it on the desktop as a widget (its right-click menu also lists Open, Open plugin folder and Pin for keyboard users). A pinned widget moves and resizes freely; its right-click menu's **Lock position & size** fixes both, and 40/60/80/100% opacity, hover focus, reload and remove sit in the same menu. Pinned widgets reopen on the next launch. The same window can **scaffold a new tool** from a single name (the folder id is derived, a valid `plugin.json` and a working starter page are written) and carries a **development guide** covering the manifest, the `aipa:invoke` bridge, the sandbox and reloads.
 - **Settings** covers the API-key pool, the working directory, permission mode, allowed folders, behaviour, pet, appearance, plugins and MCP. The engine, its key and the model are not duplicated here — they are equipped in **Skills**, and every pool key is edited in place (label, key, base URL).
 - Pet size, theme and language are edited in the same surface.
 
@@ -57,9 +57,9 @@ AIPA starts from the other direction. Launch it and no application window appear
 
 ## A closer look
 
-| The Tasks surface | The Plugin Center |
+| The Tasks surface | Widgets |
 |---|---|
-| ![Tasks grouped by state](docs/images/surface-tasks.png) | ![Plugin Center with plugins and built-in pages](docs/images/plugin-center.png) |
+| ![Tasks grouped by state](docs/images/surface-tasks.png) | ![Widgets with installed add-ons](docs/images/plugin-center.png) |
 | Grouped, searchable, with Done and due day in place. | Open an add-on, or drag it onto the desktop as a widget. |
 
 | The Skills equipment screen | The pet-click chooser |
