@@ -1555,7 +1555,16 @@
 
   // ── Wiring ─────────────────────────────────────────────────────────────────
 
-  newTaskBtn.addEventListener("click", openCapture);
+  // "New task" opens the dedicated dispatch form. The in-card capture line is
+  // still the "+" shortcut's meaning; the button is a task hand-over, not a
+  // one-line note, so it gets the form instead.
+  newTaskBtn.addEventListener("click", function () {
+    if (api && typeof api.openDispatch === "function") {
+      api.openDispatch();
+      return;
+    }
+    openCapture();
+  });
   openTasksBtn.addEventListener("click", openTasks);
 
   captureInput.addEventListener("keydown", function (event) {

@@ -1574,10 +1574,8 @@ const PET_SURFACE_IDS = new Set([
   "plugins",
   "runs",
   "skills",
-  "workflows",
   "market",
   "org",
-  "personas",
   "settings",
   "brief",
   "notices",
@@ -1835,13 +1833,24 @@ function getPetChooser() {
 }
 
 /**
- * The chooser's two decisions. NEW TASK is the same route the ring's New Task
- * circle takes — the chat surface with `{ fresh: true }` — and QUICK ASK is the
- * bar the ASK petal and the Q chord open. A failure is a no-op with a log: the
- * pet must not promise a surface it cannot route.
+ * The chooser's two decisions. NEW TASK opens the dedicated dispatch form —
+ * a window that creates the task and starts one turn, instead of a blank
+ * conversation — and QUICK ASK is the bar the ASK petal and the Q chord open.
+ * A failure falls back to the fresh chat this row used to route to, so the
+ * choice is never a dead end; if that also fails it is a no-op with a log.
  */
 function handlePetChooserChoice(actionId) {
   if (actionId === "new-task") {
+    // task-dispatch.ts is TypeScript-compiled CommonJS; its opener is a named
+    // export and is required at call time so the factory stays loadable on its
+    // own (the module imports the integration this file sits behind).
+    try {
+      var dispatch = require("../../task-dispatch");
+      if (dispatch && typeof dispatch.openTaskDispatch === "function" &&
+          dispatch.openTaskDispatch()) return;
+    } catch (err) {
+      console.warn("Clawd: pet chooser could not open the dispatch window:", err && err.message);
+    }
     if (openPetMenu("chat", { fresh: true })) return;
     console.warn("Clawd: pet chooser could not open the chat surface");
     return;

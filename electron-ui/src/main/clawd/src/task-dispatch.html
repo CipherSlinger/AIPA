@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- Local-only page: no image, font, fetch or media sources. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+/* One plate, two explicit skins: the SAO HUD slab for dark, the pet's neutral
+   card for light. The mode is decided in main and carried on body[data-theme],
+   so an OS colour-scheme flip cannot turn a light form dark halfway through. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+html, body {
+  width: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Dark (default). */
+:root {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --text: #dff7f3;
+  --muted: #7fa8a2;
+  --accent: #3fe0c8;
+  --accent-ink: #04211d;
+  --line: rgba(63, 224, 200, 0.28);
+  --line-soft: rgba(63, 224, 200, 0.05);
+  --field-bg: rgba(63, 224, 200, 0.035);
+  --field-border: rgba(63, 224, 200, 0.16);
+  --field-focus: rgba(63, 224, 200, 0.5);
+  --row-active: rgba(63, 224, 200, 0.08);
+  --error: #ff8b8b;
+  --warn: #f0b429;
+  --panel-bg:
+    linear-gradient(var(--line-soft) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(8, 14, 20, 0.94), rgba(4, 10, 14, 0.97));
+  --panel-size: 100% 22px, 22px 100%, 100% 100%;
+  --panel-border: var(--line);
+  --panel-shadow: inset 0 0 28px rgba(63, 224, 200, 0.05);
+  --panel-radius: 0;
+  --panel-clip: polygon(
+    0 12px, 12px 0,
+    calc(100% - 18px) 0, 100% 18px,
+    100% calc(100% - 10px), calc(100% - 10px) 100%,
+    18px 100%, 0 calc(100% - 18px)
+  );
+  --text-shadow: 0 0 12px rgba(63, 224, 200, 0.10);
+}
+
+/* Light: the same card the pet's neutral surfaces use. */
+body[data-theme="light"] {
+  --text: #18181b;
+  --muted: #71717a;
+  --accent: #d97757;
+  --accent-ink: #ffffff;
+  --line: rgba(0, 0, 0, 0.10);
+  --line-soft: transparent;
+  --field-bg: rgba(0, 0, 0, 0.03);
+  --field-border: rgba(0, 0, 0, 0.12);
+  --field-focus: rgba(217, 119, 87, 0.55);
+  --row-active: rgba(0, 0, 0, 0.045);
+  --error: #b42318;
+  --warn: #a15c07;
+  --panel-bg: linear-gradient(180deg, #fbfbfa, #f4f4f2);
+  --panel-size: 100% 100%;
+  --panel-border: var(--line);
+  --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --panel-radius: 16px;
+  --panel-clip: none;
+  --text-shadow: none;
+}
+
+body { padding: 8px; }
+
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 14px 16px 13px;
+  color: var(--text);
+  background: var(--panel-bg);
+  background-size: var(--panel-size);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--panel-radius);
+  clip-path: var(--panel-clip);
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.45));
+  box-shadow: var(--panel-shadow);
+  text-shadow: var(--text-shadow);
+  opacity: 0;
+  transform: translateY(6px) scale(0.985);
+  transition: opacity 0.16s linear, transform 0.20s var(--ease);
+}
+.panel.visible { opacity: 1; transform: none; }
+
+.scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 30%;
+  pointer-events: none;
+  display: none;
+  background: linear-gradient(180deg, rgba(63, 224, 200, 0.10), transparent);
+  animation: hudScan 5.5s linear infinite;
+}
+body[data-theme="dark"] .scan { display: block; }
+@keyframes hudScan {
+  0%   { transform: translateY(-120%); opacity: 0; }
+  12%  { opacity: 1; }
+  88%  { opacity: 1; }
+  100% { transform: translateY(420%); opacity: 0; }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 0 2px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.eyebrow::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+  flex: none;
+}
+body[data-theme="light"] .eyebrow::before {
+  box-shadow: none;
+  border-radius: 1px;
+}
+.spacer { flex: 1; }
+.badge {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--field-border);
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+body[data-theme="light"] .badge {
+  border-radius: 999px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: none;
+  padding-top: 11px;
+}
+
+.label {
+  display: block;
+  flex: none;
+  padding: 0 2px 1px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+body[data-theme="light"] .label {
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+body[data-theme="light"] .field { clip-path: none; border-radius: 9px; }
+.field:focus-within {
+  border-color: var(--field-focus);
+  box-shadow: inset 0 0 14px rgba(63, 224, 200, 0.07);
+}
+body[data-theme="light"] .field:focus-within {
+  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.20);
+}
+.area-field {
+  align-items: stretch;
+  padding: 8px 10px;
+}
+.control {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  caret-color: var(--accent);
+  user-select: text;
+}
+.control::placeholder { color: var(--muted); opacity: 0.86; }
+.control:disabled { opacity: 0.6; }
+#titleInput { height: 32px; padding: 0; }
+#goalInput {
+  min-height: 60px;
+  max-height: 132px;
+  padding: 0;
+  line-height: 1.45;
+  resize: none;
+  overflow-y: hidden;
+}
+
+/* Working folder: a label, a path that ellipsizes, and the system dialog's
+   button. The path is read-only; the full value stays on hover. */
+.folder-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+body[data-theme="light"] .folder-field { clip-path: none; border-radius: 9px; }
+.folder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  direction: ltr;
+}
+.choose {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--field-border);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+  outline: none;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+body[data-theme="light"] .choose { border-radius: 7px; }
+.choose:hover { color: var(--text); border-color: var(--field-focus); background: var(--row-active); }
+.choose:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+.choose:disabled { opacity: 0.5; cursor: default; }
+
+.selects {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  flex: none;
+}
+.select-field { display: block; min-width: 0; }
+.select-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 1px;
+  min-height: 34px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+body[data-theme="light"] .select-wrap { clip-path: none; border-radius: 9px; }
+.select-wrap:focus-within {
+  border-color: var(--field-focus);
+  box-shadow: inset 0 0 14px rgba(63, 224, 200, 0.07);
+}
+body[data-theme="light"] .select-wrap:focus-within {
+  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.20);
+}
+.select {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 2px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.select option { background: #101820; color: #e8fffb; }
+body[data-theme="light"] .select option { background: #ffffff; color: #18181b; }
+.select:disabled { opacity: 0.6; cursor: default; }
+.chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.chevron svg { display: block; width: 12px; height: 12px; }
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  flex: none;
+  min-height: 13px;
+  margin-top: 1px;
+  padding-left: 7px;
+  border-left: 2px solid var(--error);
+  color: var(--error);
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+.error[data-kind="empty"] { color: var(--warn); border-left-color: var(--warn); }
+.error[data-kind="busy"] { color: var(--warn); border-left-color: var(--warn); }
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+body[data-theme="light"] .hint { font-size: 10px; }
+
+.btn {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  outline: none;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, transform 80ms ease;
+}
+body[data-theme="light"] .btn { border-radius: 9px; }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 80%, transparent); outline-offset: 2px; }
+.btn.ghost {
+  border-color: var(--field-border);
+  background: transparent;
+  color: var(--muted);
+}
+.btn.ghost:hover { color: var(--text); border-color: var(--field-focus); background: var(--row-active); }
+.btn.primary {
+  /* Resolved on the button, not on :root: a custom property declared on
+     :root and referencing --accent would keep the root's (dark) accent even
+     under the light body override. */
+  background: var(--accent);
+  color: var(--accent-ink);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+}
+body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.primary:disabled { opacity: 0.55; cursor: default; filter: none; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { transition: none; }
+  .scan { animation: none; display: none !important; }
+}
+</style>
+</head>
+<body data-theme="dark">
+<form class="panel" id="form" autocomplete="off" novalidate>
+  <div class="scan" aria-hidden="true"></div>
+
+  <header class="head">
+    <span class="eyebrow" id="eyebrow">NEW TASK</span>
+    <span class="spacer"></span>
+    <span class="badge" id="badge">DISPATCH</span>
+  </header>
+
+  <div class="body">
+    <label class="label" id="titleLabel" for="titleInput">Title</label>
+    <div class="field" id="titleField">
+      <input class="control" id="titleInput" type="text" maxlength="120" spellcheck="false"
+             autocomplete="off" autocapitalize="off" placeholder="What needs doing?" />
+    </div>
+
+    <label class="label" id="goalLabel" for="goalInput">Goal</label>
+    <div class="field area-field">
+      <textarea class="control" id="goalInput" rows="3" maxlength="8000" spellcheck="false"
+                placeholder="Describe the outcome, constraints, and what done looks like…"></textarea>
+    </div>
+
+    <div class="label" id="folderLabel">Working folder</div>
+    <div class="folder-field">
+      <span class="folder" id="folderValue" title=""></span>
+      <button class="choose" id="chooseBtn" type="button">Choose…</button>
+    </div>
+
+    <div class="selects">
+      <label class="select-field" for="expertSelect">
+        <span class="label" id="expertLabel">Expert</span>
+        <span class="select-wrap">
+          <select class="select" id="expertSelect"></select>
+          <span class="chevron" aria-hidden="true">
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>
+          </span>
+        </span>
+      </label>
+      <label class="select-field" for="workflowSelect">
+        <span class="label" id="workflowLabel">Workflow</span>
+        <span class="select-wrap">
+          <select class="select" id="workflowSelect"></select>
+          <span class="chevron" aria-hidden="true">
+            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>
+          </span>
+        </span>
+      </label>
+    </div>
+
+    <div class="error" id="error" role="alert" hidden></div>
+  </div>
+
+  <footer class="foot">
+    <span class="hint" id="hint">Ctrl+Enter dispatches · Esc cancels</span>
+    <button class="btn ghost" id="cancelBtn" type="button">Cancel</button>
+    <button class="btn primary" id="dispatchBtn" type="submit">Dispatch</button>
+  </footer>
+</form>
+
+<script>
+(function () {
+  "use strict";
+
+  var api = window.taskDispatchAPI || null;
+
+  // English fallbacks: the page must be usable even if the show payload is
+  // lost. Real copy always arrives with `task-dispatch-show`.
+  var labels = {
+    eyebrow: "NEW TASK", badge: "DISPATCH",
+    titleLabel: "Title", titlePlaceholder: "What needs doing?",
+    goalLabel: "Goal", goalPlaceholder: "Describe the outcome, constraints, and what done looks like…",
+    folderLabel: "Working folder", choose: "Choose…", folderDialogTitle: "Choose the working folder",
+    expertLabel: "Expert", workflowLabel: "Workflow", none: "None",
+    dispatch: "Dispatch", cancel: "Cancel", dispatching: "Dispatching…",
+    hint: "Ctrl+Enter dispatches · Esc cancels",
+    titleRequired: "Give the task a title.",
+    goalRequired: "Describe what the task should achieve.",
+    folderInvalid: "That folder cannot be used.",
+    busy: "Another dispatch is still running. Wait for it to finish.",
+    failed: "Could not dispatch this task", turnFailed: "The turn failed",
+    doneTitle: "Task dispatched", donePill: "DONE",
+    errorTitle: "Dispatch failed", errorPill: "ERROR",
+    noReply: "The turn finished without a text reply."
+  };
+
+  var state = { folder: "", submitting: false, lastHeight: -1, composing: false };
+  var panel = document.getElementById("form");
+  var eyebrow = document.getElementById("eyebrow");
+  var badge = document.getElementById("badge");
+  var titleLabel = document.getElementById("titleLabel");
+  var titleInput = document.getElementById("titleInput");
+  var goalLabel = document.getElementById("goalLabel");
+  var goalInput = document.getElementById("goalInput");
+  var folderLabel = document.getElementById("folderLabel");
+  var folderValue = document.getElementById("folderValue");
+  var chooseBtn = document.getElementById("chooseBtn");
+  var expertLabel = document.getElementById("expertLabel");
+  var expertSelect = document.getElementById("expertSelect");
+  var workflowLabel = document.getElementById("workflowLabel");
+  var workflowSelect = document.getElementById("workflowSelect");
+  var errorEl = document.getElementById("error");
+  var hintEl = document.getElementById("hint");
+  var cancelBtn = document.getElementById("cancelBtn");
+  var dispatchBtn = document.getElementById("dispatchBtn");
+
+  function applyLabels(next) {
+    labels = next || labels;
+    eyebrow.textContent = labels.eyebrow;
+    badge.textContent = labels.badge;
+    titleLabel.textContent = labels.titleLabel;
+    titleInput.placeholder = labels.titlePlaceholder;
+    goalLabel.textContent = labels.goalLabel;
+    goalInput.placeholder = labels.goalPlaceholder;
+    folderLabel.textContent = labels.folderLabel;
+    chooseBtn.textContent = labels.choose;
+    expertLabel.textContent = labels.expertLabel;
+    workflowLabel.textContent = labels.workflowLabel;
+    hintEl.textContent = labels.hint;
+    cancelBtn.textContent = labels.cancel;
+    if (!state.submitting) dispatchBtn.textContent = labels.dispatch;
+  }
+
+  function optionText(prefix, name) {
+    var head = typeof prefix === "string" ? prefix.trim() : "";
+    var tail = typeof name === "string" ? name.trim() : "";
+    return head ? head + " " + tail : tail;
+  }
+
+  function fillSelect(select, items, iconKey) {
+    select.replaceChildren();
+    var none = document.createElement("option");
+    none.value = "";
+    none.textContent = labels.none;
+    select.appendChild(none);
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i] || {};
+      if (typeof item.id !== "string" || !item.id) continue;
+      var option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = optionText(item[iconKey], item.name) || item.id;
+      option.title = option.textContent;
+      select.appendChild(option);
+    }
+  }
+
+  function renderFolder() {
+    folderValue.textContent = state.folder || "";
+    folderValue.title = state.folder || "";
+  }
+
+  function showError(message, kind, field) {
+    errorEl.textContent = message || labels.failed;
+    errorEl.dataset.kind = kind === "empty" || kind === "busy" ? kind : "error";
+    errorEl.hidden = false;
+    fit();
+    try {
+      if (field === "title") titleInput.focus();
+      else if (field === "goal") goalInput.focus();
+      else if (field === "folder") chooseBtn.focus();
+    } catch (err) { /* the window may be going away */ }
+  }
+
+  function clearError() {
+    if (errorEl.hidden) return;
+    errorEl.hidden = true;
+    errorEl.textContent = "";
+    fit();
+  }
+
+  /** Grow the textarea to its content, capped at roughly six lines. */
+  function growGoal() {
+    goalInput.style.height = "auto";
+    var cap = 132;
+    var next = Math.min(goalInput.scrollHeight, cap);
+    goalInput.style.height = Math.max(60, next) + "px";
+    goalInput.style.overflowY = goalInput.scrollHeight > cap ? "auto" : "hidden";
+  }
+
+  /**
+   * Tell main how tall the plate is. The window is created short and grows to
+   * this value; a short form therefore does not open in a tall empty plate.
+   */
+  function fit() {
+    growGoal();
+    var height = Math.ceil(document.body.scrollHeight);
+    if (height === state.lastHeight) return;
+    state.lastHeight = height;
+    if (api && typeof api.resize === "function") api.resize(height);
+  }
+
+  function setBusy(busy) {
+    state.submitting = busy;
+    titleInput.disabled = busy;
+    goalInput.disabled = busy;
+    expertSelect.disabled = busy;
+    workflowSelect.disabled = busy;
+    chooseBtn.disabled = busy;
+    dispatchBtn.disabled = busy;
+    dispatchBtn.textContent = busy ? labels.dispatching : labels.dispatch;
+  }
+
+  function submit() {
+    if (state.submitting) return;
+    clearError();
+    setBusy(true);
+    if (!api) {
+      setBusy(false);
+      showError("This form is not connected.", "error");
+      return;
+    }
+    api.submit({
+      title: titleInput.value,
+      goal: goalInput.value,
+      folder: state.folder,
+      personaId: expertSelect.value,
+      workflowId: workflowSelect.value
+    });
+  }
+
+  function show(payload) {
+    var data = payload && typeof payload === "object" ? payload : {};
+    document.body.dataset.theme = data.mode === "light" ? "light" : "dark";
+    applyLabels(data.labels);
+    state.folder = typeof data.defaultFolder === "string" ? data.defaultFolder : "";
+    renderFolder();
+    fillSelect(expertSelect, Array.isArray(data.personas) ? data.personas : [], "emoji");
+    fillSelect(workflowSelect, Array.isArray(data.workflows) ? data.workflows : [], "icon");
+    clearError();
+    setBusy(false);
+    state.lastHeight = -1;
+    fit();
+    panel.classList.add("visible");
+    window.setTimeout(function () {
+      if (api && typeof api.ready === "function") api.ready();
+      try { titleInput.focus(); } catch (err) { /* not focusable yet */ }
+    }, 0);
+  }
+
+  // ── Events ──
+
+  panel.addEventListener("submit", function (event) {
+    event.preventDefault();
+    submit();
+  });
+
+  titleInput.addEventListener("keydown", function (event) {
+    if (event.isComposing || event.keyCode === 229) return;
+    // Plain Enter is the title→goal step; Ctrl/Cmd+Enter is the dispatch
+    // shortcut and is left to the document handler.
+    if (event.key === "Enter" && !(event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      try { goalInput.focus(); } catch (err) { /* window closing */ }
+    }
+  });
+
+  goalInput.addEventListener("compositionstart", function () { state.composing = true; });
+  goalInput.addEventListener("compositionend", function () { state.composing = false; });
+  goalInput.addEventListener("keydown", function (event) {
+    if (state.composing || event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      submit();
+    }
+  });
+
+  goalInput.addEventListener("input", function () {
+    clearError();
+    fit();
+  });
+  titleInput.addEventListener("input", clearError);
+
+  chooseBtn.addEventListener("click", function () {
+    if (!api || typeof api.pickFolder !== "function") return;
+    Promise.resolve(api.pickFolder(state.folder)).then(function (picked) {
+      if (typeof picked !== "string" || !picked) return;
+      state.folder = picked;
+      renderFolder();
+      clearError();
+    }).catch(function () { /* dialog cancelled or unavailable */ });
+  });
+
+  cancelBtn.addEventListener("click", function () {
+    if (api && typeof api.close === "function") api.close();
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      // An IME owns Escape while composing.
+      if (state.composing || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!errorEl.hidden) {
+        clearError();
+        return;
+      }
+      if (api && typeof api.close === "function") api.close();
+      return;
+    }
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      // Ctrl/Cmd+Enter dispatches from anywhere, including a select.
+      event.preventDefault();
+      submit();
+    }
+  });
+
+  // Clicking the plate background keeps the keyboard in the form instead of
+  // letting the click-away blur close it.
+  document.body.addEventListener("mousedown", function (event) {
+    if (event.target === document.body) {
+      event.preventDefault();
+      try { titleInput.focus(); } catch (err) { /* window closing */ }
+    }
+  });
+
+  // ── Bridge ──
+
+  if (api) {
+    api.onShow(show);
+    api.onError(function (payload) {
+      var data = payload && typeof payload === "object" ? payload : {};
+      setBusy(false);
+      showError(typeof data.message === "string" ? data.message : labels.failed, data.kind, data.field);
+    });
+    api.onState(function (payload) {
+      var data = payload && typeof payload === "object" ? payload : {};
+      setBusy(data.state === "dispatching");
+    });
+    api.onFocus(function () {
+      try { titleInput.focus(); } catch (err) { /* window closing */ }
+    });
+  }
+
+  // A window that never receives its show payload still paints the form.
+  window.setTimeout(function () {
+    if (!panel.classList.contains("visible")) fit();
+  }, 300);
+})();
+</script>
+</body>
+</html>

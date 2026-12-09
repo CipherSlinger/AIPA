@@ -334,12 +334,13 @@
   grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr);
   flex: 1 1 auto;
   /* Four rows. The top row carries engine / key / model, so the key sits
-   * directly between the two; the figure spans the last three rows and the
-   * two MCP servers sit under it either side. 317px is the doll's own 261px
-   * (four 60px rows) plus the 56px the old info bar under it took (48px + its
-   * 8px gap): with the bar gone the plate keeps its height and the rows share
-   * that space instead of leaving a gap. Any further height is shared too; at
-   * the surface's 400px floor the plate stays whole and the body scrolls. */
+   * directly between the two; the figure spans the last three rows, with the
+   * skill list on its left and the MCP list on its right. 317px is the doll's
+   * own 261px (four 60px rows) plus the 56px the old info bar under it took
+   * (48px + its 8px gap): with the bar gone the plate keeps its height and the
+   * rows share that space instead of leaving a gap. Any further height is
+   * shared too; at the surface's 400px floor the plate stays whole and the
+   * body scrolls. */
   grid-template-rows: repeat(4, minmax(60px, 1fr));
   min-height: 317px;
   gap: 7px;
@@ -426,25 +427,21 @@
 }
 .slot-engine { grid-column: 1; grid-row: 1; }
 .slot-model { grid-column: 3; grid-row: 1; }
-.slot-skill[data-index="0"] { grid-column: 1; grid-row: 2; }
-.slot-skill[data-index="1"] { grid-column: 3; grid-row: 2; }
-.slot-skill[data-index="2"] { grid-column: 1; grid-row: 3; }
-.slot-skill[data-index="3"] { grid-column: 3; grid-row: 3; }
+/* Skills, workflows and experts share one list slot beside the figure; the
+ * MCP list mirrors it on the other side. Each spans the three lower rows, so
+ * a long list scrolls inside the plate instead of growing it. */
+.slot-skill,
+.slot-mcp { grid-column: 1; grid-row: 2 / span 3; }
+.slot-mcp { grid-column: 3; }
 /* The key sits in the figure's own 116px column, directly between the engine
- * and model slots on the top row. The toolset strip is the bottom row: the two
- * MCP servers sit either side of the figure, so the plate still reads as one
- * body with nothing left hollow. */
+ * and model slots on the top row. */
 .slot-key { grid-column: 2; grid-row: 1; }
-.slot-mcp[data-index="0"] { grid-column: 1; grid-row: 4; }
-.slot-mcp[data-index="1"] { grid-column: 3; grid-row: 4; }
 /* The key slot is narrower (the figure's 116px column): one name line and the
- * masked preview is all it needs. The MCP slots sit on the wide columns. */
+ * masked preview is all it needs. */
 .slot-key { padding: 6px 7px; gap: 5px; }
 .slot-key .slot-mark { width: 18px; height: 18px; }
 .slot-key .slot-name { font-size: 9px; }
 .slot-key .slot-meta { font-size: 6px; letter-spacing: 0.06em; }
-.slot-mcp { padding: 6px 7px; }
-.slot-mcp .slot-mark { width: 20px; height: 20px; }
 .slot[data-occupied="false"] {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--text) 22%, transparent);
@@ -550,6 +547,161 @@
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ── List slots (skills/workflows/experts and MCP) ───────────────────────── */
+.slot-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  cursor: default;
+}
+.slot-list-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 5px;
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+.slot-list-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.slot-list-count {
+  flex: none;
+  min-width: 16px;
+  padding: 1px 4px;
+  border: 1px solid var(--hairline);
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--accent-ink);
+}
+.slot-list-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.slot-list-rows::-webkit-scrollbar { width: 5px; }
+.slot-list-rows::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.slot-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 62%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.slot-row:last-child { border-bottom: 0; }
+.slot-row:hover,
+.slot-row:focus-visible {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.slot-row:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: -1px; }
+.slot-row-badge {
+  flex: none;
+  max-width: 68px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--rarity) 44%, var(--hairline));
+  font-size: 6px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.slot-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.slot-row-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+.slot-row-source {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 6px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.slot-row-remove {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+.slot-row:hover .slot-row-remove { color: var(--text); }
+.slot-row-remove:hover {
+  border-color: color-mix(in srgb, var(--error) 52%, var(--hairline));
+  color: var(--error);
+}
+.slot-list-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  text-align: center;
+}
+.slot-list-empty .slot-empty-glyph { width: 18px; height: 18px; opacity: 0.8; }
+.slot-list-hint {
+  font-size: 7px;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
   color: var(--muted);
 }
 
@@ -754,6 +906,17 @@
   height: 30px;
   margin-top: 1px;
   color: var(--rarity);
+  filter: drop-shadow(0 0 4px var(--rarity-glow));
+}
+/* A workflow/expert's own emoji is its cell art; no asset is loaded. */
+.card-mark .cell-emoji {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 22px;
+  line-height: 1;
   filter: drop-shadow(0 0 4px var(--rarity-glow));
 }
 .card-body {

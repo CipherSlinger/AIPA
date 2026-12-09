@@ -26,6 +26,7 @@ import { decodePluginPath, pluginHost } from './plugins/plugin-url'
 import { endAllPluginEdits } from './plugins/plugin-edit-session'
 import { initDesktopWidgets, restoreDesktopWidgets } from './desktop-widgets'
 import { registerScreenAsk, unregisterScreenAsk } from './screen-ask'
+import { initTaskDispatch, shutdownTaskDispatch } from './task-dispatch'
 import { registerAllHandlers } from './ipc/index'
 import { runMainStartupTasks, syncDeptBudgetsFromOrgStore, watchOrgStore } from './startup/main-startup'
 import { buildAutomationsSubmenu } from './automation-menu'
@@ -1269,6 +1270,13 @@ app.whenReady().then(() => {
   } catch (err) {
     log.warn('registerScreenAsk failed (non-fatal):', String(err))
   }
+  // The New Task dispatch form lives beside the ASK/capture bars: one window
+  // created on demand, its own page and channels, released on quit.
+  try {
+    initTaskDispatch()
+  } catch (err) {
+    log.warn('initTaskDispatch failed (non-fatal):', String(err))
+  }
 
   // The pet comes up after the tray and hotkeys, so a slow pet init can never
   // delay the only surfaces available while there is no window.
@@ -1315,6 +1323,9 @@ app.on('before-quit', () => {
   // Release the screenshot-ask chord first: it is independent of the pet, and
   // its module state must not keep a stale accelerator after shutdown.
   try { unregisterScreenAsk() } catch { /* best-effort */ }
+  // The dispatch form owns a window and possibly a turn; both must not outlive
+  // the app. Its channels are removed here rather than relying on process exit.
+  try { shutdownTaskDispatch() } catch { /* best-effort */ }
   // Stop the due reminder first: its timers must not fire while the surfaces
   // below are being torn down.
   try { stopDueReminder() } catch { /* best-effort */ }

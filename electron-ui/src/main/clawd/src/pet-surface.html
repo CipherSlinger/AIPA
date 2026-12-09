@@ -50,9 +50,7 @@
 <script src="pet-plugins-panel.js"></script>
 <script src="pet-run-panel.js"></script>
 <script src="pet-skills-panel.js"></script>
-<script src="pet-workflows-panel.js"></script>
 <script src="pet-org-panel.js"></script>
-<script src="pet-persona-panel.js"></script>
 <script src="pet-market-panel.js"></script>
 <script src="pet-settings-panel.js"></script>
 <script src="pet-chat-panel.js"></script>
@@ -83,10 +81,8 @@
     plugins: "PetPluginsPanel",
     runs: "PetRunPanel",
     skills: "PetSkillsPanel",
-    workflows: "PetWorkflowsPanel",
     market: "PetMarketPanel",
     org: "PetOrgPanel",
-    personas: "PetPersonaPanel",
     settings: "PetSettingsPanel",
     chat: "PetChatPanel",
   };
@@ -103,9 +99,7 @@
     plugins: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.4h4v2.2a2.1 2.1 0 0 0 4.2 0V4.4h1.4v5h-2.2a2.1 2.1 0 0 0 0 4.2h2.2v5h-5v-2.2a2.1 2.1 0 0 0-4.2 0v2.2h-5v-5h2.2a2.1 2.1 0 0 0 0-4.2H4.4v-5h5z"/></svg>',
     runs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 12h4.2l2.2-5.4 4.2 10.8 2.2-5.4h4.4"/></svg>',
     skills: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.4 3.6l1.7 4.5 4.5 1.7-4.5 1.7-1.7 4.5-1.7-4.5L4.2 9.8l4.5-1.7z"/><path d="M17.8 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z"/></svg>',
-    workflows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="3.6" width="6" height="5" rx="1"/><rect x="14.6" y="9.5" width="6" height="5" rx="1"/><rect x="3.4" y="15.4" width="6" height="5" rx="1"/><path d="M9.4 6.1h2.6a2 2 0 0 1 2 2v3.4M9.4 17.9h2.6a2 2 0 0 0 2-2v-3.4"/></svg>',
     org: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.6" width="6" height="4.4" rx="0.9"/><rect x="3.4" y="16" width="6" height="4.4" rx="0.9"/><rect x="14.6" y="16" width="6" height="4.4" rx="0.9"/><path d="M12 8v3.2M12 11.2H6.4V16M12 11.2h5.6V16"/></svg>',
-    personas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="8.2" r="3.4"/><path d="M4.4 19.6a6.1 6.1 0 0 1 12.2 0"/><path d="M18.2 3.8l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>',
     // Two upright books and a leaning one: the three shelves in one mark.
     library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 5.2h3.4v13.6H4.4zM9.4 5.2h3.4v13.6H9.4z"/><path d="M14.6 6.4l3.2-.8 2.6 12.6-3.2.8z"/><path d="M3.4 20.4h17.2"/></svg>',
     // An anvil under a spark: the equipment screen's mark, not a shopfront.
@@ -125,9 +119,9 @@
   // stacking on top of each other.
   var NAME_IN_ROW = { review: true, library: true, market: true };
   var SURFACE_NAMES = {
-    en: { chat: "Chat", history: "History", memory: "Memory", archive: "Archive", library: "Library", notes: "Notes", plugins: "Widgets", runs: "Run activity", skills: "Skills", workflows: "Workflows", market: "Skills", org: "Organisation", personas: "Experts", settings: "Settings", brief: "Brief", notices: "Notices", review: "Review", capture: "Capture", tasks: "Tasks" },
-    zh: { chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", library: "资料库", notes: "笔记", plugins: "组件中心", runs: "运行活动", skills: "技能", workflows: "工作流", market: "技能", org: "组织结构", personas: "专家", settings: "设置", brief: "简报", notices: "通知中心", review: "回顾", capture: "记一笔", tasks: "任务" },
-    ko: { chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", library: "자료실", notes: "노트", plugins: "위젯", runs: "실행 기록", skills: "스킬", workflows: "워크플로", market: "스킬", org: "조직", personas: "전문가", settings: "설정", brief: "브리핑", notices: "알림 센터", review: "리뷰", capture: "기록", tasks: "작업" },
+    en: { chat: "Chat", history: "History", memory: "Memory", archive: "Archive", library: "Library", notes: "Notes", plugins: "Widgets", runs: "Run activity", skills: "Skills", market: "Skills", org: "Organisation", settings: "Settings", brief: "Brief", notices: "Notices", review: "Review", capture: "Capture", tasks: "Tasks" },
+    zh: { chat: "对话", history: "会话历史", memory: "记忆", archive: "归档", library: "资料库", notes: "笔记", plugins: "组件中心", runs: "运行活动", skills: "技能", market: "技能", org: "组织结构", settings: "设置", brief: "简报", notices: "通知中心", review: "回顾", capture: "记一笔", tasks: "任务" },
+    ko: { chat: "대화", history: "대화 기록", memory: "기억", archive: "보관함", library: "자료실", notes: "노트", plugins: "위젯", runs: "실행 기록", skills: "스킬", market: "스킬", org: "조직", settings: "설정", brief: "브리핑", notices: "알림 센터", review: "리뷰", capture: "기록", tasks: "작업" },
   };
   var CLOSE_LABELS = { en: "Close", zh: "关闭", ko: "닫기" };
 

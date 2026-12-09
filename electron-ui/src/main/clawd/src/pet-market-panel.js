@@ -23,10 +23,10 @@
 (function () {
   "use strict";
 
+  // Workflows and experts are kinds of skill now: they are equipped and
+  // browsed from the Skills surface's backpack, not as sibling tabs here.
   var TABS = [
     { id: "skills", global: "PetSkillsPanel" },
-    { id: "workflows", global: "PetWorkflowsPanel" },
-    { id: "experts", global: "PetPersonaPanel" },
   ];
 
   // Inline, like the menu's HUD chrome: the tab labels are part of this shell,
@@ -34,17 +34,17 @@
   var STRINGS = {
     en: {
       list: "Skills sections",
-      tabs: ["Skills", "Workflows", "Experts"],
+      tabs: ["Skills"],
       unavailable: "This section is unavailable.",
     },
     zh: {
       list: "技能分区",
-      tabs: ["技能", "工作流", "专家"],
+      tabs: ["技能"],
       unavailable: "此分区不可用。",
     },
     ko: {
       list: "스킬 섹션",
-      tabs: ["스킬", "워크플로", "전문가"],
+      tabs: ["스킬"],
       unavailable: "이 섹션을 사용할 수 없습니다.",
     },
   };
@@ -93,6 +93,13 @@
     var resizeObserver = null;
 
     tabBar.setAttribute("aria-label", copy.list);
+    // One section is not a tab strip. Keep the shell (and its height contract)
+    // but hide the empty rail so the Skills surface does not grow chrome for a
+    // choice with one option.
+    if (TABS.length <= 1) {
+      tabBar.hidden = true;
+      tabBar.style.display = "none";
+    }
 
     function forwardHeight() {
       if (destroyed) return;

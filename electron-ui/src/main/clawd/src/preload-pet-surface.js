@@ -1187,13 +1187,13 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
 
 // Skills. The catalogue reads are the same pair as before; the equipment
 // screen adds one durable loadout plus a whole-loadout write. The write is
-// shape-checked here before any IPC exists — four skill slots, one key slot,
-// up to two MCP ids, a known engine id, a bounded model id and bounded skill
-// ids. Main still validates every id against its own live catalogue/pool and
-// applies an equipped model, engine and key through their own prefs.
+// shape-checked here before any IPC exists — flat skill/workflow/expert/MCP id
+// lists (safety bound 200 each), one key slot, a known engine id and a bounded
+// model id. Main still validates every id against its own live catalogue/pool
+// and applies an equipped model, engine and key through their own prefs.
 var SKILL_LOADOUT_MAX_ID = 256;
 var SKILL_POOL_ID_MAX = 200;
-var SKILL_MCP_MAX = 2;
+var SKILL_ITEM_MAX = 200;
 // The engine vocabulary the equipment slot may send. Main validates it again
 // against the registry; this copy only keeps an arbitrary string off the IPC.
 var SKILL_ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
@@ -1223,10 +1223,22 @@ function skillToolId(value, max) {
   if (!skillToolIdShape(id)) return "";
   return id;
 }
+function skillIdList(value, max, clean) {
+  var out = [];
+  if (!Array.isArray(value)) return out;
+  for (var i = 0; i < value.length && out.length < SKILL_ITEM_MAX; i++) {
+    var id = clean(value[i], max);
+    if (id && out.indexOf(id) === -1) out.push(id);
+  }
+  return out;
+}
 function skillLoadoutPayload(raw) {
   var source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  var skills = Array.isArray(source.skills) ? source.skills.slice(0, 4).map(skillLoadoutId) : [];
-  while (skills.length < 4) skills.push(null);
+  var skills = skillIdList(source.skills, SKILL_LOADOUT_MAX_ID, function (value, max) {
+    return skillLoadoutId(typeof value === "string" ? value.trim().slice(0, max) : value);
+  });
+  var workflows = skillIdList(source.workflows, SKILL_POOL_ID_MAX, skillToolId);
+  var experts = skillIdList(source.experts, SKILL_POOL_ID_MAX, skillToolId);
   var model = typeof source.model === "string" && source.model.trim()
     ? source.model.trim().slice(0, 200)
     : null;
@@ -1234,17 +1246,13 @@ function skillLoadoutPayload(raw) {
   var engine = source.engine === null ? null : skillEngineId(source.engine) || "codex";
   // `null` clears the key; anything else is a pool id (main checks existence).
   var keyId = source.keyId === null ? null : skillToolId(source.keyId, SKILL_POOL_ID_MAX) || null;
-  var mcpServerIds = [];
-  if (Array.isArray(source.mcpServerIds)) {
-    for (var i = 0; i < source.mcpServerIds.length && mcpServerIds.length < SKILL_MCP_MAX; i++) {
-      var mcpId = skillToolId(source.mcpServerIds[i], SKILL_POOL_ID_MAX);
-      if (mcpId && mcpServerIds.indexOf(mcpId) === -1) mcpServerIds.push(mcpId);
-    }
-  }
+  var mcpServerIds = skillIdList(source.mcpServerIds, SKILL_POOL_ID_MAX, skillToolId);
   return {
     engine: engine,
     model: model,
     skills: skills,
+    workflows: workflows,
+    experts: experts,
     keyId: keyId,
     mcpServerIds: mcpServerIds,
   };
@@ -1297,7 +1305,7 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
       return {
         ok: false, loadout: null, models: [], engines: [], installPackages: {},
         engine: "codex", engineWritable: true, keys: [], keyActiveId: "", engineConfig: emptySkillEngineConfig(),
-        mcpServers: [], mcpEngine: "", mcpConfigPath: "", mcpFormat: "",
+        mcpServers: [], workflows: [], experts: [], mcpEngine: "", mcpConfigPath: "", mcpFormat: "",
         engineReadsMcp: false,
       };
     }
@@ -1306,7 +1314,7 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
     return {
       ok: false, loadout: null, models: [], engines: [], installPackages: {},
       engine: "codex", engineWritable: true, keys: [], keyActiveId: "", engineConfig: emptySkillEngineConfig(),
-      mcpServers: [], mcpEngine: "", mcpConfigPath: "", mcpFormat: "",
+      mcpServers: [], workflows: [], experts: [], mcpEngine: "", mcpConfigPath: "", mcpFormat: "",
       engineReadsMcp: false,
     };
   }),

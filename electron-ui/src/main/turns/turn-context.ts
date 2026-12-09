@@ -26,13 +26,21 @@ import { loadLocale } from '../automation/workflow-plan'
 import { readSkillPrompt } from '../automation/skill-action'
 import { listSkills } from '../ipc/skills-handlers'
 import {
-  MAX_EQUIPPED_SKILLS,
+  MAX_EQUIPPED_ITEMS,
   makeSkillId,
   parseSkillId,
   readSkillLoadout,
 } from '../skills/skill-loadout'
 import {
-  composeSkillInstructions,
+  expertRecords,
+  equippedExperts,
+  equippedWorkflows,
+  workflowRecords,
+} from '../skills/loadout-catalogues'
+import {
+  buildEquippedExpertsBlock,
+  buildEquippedWorkflowsBlock,
+  composeCapabilityInstructions,
   type SkillCatalogEntry,
 } from '../skills/skill-prompt'
 import { createLogger } from '../utils/logger'
@@ -123,21 +131,23 @@ function personalMemories(prefs: TurnPrefsLike): PersonalMemoryLike[] {
 }
 
 /**
- * The two skill sections of a turn: a bounded catalogue of every available
- * installed skill, then the full bodies of the equipped skills that can run.
+ * The capability sections of a turn: skills, workflows and experts.
  *
  * The loadout is durable state, not a renderer preference, so it is read here
- * on every turn. The rows come from `listSkills`, the same scan the equipment
+ * on every turn. Skill rows come from `listSkills`, the same scan the equipment
  * screen paints, which is what lets `available` and `missing` agree between the
  * UI and the prompt. An equipped skill that is unavailable is excluded from
  * the prompt and explained in the log only: the user already sees the locked
  * card and its reason, and a model neither needs nor can act on it.
  *
- * A skill that has been removed is also skipped (the load handler prunes it on
- * the next open), and any read failure answers an empty section rather than
- * blocking the user's turn.
+ * Workflows and experts are read from the same `prefs.workflows` /
+ * `prefs.personas` arrays their editors write, and resolved by the equipped
+ * ids in equip order. An id removed from the store is skipped (the load
+ * handler prunes it on the next open). Each section fails closed: a read error
+ * in one section never blocks the turn or the other sections.
  */
-function skillPromptSections(): string {
+function capabilityPromptSections(): { skills: string; workflows: string; experts: string } {
+  let skills = ''
   try {
     const rows = listSkills()
     const loadout = readSkillLoadout()
@@ -160,7 +170,7 @@ function skillPromptSections(): string {
       }))
 
     const bodies: string[] = []
-    for (const id of loadout.skills) {
+    for (const id of loadout.equippedSkills) {
       if (typeof id !== 'string') continue
       const parts = parseSkillId(id)
       if (!parts) continue
@@ -173,17 +183,36 @@ function skillPromptSections(): string {
         log.info(`equipped skill ${id} is unavailable (${row.missing.join(', ')}); skipped for this turn`)
         continue
       }
-      if (bodies.length >= MAX_EQUIPPED_SKILLS) break
+      if (bodies.length >= MAX_EQUIPPED_ITEMS) break
       const read = readSkillPrompt(parts, undefined)
       if (read.ok && read.prompt.trim()) bodies.push(read.prompt.trim())
       else log.info(`equipped skill ${id} could not be read; skipped for this turn`)
     }
 
-    return composeSkillInstructions(catalog, bodies)
+    skills = composeCapabilityInstructions({ catalog, bodies })
   } catch (err) {
-    log.info('could not assemble skill sections; sent without them:', String(err))
-    return ''
+    log.info('could not assemble skill section; sent without it:', String(err))
   }
+
+  let workflows = ''
+  try {
+    const loadout = readSkillLoadout()
+    const equipped = equippedWorkflows(workflowRecords(getRawPref('workflows')), loadout.equippedWorkflows)
+    workflows = buildEquippedWorkflowsBlock(equipped)
+  } catch (err) {
+    log.info('could not assemble workflow section; sent without it:', String(err))
+  }
+
+  let experts = ''
+  try {
+    const loadout = readSkillLoadout()
+    const equipped = equippedExperts(expertRecords(getRawPref('personas')), loadout.equippedExperts)
+    experts = buildEquippedExpertsBlock(equipped)
+  } catch (err) {
+    log.info('could not assemble expert section; sent without it:', String(err))
+  }
+
+  return { skills, workflows, experts }
 }
 
 /**
@@ -232,6 +261,7 @@ export async function assembleTurnForSend(request: AssembleTurnRequest): Promise
     memory = { text: '', applied: [], omitted: [], used: {}, unreadable: [], sources: [] }
   }
 
+  const capabilities = capabilityPromptSections()
   return composeTurnAssembly({
     prompt: request.prompt,
     prefs,
@@ -241,7 +271,9 @@ export async function assembleTurnForSend(request: AssembleTurnRequest): Promise
     locale,
     memory,
     standingIntentsText: standingIntentBlockForPrompt(request.prompt, request.now),
-    skillInstructions: skillPromptSections(),
+    skillInstructions: capabilities.skills,
+    workflowInstructions: capabilities.workflows,
+    expertInstructions: capabilities.experts,
     now: request.now,
     resolvePresetPrompt: makePresetPromptResolver(locale),
   })

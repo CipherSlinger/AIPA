@@ -54,6 +54,9 @@ contextBridge.exposeInMainWorld("taskBriefAPI", {
   action: (action) => ipcRenderer.invoke("task-brief:action", action),
   onUpdate: (cb) => subscribe("task-brief:update", cb),
   close: () => ipcRenderer.send("pet-menu-close"),
+  // The hosted "New task" row opens the dispatch form's own window; the "+"
+  // shortcut continues to mount the one-line capture in this card.
+  openDispatch: () => ipcRenderer.send("task-dispatch-open"),
   reportHeight: (height) => ipcRenderer.send("pet-menu-panel-height", height),
 });
 
@@ -427,7 +430,8 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
 // single hand-off, where the main window owns every edit.
 var SKILL_LOADOUT_MAX_ID = 256;
 var SKILL_POOL_ID_MAX = 200;
-var SKILL_MCP_MAX = 2;
+var SKILL_ITEM_MAX = 200;
+var SKILL_ENGINES = ["codex", "claude", "gemini", "qwen", "deepseek"];
 function skillToolId(value, max) {
   if (typeof value !== "string") return "";
   var id = value.trim();
@@ -435,30 +439,39 @@ function skillToolId(value, max) {
   if (/[\u0000-\u001F\u007F]/.test(id)) return "";
   return id;
 }
+function skillIdList(value, max, clean) {
+  var out = [];
+  if (!Array.isArray(value)) return out;
+  for (var i = 0; i < value.length && out.length < SKILL_ITEM_MAX; i++) {
+    var id = clean(value[i], max);
+    if (id && out.indexOf(id) === -1) out.push(id);
+  }
+  return out;
+}
+function skillSkillId(value, max) {
+  if (typeof value !== "string") return "";
+  var id = value.trim().slice(0, max);
+  return id.length > 0 && id.length <= SKILL_LOADOUT_MAX_ID ? id : "";
+}
 function skillLoadoutPayload(raw) {
   var source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  var skills = Array.isArray(source.skills) ? source.skills.slice(0, 4).map(function (value) {
-    return typeof value === "string" && value.length > 0 && value.length <= SKILL_LOADOUT_MAX_ID
-      ? value
-      : null;
-  }) : [];
-  while (skills.length < 4) skills.push(null);
+  var skills = skillIdList(source.skills, SKILL_LOADOUT_MAX_ID, skillSkillId);
+  var workflows = skillIdList(source.workflows, SKILL_POOL_ID_MAX, skillToolId);
+  var experts = skillIdList(source.experts, SKILL_POOL_ID_MAX, skillToolId);
   var keyId = source.keyId === null ? null : skillToolId(source.keyId, SKILL_POOL_ID_MAX) || null;
-  var mcpServerIds = [];
-  if (Array.isArray(source.mcpServerIds)) {
-    for (var i = 0; i < source.mcpServerIds.length && mcpServerIds.length < SKILL_MCP_MAX; i++) {
-      var mcpId = skillToolId(source.mcpServerIds[i], SKILL_POOL_ID_MAX);
-      if (mcpId && mcpServerIds.indexOf(mcpId) === -1) mcpServerIds.push(mcpId);
-    }
-  }
+  var mcpServerIds = skillIdList(source.mcpServerIds, SKILL_POOL_ID_MAX, skillToolId);
   return {
-    // This preload pins the engine to Codex (it predates the engine slot); the
-    // key and MCP slots are equipment too and are carried through unchanged.
-    engine: "codex",
+    // The engine slot is carried through like the rest of the equipment; main
+    // still validates it against the registry.
+    engine: source.engine === null ? null
+      : (typeof source.engine === "string" && SKILL_ENGINES.indexOf(source.engine) !== -1
+        ? source.engine : "codex"),
     model: typeof source.model === "string" && source.model.trim()
       ? source.model.trim().slice(0, 200)
       : null,
     skills: skills,
+    workflows: workflows,
+    experts: experts,
     keyId: keyId,
     mcpServerIds: mcpServerIds,
   };

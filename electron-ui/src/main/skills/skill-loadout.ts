@@ -1,6 +1,8 @@
 /**
- * The Skills equipment loadout — engine, model, four skill slots, one API key
- * slot and a two-server MCP "toolset" slot.
+ * The Skills equipment loadout — engine, model, one API key, and three
+ * equipped-inventory lists: skills, workflows and experts, plus the MCP
+ * servers. The lists have no fixed slot count; a sane per-list ceiling (200)
+ * keeps a corrupt or hand-edited file from growing without bound.
  *
  * This is durable main-process state, not a renderer preference: the Skills
  * surface is the only editor, and a dedicated file under `userData` with an
@@ -13,6 +15,10 @@
  *     `project:my-skill`; the dir is `''` for a root-level SKILL.md). The id is
  *     shape-checked here; existence is checked against the live catalogue by
  *     the IPC handler before a write.
+ *   - a workflow id is the stored `prefs.workflows` record id (`wf-…`), and an
+ *     expert id is the stored `prefs.personas` record id (`persona-…`). Both are
+ *     shape-checked here and existence-checked against those live arrays before
+ *     a write.
  *   - the engine is any `EngineId` from the multi-engine registry (Codex,
  *     Claude Code, Gemini CLI, Qwen Code, DeepSeek). It is stored here so the
  *     file describes the whole loadout; the handler also applies it as the
@@ -28,14 +34,16 @@
  *   - `keyId` names one entry in the `apiKeyPool` preference. Equipping a key
  *     is how `activeApiKeyId` is set; the slot never carries key material, only
  *     the entry id. The handler prunes an id the pool no longer has.
- *   - `mcpServerIds` names configured MCP servers (bounded to two). Equipping a
- *     server enables it for the active engine; unequipping disables it. The
- *     handler validates each id against the live `mcp:list` and prunes unknown
- *     ones, so a deleted server cannot stay equipped.
+ *   - `mcpServerIds` names configured MCP servers. Equipping a server enables
+ *     it for the active engine; unequipping disables it. The handler validates
+ *     each id against the live `mcp:list` and prunes unknown ones, so a deleted
+ *     server cannot stay equipped.
  *
- * The four skill slots are a fixed-length array with `null` holes. That keeps
- * slot positions stable across unequip/swap and makes the paper-doll mapping
- * direct: index 0..3 is the slot the user dropped the card into.
+ * Format history:
+ *   - v2 stored four fixed skill slots (`skills: [id|null × 4]`) and at most
+ *     two MCP servers. A v2 file is accepted on read: the null holes are
+ *     dropped into `equippedSkills`, the other fields are kept, and the next
+ *     save writes v3. An old file is never rejected.
  */
 import { app } from 'electron'
 import * as fs from 'fs'
@@ -45,18 +53,20 @@ import { ENGINE_IDS, type EngineId } from '../engines/types'
 
 const log = createLogger('skills:loadout')
 
-export const SKILL_LOADOUT_VERSION = 2
-export const MAX_EQUIPPED_SKILLS = 4
-/** The MCP slot holds up to two servers. */
-export const MAX_EQUIPPED_MCP = 2
+export const SKILL_LOADOUT_VERSION = 3
+/** Safety ceiling per equipped list. Capacity is otherwise unlimited. */
+export const MAX_EQUIPPED_ITEMS = 200
+/** Kept as an alias for callers that still name the skill list. */
+export const MAX_EQUIPPED_SKILLS = MAX_EQUIPPED_ITEMS
+export const MAX_EQUIPPED_MCP = MAX_EQUIPPED_ITEMS
 /** The default engine when a loadout has never been written. */
 export const SKILL_ENGINE_CODEX: EngineId = 'codex'
 
-/** A pool entry id and a configured MCP server name share one shape bound. */
+/** A pool entry id / workflow id / expert id / MCP server name shares one bound. */
 const MAX_TOOL_ID = 200
 
 export type SkillLoadoutEngine = EngineId
-export type SkillLoadoutSkills = Array<string | null>
+export type SkillLoadoutItems = string[]
 export type SkillLoadoutMcp = string[]
 
 export interface SkillLoadout {
@@ -67,10 +77,15 @@ export interface SkillLoadout {
    */
   engine: EngineId | null
   model: string | null
-  skills: SkillLoadoutSkills
+  /** Equipped skills, in equip order (`<source>:<dir>`). */
+  equippedSkills: SkillLoadoutItems
+  /** Equipped workflow ids from `prefs.workflows`, in equip order. */
+  equippedWorkflows: SkillLoadoutItems
+  /** Equipped expert ids from `prefs.personas`, in equip order. */
+  equippedExperts: SkillLoadoutItems
   /** The `apiKeyPool` entry id the key slot holds, or null. Never key material. */
   keyId: string | null
-  /** The configured MCP servers this loadout keeps enabled, in slot order. */
+  /** The configured MCP servers this loadout keeps enabled, in equip order. */
   mcpServerIds: SkillLoadoutMcp
   updatedAt: number
 }
@@ -92,7 +107,9 @@ export function emptySkillLoadout(): SkillLoadout {
     version: SKILL_LOADOUT_VERSION,
     engine: SKILL_ENGINE_CODEX,
     model: null,
-    skills: [null, null, null, null],
+    equippedSkills: [],
+    equippedWorkflows: [],
+    equippedExperts: [],
     keyId: null,
     mcpServerIds: [],
     updatedAt: 0,
@@ -139,10 +156,10 @@ function cleanModel(value: unknown): string | null {
 }
 
 /**
- * Shape-only clean for a pool entry id or an MCP server name. Existence in the
- * live pool/config is checked by the IPC handler; this module only keeps a
- * malformed value out of the file. No separators, control characters or
- * prototype keys.
+ * Shape-only clean for a pool entry id, workflow id, expert id or MCP server
+ * name. Existence in the live pool/config/prefs is checked by the IPC handler;
+ * this module only keeps a malformed value out of the file. No control
+ * characters or prototype keys.
  */
 function cleanToolId(value: unknown): string | null {
   if (typeof value !== 'string') return null
@@ -153,9 +170,9 @@ function cleanToolId(value: unknown): string | null {
   return id
 }
 
-/** Deduplicate and bound the MCP list, keeping the first slot positions. */
-function cleanMcpIds(value: unknown): SkillLoadoutMcp {
-  const out: SkillLoadoutMcp = []
+/** Deduplicate and bound an id list, keeping the first equip positions. */
+function cleanIdList(value: unknown): SkillLoadoutItems {
+  const out: SkillLoadoutItems = []
   if (!Array.isArray(value)) return out
   const seen = new Set<string>()
   for (const raw of value) {
@@ -163,14 +180,34 @@ function cleanMcpIds(value: unknown): SkillLoadoutMcp {
     if (!id || seen.has(id)) continue
     seen.add(id)
     out.push(id)
-    if (out.length >= MAX_EQUIPPED_MCP) break
+    if (out.length >= MAX_EQUIPPED_ITEMS) break
+  }
+  return out
+}
+
+/** Deduplicate and bound skill ids, preserving their `<source>:<dir>` shape. */
+function cleanSkillIds(value: unknown): SkillLoadoutItems {
+  const out: SkillLoadoutItems = []
+  if (!Array.isArray(value)) return out
+  const seen = new Set<string>()
+  for (const raw of value) {
+    const parts = parseSkillId(raw)
+    if (!parts) continue
+    const id = makeSkillId(parts.source, parts.dir)
+    if (seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+    if (out.length >= MAX_EQUIPPED_ITEMS) break
   }
   return out
 }
 
 /**
- * Coerce any on-disk/hand-edited shape into a loadout this build can use.
- * Invalid entries become empty slots; duplicates keep their first position.
+ * Coerce any on-disk/hand-edited shape into a v3 loadout this build can use.
+ * A v2 `skills` array (with `null` holes) migrates into `equippedSkills`; an
+ * explicit `equippedSkills` list wins when both are present. Unknown engines
+ * fall back to the default and malformed ids are dropped rather than poisoning
+ * the file. Existence is the handler's job.
  */
 export function normalizeSkillLoadout(raw: unknown): SkillLoadout {
   const out = emptySkillLoadout()
@@ -183,21 +220,15 @@ export function normalizeSkillLoadout(raw: unknown): SkillLoadout {
   else if (isKnownEngine(record.engine)) out.engine = record.engine
 
   out.model = cleanModel(record.model)
-
   out.keyId = cleanToolId(record.keyId)
-  out.mcpServerIds = cleanMcpIds(record.mcpServerIds)
 
-  const seen = new Set<string>()
-  if (Array.isArray(record.skills)) {
-    for (let i = 0; i < MAX_EQUIPPED_SKILLS; i += 1) {
-      const parts = parseSkillId(record.skills[i])
-      if (!parts) continue
-      const id = makeSkillId(parts.source, parts.dir)
-      if (seen.has(id)) continue
-      seen.add(id)
-      out.skills[i] = id
-    }
-  }
+  // v3 first. A v2 file has `skills` instead, with null holes for empty slots.
+  out.equippedSkills = Array.isArray(record.equippedSkills)
+    ? cleanSkillIds(record.equippedSkills)
+    : cleanSkillIds(record.skills)
+  out.equippedWorkflows = cleanIdList(record.equippedWorkflows)
+  out.equippedExperts = cleanIdList(record.equippedExperts)
+  out.mcpServerIds = cleanIdList(record.mcpServerIds)
 
   const updatedAt = record.updatedAt
   out.updatedAt = typeof updatedAt === 'number' && Number.isFinite(updatedAt) && updatedAt >= 0

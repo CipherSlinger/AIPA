@@ -148,6 +148,18 @@ export interface ComposeTurnInput {
    * renderer/main parity proof byte-identical for that case.
    */
   skillInstructions?: string
+  /**
+   * The equipped workflow blocks, already wrapped by the caller (`Workflow:
+   * <name>` + ordered steps). Empty for the renderer path and a loadout with
+   * no workflows.
+   */
+  workflowInstructions?: string
+  /**
+   * The equipped expert blocks, already wrapped by the caller (`Expert: <name>`
+   * + system prompt). Empty for the renderer path and a loadout with no
+   * experts.
+   */
+  expertInstructions?: string
   /** Injected for deterministic harness output. */
   now?: Date
   /**
@@ -300,6 +312,8 @@ export interface ComposeSystemPromptInput {
   /** Bounded `<standing_intents>` reminders, placed after memory. */
   standingIntents?: string
   skillInstructions?: string
+  workflowInstructions?: string
+  expertInstructions?: string
   departmentHandbook?: string
   cwd: string
   appendSystemPrompt?: string | null
@@ -309,12 +323,16 @@ export interface ComposeSystemPromptInput {
 /**
  * The system-prompt parts prepended to the user message. Order matters:
  * presence, persona/custom prompt, output style, memory, standing-intent
- * reminders, equipped skills, department handbook, appended prompt.
- * Byte-identical to the renderer's `composeSystemPromptParts` when both are
- * given the same inputs (the renderer has no equipped-skills input).
+ * reminders, equipped skills, equipped workflows, equipped experts, department
+ * handbook, appended prompt. Byte-identical to the renderer's
+ * `composeSystemPromptParts` when both are given the same inputs (the renderer
+ * has no equipped-capability inputs).
  */
 export function composeSystemPromptParts(input: ComposeSystemPromptInput): string[] {
-  const { prefs, persona, memoryContext, standingIntents, skillInstructions, departmentHandbook, cwd, appendSystemPrompt } = input
+  const {
+    prefs, persona, memoryContext, standingIntents, skillInstructions,
+    workflowInstructions, expertInstructions, departmentHandbook, cwd, appendSystemPrompt,
+  } = input
   const parts: string[] = []
 
   if (prefs.systemPresence !== false) {
@@ -367,6 +385,17 @@ export function composeSystemPromptParts(input: ComposeSystemPromptInput): strin
   // turn assembly supplies them (see turn-context.ts).
   if (skillInstructions?.trim()) {
     parts.push(skillInstructions.trim())
+  }
+
+  // Workflows and experts are the same kind of capability: they describe how
+  // the turn should act, so they follow the skills and precede any handbook.
+  // Every engine receives this identical prefix; none of them is special-cased.
+  if (workflowInstructions?.trim()) {
+    parts.push(workflowInstructions.trim())
+  }
+
+  if (expertInstructions?.trim()) {
+    parts.push(expertInstructions.trim())
   }
 
   if (departmentHandbook?.trim()) {
@@ -533,6 +562,8 @@ export function composeTurnAssembly(input: ComposeTurnInput): TurnAssembly {
     memoryContext: memory.text,
     standingIntents: standingIntentsText,
     skillInstructions: input.skillInstructions,
+    workflowInstructions: input.workflowInstructions,
+    expertInstructions: input.expertInstructions,
     cwd: earlyCwd,
     appendSystemPrompt: overrides.tempSystemPrompt || text(input.prefs.appendSystemPrompt),
     now: input.now,

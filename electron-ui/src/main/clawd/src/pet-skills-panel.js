@@ -2,11 +2,13 @@
  * pet-skills-panel.js — the Skills equipment screen.
  *
  * The tab used to be a read-only catalogue. It is a paper-doll now: engine,
- * key and model slots across the top of a character plate, four skill slots
- * beside it and two MCP toolset slots beneath, with a classic game backpack
- * under the plate. The backpack is a grid of square cells switched by five
- * tabs (Engine / Model / Skill / Key / MCP); each tab holds every card of its
- * category this build can actually equip, and its label carries the match
+ * key and model slots across the top of a character plate, one skill list
+ * beside it and one MCP list on the other side, with a classic game backpack
+ * under the plate. Skills, workflows and experts are all equippable skills
+ * now, so the skill list carries all three kinds (each row has a type badge).
+ * The backpack is a grid of square cells switched by seven tabs (Engine /
+ * Model / Skill / Workflow / Expert / Key / MCP); each tab holds every card of
+ * its category this build can actually equip, and its label carries the match
  * count. The search field filters within the active tab: the other tabs keep
  * their counts, and when the active tab has no matches the empty state names
  * the tabs that do, so a search never looks like it found nothing.
@@ -39,19 +41,25 @@
  * the chat shows if it rejects the id. A model is never silently dropped or
  * rewritten on the way to the engine.
  *
- * Two more slots join the six around the plate:
+ * Three more slots join the list around the plate:
  *
  *   - Key. One API-key pool entry. The card carries only the pool id, label,
  *     endpoint host, enabled/exhausted state and the masked `••••abcd` preview;
  *     the key value never crosses the bridge. Equipping writes `activeApiKeyId`
  *     through the same preference the Settings pool reads. A disabled or
  *     exhausted entry is locked with its reason.
- *   - MCP (toolset, two slots). One configured MCP server per slot. Equipping
- *     enables the server for the active engine and unequipping disables it; the
- *     card carries the transport and the env/header *key names*, never values.
- *     Codex and Claude read MCP configuration; the Gemini/Qwen/DeepSeek
- *     adapters do not, so the slot shows a plain hint under those engines
- *     instead of pretending the equipment has an effect.
+ *   - Skill list. One plate slot that renders every equipped skill, workflow
+ *     and expert as a row (type badge, name, source). Each row has a × to
+ *     unequip it; the list scrolls while the plate keeps its height. A card of
+ *     any of the three kinds can be dragged onto the slot, or equipped from
+ *     the backpack.
+ *   - MCP list. One plate slot that renders every equipped configured server
+ *     the same way. Equipping enables the server for the active engine and
+ *     unequipping disables it; the card carries the transport and the
+ *     env/header *key names*, never values. Codex and Claude read MCP
+ *     configuration; the Gemini/Qwen/DeepSeek adapters do not, so the slot
+ *     shows a plain hint under those engines instead of pretending the
+ *     equipment has an effect.
  *
  * The backpack cells are square: the card art centred, one truncated name line
  * and a tiny state tag, with the configured-action gear in the corner. The
@@ -73,11 +81,14 @@
 (function () {
   "use strict";
 
-  var SLOT_COUNT = 4;
-  // The MCP "toolset" slot holds up to two configured servers. The key slot is
-  // singular: one active key is what a turn can run with.
-  var MCP_SLOT_COUNT = 2;
-  var TOTAL_SLOTS = 1 + 1 + SLOT_COUNT + 1 + MCP_SLOT_COUNT;
+  // Skills, workflows and experts share one equipped list; MCP servers share
+  // another. The engine, model and key slots stay single. The count in the
+  // header counts occupied *slots*, not items, so a long list still reads
+  // "4/5" rather than overflowing its denominator.
+  var TOTAL_SLOTS = 1 + 1 + 1 + 1 + 1;
+  // Safety ceiling per equipped list, mirroring main. Capacity is otherwise
+  // unlimited; this only stops a malformed payload growing without bound.
+  var MAX_EQUIPPED_ITEMS = 200;
   var ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
   // Engines whose turn adapter reads MCP configuration. The others (Gemini,
   // Qwen, DeepSeek) do not, so the MCP slot says so instead of pretending the
@@ -154,13 +165,9 @@
           </div>
           <button class="slot slot-engine" id="slotEngine" type="button" data-slot="engine" data-focus-key="slot:engine" data-accept="engine"></button>
           <button class="slot slot-model" id="slotModel" type="button" data-slot="model" data-focus-key="slot:model" data-accept="model"></button>
-          <button class="slot slot-skill" id="slotSkill0" type="button" data-slot="skill" data-index="0" data-focus-key="slot:skill:0" data-accept="skill"></button>
-          <button class="slot slot-skill" id="slotSkill1" type="button" data-slot="skill" data-index="1" data-focus-key="slot:skill:1" data-accept="skill"></button>
-          <button class="slot slot-skill" id="slotSkill2" type="button" data-slot="skill" data-index="2" data-focus-key="slot:skill:2" data-accept="skill"></button>
-          <button class="slot slot-skill" id="slotSkill3" type="button" data-slot="skill" data-index="3" data-focus-key="slot:skill:3" data-accept="skill"></button>
+          <div class="slot slot-skill slot-list" id="slotSkill" data-slot="skill" data-focus-key="slot:skill" data-accept="skill" tabindex="0" role="group"></div>
           <button class="slot slot-key" id="slotKey" type="button" data-slot="key" data-focus-key="slot:key" data-accept="key"></button>
-          <button class="slot slot-mcp" id="slotMcp0" type="button" data-slot="mcp" data-index="0" data-focus-key="slot:mcp:0" data-accept="mcp"></button>
-          <button class="slot slot-mcp" id="slotMcp1" type="button" data-slot="mcp" data-index="1" data-focus-key="slot:mcp:1" data-accept="mcp"></button>
+          <div class="slot slot-mcp slot-list" id="slotMcp" data-slot="mcp" data-focus-key="slot:mcp" data-accept="mcp" tabindex="0" role="group"></div>
         </div>
       </section>
       <section class="inventory" id="inventory">
@@ -172,6 +179,8 @@
           <button class="seg inv-tab is-active" type="button" role="tab" id="invTab-engine" data-kind="engine" aria-selected="true" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-model" data-kind="model" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-skill" data-kind="skill" aria-selected="false" aria-controls="invPanel"></button>
+          <button class="seg inv-tab" type="button" role="tab" id="invTab-workflow" data-kind="workflow" aria-selected="false" aria-controls="invPanel"></button>
+          <button class="seg inv-tab" type="button" role="tab" id="invTab-expert" data-kind="expert" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-key" data-kind="key" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-mcp" data-kind="mcp" aria-selected="false" aria-controls="invPanel"></button>
         </div>
@@ -194,6 +203,8 @@
       engines: "ENGINES",
       models: "MODELS",
       skills: "SKILLS",
+      workflows: "WORKFLOWS",
+      experts: "EXPERTS",
       searchPlaceholder: "Search inventory",
       searchLabel: "Search inventory",
       clearSearch: "Clear search",
@@ -204,6 +215,8 @@
       engine: "ENGINE",
       model: "MODEL",
       skill: "SKILL",
+      workflow: "WORKFLOW",
+      expert: "EXPERT",
       slotEmpty: "EMPTY",
       engineCodex: "Codex",
       engineCodexDesc: "Primary engine. Runs each turn through the Codex app-server.",
@@ -298,10 +311,16 @@
       slotChange: "CHANGE",
       slotAcceptsEngine: "An engine card from the inventory. The equipped engine runs the next turn.",
       slotAcceptsModel: "A model card from the inventory. That model runs the next turn.",
-      slotAcceptsSkill: "A skill card from the inventory.",
+      slotAcceptsSkill: "A skill, workflow or expert card from the inventory. All three share this list.",
       slotAcceptsKey: "An API-key card from the inventory. One key is active at a time.",
-      slotAcceptsMcp: "An MCP server card from the inventory. The toolset holds up to two.",
-      slotSwapHint: "Drag a matching card from the inventory, double-click a card to equip it, or focus a card and press Enter.",
+      slotAcceptsMcp: "An MCP server card from the inventory. The list holds every server you equip.",
+      slotSwapHint: "Drag a matching card here, double-click a card to equip it, or press × on a row to remove it.",
+      skillSlotHint: "Drop a skill, workflow or expert here.",
+      mcpSlotHint: "Drop an MCP server here.",
+      stepsOne: "{n} step",
+      stepsMany: "{n} steps",
+      presetSource: "PRESET",
+      customSource: "CUSTOM",
       equipped: "Equipped",
       notEquipped: "Not equipped",
       personal: "PERSONAL",
@@ -309,8 +328,8 @@
       unequipHint: "Double-click or press Delete to unequip.",
       emptySlotTitle: "Empty slot",
       wrongCategory: "That card does not fit this slot.",
-      allSlotsFull: "All four skill slots are full — drop a skill onto a slot to replace the one there.",
-      capacity: "Equipped {skills}/{maxSkills} skills · {mcp}/{maxMcp} toolsets",
+      allSlotsFull: "The skill list is full — remove a row before equipping another.",
+      capacity: "Equipped — Skills {skills} · Workflows {workflows} · Experts {experts} · Servers {mcp}",
       legacyHint: "Claude Code is a legacy engine; this build cannot equip it.",
       engineFixed: "Codex is the fixed engine in this build.",
       alreadyEquipped: "Already equipped.",
@@ -327,7 +346,11 @@
       saveFailed: "Could not save the loadout.",
       noModels: "No models available.",
       noSkills: "No skills installed yet.",
+      noWorkflows: "No workflows yet.",
+      noExperts: "No experts yet.",
       noMatches: "No matching cards.",
+      workflowSteps: "STEPS",
+      expertPrompt: "PROMPT",
       // Shown on an empty tab while a search matches another tab.
       matchesInTabs: "Matches in: {tabs}",
       countLabel: "slots filled",
@@ -377,7 +400,6 @@
       mcpEngineCodex: "Codex",
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "the active engine",
-      mcpFull: "The toolset already holds two servers — drop a server onto a slot to replace it.",
       noMcp: "No MCP servers configured.",
       engineReadsMcp: "reads MCP",
       engineIgnoresMcp: "does not read MCP",
@@ -389,6 +411,8 @@
       engines: "引擎",
       models: "模型",
       skills: "技能",
+      workflows: "工作流",
+      experts: "专家",
       searchPlaceholder: "搜索背包",
       searchLabel: "搜索背包",
       clearSearch: "清除搜索",
@@ -399,6 +423,8 @@
       engine: "引擎",
       model: "模型",
       skill: "技能",
+      workflow: "工作流",
+      expert: "专家",
       slotEmpty: "空",
       engineCodex: "Codex",
       engineCodexDesc: "主引擎，每一轮通过 Codex app-server 运行。",
@@ -492,10 +518,16 @@
       slotChange: "更换方式",
       slotAcceptsEngine: "背包中的引擎卡片。装备的引擎运行下一轮。",
       slotAcceptsModel: "背包中的模型卡片。该模型运行下一轮。",
-      slotAcceptsSkill: "背包中的技能卡片。",
+      slotAcceptsSkill: "背包中的技能、工作流或专家卡片。三者共用这个列表。",
       slotAcceptsKey: "背包中的 API 密钥卡片。同一时间只有一个密钥生效。",
-      slotAcceptsMcp: "背包中的 MCP 服务器卡片。工具组最多两个。",
-      slotSwapHint: "从背包把对应卡片拖过来，双击卡片装备，或聚焦卡片后按 Enter。",
+      slotAcceptsMcp: "背包中的 MCP 服务器卡片。列表会保留你装备的每个服务器。",
+      slotSwapHint: "把对应卡片拖到这里，双击卡片装备，或按行上的 × 移除。",
+      skillSlotHint: "把技能、工作流或专家拖到这里。",
+      mcpSlotHint: "把 MCP 服务器拖到这里。",
+      stepsOne: "{n} 步",
+      stepsMany: "{n} 步",
+      presetSource: "预设",
+      customSource: "自定义",
       equipped: "已装备",
       notEquipped: "未装备",
       personal: "个人",
@@ -503,8 +535,8 @@
       unequipHint: "双击或按 Delete 卸下。",
       emptySlotTitle: "空槽位",
       wrongCategory: "这张卡片不能放进这个槽位。",
-      allSlotsFull: "四个技能槽位都已装满——把技能拖到某个槽位上即可替换。",
-      capacity: "已装备 {skills}/{maxSkills} 个技能 · {mcp}/{maxMcp} 个工具组",
+      allSlotsFull: "技能列表已满——先移除一行再装备。",
+      capacity: "已装备 {skills} 个技能 · {workflows} 个工作流 · {experts} 位专家 · {mcp} 个服务器",
       legacyHint: "Claude Code 是旧版引擎，此版本无法装备。",
       engineFixed: "此版本固定使用 Codex 引擎。",
       alreadyEquipped: "已经装备。",
@@ -521,7 +553,11 @@
       saveFailed: "无法保存装备。",
       noModels: "没有可用模型。",
       noSkills: "还没有安装技能。",
+      noWorkflows: "还没有工作流。",
+      noExperts: "还没有专家。",
       noMatches: "没有匹配的卡片。",
+      workflowSteps: "步骤",
+      expertPrompt: "提示词",
       matchesInTabs: "其他分类匹配：{tabs}",
       countLabel: "个槽位已装备",
       // Key pool
@@ -570,7 +606,6 @@
       mcpEngineCodex: "Codex",
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "当前引擎",
-      mcpFull: "工具组已装有两个服务器——把服务器拖到槽位上即可替换。",
       noMcp: "还没有配置 MCP 服务器。",
       engineReadsMcp: "读取 MCP",
       engineIgnoresMcp: "不读取 MCP",
@@ -582,6 +617,8 @@
       engines: "엔진",
       models: "모델",
       skills: "스킬",
+      workflows: "워크플로",
+      experts: "전문가",
       searchPlaceholder: "인벤토리 검색",
       searchLabel: "인벤토리 검색",
       clearSearch: "검색 지우기",
@@ -592,6 +629,8 @@
       engine: "엔진",
       model: "모델",
       skill: "스킬",
+      workflow: "워크플로",
+      expert: "전문가",
       slotEmpty: "비어 있음",
       engineCodex: "Codex",
       engineCodexDesc: "기본 엔진입니다. 각 턴을 Codex app-server로 실행합니다.",
@@ -685,10 +724,16 @@
       slotChange: "바꾸는 방법",
       slotAcceptsEngine: "인벤토리의 엔진 카드입니다. 장착된 엔진이 다음 턴을 실행합니다.",
       slotAcceptsModel: "인벤토리의 모델 카드입니다. 그 모델이 다음 턴을 실행합니다.",
-      slotAcceptsSkill: "인벤토리의 스킬 카드입니다.",
+      slotAcceptsSkill: "인벤토리의 스킬·워크플로·전문가 카드입니다. 세 가지가 이 목록을 함께 씁니다.",
       slotAcceptsKey: "인벤토리의 API 키 카드입니다. 한 번에 키 하나만 사용합니다.",
-      slotAcceptsMcp: "인벤토리의 MCP 서버 카드입니다. 도구 세트에는 최대 두 개.",
-      slotSwapHint: "인벤토리에서 맞는 카드를 끌어오거나, 카드를 더블클릭하거나, 카드에 포커스한 뒤 Enter를 누르세요.",
+      slotAcceptsMcp: "인벤토리의 MCP 서버 카드입니다. 장착한 모든 서버가 목록에 남습니다.",
+      slotSwapHint: "맞는 카드를 여기로 끌거나, 카드를 더블클릭하거나, 행의 ×로 제거하세요.",
+      skillSlotHint: "스킬, 워크플로 또는 전문가를 여기로 끌어오세요.",
+      mcpSlotHint: "MCP 서버를 여기로 끌어오세요.",
+      stepsOne: "{n}단계",
+      stepsMany: "{n}단계",
+      presetSource: "프리셋",
+      customSource: "사용자 지정",
       equipped: "장착됨",
       notEquipped: "장착 안 됨",
       personal: "개인",
@@ -696,8 +741,8 @@
       unequipHint: "더블클릭하거나 Delete로 해제하세요.",
       emptySlotTitle: "빈 슬롯",
       wrongCategory: "이 카드는 이 슬롯에 맞지 않습니다.",
-      allSlotsFull: "네 개의 스킬 슬롯이 모두 찼습니다. 슬롯에 스킬을 놓으면 교체됩니다.",
-      capacity: "장착한 스킬 {skills}/{maxSkills} · 도구 세트 {mcp}/{maxMcp}",
+      allSlotsFull: "스킬 목록이 가득 찼습니다. 행을 하나 제거한 뒤 장착하세요.",
+      capacity: "장착한 스킬 {skills} · 워크플로 {workflows} · 전문가 {experts} · 서버 {mcp}",
       legacyHint: "Claude Code는 레거시 엔진이라 이 빌드에서는 장착할 수 없습니다.",
       engineFixed: "이 빌드는 Codex 엔진을 고정으로 사용합니다.",
       alreadyEquipped: "이미 장착되어 있습니다.",
@@ -714,7 +759,11 @@
       saveFailed: "장비를 저장하지 못했습니다.",
       noModels: "사용 가능한 모델이 없습니다.",
       noSkills: "아직 설치된 스킬이 없습니다.",
+      noWorkflows: "아직 워크플로가 없습니다.",
+      noExperts: "아직 전문가가 없습니다.",
       noMatches: "일치하는 카드가 없습니다.",
+      workflowSteps: "단계",
+      expertPrompt: "프롬프트",
       matchesInTabs: "다른 탭에서 일치: {tabs}",
       countLabel: "슬롯 장착됨",
       // Key pool
@@ -763,7 +812,6 @@
       mcpEngineCodex: "Codex",
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "현재 엔진",
-      mcpFull: "도구 세트에 이미 서버 두 개가 있습니다. 슬롯에 서버를 놓으면 교체됩니다.",
       noMcp: "구성된 MCP 서버가 없습니다.",
       engineReadsMcp: "MCP 사용",
       engineIgnoresMcp: "MCP 미사용",
@@ -819,6 +867,15 @@
 
   function fold(value) {
     return String(value == null ? "" : value).toLowerCase();
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function hashId(value) {
@@ -906,14 +963,58 @@
     };
   }
 
+  function normalizeWorkflowEntry(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var id = typeof raw.id === "string" ? raw.id.trim().slice(0, 200) : "";
+    if (!id) return null;
+    var stepCount = typeof raw.stepCount === "number" && isFinite(raw.stepCount) && raw.stepCount > 0
+      ? Math.floor(raw.stepCount) : 0;
+    return {
+      id: id,
+      name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 120) : id,
+      icon: typeof raw.icon === "string" ? raw.icon.slice(0, 16) : "",
+      description: typeof raw.description === "string" ? raw.description.trim().slice(0, 400) : "",
+      stepCount: stepCount,
+      presetKey: typeof raw.presetKey === "string" ? raw.presetKey : "",
+    };
+  }
+
+  function normalizeExpertEntry(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    var id = typeof raw.id === "string" ? raw.id.trim().slice(0, 200) : "";
+    if (!id) return null;
+    return {
+      id: id,
+      name: typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 120) : id,
+      emoji: typeof raw.emoji === "string" ? raw.emoji.slice(0, 16) : "",
+      description: typeof raw.description === "string" ? raw.description.trim().slice(0, 400) : "",
+      presetKey: typeof raw.presetKey === "string" ? raw.presetKey : "",
+    };
+  }
+
   function emptyLoadout() {
     return {
       engine: "codex",
       model: null,
-      skills: [null, null, null, null],
+      equippedSkills: [],
+      equippedWorkflows: [],
+      equippedExperts: [],
       keyId: null,
       mcpServerIds: [],
     };
+  }
+
+  function idList(value) {
+    var out = [];
+    if (!Array.isArray(value)) return out;
+    var seen = Object.create(null);
+    for (var i = 0; i < value.length && out.length < MAX_EQUIPPED_ITEMS; i += 1) {
+      var id = value[i];
+      if (typeof id !== "string" || !id || seen[id]) continue;
+      seen[id] = true;
+      out.push(id);
+    }
+    return out;
   }
 
   function normalizeLoadout(raw) {
@@ -924,45 +1025,31 @@
       out.engine = raw.engine;
     }
     if (typeof raw.model === "string" && raw.model) out.model = raw.model;
-    var seen = Object.create(null);
-    if (Array.isArray(raw.skills)) {
-      for (var i = 0; i < SLOT_COUNT; i += 1) {
-        var id = raw.skills[i];
-        if (typeof id === "string" && id && !seen[id]) {
-          out.skills[i] = id;
-          seen[id] = true;
-        }
-      }
-    }
+    // The load answer uses the wire names (`skills`, `workflows`, `experts`);
+    // the durable v3 file uses `equipped*`. A v2 file (or an older main
+    // process) sends `skills` with null holes: drop the holes and keep the
+    // ids in the same equip order.
+    out.equippedSkills = Array.isArray(raw.equippedSkills)
+      ? idList(raw.equippedSkills)
+      : idList(raw.skills);
+    out.equippedWorkflows = Array.isArray(raw.equippedWorkflows)
+      ? idList(raw.equippedWorkflows)
+      : idList(raw.workflows);
+    out.equippedExperts = Array.isArray(raw.equippedExperts)
+      ? idList(raw.equippedExperts)
+      : idList(raw.experts);
     if (typeof raw.keyId === "string" && raw.keyId) out.keyId = raw.keyId;
-    var mcpSeen = Object.create(null);
-    if (Array.isArray(raw.mcpServerIds)) {
-      for (var m = 0; m < raw.mcpServerIds.length && out.mcpServerIds.length < MCP_SLOT_COUNT; m += 1) {
-        var name = raw.mcpServerIds[m];
-        if (typeof name === "string" && name && !mcpSeen[name]) {
-          out.mcpServerIds.push(name);
-          mcpSeen[name] = true;
-        }
-      }
-    }
+    out.mcpServerIds = idList(raw.mcpServerIds);
     return out;
   }
 
   function sameLoadout(a, b) {
     return a.engine === b.engine && a.model === b.model &&
-      a.skills.join("\u0000") === b.skills.join("\u0000") &&
+      a.equippedSkills.join("\u0000") === b.equippedSkills.join("\u0000") &&
+      a.equippedWorkflows.join("\u0000") === b.equippedWorkflows.join("\u0000") &&
+      a.equippedExperts.join("\u0000") === b.equippedExperts.join("\u0000") &&
       a.keyId === b.keyId &&
       a.mcpServerIds.join("\u0000") === b.mcpServerIds.join("\u0000");
-  }
-
-  function clampSlot(index) {
-    var value = Number(index);
-    return isFinite(value) && value >= 0 && value < SLOT_COUNT ? Math.floor(value) : -1;
-  }
-
-  function clampMcp(index) {
-    var value = Number(index);
-    return isFinite(value) && value >= 0 && value < MCP_SLOT_COUNT ? Math.floor(value) : -1;
   }
 
   var KEY_MARK =
@@ -975,8 +1062,22 @@
     if (kind === "model") return MODEL_MARK;
     if (kind === "key") return KEY_MARK;
     if (kind === "mcp") return MCP_MARK;
+    if (kind === "workflow") {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.4" y="3.6" width="6" height="5" rx="1"/><rect x="14.6" y="9.5" width="6" height="5" rx="1"/><rect x="3.4" y="15.4" width="6" height="5" rx="1"/><path d="M9.4 6.1h2.6a2 2 0 0 1 2 2v3.4M9.4 17.9h2.6a2 2 0 0 0 2-2v-3.4"/></svg>';
+    }
+    if (kind === "expert") {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="8.2" r="3.4"/><path d="M4.4 19.6a6.1 6.1 0 0 1 12.2 0"/><path d="M18.2 3.8l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>';
+    }
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
       SKILL_RUNES[hashId(id) % SKILL_RUNES.length] + "</svg>";
+  }
+
+  /** A workflow/expert emoji, when present, replaces the generic rune. */
+  function markHtmlForCard(card) {
+    if (card && (card.kind === "workflow" || card.kind === "expert") && card.emoji) {
+      return '<span class="cell-emoji">' + escapeHtml(card.emoji) + "</span>";
+    }
+    return markFor(card ? card.kind : "", card ? card.id : "");
   }
 
   function categoryGlyph(kind) {
@@ -1027,18 +1128,16 @@
     var slotEls = [
       sh.getElementById("slotEngine"),
       sh.getElementById("slotModel"),
-      sh.getElementById("slotSkill0"),
-      sh.getElementById("slotSkill1"),
-      sh.getElementById("slotSkill2"),
-      sh.getElementById("slotSkill3"),
+      sh.getElementById("slotSkill"),
       sh.getElementById("slotKey"),
-      sh.getElementById("slotMcp0"),
-      sh.getElementById("slotMcp1"),
+      sh.getElementById("slotMcp"),
     ];
 
     var state = {
       rows: [],
       models: [],
+      workflows: [],
+      experts: [],
       keys: [],
       keyActiveId: "",
       mcpServers: [],
@@ -1399,6 +1498,60 @@
       });
     }
 
+    function stepsText(count) {
+      var n = typeof count === "number" && isFinite(count) && count > 0 ? Math.floor(count) : 0;
+      return fmt(n === 1 ? t().stepsOne : t().stepsMany, { n: n });
+    }
+
+    function presetSourceText(card) {
+      return card && card.presetKey ? t().presetSource : t().customSource;
+    }
+
+    /** One source line for a list row: where the equipped item came from. */
+    function sourceOfCard(card) {
+      if (!card) return "";
+      if (card.kind === "skill") {
+        return card.row && card.row.source === "project" ? t().project : t().personal;
+      }
+      if (card.kind === "workflow") return presetSourceText(card) + " · " + stepsText(card.stepCount);
+      if (card.kind === "expert") return presetSourceText(card);
+      if (card.kind === "mcp") return card.type || t().mcp;
+      return "";
+    }
+
+    function workflowCards() {
+      return state.workflows.map(function (workflow) {
+        return {
+          kind: "workflow",
+          id: workflow.id,
+          name: workflow.name,
+          emoji: workflow.icon || "▤",
+          description: workflow.description || stepsText(workflow.stepCount),
+          stepCount: workflow.stepCount,
+          presetKey: workflow.presetKey,
+          selectable: true,
+          locked: false,
+          rarity: rarityOf("workflow:" + workflow.id),
+        };
+      });
+    }
+
+    function expertCards() {
+      return state.experts.map(function (expert) {
+        return {
+          kind: "expert",
+          id: expert.id,
+          name: expert.name,
+          emoji: expert.emoji || "✦",
+          description: expert.description || t().noDescription,
+          presetKey: expert.presetKey,
+          selectable: true,
+          locked: false,
+          rarity: rarityOf("expert:" + expert.id),
+        };
+      });
+    }
+
     // The equipped model's family, when it differs from the engine that will
     // run it. Drives the one-line, non-blocking hint in the engine and model
     // tooltips; it never blocks a turn.
@@ -1420,7 +1573,9 @@
     }
 
     function allCards() {
-      return engineCards().concat(modelCards(), skillCards(), keyCards(), mcpCards());
+      return engineCards().concat(
+        modelCards(), skillCards(), workflowCards(), expertCards(), keyCards(), mcpCards(),
+      );
     }
 
     function cardByKey(kind, id) {
@@ -1436,26 +1591,61 @@
       if (kind === "model") return state.loadout.model === id ? "model" : "";
       if (kind === "key") return state.loadout.keyId === id ? "key" : "";
       if (kind === "mcp") {
-        var mcpIndex = state.loadout.mcpServerIds.indexOf(id);
-        return mcpIndex >= 0 ? "mcp:" + mcpIndex : "";
+        return state.loadout.mcpServerIds.indexOf(id) >= 0 ? "mcp" : "";
       }
-      var index = state.loadout.skills.indexOf(id);
-      return index >= 0 ? "skill:" + index : "";
+      if (kind === "workflow") {
+        return state.loadout.equippedWorkflows.indexOf(id) >= 0 ? "skill" : "";
+      }
+      if (kind === "expert") {
+        return state.loadout.equippedExperts.indexOf(id) >= 0 ? "skill" : "";
+      }
+      return state.loadout.equippedSkills.indexOf(id) >= 0 ? "skill" : "";
     }
 
     function isEquipped(card) {
       return equippedSlotFor(card.kind, card.id) !== "";
     }
 
+    /** Occupied plate slots, not equipped items: the header stays "n/5". */
     function equippedCount() {
       var count = state.loadout.engine ? 1 : 0;
       if (state.loadout.model) count += 1;
-      for (var i = 0; i < SLOT_COUNT; i += 1) {
-        if (state.loadout.skills[i]) count += 1;
-      }
+      if (skillSlotEntries().length) count += 1;
       if (state.loadout.keyId) count += 1;
-      count += state.loadout.mcpServerIds.length;
+      if (state.loadout.mcpServerIds.length) count += 1;
       return count;
+    }
+
+    /**
+     * The equipped skill-list rows, in equip order: skills first, then
+     * workflows, then experts. A stale id still paints a row so the user can
+     * remove it, even when the catalogue no longer has a card for it.
+     */
+    function skillSlotEntries() {
+      var out = [];
+      var groups = [
+        ["skill", state.loadout.equippedSkills],
+        ["workflow", state.loadout.equippedWorkflows],
+        ["expert", state.loadout.equippedExperts],
+      ];
+      for (var g = 0; g < groups.length; g += 1) {
+        var kind = groups[g][0];
+        var ids = groups[g][1];
+        for (var i = 0; i < ids.length; i += 1) {
+          var card = cardByKey(kind, ids[i]);
+          out.push(card || { kind: kind, id: ids[i], name: ids[i], stale: true });
+        }
+      }
+      return out;
+    }
+
+    /** The index of a card in its equipped list, or -1. */
+    function equippedIndex(kind, id) {
+      if (kind === "skill") return state.loadout.equippedSkills.indexOf(id);
+      if (kind === "workflow") return state.loadout.equippedWorkflows.indexOf(id);
+      if (kind === "expert") return state.loadout.equippedExperts.indexOf(id);
+      if (kind === "mcp") return state.loadout.mcpServerIds.indexOf(id);
+      return -1;
     }
 
     function matchedSkills() {
@@ -1476,6 +1666,26 @@
       if (!query) return modelCards();
       return modelCards().filter(function (card) {
         return fold(card.name).indexOf(query) !== -1 || fold(card.id).indexOf(query) !== -1;
+      });
+    }
+
+    function matchedWorkflows() {
+      var query = fold(state.query);
+      if (!query) return workflowCards();
+      return workflowCards().filter(function (card) {
+        return fold(card.name).indexOf(query) !== -1 ||
+          fold(card.description).indexOf(query) !== -1 ||
+          fold(card.id).indexOf(query) !== -1;
+      });
+    }
+
+    function matchedExperts() {
+      var query = fold(state.query);
+      if (!query) return expertCards();
+      return expertCards().filter(function (card) {
+        return fold(card.name).indexOf(query) !== -1 ||
+          fold(card.description).indexOf(query) !== -1 ||
+          fold(card.id).indexOf(query) !== -1;
       });
     }
 
@@ -1638,38 +1848,145 @@
       return "skill";
     }
 
-    function slotIndex(el) {
-      var kind = slotKind(el);
-      if (kind === "skill") return clampSlot(el.dataset.index);
-      if (kind === "mcp") return clampMcp(el.dataset.index);
-      return -1;
-    }
-
     function slotId(el) {
       var kind = slotKind(el);
+      // The skill and MCP slots hold a list, not one id.
+      if (kind === "skill" || kind === "mcp") return null;
       if (kind === "engine") return state.loadout.engine;
       if (kind === "model") return state.loadout.model;
-      if (kind === "key") return state.loadout.keyId;
-      if (kind === "mcp") {
-        var mcpIndex = slotIndex(el);
-        return mcpIndex >= 0 ? (state.loadout.mcpServerIds[mcpIndex] || null) : null;
-      }
-      var index = slotIndex(el);
-      return index >= 0 ? state.loadout.skills[index] : null;
+      return state.loadout.keyId;
     }
 
     function slotLabel(el) {
       var kind = slotKind(el);
-      if (kind === "skill") return t().skill + " " + (slotIndex(el) + 1);
+      if (kind === "skill") return t().skill;
       if (kind === "key") return t().key;
-      if (kind === "mcp") return t().mcp + " " + (slotIndex(el) + 1);
+      if (kind === "mcp") return t().mcp;
       return kind === "engine" ? t().engine : t().model;
+    }
+
+    /** One equipped row: type badge, name, source, and a × to remove it. */
+    function makeEquippedRow(kind, card) {
+      var row = document.createElement("button");
+      row.type = "button";
+      row.className = "slot-row";
+      row.dataset.kind = kind;
+      row.dataset.id = card.id;
+      row.dataset.focusKey = "row:" + kind + ":" + card.id;
+      if (card.rarity) row.dataset.rarity = card.rarity;
+      row.setAttribute("aria-label",
+        card.name + ". " + (t()[kind] || kind) + ". " + t().unequipHint);
+
+      var badge = document.createElement("span");
+      badge.className = "slot-row-badge";
+      badge.dataset.kind = kind;
+      badge.textContent = t()[kind] || kind;
+      var body = document.createElement("span");
+      body.className = "slot-row-body";
+      var name = document.createElement("span");
+      name.className = "slot-row-name";
+      name.textContent = card.name;
+      var source = document.createElement("span");
+      source.className = "slot-row-source";
+      source.textContent = sourceOfCard(card);
+      body.appendChild(name);
+      body.appendChild(source);
+
+      var remove = document.createElement("span");
+      remove.className = "slot-row-remove";
+      remove.setAttribute("aria-hidden", "true");
+      remove.title = t().unequipHint;
+      remove.textContent = "×";
+      remove.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        var index = equippedIndex(kind, card.id);
+        if (index >= 0) unequip(kind, index);
+      });
+
+      row.appendChild(badge);
+      row.appendChild(body);
+      row.appendChild(remove);
+
+      row.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (card.stale) return;
+        showCardTooltip(card, row);
+      });
+      row.addEventListener("focus", function () {
+        if (!card.stale) showCardTooltip(card, row);
+        focusOpenedTooltip();
+      });
+      row.addEventListener("blur", function () { scheduleHideTooltip(); });
+      row.addEventListener("mouseenter", function () {
+        if (!card.stale) showCardTooltip(card, row);
+      });
+      row.addEventListener("mouseleave", function () { scheduleHideTooltip(); });
+      return row;
+    }
+
+    function paintListSlot(el, kind) {
+      var entries = kind === "skill"
+        ? skillSlotEntries()
+        : state.loadout.mcpServerIds.map(function (id) {
+          return cardByKey("mcp", id) || { kind: "mcp", id: id, name: id, stale: true };
+        });
+      var label = slotLabel(el);
+      el.textContent = "";
+      el.classList.remove("is-sealing", "is-drop-ok", "is-drop-bad", "is-locked");
+      el.dataset.occupied = entries.length ? "true" : "false";
+      el.dataset.locked = "false";
+      delete el.dataset.rarity;
+      el.setAttribute("aria-label", entries.length
+        ? label + ": " + entries.length + " · " + t().unequipHint
+        // An empty list still names itself: "SKILL · EMPTY".
+        : label + " · " + t().slotEmpty);
+
+      var head = document.createElement("div");
+      head.className = "slot-list-head";
+      var title = document.createElement("span");
+      title.className = "slot-list-title";
+      title.textContent = label;
+      var count = document.createElement("span");
+      count.className = "slot-list-count";
+      count.textContent = String(entries.length);
+      head.appendChild(title);
+      head.appendChild(count);
+      el.appendChild(head);
+
+      if (!entries.length) {
+        var empty = document.createElement("div");
+        empty.className = "slot-list-empty";
+        var glyph = document.createElement("span");
+        glyph.className = "slot-empty-glyph";
+        glyph.innerHTML = categoryGlyph(kind);
+        var hint = document.createElement("span");
+        hint.className = "slot-list-hint";
+        hint.textContent = kind === "skill" ? t().skillSlotHint : t().mcpSlotHint;
+        empty.appendChild(glyph);
+        empty.appendChild(hint);
+        el.appendChild(empty);
+      } else {
+        var rows = document.createElement("div");
+        rows.className = "slot-list-rows";
+        for (var i = 0; i < entries.length; i += 1) {
+          rows.appendChild(makeEquippedRow(entries[i].kind || kind, entries[i]));
+        }
+        el.appendChild(rows);
+      }
+
+      if (state.seal && state.seal.kind === kind) el.classList.add("is-sealing");
     }
 
     function paintSlots() {
       for (var i = 0; i < slotEls.length; i += 1) {
         var el = slotEls[i];
         var kind = slotKind(el);
+        if (kind === "skill" || kind === "mcp") {
+          paintListSlot(el, kind);
+          continue;
+        }
         var id = slotId(el);
         var card = id ? cardByKey(kind, id) : null;
         var label = slotLabel(el);
@@ -1701,23 +2018,18 @@
           var meta = document.createElement("span");
           meta.className = "slot-meta";
           if (card.kind === "key") meta.textContent = card.masked || t().keyEnabled;
-          else if (card.kind === "mcp") meta.textContent = (card.disabled ? t().mcpDisabled : t().mcpEnabled) + " · " + card.type;
           else {
             meta.textContent = card.locked
               ? fmt(t().requires, { missing: missingText(card) })
               : card.ghost
                 ? engineReasonText(card)
-                : card.kind === "skill" && card.row.source === "project"
-                  ? t().project : rarityText(card.rarity);
+                : rarityText(card.rarity);
           }
           body.appendChild(name);
           body.appendChild(meta);
           el.appendChild(mark);
           el.appendChild(body);
-          if (state.seal && state.seal.kind === kind &&
-              (kind !== "skill" || state.seal.index === slotIndex(el))) {
-            el.classList.add("is-sealing");
-          }
+          if (state.seal && state.seal.kind === kind) el.classList.add("is-sealing");
         } else {
           el.dataset.occupied = "false";
           el.dataset.locked = "false";
@@ -1804,7 +2116,7 @@
       buildCardTooltip(card);
       // A repaint replaces the card element, so re-anchor the tooltip to the
       // card that now carries the same kind and id.
-      var fresh = cardElementFor(card.kind, card.id);
+      var fresh = cardElementFor(card.kind, card.id) || rowElementFor(card.kind, card.id);
       if (!fresh) {
         hideTooltip();
         return;
@@ -1817,6 +2129,14 @@
       var cards = sh.querySelectorAll(".card");
       for (var i = 0; i < cards.length; i += 1) {
         if (cards[i].dataset.kind === kind && cards[i].dataset.id === id) return cards[i];
+      }
+      return null;
+    }
+
+    function rowElementFor(kind, id) {
+      var rows = sh.querySelectorAll(".slot-row");
+      for (var i = 0; i < rows.length; i += 1) {
+        if (rows[i].dataset.kind === kind && rows[i].dataset.id === id) return rows[i];
       }
       return null;
     }
@@ -1864,6 +2184,8 @@
       if (card.kind === "engine") buildEngineTooltip(card);
       else if (card.kind === "model") buildModelTooltip(card);
       else if (card.kind === "skill") buildSkillTooltip(card);
+      else if (card.kind === "workflow") buildWorkflowTooltip(card);
+      else if (card.kind === "expert") buildExpertTooltip(card);
       else if (card.kind === "key") buildKeyTooltip(card);
       else buildMcpTooltip(card);
     }
@@ -1917,6 +2239,31 @@
         });
         tipEl.appendChild(hint);
       }
+    }
+
+    function buildWorkflowTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(markHtmlForCard(card), card.name,
+        isEquipped(card) ? t().equipped : t().notEquipped,
+        isEquipped(card) ? "ok" : "warn");
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = card.description || t().noDescription;
+      tipEl.appendChild(desc);
+      note(t().workflowSteps, stepsText(card.stepCount));
+      note(t().source, presetSourceText(card));
+      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
+    }
+
+    function buildExpertTooltip(card) {
+      tipEl.textContent = "";
+      buildTipHead(markHtmlForCard(card), card.name,
+        isEquipped(card) ? t().equipped : t().notEquipped,
+        isEquipped(card) ? "ok" : "warn");
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = card.description || t().noDescription;
+      tipEl.appendChild(desc);
+      note(t().source, presetSourceText(card));
+      note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
     }
 
     function buildSkillTooltip(card) {
@@ -2016,12 +2363,38 @@
       return card.description || t().noDescription;
     }
 
+    function buildListSlotTooltip(kind, label) {
+      tipEl.textContent = "";
+      var entries = kind === "skill"
+        ? skillSlotEntries()
+        : state.loadout.mcpServerIds.map(function (id) {
+          return cardByKey("mcp", id) || { kind: "mcp", id: id, name: id };
+        });
+      buildTipHead(categoryGlyph(kind), label,
+        entries.length ? String(entries.length) : t().slotEmpty,
+        entries.length ? "ok" : "warn");
+      var desc = makeEl("div", "tip-desc");
+      desc.textContent = slotAcceptsText(kind);
+      tipEl.appendChild(desc);
+      note(t().equipped, entries.length
+        ? entries.map(function (card) { return card.name; }).join(", ")
+        : t().slotEmpty);
+      note(t().slotChange, t().slotSwapHint);
+      if (kind === "mcp") {
+        note(t().mcpReadBy, mcpEngineNote(), engineReadsSelectedMcp() ? "is-good" : "is-mismatch");
+      }
+    }
+
     function buildSlotTooltip(el) {
       tipEl.textContent = "";
       var kind = slotKind(el);
+      var label = slotLabel(el);
+      if (kind === "skill" || kind === "mcp") {
+        buildListSlotTooltip(kind, label);
+        return;
+      }
       var id = slotId(el);
       var card = id ? cardByKey(kind, id) : null;
-      var label = slotLabel(el);
       if (card) {
         buildTipHead(markFor(card.kind, card.id), label + " · " + card.name,
           card.locked || card.ghost ? t().locked : t().equipped,
@@ -2269,7 +2642,7 @@
 
       var mark = document.createElement("span");
       mark.className = "card-mark";
-      mark.innerHTML = markFor(card.kind, card.id);
+      mark.innerHTML = markHtmlForCard(card);
       var body = document.createElement("span");
       body.className = "card-body";
       var titleLine = document.createElement("span");
@@ -2473,13 +2846,15 @@
       return el;
     }
 
-    // The backpack's five lanes, in the order the tabs show them.
-    var INVENTORY_TABS = ["engine", "model", "skill", "key", "mcp"];
+    // The backpack's seven lanes, in the order the tabs show them.
+    var INVENTORY_TABS = ["engine", "model", "skill", "workflow", "expert", "key", "mcp"];
 
     function tabCards(kind) {
       if (kind === "engine") return matchedEngines();
       if (kind === "model") return matchedModels();
       if (kind === "skill") return matchedSkills();
+      if (kind === "workflow") return matchedWorkflows();
+      if (kind === "expert") return matchedExperts();
       if (kind === "key") return matchedKeys();
       return matchedMcp();
     }
@@ -2487,6 +2862,8 @@
     function tabEmptyText(kind) {
       if (kind === "model") return state.models.length ? t().noMatches : t().noModels;
       if (kind === "skill") return state.rows.length ? t().noMatches : t().noSkills;
+      if (kind === "workflow") return state.workflows.length ? t().noMatches : t().noWorkflows;
+      if (kind === "expert") return state.experts.length ? t().noMatches : t().noExperts;
       if (kind === "key") return state.keys.length ? t().noMatches : t().noKeys;
       if (kind === "mcp") return state.mcpServers.length ? t().noMatches : t().noMcp;
       return t().noMatches;
@@ -2554,18 +2931,14 @@
         }
       }
       paintInvTabs(counts);
-      // Capacity is a layout fact, not a decoration: with four skill slots and
-      // two toolset slots, a full backpack has to say how many of its cards are
-      // actually equipped and that the rest stay available.
-      var equippedSkills = 0;
-      for (var si2 = 0; si2 < state.loadout.skills.length; si2 += 1) {
-        if (state.loadout.skills[si2]) equippedSkills += 1;
-      }
+      // Capacity is a layout fact, not a decoration: the lists have no fixed
+      // slots now, so the line says how many of each kind are equipped and the
+      // rest stay in the backpack.
       invCapacityEl.textContent = fmt(t().capacity, {
-        skills: equippedSkills,
-        maxSkills: SLOT_COUNT,
+        skills: state.loadout.equippedSkills.length,
+        workflows: state.loadout.equippedWorkflows.length,
+        experts: state.loadout.equippedExperts.length,
         mcp: state.loadout.mcpServerIds.length,
-        maxMcp: MCP_SLOT_COUNT,
       });
       // A filtered tab can be empty while another tab holds the matches. Keep
       // the user's tab and say where the hits are instead of switching under
@@ -2587,7 +2960,9 @@
       var payload = {
         engine: state.loadout.engine,
         model: state.loadout.model,
-        skills: state.loadout.skills.slice(),
+        skills: state.loadout.equippedSkills.slice(),
+        workflows: state.loadout.equippedWorkflows.slice(),
+        experts: state.loadout.equippedExperts.slice(),
         keyId: state.loadout.keyId,
         mcpServerIds: state.loadout.mcpServerIds.slice(),
       };
@@ -2649,7 +3024,7 @@
       scheduleSealClear();
     }
 
-    function equip(kind, id, slotIndex) {
+    function equip(kind, id) {
       var card = cardByKey(kind, id);
       if (!card) return;
       if (card.ghost) {
@@ -2703,60 +3078,36 @@
         statusNote = " " + t().keyHint;
         changed = true;
       } else if (kind === "mcp") {
-        var existingMcp = state.loadout.mcpServerIds.indexOf(id);
-        if (existingMcp >= 0) {
+        if (state.loadout.mcpServerIds.indexOf(id) >= 0) {
           showStatus(t().alreadyEquipped, false);
           return;
         }
-        var mcpTarget = clampMcp(slotIndex);
-        if (mcpTarget < 0) {
-          if (state.loadout.mcpServerIds.length >= MCP_SLOT_COUNT) {
-            showStatus(t().mcpFull, true);
-            return;
-          }
-          mcpTarget = state.loadout.mcpServerIds.length;
+        if (state.loadout.mcpServerIds.length >= MAX_EQUIPPED_ITEMS) {
+          showStatus(t().allSlotsFull, true);
+          return;
         }
-        var displacedMcp = state.loadout.mcpServerIds.length > mcpTarget
-          ? state.loadout.mcpServerIds[mcpTarget] : null;
-        // Growing the list keeps every earlier slot; dropping into an occupied
-        // slot replaces that server, and the save disables the displaced one.
-        if (state.loadout.mcpServerIds.length > mcpTarget) {
-          state.loadout.mcpServerIds[mcpTarget] = id;
-        } else {
-          state.loadout.mcpServerIds.push(id);
-        }
-        if (displacedMcp && displacedMcp !== id) {
-          // `displacedMcp` is referenced for readability; the save diffs the
-          // lists and disables it. Nothing else to do here.
-          statusNote = "";
-        }
-        state.pendingFocus = "slot:mcp:" + mcpTarget;
-        sealSlot("mcp", mcpTarget);
+        state.loadout.mcpServerIds.push(id);
+        state.pendingFocus = "slot:mcp";
+        sealSlot("mcp", 0);
         statusNote = " " + t().mcpEquipHint;
         changed = true;
       } else {
-        var target = clampSlot(slotIndex);
-        var existing = state.loadout.skills.indexOf(id);
-        if (target < 0) {
-          if (existing >= 0) {
-            showStatus(t().alreadyEquipped, false);
-            return;
-          }
-          target = state.loadout.skills.indexOf(null);
-          if (target < 0) {
-            showStatus(t().allSlotsFull, true);
-            return;
-          }
-        }
-        if (existing === target) {
+        var list = kind === "workflow" ? state.loadout.equippedWorkflows
+          : kind === "expert" ? state.loadout.equippedExperts
+            : state.loadout.equippedSkills;
+        if (list.indexOf(id) >= 0) {
           showStatus(t().alreadyEquipped, false);
           return;
         }
-        var displaced = state.loadout.skills[target];
-        if (existing >= 0) state.loadout.skills[existing] = displaced || null;
-        state.loadout.skills[target] = id;
-        state.pendingFocus = "slot:skill:" + target;
-        sealSlot("skill", target);
+        if (list.length >= MAX_EQUIPPED_ITEMS) {
+          showStatus(t().allSlotsFull, true);
+          return;
+        }
+        // Skills, workflows and experts share the one equipped list; equip
+        // order is the order the turn assembler receives them in.
+        list.push(id);
+        state.pendingFocus = "slot:skill";
+        sealSlot("skill", 0);
         changed = true;
       }
       if (!changed) return;
@@ -2794,10 +3145,9 @@
         return;
       }
       if (kind === "mcp") {
-        var mcpSlot = clampMcp(index);
-        if (mcpSlot < 0 || mcpSlot >= state.loadout.mcpServerIds.length) return;
-        removedId = state.loadout.mcpServerIds[mcpSlot];
-        state.loadout.mcpServerIds.splice(mcpSlot, 1);
+        if (index < 0 || index >= state.loadout.mcpServerIds.length) return;
+        removedId = state.loadout.mcpServerIds[index];
+        state.loadout.mcpServerIds.splice(index, 1);
         state.pendingFocus = "card:mcp:" + removedId;
         render();
         persist();
@@ -2810,11 +3160,13 @@
         state.loadout.model = null;
         state.pendingFocus = "card:model:" + removedId;
       } else {
-        var slot = clampSlot(index);
-        if (slot < 0 || !state.loadout.skills[slot]) return;
-        removedId = state.loadout.skills[slot];
-        state.loadout.skills[slot] = null;
-        state.pendingFocus = "card:skill:" + removedId;
+        var list = kind === "workflow" ? state.loadout.equippedWorkflows
+          : kind === "expert" ? state.loadout.equippedExperts
+            : state.loadout.equippedSkills;
+        if (index < 0 || index >= list.length) return;
+        removedId = list[index];
+        list.splice(index, 1);
+        state.pendingFocus = "card:" + kind + ":" + removedId;
       }
       render();
       persist();
@@ -2835,10 +3187,10 @@
         showStatus(cardLockText(card), true);
         return;
       }
-      if (card.kind === "skill") {
-        var index = state.loadout.skills.indexOf(card.id);
-        if (index >= 0) unequip("skill", index);
-        else equip("skill", card.id);
+      if (card.kind === "skill" || card.kind === "workflow" || card.kind === "expert") {
+        var index = equippedIndex(card.kind, card.id);
+        if (index >= 0) unequip(card.kind, index);
+        else equip(card.kind, card.id);
         return;
       }
       if (card.kind === "model") {
@@ -3350,15 +3702,23 @@
       return "";
     }
 
+    /** Skills, workflows and experts all fit the one skill list. */
+    function slotAcceptsKind(el, kind) {
+      var slot = slotKind(el);
+      if (slot === "skill") return kind === "skill" || kind === "workflow" || kind === "expert";
+      return kind === slot;
+    }
+
     function onSlotDragover(event, el) {
       var kind = dragoverKind(event);
       if (!kind) return;
       event.preventDefault();
+      var accepts = slotAcceptsKind(el, kind);
       if (event.dataTransfer) {
-        try { event.dataTransfer.dropEffect = kind === slotKind(el) ? "move" : "none"; } catch (err) { /* ignore */ }
+        try { event.dataTransfer.dropEffect = accepts ? "move" : "none"; } catch (err) { /* ignore */ }
       }
-      el.classList.toggle("is-drop-ok", kind === slotKind(el));
-      el.classList.toggle("is-drop-bad", kind !== slotKind(el));
+      el.classList.toggle("is-drop-ok", accepts);
+      el.classList.toggle("is-drop-bad", !accepts);
     }
 
     function onSlotDrop(event, el) {
@@ -3367,13 +3727,13 @@
       var id = state.drag && state.drag.id ? state.drag.id : "";
       clearDropClasses();
       if (!kind || !id) return;
-      if (kind !== slotKind(el)) {
+      if (!slotAcceptsKind(el, kind)) {
         showStatus(t().wrongCategory, true);
         el.classList.add("is-drop-bad");
         setTimeout(function () { el.classList.remove("is-drop-bad"); }, 420);
         return;
       }
-      equip(kind, id, slotKind(el) === "skill" ? slotIndex(el) : undefined);
+      equip(kind, id);
     }
 
     function slotIsOccupied(el) {
@@ -3381,23 +3741,20 @@
       if (kind === "engine") return !!state.loadout.engine;
       if (kind === "model") return !!state.loadout.model;
       if (kind === "key") return !!state.loadout.keyId;
-      if (kind === "mcp") {
-        var mcpIndex = slotIndex(el);
-        return mcpIndex >= 0 && mcpIndex < state.loadout.mcpServerIds.length;
-      }
-      return !!state.loadout.skills[slotIndex(el)];
+      if (kind === "mcp") return state.loadout.mcpServerIds.length > 0;
+      return skillSlotEntries().length > 0;
     }
 
-    // Empty the slot that has keyboard focus. One path for Enter, Delete and a
-    // slot double-click, so every slot kind empties the same way.
+    // Empty the single slot that has keyboard focus. The two list slots are
+    // cleared row by row (the × on each row), never wholesale: a stray Enter
+    // on the list must not unequip everything the user built up.
     function unequipSlot(el) {
       var kind = slotKind(el);
+      if (kind === "skill" || kind === "mcp") return;
       if (!slotIsOccupied(el)) return;
       if (kind === "engine") unequip("engine");
       else if (kind === "model") unequip("model");
-      else if (kind === "key") unequip("key");
-      else if (kind === "mcp") unequip("mcp", slotIndex(el));
-      else unequip("skill", slotIndex(el));
+      else unequip("key");
     }
 
     function wireSlot(el) {
@@ -3436,6 +3793,8 @@
       var nodes = [];
       var cards = sh.querySelectorAll(".card:not([aria-disabled='true'])");
       for (var i = 0; i < cards.length; i += 1) nodes.push(cards[i]);
+      var rows = sh.querySelectorAll(".slot-row");
+      for (var r = 0; r < rows.length; r += 1) nodes.push(rows[r]);
       for (var j = 0; j < slotEls.length; j += 1) nodes.push(slotEls[j]);
       return nodes;
     }
@@ -3482,6 +3841,11 @@
 
     function activeSlot(el) {
       if (!el || !el.classList || !el.classList.contains("slot")) return null;
+      return el;
+    }
+
+    function activeRow(el) {
+      if (!el || !el.classList || !el.classList.contains("slot-row")) return null;
       return el;
     }
 
@@ -3599,13 +3963,23 @@
       // shadow root as its target, so the focused element is the fallback.
       var focusNode = event.target;
       if (!focusNode || !focusNode.classList ||
-          (!focusNode.classList.contains("card") && !focusNode.classList.contains("slot"))) {
+          (!focusNode.classList.contains("card") &&
+            !focusNode.classList.contains("slot") &&
+            !focusNode.classList.contains("slot-row"))) {
         focusNode = sh.activeElement;
       }
       var cardEl = activeCard(focusNode);
       var slotEl = activeSlot(focusNode);
+      var rowEl = activeRow(focusNode);
 
       if (event.key === "Enter" || event.key === " ") {
+        if (rowEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          var rowIndex = equippedIndex(rowEl.dataset.kind, rowEl.dataset.id);
+          if (rowIndex >= 0) unequip(rowEl.dataset.kind, rowIndex);
+          return;
+        }
         if (cardEl) {
           event.preventDefault();
           event.stopPropagation();
@@ -3628,17 +4002,20 @@
       }
 
       if (event.key === "Delete" || event.key === "Backspace") {
+        if (rowEl) {
+          event.preventDefault();
+          event.stopPropagation();
+          var deleteRowIndex = equippedIndex(rowEl.dataset.kind, rowEl.dataset.id);
+          if (deleteRowIndex >= 0) unequip(rowEl.dataset.kind, deleteRowIndex);
+          return;
+        }
         if (cardEl) {
           event.preventDefault();
           event.stopPropagation();
-          var at = cardEl.kind === "skill" ? state.loadout.skills.indexOf(cardEl.id)
-            : cardEl.kind === "mcp" ? state.loadout.mcpServerIds.indexOf(cardEl.id)
-              : cardEl.kind === "model" && state.loadout.model === cardEl.id ? 0
-                : cardEl.kind === "key" && state.loadout.keyId === cardEl.id ? 0 : -1;
-          if (cardEl.kind === "skill" && at >= 0) unequip("skill", at);
-          else if (cardEl.kind === "mcp" && at >= 0) unequip("mcp", at);
-          else if (cardEl.kind === "model" && at >= 0) unequip("model");
-          else if (cardEl.kind === "key" && at >= 0) unequip("key");
+          var at = equippedIndex(cardEl.kind, cardEl.id);
+          if (at >= 0) unequip(cardEl.kind, at);
+          else if (cardEl.kind === "model" && state.loadout.model === cardEl.id) unequip("model");
+          else if (cardEl.kind === "key" && state.loadout.keyId === cardEl.id) unequip("key");
           else if (cardEl.kind === "engine" && state.loadout.engine === cardEl.id) unequip("engine");
           return;
         }
@@ -3652,7 +4029,7 @@
 
       if (event.key === "ArrowUp" || event.key === "ArrowDown" ||
           event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        if (cardEl || slotEl) {
+        if (cardEl || slotEl || rowEl) {
           event.preventDefault();
           event.stopPropagation();
           navigateSpatial(focusNode, event.key);
@@ -3807,6 +4184,8 @@
       var keys = [];
       var keyActiveId = "";
       var mcps = [];
+      var workflows = [];
+      var experts = [];
       var mcpEngine = "";
       var mcpConfigPath = "";
       var mcpFormat = "";
@@ -3849,6 +4228,24 @@
             });
           }
         }
+        if (Array.isArray(answer.workflows)) {
+          var workflowSeen = Object.create(null);
+          for (var w = 0; w < answer.workflows.length && workflows.length < MAX_EQUIPPED_ITEMS; w += 1) {
+            var workflow = normalizeWorkflowEntry(answer.workflows[w]);
+            if (!workflow || workflowSeen[workflow.id]) continue;
+            workflowSeen[workflow.id] = true;
+            workflows.push(workflow);
+          }
+        }
+        if (Array.isArray(answer.experts)) {
+          var expertSeen = Object.create(null);
+          for (var e = 0; e < answer.experts.length && experts.length < MAX_EQUIPPED_ITEMS; e += 1) {
+            var expert = normalizeExpertEntry(answer.experts[e]);
+            if (!expert || expertSeen[expert.id]) continue;
+            expertSeen[expert.id] = true;
+            experts.push(expert);
+          }
+        }
         mcpEngine = typeof answer.mcpEngine === "string" ? answer.mcpEngine : "";
         mcpConfigPath = typeof answer.mcpConfigPath === "string" ? answer.mcpConfigPath : "";
         mcpFormat = typeof answer.mcpFormat === "string" ? answer.mcpFormat : "";
@@ -3857,6 +4254,8 @@
       state.keys = keys;
       state.keyActiveId = keyActiveId;
       state.mcpServers = mcps;
+      state.workflows = workflows;
+      state.experts = experts;
       state.mcpEngine = mcpEngine;
       state.mcpConfigPath = mcpConfigPath;
       state.mcpFormat = mcpFormat;

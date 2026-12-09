@@ -20,11 +20,15 @@
  * reads. Equipping an engine is the same: a non-null engine is applied through
  * `setSelectedEngineId`, the pref the turn dispatcher reads. A `null` engine
  * only empties the equipment slot; it never clears that pref (the last engine
- * stays selected). Equipped skills are read by `turns/turn-context.ts` and
- * injected into the system prefix.
+ * stays selected). Equipped skills, workflows and experts are read by
+ * `turns/turn-context.ts` and injected into the system prefix. The skill list is
+ * checked against `skills:list`, workflows against `prefs.workflows` and
+ * experts against `prefs.personas`; an id the store no longer has is pruned on
+ * load and refused on save.
  *
- * Two more slots are equipment too, and the same rule holds: a save applies
- * what the slot says, and the load answer reconciles ids that no longer exist.
+ * The key and MCP slots are equipment too, and the same rule holds: a save
+ * applies what the slot says, and the load answer reconciles ids that no longer
+ * exist.
  *
  *   - Key. `keyId` names one entry in the `apiKeyPool` preference. Equipping it
  *     writes `activeApiKeyId` (the id `activeApiKeyEntry()` reads on the next
@@ -52,16 +56,23 @@ import { getMcpConfigInfo, readMcpServers, setMcpServerEnabledRouted } from '../
 import { listSkills } from '../skills-handlers'
 import { readMcpRuntimeReports } from './mcp-runtime'
 import {
-  MAX_EQUIPPED_MCP,
-  MAX_EQUIPPED_SKILLS,
+  MAX_EQUIPPED_ITEMS,
   makeSkillId,
   normalizeSkillLoadout,
   parseSkillId,
   readSkillLoadout,
   writeSkillLoadout,
   type SkillLoadout,
-  type SkillLoadoutSkills,
+  type SkillLoadoutItems,
 } from '../../skills/skill-loadout'
+import {
+  expertRecords,
+  toExpertCatalogue,
+  toWorkflowCatalogue,
+  workflowRecords,
+  type ExpertCatalogueEntry,
+  type WorkflowCatalogueEntry,
+} from '../../skills/loadout-catalogues'
 import { safeHandle } from './safe-handle'
 import {
   getEngineBaseUrl,
@@ -119,7 +130,10 @@ export interface SkillLoadoutMcp {
 interface SavePayload {
   engine?: unknown
   model?: unknown
+  /** Flat array of equipped skill ids (v3). The old 4-hole array is accepted. */
   skills?: unknown
+  workflows?: unknown
+  experts?: unknown
   keyId?: unknown
   mcpServerIds?: unknown
 }
@@ -131,6 +145,12 @@ export type SkillLoadoutSaveCode =
   | 'invalid_skills'
   | 'invalid_skill'
   | 'unknown_skill'
+  | 'invalid_workflows'
+  | 'invalid_workflow'
+  | 'unknown_workflow'
+  | 'invalid_experts'
+  | 'invalid_expert'
+  | 'unknown_expert'
   | 'engine_unavailable'
   | 'invalid_key'
   | 'unknown_key'
@@ -141,10 +161,41 @@ export type SkillLoadoutSaveCode =
   | 'pref_write_failed'
   | 'write_failed'
 
+/**
+ * The wire shape the surface sees. It is the same equipment as the durable v3
+ * file, with the shorter names the save payload uses: `skills`, `workflows`,
+ * `experts`. The file keeps the explicit `equipped*` names.
+ */
+export interface SkillLoadoutWire {
+  version: 3
+  engine: SkillLoadout['engine']
+  model: string | null
+  skills: string[]
+  workflows: string[]
+  experts: string[]
+  keyId: string | null
+  mcpServerIds: string[]
+  updatedAt: number
+}
+
+function toWireLoadout(loadout: SkillLoadout): SkillLoadoutWire {
+  return {
+    version: 3,
+    engine: loadout.engine,
+    model: loadout.model,
+    skills: loadout.equippedSkills.slice(),
+    workflows: loadout.equippedWorkflows.slice(),
+    experts: loadout.equippedExperts.slice(),
+    keyId: loadout.keyId,
+    mcpServerIds: loadout.mcpServerIds.slice(),
+    updatedAt: loadout.updatedAt,
+  }
+}
+
 interface SaveResult {
   ok: boolean
   code?: SkillLoadoutSaveCode
-  loadout?: SkillLoadout
+  loadout?: SkillLoadoutWire
   models?: SkillLoadoutModel[]
   engine?: string
 }
@@ -152,7 +203,7 @@ interface SaveResult {
 /** The load answer the Skills surface paints from. */
 export interface SkillLoadoutView {
   ok: boolean
-  loadout: SkillLoadout
+  loadout: SkillLoadoutWire
   models: SkillLoadoutModel[]
   engines: ReturnType<typeof listEngineStatuses>
   installPackages: typeof ENGINE_INSTALL_PACKAGES
@@ -170,6 +221,10 @@ export interface SkillLoadoutView {
    */
   engineConfig: Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }>
   mcpServers: SkillLoadoutMcp[]
+  /** Equipped-able workflows from `prefs.workflows` (no step prompt text). */
+  workflows: WorkflowCatalogueEntry[]
+  /** Equipped-able experts from `prefs.personas` (no system prompt text). */
+  experts: ExpertCatalogueEntry[]
   /** The engine whose MCP store these servers come from (`codex` | `claude`). */
   mcpEngine: string
   mcpConfigPath: string
@@ -252,6 +307,22 @@ function liveSkillIds(): Set<string> {
     ids.add(makeSkillId(row.source, row.skillDir))
   }
   return ids
+}
+
+function liveWorkflowCatalogue(): WorkflowCatalogueEntry[] {
+  try {
+    return toWorkflowCatalogue(workflowRecords(getRawPref('workflows')))
+  } catch {
+    return []
+  }
+}
+
+function liveExpertCatalogue(): ExpertCatalogueEntry[] {
+  try {
+    return toExpertCatalogue(expertRecords(getRawPref('personas')))
+  } catch {
+    return []
+  }
 }
 
 // ── API key pool (summary only) ────────────────────────────────────────────
@@ -521,14 +592,19 @@ function engineReadsMcp(engine: string): boolean {
  *     value must name a live pool entry. A *newly* equipped entry must be
  *     usable (enabled, not exhausted, has a key); an already-equipped stale
  *     entry is left alone so a skill-only save can still succeed.
+ *   - `skills`, `workflows` and `experts` are flat id lists. `undefined` keeps
+ *     the current list; otherwise every non-empty id must exist in its live
+ *     catalogue (skills scan, `prefs.workflows`, `prefs.personas`). Each list
+ *     is deduplicated and bounded by `MAX_EQUIPPED_ITEMS`.
  *   - `mcpServerIds === undefined` keeps the current list; otherwise every id
- *     must name a configured server and there may be at most
- *     `MAX_EQUIPPED_MCP` of them (deduplicated).
+ *     must name a configured server (deduplicated, same bound).
  */
 function validateSave(
   raw: SavePayload,
   current: SkillLoadout,
   knownSkillIds: Set<string>,
+  knownWorkflowIds: Set<string>,
+  knownExpertIds: Set<string>,
   pool: RawPoolEntry[],
   mcpNames: Set<string>,
 ): { ok: true; loadout: SkillLoadout } | { ok: false; code: SkillLoadoutSaveCode } {
@@ -542,11 +618,16 @@ function validateSave(
   // A model id is accepted on shape alone (non-empty, bounded, no spaces).
   // Whether the *selected engine* serves it is the engine's call at turn time,
   // not a save-time gate, so an uncatalogued id is stored rather than refused.
-  let model: string | null = null
-  if (raw.model !== undefined && raw.model !== null && raw.model !== '') {
-    const candidate = cleanModelId(raw.model)
-    if (!candidate) return { ok: false, code: 'unknown_model' }
-    model = candidate
+  // `undefined` keeps the current equipment, `null`/'' empties the slot.
+  let model: string | null = current.model
+  if (raw.model !== undefined) {
+    if (raw.model === null || raw.model === '') {
+      model = null
+    } else {
+      const candidate = cleanModelId(raw.model)
+      if (!candidate) return { ok: false, code: 'unknown_model' }
+      model = candidate
+    }
   }
 
   // The engine slot must name an engine this build can run. A model is
@@ -557,25 +638,66 @@ function validateSave(
     return { ok: false, code: 'engine_unavailable' }
   }
 
-  const skills: SkillLoadoutSkills = [null, null, null, null]
-  const seen = new Set<string>()
+  let equippedSkills: SkillLoadoutItems = current.equippedSkills.slice()
   if (raw.skills !== undefined) {
-    if (!Array.isArray(raw.skills) || raw.skills.length > MAX_EQUIPPED_SKILLS) {
+    if (!Array.isArray(raw.skills) || raw.skills.length > MAX_EQUIPPED_ITEMS) {
       return { ok: false, code: 'invalid_skills' }
     }
-    for (let i = 0; i < raw.skills.length; i += 1) {
-      const parts = parseSkillId(raw.skills[i])
-      if (!parts) {
-        // `null`/`undefined` are empty slots; any other value must be a real id.
-        if (raw.skills[i] === null || raw.skills[i] === undefined) continue
-        return { ok: false, code: 'invalid_skill' }
-      }
+    const next: SkillLoadoutItems = []
+    const seen = new Set<string>()
+    for (const value of raw.skills) {
+      if (value === null || value === undefined || value === '') continue
+      const parts = parseSkillId(value)
+      if (!parts) return { ok: false, code: 'invalid_skill' }
       const id = makeSkillId(parts.source, parts.dir)
       if (!knownSkillIds.has(id)) return { ok: false, code: 'unknown_skill' }
       if (seen.has(id)) continue
       seen.add(id)
-      skills[i] = id
+      next.push(id)
     }
+    equippedSkills = next
+  }
+
+  // ── Workflow and expert lists ─────────────────────────────────────────
+  // Same "applies what it says" rule as the skill list. A save naming an id
+  // the store no longer has is refused, so the file cannot claim equipment the
+  // next turn cannot resolve.
+  let equippedWorkflows: SkillLoadoutItems = current.equippedWorkflows.slice()
+  if (raw.workflows !== undefined) {
+    if (!Array.isArray(raw.workflows) || raw.workflows.length > MAX_EQUIPPED_ITEMS) {
+      return { ok: false, code: 'invalid_workflows' }
+    }
+    const next: SkillLoadoutItems = []
+    const seen = new Set<string>()
+    for (const value of raw.workflows) {
+      if (value === null || value === undefined || value === '') continue
+      const id = cleanToolId(value)
+      if (!id) return { ok: false, code: 'invalid_workflow' }
+      if (!knownWorkflowIds.has(id)) return { ok: false, code: 'unknown_workflow' }
+      if (seen.has(id)) continue
+      seen.add(id)
+      next.push(id)
+    }
+    equippedWorkflows = next
+  }
+
+  let equippedExperts: SkillLoadoutItems = current.equippedExperts.slice()
+  if (raw.experts !== undefined) {
+    if (!Array.isArray(raw.experts) || raw.experts.length > MAX_EQUIPPED_ITEMS) {
+      return { ok: false, code: 'invalid_experts' }
+    }
+    const next: SkillLoadoutItems = []
+    const seen = new Set<string>()
+    for (const value of raw.experts) {
+      if (value === null || value === undefined || value === '') continue
+      const id = cleanToolId(value)
+      if (!id) return { ok: false, code: 'invalid_expert' }
+      if (!knownExpertIds.has(id)) return { ok: false, code: 'unknown_expert' }
+      if (seen.has(id)) continue
+      seen.add(id)
+      next.push(id)
+    }
+    equippedExperts = next
   }
 
   // ── Key slot ──────────────────────────────────────────────────────────
@@ -600,7 +722,7 @@ function validateSave(
   // ── MCP slot ──────────────────────────────────────────────────────────
   let mcpServerIds: string[] = current.mcpServerIds.slice()
   if (raw.mcpServerIds !== undefined) {
-    if (!Array.isArray(raw.mcpServerIds) || raw.mcpServerIds.length > MAX_EQUIPPED_MCP) {
+    if (!Array.isArray(raw.mcpServerIds) || raw.mcpServerIds.length > MAX_EQUIPPED_ITEMS) {
       return { ok: false, code: 'invalid_mcp' }
     }
     const next: string[] = []
@@ -620,10 +742,12 @@ function validateSave(
   return {
     ok: true,
     loadout: normalizeSkillLoadout({
-      version: 2,
+      version: 3,
       engine,
       model,
-      skills,
+      equippedSkills,
+      equippedWorkflows,
+      equippedExperts,
       keyId,
       mcpServerIds,
       updatedAt: Date.now(),
@@ -639,17 +763,29 @@ function validateSave(
 export function buildSkillLoadoutView(): SkillLoadoutView {
   const loadout = readSkillLoadout()
   const known = liveSkillIds()
+  const workflowCatalogue = liveWorkflowCatalogue()
+  const expertCatalogue = liveExpertCatalogue()
+  const knownWorkflows = new Set(workflowCatalogue.map(entry => entry.id))
+  const knownExperts = new Set(expertCatalogue.map(entry => entry.id))
 
-  // A skill deleted since the last launch is dropped from its slot rather
-  // than painted as a ghost or handed to a turn that cannot read it. The
-  // pruned list is written back so the next read agrees.
+  // A skill/workflow/expert deleted since the last launch is dropped from its
+  // list rather than painted as a ghost or handed to a turn that cannot
+  // resolve it. The pruned list is written back so the next read agrees.
   let needsWrite = false
-  for (let i = 0; i < loadout.skills.length; i += 1) {
-    const id = loadout.skills[i]
-    if (id !== null && !known.has(id)) {
-      loadout.skills[i] = null
-      needsWrite = true
-    }
+  const keptSkills = loadout.equippedSkills.filter(id => known.has(id))
+  if (keptSkills.length !== loadout.equippedSkills.length) {
+    loadout.equippedSkills = keptSkills
+    needsWrite = true
+  }
+  const keptWorkflows = loadout.equippedWorkflows.filter(id => knownWorkflows.has(id))
+  if (keptWorkflows.length !== loadout.equippedWorkflows.length) {
+    loadout.equippedWorkflows = keptWorkflows
+    needsWrite = true
+  }
+  const keptExperts = loadout.equippedExperts.filter(id => knownExperts.has(id))
+  if (keptExperts.length !== loadout.equippedExperts.length) {
+    loadout.equippedExperts = keptExperts
+    needsWrite = true
   }
 
   // The equipped model is kept even when it is not in the catalogue: it is a
@@ -689,7 +825,7 @@ export function buildSkillLoadoutView(): SkillLoadoutView {
   // refuse. The MCP *config* is not touched on load; enabling is a save.
   const servers = mcpCards()
   const serverNames = new Set(servers.map(server => server.name))
-  const keptMcp = loadout.mcpServerIds.filter(name => serverNames.has(name)).slice(0, MAX_EQUIPPED_MCP)
+  const keptMcp = loadout.mcpServerIds.filter(name => serverNames.has(name)).slice(0, MAX_EQUIPPED_ITEMS)
   if (keptMcp.length !== loadout.mcpServerIds.length) {
     loadout.mcpServerIds = keptMcp
     needsWrite = true
@@ -711,7 +847,7 @@ export function buildSkillLoadoutView(): SkillLoadoutView {
   const info = mcpInfo()
   return {
     ok: true,
-    loadout,
+    loadout: toWireLoadout(loadout),
     models,
     engines: listEngineStatuses(),
     installPackages: ENGINE_INSTALL_PACKAGES,
@@ -721,6 +857,8 @@ export function buildSkillLoadoutView(): SkillLoadoutView {
     keyActiveId: activeId,
     engineConfig: engineConfigView(),
     mcpServers: servers,
+    workflows: workflowCatalogue,
+    experts: expertCatalogue,
     mcpEngine: info.engine,
     mcpConfigPath: info.path,
     mcpFormat: info.format,
@@ -762,7 +900,15 @@ export function applySkillLoadoutSave(raw: SavePayload): SaveResult {
   const current = readSkillLoadout()
   const pool = readPoolEntries()
   const mcpNames = new Set(readMcpServers().map(server => server.name))
-  const checked = validateSave(payload, current, liveSkillIds(), pool, mcpNames)
+  const checked = validateSave(
+    payload,
+    current,
+    liveSkillIds(),
+    new Set(liveWorkflowCatalogue().map(entry => entry.id)),
+    new Set(liveExpertCatalogue().map(entry => entry.id)),
+    pool,
+    mcpNames,
+  )
   if (!checked.ok) return { ok: false, code: checked.code }
 
   // Apply the preferences first: if a store write fails, the loadout file must
@@ -794,7 +940,7 @@ export function applySkillLoadoutSave(raw: SavePayload): SaveResult {
   }
   return {
     ok: true,
-    loadout: checked.loadout,
+    loadout: toWireLoadout(checked.loadout),
     models,
     engine: getSelectedEngineId(),
   }

@@ -424,7 +424,6 @@ body { position: relative; }
 <script src="pet-notes-panel.js"></script>
 <script src="pet-run-panel.js"></script>
 <script src="pet-skills-panel.js"></script>
-<script src="pet-workflows-panel.js"></script>
 <script src="pet-settings-panel.js"></script>
 <script src="pet-chat-panel.js"></script>
 <script>
@@ -539,16 +538,6 @@ body { position: relative; }
       mount: function (host, hostApi) {
         if (!window.PetSkillsPanel || typeof window.PetSkillsPanel.mount !== "function") return null;
         return window.PetSkillsPanel.mount(host, hostApi);
-      },
-    },
-    // The Skills surface's Workflows tab. It reads through the same
-    // `prefs:get('workflows')` the app's workflow list reads; every edit stays
-    // in AIPA.
-    workflows: {
-      id: "workflows",
-      mount: function (host, hostApi) {
-        if (!window.PetWorkflowsPanel || typeof window.PetWorkflowsPanel.mount !== "function") return null;
-        return window.PetWorkflowsPanel.mount(host, hostApi);
       },
     },
     // The app's own settings, editable here. The surface window is the product

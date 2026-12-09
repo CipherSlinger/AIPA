@@ -1328,6 +1328,14 @@ export function createTask(input: {
   repeat?: unknown
   repeatEvery?: unknown
   directory?: unknown
+  /**
+   * Where a generated task folder should live when `directory` is absent.
+   * `task-capture` and every other title-only path leave this unset and keep
+   * the default `~/AIPA/Tasks` root; the dispatch window names the user's
+   * working folder so the task folder is created *inside* it. The folder is
+   * still generated uniquely — a parent is a root, not a task directory.
+   */
+  parentDirectory?: unknown
   departmentId?: unknown
   brief?: unknown
   labels?: unknown
@@ -1376,7 +1384,17 @@ export function createTask(input: {
     }
     preservePreviousMirror(directory, id)
   } else {
-    directory = uniqueDirectory(root, slug, id).directory
+    let parent: string | null = null
+    if (input?.parentDirectory !== undefined && input?.parentDirectory !== null) {
+      if (typeof input.parentDirectory !== 'string' || !input.parentDirectory.trim()) {
+        return failure('invalid_directory', 'The task folder must be an absolute path')
+      }
+      if (!path.isAbsolute(input.parentDirectory.trim())) {
+        return failure('invalid_directory', 'The task folder must be an absolute path')
+      }
+      parent = path.normalize(path.resolve(input.parentDirectory.trim()))
+    }
+    directory = uniqueDirectory(parent ?? root, slug, id).directory
     generatedDirectory = true
   }
 

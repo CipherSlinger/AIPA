@@ -68,7 +68,6 @@ export type ClawdPetMenuPanel =
   | 'plugins'
   | 'archive'
   | 'skills'
-  | 'workflows'
   | 'org'
   | 'terminal'
 
@@ -383,6 +382,21 @@ export function getClawdPetRect():
   | { x: number; y: number; width: number; height: number }
   | undefined {
   return petRect()
+}
+
+/**
+ * The pet's stage window, for a page-level window that has to hand focus back
+ * to the thing that owns the desktop when its own opener is gone. The hit
+ * window is deliberately not used: it is the sprite's input surface, not the
+ * window a user would think of as the pet.
+ */
+export function getClawdWindow(): BrowserWindow | null {
+  try {
+    const { win } = clawdInstance?.getWindows() ?? { win: null, hitWin: null }
+    return win && !win.isDestroyed() ? win : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -753,13 +767,23 @@ function recentSessionAge(timestamp: number, now: number): string {
  */
 const petMenuCallbacks = {
   /**
-   * 新任务: the pet menu's own chat panel, starting a fresh conversation. The
-   * one-shot directive is read by the panel on mount; it is not persisted, so
-   * reopening the panel later resumes whatever conversation is active. The
-   * active pointer is deliberately left alone — the previous conversation
-   * stays active until the fresh send names the new thread.
+   * 新任务: the dedicated dispatch window, not a blank conversation. The
+   * window creates the task, runs one turn in the task folder and reports the
+   * answer back through the pet. It is required at call time because
+   * `task-dispatch.ts` imports this module for the pet's rectangle, language
+   * and notices; a top-level import would close that cycle. A failed open
+   * falls back to the fresh chat the row used to route to, so the choice is
+   * never a dead end.
    */
-  newChat: (): boolean => openPetSurfaceRoute('chat', { fresh: true }),
+  newChat: (): boolean => {
+    try {
+      const dispatch = require('./task-dispatch') as typeof import('./task-dispatch')
+      if (dispatch.openTaskDispatch()) return true
+    } catch (err) {
+      log.warn('petMenu.newChat: the dispatch window could not open:', String(err))
+    }
+    return openPetSurfaceRoute('chat', { fresh: true })
+  },
   /**
    * The ring's third petal. The task list is a panel the pet menu already
    * hosts, so the petal opens it in place instead of summoning AIPA's window.

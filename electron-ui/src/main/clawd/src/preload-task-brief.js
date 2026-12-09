@@ -16,5 +16,9 @@ contextBridge.exposeInMainWorld("taskBriefAPI", {
   action: (action) => ipcRenderer.invoke("task-brief:action", action),
   onUpdate: (cb) => subscribe("task-brief:update", cb),
   close: () => ipcRenderer.send("task-brief:close"),
+  // "New task" now opens the dedicated dispatch form (its own window) rather
+  // than starting the one-line capture that lives inside this card. The "+"
+  // shortcut still means quick capture; only the button changed meaning.
+  openDispatch: () => ipcRenderer.send("task-dispatch-open"),
   reportHeight: (height) => ipcRenderer.send("task-brief:report-height", height),
 });
