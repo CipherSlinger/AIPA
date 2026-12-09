@@ -262,23 +262,6 @@
       pluginUninstalled: "Plugin removed.",
       pluginUninstallFailed: "The plugin is still listed; nothing was removed.",
       pluginToggleFailed: "The plugin list did not confirm that change.",
-      pluginInstall: "Install",
-      pluginInstallLocal: "Local folder",
-      pluginInstallNpm: "npm package",
-      pluginLocalHint: "Only the system folder picker can grant a path.",
-      pluginChooseFolder: "Choose folder…",
-      pluginLocalCancelled: "No folder chosen.",
-      pluginLocalOk: "Plugin registered.",
-      pluginLocalFailed: "The folder was not registered as a plugin.",
-      pluginNpmHint: "Downloads the package from the npm registry and installs it with npm. The package's install scripts can run code on this machine.",
-      pluginNpmPlaceholder: "package or @scope/package",
-      pluginNpmInvalid: "Not a valid npm package name.",
-      pluginNpmOk: "Installed {name}.",
-      pluginNpmRefused: "Install refused: {reason}.",
-      pluginNpmFailed: "Install failed.",
-      pluginNpmReasonNpm: "npm was not found",
-      pluginNpmReasonManifest: "the package has no plugin manifest",
-      pluginNpmReasonFailed: "npm reported a failure",
       pluginNav: "Sidebar plugins",
       pluginNavHint: "Reloads the plugin scan for the sidebar.",
       pluginNavReload: "Reload",
@@ -492,23 +475,6 @@
       pluginUninstalled: "插件已移除。",
       pluginUninstallFailed: "插件仍在列表中，未移除。",
       pluginToggleFailed: "插件列表未确认该更改。",
-      pluginInstall: "安装",
-      pluginInstallLocal: "本地文件夹",
-      pluginInstallNpm: "npm 包",
-      pluginLocalHint: "只有系统文件夹选择器可以授予路径。",
-      pluginChooseFolder: "选择文件夹…",
-      pluginLocalCancelled: "未选择文件夹。",
-      pluginLocalOk: "插件已注册。",
-      pluginLocalFailed: "该文件夹未被注册为插件。",
-      pluginNpmHint: "从 npm 源下载包并用 npm 安装。包的安装脚本可能在本机执行代码。",
-      pluginNpmPlaceholder: "package 或 @scope/package",
-      pluginNpmInvalid: "不是有效的 npm 包名。",
-      pluginNpmOk: "已安装 {name}。",
-      pluginNpmRefused: "安装被拒绝：{reason}。",
-      pluginNpmFailed: "安装失败。",
-      pluginNpmReasonNpm: "未找到 npm",
-      pluginNpmReasonManifest: "包中没有插件清单",
-      pluginNpmReasonFailed: "npm 报告失败",
       pluginNav: "侧边栏插件",
       pluginNavHint: "重新扫描侧边栏插件。",
       pluginNavReload: "重新加载",
@@ -722,23 +688,6 @@
       pluginUninstalled: "플러그인을 제거했습니다.",
       pluginUninstallFailed: "플러그인이 아직 목록에 있어 제거되지 않았습니다.",
       pluginToggleFailed: "플러그인 목록이 변경을 확인하지 못했습니다.",
-      pluginInstall: "설치",
-      pluginInstallLocal: "로컬 폴더",
-      pluginInstallNpm: "npm 패키지",
-      pluginLocalHint: "시스템 폴더 선택기만 경로를 허용할 수 있습니다.",
-      pluginChooseFolder: "폴더 선택…",
-      pluginLocalCancelled: "선택한 폴더가 없습니다.",
-      pluginLocalOk: "플러그인을 등록했습니다.",
-      pluginLocalFailed: "폴더가 플러그인으로 등록되지 않았습니다.",
-      pluginNpmHint: "npm 레지스트리에서 패키지를 내려받아 npm으로 설치합니다. 패키지의 설치 스크립트가 이 컴퓨터에서 코드를 실행할 수 있습니다.",
-      pluginNpmPlaceholder: "package 또는 @scope/package",
-      pluginNpmInvalid: "올바른 npm 패키지 이름이 아닙니다.",
-      pluginNpmOk: "{name}을(를) 설치했습니다.",
-      pluginNpmRefused: "설치 거부: {reason}.",
-      pluginNpmFailed: "설치하지 못했습니다.",
-      pluginNpmReasonNpm: "npm을 찾을 수 없음",
-      pluginNpmReasonManifest: "패키지에 플러그인 매니페스트가 없음",
-      pluginNpmReasonFailed: "npm이 실패를 보고함",
       pluginNav: "사이드바 플러그인",
       pluginNavHint: "사이드바용 플러그인 스캔을 다시 불러옵니다.",
       pluginNavReload: "다시 불러오기",
@@ -804,8 +753,6 @@
   var PANEL_BASE_URL_RE = /^https?:\/\/[^\s]+$/i;
   // The same conservative spec the preload and main enforce; checked here only
   // so an invalid name never leaves the panel. The preload is the authority.
-  var PANEL_NPM_SPEC_RE = /^(?:@[A-Za-z0-9][A-Za-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._-]*(?:@[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
-  var PANEL_NPM_ALLOWED_RE = /^[@A-Za-z0-9._\/-]+$/;
   var PANEL_MCP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
   var PANEL_MCP_TYPES = ["stdio", "http", "sse"];
 
@@ -934,9 +881,6 @@
       pluginsLoaded: false,
       pluginsError: "",
       pluginPending: Object.create(null),
-      pluginInstallMode: "local",
-      pluginNpmSpec: "",
-      pluginInstallError: "",
       navPlugins: [],
       navNote: "",
       navNoteTone: "",
@@ -1329,9 +1273,7 @@
     function canPluginWrite() {
       var apiObject = bridge();
       return !!(canPluginRead() && typeof apiObject.pluginSetEnabled === "function" &&
-        typeof apiObject.pluginUninstall === "function" &&
-        typeof apiObject.pluginInstallNpm === "function" &&
-        typeof apiObject.pluginInstallLocal === "function");
+        typeof apiObject.pluginUninstall === "function");
     }
     function canNavWrite() {
       var apiObject = bridge();
@@ -2585,97 +2527,6 @@
       return made.row;
     }
 
-    function pluginInstallRow() {
-      var copy = t();
-      var made = makeRow(copy.pluginInstall);
-      var writable = canPluginWrite();
-      var pending = !!state.pluginPending.install;
-
-      made.control.appendChild(segmented(
-        copy.pluginInstall, "pluginMode",
-        [
-          { id: "local", label: copy.pluginInstallLocal },
-          { id: "npm", label: copy.pluginInstallNpm },
-        ],
-        state.pluginInstallMode,
-        function (mode) {
-          state.pluginInstallMode = mode === "npm" ? "npm" : "local";
-          state.pluginInstallError = "";
-          state.focusKey = "plugin-mode-" + state.pluginInstallMode;
-          render();
-        },
-        { canWrite: writable && !pending }));
-
-      if (state.pluginInstallMode === "local") {
-        var line = document.createElement("div");
-        line.className = "inline-line";
-        var choose = document.createElement("button");
-        choose.className = "action";
-        choose.id = "plugin-install-local";
-        choose.type = "button";
-        choose.textContent = copy.pluginChooseFolder;
-        choose.disabled = !writable || pending;
-        choose.addEventListener("click", function (event) {
-          event.preventDefault();
-          installPluginLocal();
-        });
-        line.appendChild(choose);
-        line.appendChild(noteNode(copy.pluginLocalHint, ""));
-        made.control.appendChild(line);
-      } else {
-        var grid = document.createElement("div");
-        grid.className = "form-grid";
-        var field = document.createElement("label");
-        field.className = "form-field";
-        var caption = document.createElement("span");
-        caption.className = "form-caption";
-        caption.textContent = copy.pluginInstallNpm;
-        var input = document.createElement("input");
-        input.className = "control";
-        input.id = "plugin-npm-spec";
-        input.type = "text";
-        input.spellcheck = false;
-        input.autocomplete = "off";
-        input.placeholder = copy.pluginNpmPlaceholder;
-        input.value = state.pluginNpmSpec;
-        input.disabled = !writable || pending;
-        input.addEventListener("input", function () {
-          state.pluginNpmSpec = input.value;
-          state.pluginInstallError = "";
-        });
-        input.addEventListener("keydown", function (event) {
-          if (event.key === "Enter" && !event.isComposing) {
-            event.preventDefault();
-            installPluginNpm();
-          }
-        });
-        field.appendChild(caption);
-        field.appendChild(input);
-        grid.appendChild(field);
-        made.control.appendChild(grid);
-
-        var npmLine = document.createElement("div");
-        npmLine.className = "inline-line";
-        var install = document.createElement("button");
-        install.className = "action";
-        install.id = "plugin-install-npm";
-        install.type = "button";
-        install.textContent = copy.pluginInstall;
-        install.disabled = !writable || pending;
-        install.addEventListener("click", function (event) {
-          event.preventDefault();
-          installPluginNpm();
-        });
-        npmLine.appendChild(install);
-        npmLine.appendChild(noteNode(copy.pluginNpmHint, ""));
-        made.control.appendChild(npmLine);
-      }
-      if (state.pluginInstallError) {
-        made.control.appendChild(noteNode(state.pluginInstallError, "error"));
-      }
-      return made.row;
-    }
-
     function pluginNavRow() {
       var copy = t();
       var made = makeRow(copy.pluginNav);
@@ -3586,24 +3437,6 @@
       });
     }
 
-    function panelNpmSpecOk(spec) {
-      if (!spec || spec.length > 214) return false;
-      if (/^[A-Za-z]:[\\/]/.test(spec) || /^(?:\\\\|\/\/)/.test(spec) ||
-        spec.charAt(0) === "/" || spec.charAt(0) === "~") return false;
-      if (spec.charAt(0) === "-" || spec.indexOf("..") !== -1 || /\s/.test(spec)) return false;
-      if (!PANEL_NPM_ALLOWED_RE.test(spec)) return false;
-      return PANEL_NPM_SPEC_RE.test(spec);
-    }
-
-    function npmReasonText(result) {
-      var copy = t();
-      if (result && result.reason === "invalid_package_name") return copy.pluginNpmInvalid;
-      if (result && result.reason === "npm_not_found") return copy.pluginNpmReasonNpm;
-      if (result && result.reason === "manifest_missing") return copy.pluginNpmReasonManifest;
-      if (result && result.reason === "install_failed") return copy.pluginNpmReasonFailed;
-      return result && result.detail ? String(result.detail).slice(0, 200) : copy.pluginNpmFailed;
-    }
-
     function togglePlugin(name, enabled) {
       var copy = t();
       if (!canPluginWrite() || state.pluginPending["toggle:" + name]) return;
@@ -3623,81 +3456,6 @@
           if (result && Array.isArray(result.plugins)) applyPlugins(result.plugins);
           else loadPlugins();
         }
-        render();
-      });
-      render();
-    }
-
-    function installPluginNpm() {
-      var copy = t();
-      if (!canPluginWrite() || state.pluginPending.install) return;
-      var spec = state.pluginNpmSpec.trim();
-      if (!panelNpmSpecOk(spec)) {
-        state.pluginInstallError = copy.pluginNpmInvalid;
-        state.focusKey = "plugin-npm-spec";
-        render();
-        return;
-      }
-      state.pluginPending.install = true;
-      state.pluginInstallError = "";
-      enqueueOp("plugins", "plugins:install:npm", function () {
-        return call("pluginInstallNpm", [spec]);
-      }, function (result) {
-        delete state.pluginPending.install;
-        if (result && result.ok === true && result.result && result.result.ok) {
-          applyPlugins(result.plugins);
-          if (result.confirmed) {
-            state.pluginNpmSpec = "";
-            state.pluginInstallError = "";
-            setNote(fill(copy.pluginNpmOk, { name: result.result.pluginName }), "ok");
-            queueNavReload();
-          } else {
-            state.pluginInstallError = copy.pluginNpmFailed;
-            setNote(copy.pluginNpmFailed, "error");
-          }
-        } else if (result && result.ok === true) {
-          applyPlugins(result.plugins);
-          state.pluginInstallError = fill(copy.pluginNpmRefused, {
-            reason: npmReasonText(result.result),
-          });
-          setNote(state.pluginInstallError, "error");
-        } else {
-          state.pluginInstallError = pluginErrorText(result);
-          setNote(state.pluginInstallError, "error");
-          if (result && Array.isArray(result.plugins)) applyPlugins(result.plugins);
-          else loadPlugins();
-        }
-        state.focusKey = "plugin-install-npm";
-        render();
-      });
-      render();
-    }
-
-    function installPluginLocal() {
-      var copy = t();
-      if (!canPluginWrite() || state.pluginPending.install) return;
-      state.pluginPending.install = true;
-      state.pluginInstallError = "";
-      enqueueOp("plugins", "plugins:install:local", function () {
-        return call("pluginInstallLocal", []);
-      }, function (result) {
-        delete state.pluginPending.install;
-        if (result && result.ok === true && result.cancelled === true) {
-          state.pluginInstallError = copy.pluginLocalCancelled;
-          setNote("", "");
-        } else if (result && result.ok === true && result.confirmed === true) {
-          applyPlugins(result.plugins);
-          state.pluginInstallError = "";
-          setNote(copy.pluginLocalOk, "ok");
-          queueNavReload();
-        } else {
-          state.pluginInstallError = result && typeof result.error === "string" && result.error
-            ? result.error.slice(0, 200) : copy.pluginLocalFailed;
-          setNote(state.pluginInstallError, "error");
-          if (result && Array.isArray(result.plugins)) applyPlugins(result.plugins);
-          else loadPlugins();
-        }
-        state.focusKey = "plugin-install-local";
         render();
       });
       render();
@@ -4169,7 +3927,7 @@
         return [
           {
             key: "plugins", title: copy.plugins,
-            rows: [pluginListRow(), pluginInstallRow(), pluginNavRow()],
+            rows: [pluginListRow(), pluginNavRow()],
           },
           {
             key: "mcp", title: copy.mcp,
@@ -4500,9 +4258,6 @@
       state.pluginsLoaded = false;
       state.pluginsError = "";
       state.pluginPending = Object.create(null);
-      state.pluginInstallMode = "local";
-      state.pluginNpmSpec = "";
-      state.pluginInstallError = "";
       state.navPlugins = [];
       state.navNote = "";
       state.navNoteTone = "";
