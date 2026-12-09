@@ -227,10 +227,10 @@ body { padding: 8px; }
 /* ── Input ────────────────────────────────────────────────────────────────── */
 .field {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   flex: none;
-  height: 34px;
+  min-height: 34px;
   margin-top: 7px;
   padding: 0 9px;
   border: 1px solid var(--field-border);
@@ -247,22 +247,34 @@ body { padding: 8px; }
   flex: none;
   font-size: 13px;
   font-weight: 700;
+  /* One line is 34px tall; the prompt sits on that line. */
+  line-height: 34px;
   color: var(--accent-ink);
 }
 #input {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  padding: 0;
+  height: 34px;
+  /* Four lines is the ceiling; beyond that the field scrolls instead of
+     pushing the bar past the work area. The page reports the growth to main,
+     which re-anchors the window. */
+  max-height: 82px;
+  padding: 8px 0;
   border: 0;
   outline: none;
   background: transparent;
   color: var(--text);
   font: inherit;
   font-size: 13px;
+  line-height: 18px;
   letter-spacing: 0.01em;
   caret-color: var(--amber);
   user-select: text;
+  resize: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 #input::placeholder { color: var(--muted); opacity: 0.9; }
 #input:disabled { opacity: 0.55; cursor: default; }
@@ -815,8 +827,12 @@ kbd {
   </div>
   <form class="field" id="form" autocomplete="off">
     <span class="prompt" aria-hidden="true">&gt;</span>
-    <input id="input" type="text" spellcheck="false" autocomplete="off"
-           aria-label="Quick command" />
+    <!-- A textarea, so a longer question can be written on more than one
+         line: Enter sends, Shift+Enter breaks the line, and the field grows
+         to a few lines before it scrolls. One line still reads as the same
+         34px bar. -->
+    <textarea id="input" rows="1" spellcheck="false" autocomplete="off"
+              aria-label="Quick command"></textarea>
   </form>
   <div class="suggest" id="suggest" hidden>
     <div class="suggest-label" id="suggestLabel"></div>
@@ -1745,11 +1761,29 @@ kbd {
    * the work-area clamp; sending the measurement keeps the panel from clipping
    * when the list is shorter than its five-row maximum.
    */
+  /**
+   * Grow the field with its text, up to the CSS ceiling, and tell main.
+   *
+   * The bar is a fixed-height window; a multi-line question would otherwise be
+   * clipped or push the plate past the work area. One line stays exactly the
+   * 34px bar it always was.
+   */
+  var INPUT_LINE_HEIGHT = 34;
+  function autoGrow() {
+    if (inResult || askPhase.hidden) return;
+    input.style.height = INPUT_LINE_HEIGHT + "px";
+    var wanted = Math.max(input.scrollHeight, INPUT_LINE_HEIGHT);
+    input.style.height = Math.min(wanted, 82) + "px";
+    requestHeight();
+  }
+
   function requestHeight() {
-    var extra = 0;
+    // The field's own growth travels on the same channel: main adds the extra
+    // to the bar's base height and re-anchors the window to the pet.
+    var extra = Math.max(0, input.offsetHeight - INPUT_LINE_HEIGHT);
     if (!suggestEl.hidden) {
       var margin = parseFloat(window.getComputedStyle(suggestEl).marginTop) || 0;
-      extra = Math.round(suggestEl.getBoundingClientRect().height + margin);
+      extra += Math.round(suggestEl.getBoundingClientRect().height + margin);
     }
     if (extra === lastExtra) return;
     lastExtra = extra;
@@ -1830,6 +1864,7 @@ kbd {
     try { input.focus(); } catch (err) { /* window may be going away */ }
     placeCaretAtEnd();
     renderSuggestions();
+    autoGrow();
   }
 
   /**
@@ -1864,6 +1899,7 @@ kbd {
     selected = -1;
     placeCaretAtEnd();
     renderSuggestions();
+    autoGrow();
     return true;
   }
 
@@ -1971,6 +2007,9 @@ kbd {
     // correct it and press Enter again without retyping.
     input.value = typeof data.prompt === "string" ? data.prompt : "";
     input.disabled = false;
+    // A restored prompt (a refused start) may hold line breaks; size the bar
+    // to it before the first paint so it never opens clipped.
+    autoGrow();
     progress.hidden = true;
     status.textContent = "";
     clearError();
@@ -2033,6 +2072,7 @@ kbd {
     // Any text hides the list; clearing the field brings it back.
     selected = -1;
     renderSuggestions();
+    autoGrow();
   });
   input.addEventListener("keydown", function (event) {
     // An IME owns the keys it is consuming: arrows walk candidates and Enter
@@ -2045,6 +2085,13 @@ kbd {
       }
       return;
     }
+    // Enter sends; Shift+Enter inserts a line break. A textarea would insert a
+    // newline on plain Enter, so the send decision has to be made here.
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      submit();
+      return;
+    }
     if (event.key === "ArrowUp") {
       // Move within a selected list first; with no selection, ↑ starts (or
       // continues) the walk through history and fills the field.
@@ -2054,10 +2101,15 @@ kbd {
         applySelection();
         return;
       }
+      // Multi-line: ↑ moves the caret up through the text first; history only
+      // starts once it is on the first line.
+      if (input.value.indexOf("\n") !== -1 && input.selectionStart > 0) return;
       if (recallHistory(-1)) event.preventDefault();
       return;
     }
     if (event.key === "ArrowDown") {
+      // Multi-line: ↓ moves the caret down through the text first.
+      if (input.value.indexOf("\n") !== -1 && input.selectionStart < input.value.length) return;
       if (recallIndex >= 0) {
         if (recallHistory(1)) event.preventDefault();
         return;
