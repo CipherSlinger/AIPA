@@ -57,7 +57,7 @@
     </div>
     <div class="organiser-note" id="organiserNote" role="status" aria-live="polite" hidden></div>
     <div class="body" id="body">
-      <div class="list" id="list" role="tree" aria-label="Organisation tree"></div>
+      <div class="chart" id="chart" role="group" aria-label="Organisation chart"></div>
       <div class="empty" id="empty" hidden></div>
       <div class="detail" id="detail" hidden></div>
     </div>
@@ -136,7 +136,9 @@
       positionMany: "{n} positions",
       expand: "Expand {name}",
       collapse: "Collapse {name}",
-      footHint: "Enter opens a node · / searches",
+      chartLabel: "Organisation chart",
+      moreHidden: "{n} more not shown",
+      footHint: "Arrows move · Enter opens · / searches",
       saveSaving: "SAVING",
       saveSaved: "SAVED",
       saveFailed: "SAVE FAILED",
@@ -248,7 +250,9 @@
       positionMany: "{n} 个岗位",
       expand: "展开 {name}",
       collapse: "收起 {name}",
-      footHint: "回车打开节点 · / 搜索",
+      chartLabel: "组织结构图",
+      moreHidden: "还有 {n} 个未显示",
+      footHint: "方向键移动 · 回车打开 · / 搜索",
       saveSaving: "保存中",
       saveSaved: "已保存",
       saveFailed: "保存失败",
@@ -360,7 +364,9 @@
       positionMany: "직책 {n}개",
       expand: "{name} 펼치기",
       collapse: "{name} 접기",
-      footHint: "Enter로 노드 열기 · / 검색",
+      chartLabel: "조직도",
+      moreHidden: "{n}개 더 숨김",
+      footHint: "방향키 이동 · Enter 열기 · / 검색",
       saveSaving: "저장 중",
       saveSaved: "저장됨",
       saveFailed: "저장 실패",
@@ -443,7 +449,7 @@
     var organiserNoteEl = sh.getElementById("organiserNote");
     var searchInput = sh.getElementById("searchInput");
     var searchClear = sh.getElementById("searchClear");
-    var listEl = sh.getElementById("list");
+    var chartEl = sh.getElementById("chart");
     var emptyEl = sh.getElementById("empty");
     var detailEl = sh.getElementById("detail");
     var footNoteEl = sh.getElementById("footNote");
@@ -466,6 +472,11 @@
       organiser: null,
       query: "",
       expanded: Object.create(null),
+      // Which box is in the Tab order (roving tabindex). The chart is one
+      // stop; arrow keys move inside it, and Tab lands on the same box the
+      // user last touched.
+      rovingId: null,
+      overflowing: false,
       selectedId: null,
       booted: false,
       closing: false,
@@ -722,10 +733,16 @@
         ? data.document
         : (data.departments ? data : {});
       state.rawDocument = repairDocument(documentValue);
-      // Collapsed by default beyond the top level: only the roots are listed
-      // on first paint. The user opens a branch; a hand-edited document never
-      // forces the window to scroll through a tree they have not asked for.
+      // Open the top two levels by default: a chart is read by shape, so the
+      // company and its departments (the roots and their children) are shown
+      // and anything deeper stays collapsed behind its +N marker. That keeps
+      // the first paint a chart rather than a single box, without scrolling a
+      // deep tree the user never asked for.
       state.expanded = Object.create(null);
+      var prepared = prepare(state.rawDocument.departments);
+      for (var r = 0; r < prepared.roots.length; r++) {
+        if (prepared.roots[r].children.length) state.expanded[prepared.roots[r].id] = true;
+      }
       state.selectedId = null;
       rebuildView();
     }
@@ -1116,6 +1133,7 @@
       return typeof chosen === "string" && chosen ? chosen : fallback;
     }
     function nodeName(node) {
+      if (!node) return t().untitled;
       return localizedPair(node.presetName, node.name) || t().untitled;
     }
     function positionDisplayTitle(position) {
@@ -1275,147 +1293,13 @@
       return wrap;
     }
 
-    function chevron() {
-      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
-    }
-
-    function makeRow(entry) {
-      var node = entry.node;
-      var row = document.createElement("div");
-      row.className = "row";
-      row.dataset.id = node.id;
-      row.dataset.kind = node.kind;
-      row.dataset.depth = String(entry.depth);
-      row.setAttribute("role", "treeitem");
-      row.setAttribute("aria-level", String(entry.depth + 1));
-      row.setAttribute("aria-label", nodeName(node));
-      row.style.setProperty("--depth", String(Math.min(entry.depth, 10)));
-      row.tabIndex = -1;
-      if (node.id === state.activeId) {
-        row.classList.add("is-active");
-        row.setAttribute("aria-current", "true");
-      }
-      if (node.children.length) row.setAttribute("aria-expanded", entry.expanded ? "true" : "false");
-
-      var twist = document.createElement("button");
-      twist.type = "button";
-      twist.className = "twist";
-      twist.tabIndex = -1;
-      if (node.children.length) {
-        twist.innerHTML = chevron();
-        twist.classList.toggle("is-open", entry.expanded);
-        var action = entry.expanded ? t().collapse : t().expand;
-        twist.setAttribute("aria-label", fmt(action, { name: nodeName(node) }));
-        twist.title = fmt(action, { name: nodeName(node) });
-        twist.addEventListener("click", function (event) {
-          event.preventDefault();
-          event.stopPropagation();
-          toggle(node.id);
-        });
-      } else {
-        twist.classList.add("is-leaf");
-        twist.setAttribute("aria-hidden", "true");
-      }
-      row.appendChild(twist);
-
-      var dot = document.createElement("span");
-      dot.className = "kind-dot";
-      dot.dataset.kind = node.kind;
-      dot.setAttribute("aria-hidden", "true");
-      row.appendChild(dot);
-
-      var main = document.createElement("span");
-      main.className = "row-main";
-      var name = document.createElement("span");
-      name.className = "name";
-      name.textContent = nodeName(node);
-      main.appendChild(name);
-
-      var meta = document.createElement("span");
-      meta.className = "meta";
-      var facts = [];
-      if (node.children.length) facts.push(childrenText(node));
-      if (node.positions.length) facts.push(positionsText(node.positions.length));
-      if (!facts.length) facts.push(kindLabel(node.kind).toLowerCase());
-      meta.textContent = facts.join(" · ");
-      main.appendChild(meta);
-      row.appendChild(main);
-
-      var kindTag = document.createElement("span");
-      kindTag.className = "kind-tag";
-      kindTag.dataset.kind = node.kind;
-      kindTag.textContent = kindLabel(node.kind);
-      row.appendChild(kindTag);
-
-      row.addEventListener("click", function (event) {
-        if (event.target && event.target.closest && event.target.closest(".twist")) return;
-        selectNode(node.id);
-      });
-      row.addEventListener("keydown", function (event) {
-        if (event.isComposing || event.keyCode === 229) return;
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          event.stopPropagation();
-          selectNode(node.id);
-        } else if (event.key === "ArrowRight" && node.children.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          setExpanded(node.id, true);
-        } else if (event.key === "ArrowLeft" && node.children.length) {
-          event.preventDefault();
-          event.stopPropagation();
-          setExpanded(node.id, false);
-        }
-      });
-      return row;
-    }
-
     // ── Filtering ───────────────────────────────────────────────────────────
-    // Search filters the tree by name and keeps the matched nodes' ancestors
-    // visible. It does not expand unrelated siblings; the ancestors alone make
-    // the path readable.
+    // Search filters the chart by name and keeps the matched nodes' ancestors
+    // visible (dimmed) so the chart keeps its shape. A kept ancestor's own
+    // non-matching children are not shown — they collapse to a "+N" marker on
+    // the ancestor, so a large tree does not lose its skeleton to one hit.
     function matchesQuery(node, query) {
       return nodeName(node).toLowerCase().indexOf(query) !== -1;
-    }
-
-    function visibleRows() {
-      var rows = [];
-      var query = state.query.toLowerCase();
-      var keep = Object.create(null);
-
-      function walk(node, depth) {
-        var open = !!state.expanded[node.id] && node.children.length > 0;
-        rows.push({ node: node, depth: depth, expanded: open });
-        if (!open) return;
-        for (var i = 0; i < node.children.length; i++) walk(node.children[i], depth + 1);
-      }
-      function walkKept(node, depth) {
-        if (!keep[node.id]) return;
-        // Under a query every kept node is on a path to a match, so its kept
-        // children are shown even if the user had collapsed it before.
-        var keptChildren = node.children.some(function (child) { return !!keep[child.id]; });
-        rows.push({ node: node, depth: depth, expanded: keptChildren });
-        for (var i = 0; i < node.children.length; i++) walkKept(node.children[i], depth + 1);
-      }
-
-      if (!query) {
-        for (var r = 0; r < state.roots.length; r++) walk(state.roots[r], 0);
-        return rows;
-      }
-
-      // Every match and every ancestor of a match. Two duplicate names are two
-      // matches because the keep set is keyed by id, not by name.
-      for (var m = 0; m < state.nodes.length; m++) {
-        if (!matchesQuery(state.nodes[m], query)) continue;
-        keep[state.nodes[m].id] = true;
-        var parent = state.nodes[m].parentId;
-        while (parent && state.byId[parent] && !keep[parent]) {
-          keep[parent] = true;
-          parent = state.byId[parent].parentId;
-        }
-      }
-      for (var q = 0; q < state.roots.length; q++) walkKept(state.roots[q], 0);
-      return rows;
     }
 
     function matchCount() {
@@ -1428,34 +1312,319 @@
       return count;
     }
 
-    function paintList() {
+    // ── Chart ───────────────────────────────────────────────────────────────
+    // A classic org chart: a row of boxes per level, an elbow connector from
+    // each parent down to its children's shared horizontal bus. The tree is
+    // laid out as nested flex columns; a subtree is a node box stacked over
+    // its children's row, and the parent's box is centred over that row by
+    // the column's own width. That gives a real chart without absolute pixel
+    // positions, so it reflows with the boxes and scrolls with them.
+    //
+    // Connectors are the column/box pseudo-elements: a vertical stem hangs
+    // under a parent box, a horizontal bus spans a children's row between its
+    // first and last child's centre, and a short stem drops into each child.
+    // All are 1px borders, so the elbows stay crisp at any scroll position.
+    //
+    // The search view reuses the same layout on the "kept" subtree: matched
+    // nodes and their ancestors, with a +N marker on a kept node whose other
+    // children were dropped.
+
+    // The layout a chart is painted from: { node, children, expanded, kept }.
+    // A node with `hasChildren` and not `expanded` renders a "+N" affordance.
+    function chartLayout() {
+      var query = state.query.toLowerCase();
+      var keep = Object.create(null);
+      var hasQuery = !!query;
+      if (hasQuery) {
+        for (var m = 0; m < state.nodes.length; m++) {
+          var hit = state.nodes[m];
+          if (!matchesQuery(hit, query)) continue;
+          keep[hit.id] = true;
+          var parent = hit.parentId;
+          while (parent && state.byId[parent] && !keep[parent]) {
+            keep[parent] = true;
+            parent = state.byId[parent].parentId;
+          }
+        }
+      }
+
+      function build(node) {
+        var keptHere = !hasQuery || !!keep[node.id];
+        if (!keptHere) return null;
+        var keptChildren = [];
+        var hiddenChildren = 0;
+        for (var i = 0; i < node.children.length; i++) {
+          var child = build(node.children[i]);
+          if (child) keptChildren.push(child);
+          else hiddenChildren += 1;
+        }
+        var hasChildren = node.children.length > 0;
+        // Under a query the kept children are shown even if the branch was
+        // collapsed (the path to a hit is the point); otherwise expansion is
+        // the user's own state.
+        var expanded = hasChildren && (hasQuery ? keptChildren.length > 0 : !!state.expanded[node.id]);
+        var dimmed = hasQuery && !matchesQuery(node, query);
+        return {
+          node: node,
+          children: expanded ? keptChildren : [],
+          expanded: expanded,
+          hasChildren: hasChildren,
+          // How many children this box hides: the dropped siblings under a
+          // query, or (when the user collapsed it) every child.
+          hiddenCount: hasQuery
+            ? hiddenChildren + (keptChildren.length && !expanded ? keptChildren.length : 0)
+            : (expanded ? 0 : node.children.length),
+          dimmed: dimmed,
+        };
+      }
+
+      var roots = [];
+      for (var r = 0; r < state.roots.length; r++) {
+        var entry = build(state.roots[r]);
+        if (entry) roots.push(entry);
+      }
+      return roots;
+    }
+
+    function makeBox(entry, isFirst) {
+      var node = entry.node;
+      var copy = t();
+      // A div wrapper holds the column (box + stem + children row); the box
+      // itself is the button, so the accessible name is the node and the
+      // connector pseudo-elements hang off the wrapper, never the button.
+      var wrap = document.createElement("div");
+      var wrapClass = "chart-node";
+      if (node.id === state.selectedId) wrapClass += " is-selected";
+      wrap.className = wrapClass;
+      wrap.dataset.id = node.id;
+      wrap.dataset.kind = node.kind;
+      if (entry.children.length) wrap.classList.add("has-children", "is-open");
+      else if (entry.hasChildren) wrap.classList.add("has-children", "is-closed");
+      if (entry.dimmed) wrap.classList.add("is-dimmed");
+
+      var box = document.createElement("button");
+      box.type = "button";
+      box.className = "box";
+      box.dataset.id = node.id;
+      box.dataset.kind = node.kind;
+      // Roving tabindex: exactly one box is the chart's Tab stop. Until the
+      // user touches a box that is the first painted one (the root).
+      var isRoving = state.rovingId ? node.id === state.rovingId : isFirst;
+      box.tabIndex = isRoving ? 0 : -1;
+      var nameText = nodeName(node);
+      var aria = kindLabel(node.kind) + ": " + nameText;
+      if (node.id === state.activeId) aria += ", " + copy.active;
+      box.setAttribute("aria-label", aria);
+      box.title = nameText;
+      // The active department keeps the amber accent; a selected box is
+      // marked by the outline, not by overloading the accent.
+      if (node.id === state.activeId) {
+        box.classList.add("is-current");
+        box.setAttribute("aria-current", "true");
+      }
+      if (entry.hasChildren) box.setAttribute("aria-expanded", entry.expanded ? "true" : "false");
+
+      var head = document.createElement("span");
+      head.className = "box-head";
+      var dot = document.createElement("span");
+      dot.className = "kind-dot";
+      dot.dataset.kind = node.kind;
+      dot.setAttribute("aria-hidden", "true");
+      head.appendChild(dot);
+      var kind = document.createElement("span");
+      kind.className = "box-kind";
+      kind.textContent = kindLabel(node.kind);
+      head.appendChild(kind);
+      if (node.id === state.activeId) {
+        var active = document.createElement("span");
+        active.className = "box-active";
+        active.textContent = copy.active;
+        head.appendChild(active);
+      }
+      // A query can keep this branch open but drop the children that did not
+      // match. Say how many are hidden in the head, so the chart does not
+      // silently lose rows and the meta line is not pushed into an ellipsis.
+      if (entry.hiddenCount > 0) {
+        var gap = document.createElement("span");
+        gap.className = "box-gap";
+        gap.textContent = "+" + entry.hiddenCount;
+        gap.title = fmt(copy.moreHidden, { n: entry.hiddenCount });
+        gap.setAttribute("aria-hidden", "true");
+        head.appendChild(gap);
+      }
+      box.appendChild(head);
+
+      var name = document.createElement("span");
+      name.className = "box-name";
+      name.textContent = nameText;
+      box.appendChild(name);
+
+      var facts = [];
+      if (node.children.length) facts.push(childrenText(node));
+      if (node.positions.length) facts.push(positionsText(node.positions.length));
+      if (!facts.length) facts.push(kindLabel(node.kind).toLowerCase());
+      var meta = document.createElement("span");
+      meta.className = "box-meta";
+      meta.textContent = facts.join(" · ");
+      box.appendChild(meta);
+
+      box.addEventListener("click", function (event) {
+        event.preventDefault();
+        // A mouse click focuses the button and the browser scrolls it into
+        // view, which would pan the chart sideways on every selection. The
+        // chart is already looking at the box that was clicked; keep its
+        // scroll position by re-applying it after the render.
+        var scrollLeft = chartEl.scrollLeft;
+        var scrollTop = chartEl.scrollTop;
+        selectNode(node.id);
+        chartEl.scrollLeft = scrollLeft;
+        chartEl.scrollTop = scrollTop;
+      });
+      // Keyboard is owned by the chart's keydown handler (spatial arrows), but
+      // Enter/Space also land here when the box itself is the event target.
+      box.addEventListener("focus", function () {
+        if (state.rovingId === node.id) return;
+        state.rovingId = node.id;
+        // Keep exactly one box in the Tab order. Re-painting is not needed;
+        // just drop the old tabIndex.
+        var previous = chartEl.querySelectorAll('.box[tabindex="0"]');
+        for (var i = 0; i < previous.length; i++) {
+          if (previous[i] !== box) previous[i].tabIndex = -1;
+        }
+        box.tabIndex = 0;
+      });
+      box.addEventListener("keydown", function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          selectNode(node.id);
+        }
+      });
+      wrap.appendChild(box);
+
+      // A collapsed branch still paints a stem and a small "+" disc below the
+      // box so the tree reads as truncated, not leafed. The disc is a second
+      // control with its own accessible name (expand).
+      if (!entry.expanded && entry.hasChildren) {
+        var expand = document.createElement("button");
+        expand.type = "button";
+        expand.className = "expand-pill";
+        expand.tabIndex = -1;
+        var expandLabel = fmt(copy.expand, { name: nameText });
+        expand.setAttribute("aria-label", expandLabel);
+        expand.title = expandLabel;
+        // The marker carries the hidden count (dropped siblings under a
+        // query, or every child when the user collapsed it).
+        expand.textContent = "+" + (entry.hiddenCount || node.children.length);
+        expand.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          // The row of boxes above the pill is about to grow by a level, so
+          // the box the user clicked must not be scrolled away when the chart
+          // reflows. Put the chart back where the box was, not where the
+          // browser's click did.
+          var boxRect = box.getBoundingClientRect();
+          setExpanded(node.id, true);
+          var nextBox = boxById(node.id);
+          if (nextBox) {
+            var evt = nextBox.getBoundingClientRect();
+            chartEl.scrollTop += evt.top - boxRect.top;
+            chartEl.scrollLeft += evt.left - boxRect.left;
+          }
+        });
+        wrap.appendChild(expand);
+      }
+
+      return { wrap: wrap, entry: entry };
+    }
+
+    function makeColumn(entry, isFirst) {
+      var made = makeBox(entry, isFirst);
+      var column = document.createElement("div");
+      column.className = "chart-column";
+      column.appendChild(made.wrap);
+      if (entry.expanded && entry.children.length) {
+        var row = document.createElement("div");
+        row.className = "chart-row";
+        for (var i = 0; i < entry.children.length; i++) {
+          row.appendChild(makeColumn(entry.children[i], false));
+        }
+        column.appendChild(row);
+      }
+      return column;
+    }
+
+    // Paint only the chart nodes (no empty/chrome handling). The full paint
+    // and the detail's under-chart repaint both go through here so the two
+    // never drift.
+    function paintChartOnly() {
+      chartEl.textContent = "";
+      chartEl.setAttribute("aria-label", t().chartLabel);
+      if (!state.nodes.length) return;
+      var layout = chartLayout();
+      if (!layout.length) return;
+      var roots = document.createElement("div");
+      roots.className = "chart-roots";
+      for (var i = 0; i < layout.length; i++) roots.appendChild(makeColumn(layout[i], i === 0));
+      chartEl.appendChild(roots);
+      // If the roving box was dropped (filtered out, deleted, collapsed away),
+      // the chart would have no Tab stop at all. Hand it back to the first box.
+      if (!chartEl.querySelector('.box[tabindex="0"]')) {
+        state.rovingId = null;
+        var first = chartEl.querySelector(".box");
+        if (first) first.tabIndex = 0;
+      }
+      settleChartScroll();
+    }
+
+    // A tree wider than the plate centres its root over the whole width, so
+    // the company box sits in the middle of a clipped row. When overflow
+    // begins (first paint, expansion, or resize) return the chart to its left
+    // edge: the reading order starts at the top-left, the active department is
+    // usually the first column, and horizontal panning reveals the outer
+    // departments. The offset is set only on the transition into overflow,
+    // never after, so a pan the user chose is kept.
+    function settleChartScroll() {
+      var overflow = chartEl.scrollWidth > chartEl.clientWidth + 1;
+      if (overflow === (state.overflowing === true)) return;
+      state.overflowing = overflow;
+      if (!overflow) return;
+      var frame = requestAnimationFrame(function () {
+        try { chartEl.scrollLeft = 0; } catch (err) { /* gone */ }
+      });
+      frame && typeof frame.unref === "function" && frame.unref();
+    }
+
+    function paintChart() {
       paintChrome();
-      listEl.hidden = false;
+      chartEl.hidden = false;
       detailEl.hidden = true;
       detailEl.textContent = "";
       emptyEl.hidden = true;
       emptyEl.textContent = "";
-      listEl.textContent = "";
+      chartEl.textContent = "";
 
       if (!state.nodes.length) {
-        listEl.hidden = true;
+        chartEl.hidden = true;
         emptyEl.hidden = false;
         emptyEl.appendChild(makeEmpty("empty"));
         reportHeight();
         return;
       }
 
-      var rows = visibleRows();
-      if (!rows.length) {
-        listEl.hidden = true;
+      var layout = chartLayout();
+      if (!layout.length) {
+        chartEl.hidden = true;
         emptyEl.hidden = false;
         emptyEl.appendChild(makeEmpty("search"));
         reportHeight();
         return;
       }
 
-      for (var i = 0; i < rows.length; i++) listEl.appendChild(makeRow(rows[i]));
+      paintChartOnly();
       reportHeight();
+      settleChartScroll();
     }
 
     // ── Detail ──────────────────────────────────────────────────────────────
@@ -1501,10 +1670,14 @@
 
     function paintDetail(node) {
       paintChrome();
-      listEl.hidden = true;
-      listEl.textContent = "";
+      // The chart stays above; the detail is the section below it, so the
+      // selection and the tree shape are never lost at 550px. The detail has
+      // its own scroll region (the chart above is the spatial map; the detail
+      // is the long document under it).
+      chartEl.hidden = false;
       emptyEl.hidden = true;
       emptyEl.textContent = "";
+      paintChartOnly();
       detailEl.hidden = false;
       detailEl.textContent = "";
 
@@ -1874,12 +2047,13 @@
       }
       detailEl.appendChild(childrenSection);
       reportHeight();
+      settleChartScroll();
     }
 
     function render() {
       if (state.selectedId && !state.byId[state.selectedId]) state.selectedId = null;
       if (state.selectedId) paintDetail(state.byId[state.selectedId]);
-      else paintList();
+      else paintChart();
       if (!state.booted) {
         state.booted = true;
         panel.classList.add("visible");
@@ -2088,7 +2262,7 @@
       }
 
       if (hint && hint.actionId && focusById(hint.actionId)) return;
-      if (hint && hint.rowId && focusRowById(hint.rowId)) return;
+      if (hint && hint.rowId && focusNodeById(hint.rowId)) return;
       if (hint && hint.panel) { focusPanel(); return; }
       if (returnEl && returnEl.isConnected !== false) {
         try { returnEl.focus({ preventScroll: true }); return; } catch (err) { /* gone */ }
@@ -2422,7 +2596,7 @@
       if (!state.byId[id] || !state.byId[id].children.length) return;
       state.expanded[id] = open === true;
       render();
-      focusRowById(id);
+      focusNodeById(id);
     }
     function toggle(id) {
       setExpanded(id, !state.expanded[id]);
@@ -2433,22 +2607,100 @@
       return String(value).replace(/["\\]/g, "\\$&");
     }
 
-    function focusRow(row) {
-      if (!row) return false;
-      try { row.focus({ preventScroll: true }); } catch (err) { return false; }
+    function boxById(id) {
+      if (!id) return null;
+      return chartEl.querySelector('.box[data-id="' + cssEscape(id) + '"]');
+    }
+
+    // Scroll a focused box into view inside the chart's two-axis scroller,
+    // leaving a little breathing room so the next box is visible too.
+    function revealBox(box) {
+      if (!box) return;
       try {
-        var listRect = listEl.getBoundingClientRect();
-        var rowRect = row.getBoundingClientRect();
-        if (rowRect.top < listRect.top) listEl.scrollTop -= listRect.top - rowRect.top;
-        else if (rowRect.bottom > listRect.bottom) listEl.scrollTop += rowRect.bottom - listRect.bottom;
-      } catch (err2) { /* gone */ }
+        var outer = chartEl.getBoundingClientRect();
+        var rect = box.getBoundingClientRect();
+        var pad = 12;
+        if (rect.top < outer.top + pad) chartEl.scrollTop -= outer.top + pad - rect.top;
+        else if (rect.bottom > outer.bottom - pad) chartEl.scrollTop += rect.bottom - (outer.bottom - pad);
+        if (rect.left < outer.left + pad) chartEl.scrollLeft -= outer.left + pad - rect.left;
+        else if (rect.right > outer.right - pad) chartEl.scrollLeft += rect.right - (outer.right - pad);
+      } catch (err) { /* gone */ }
+    }
+
+    function focusNodeById(id) {
+      var box = boxById(id);
+      if (!box) return false;
+      try { box.focus({ preventScroll: true }); } catch (err) { return false; }
+      revealBox(box);
       return true;
     }
 
-    function focusRowById(id) {
-      if (!id) return false;
-      var row = listEl.querySelector('.row[data-id="' + cssEscape(id) + '"]');
-      return focusRow(row);
+    // The chart's keydown listener lives on the shadow root, but Chromium's
+// focus-follow retargets the arrow keys on the focused box; the sh listener
+// still sees them. The handler below is the only arrow owner (the box's own
+// keydown handles Enter/Space only).
+    // The visible chart's own tree, for resolve-by-layout moves. It is rebuilt
+    // from the same chartLayout() the paint used, so a node the query dropped
+    // is not a legal target.
+    function visibleLayout() {
+      var byId = Object.create(null);
+      function index(entry) {
+        byId[entry.node.id] = entry;
+        for (var i = 0; i < entry.children.length; i++) index(entry.children[i]);
+      }
+      var layout = chartLayout();
+      for (var i = 0; i < layout.length; i++) index(layout[i]);
+      return byId;
+    }
+
+    function isChartFocused(target) {
+      var el = target;
+      while (el) {
+        if (el === sh) break;
+        if (el === chartEl) return true;
+        el = el.parentNode;
+      }
+      return false;
+    }
+
+    // Resolve one spatial arrow from the visible layout:
+    //   left/right — the previous/next sibling, kept inside the chart's row
+    //   up         — the parent (a root has none, so the box stays put)
+    //   down       — the first visible child, or open a collapsed branch
+    // A move that has no target is swallowed, so the arrows never jump out of
+    // the chart or into the detail.
+    function spatialTarget(id, key) {
+      var byId = visibleLayout();
+      var entry = byId[id];
+      if (!entry) return null;
+      var node = entry.node;
+      var siblings = node.parentId && byId[node.parentId]
+        ? byId[node.parentId].children
+        : chartLayout();
+      var index = -1;
+      for (var i = 0; i < siblings.length; i++) {
+        if (siblings[i].node.id === id) { index = i; break; }
+      }
+      if (key === "ArrowLeft") {
+        if (index > 0) return siblings[index - 1].node.id;
+        return null;
+      }
+      if (key === "ArrowRight") {
+        if (index >= 0 && index < siblings.length - 1) return siblings[index + 1].node.id;
+        return null;
+      }
+      if (key === "ArrowUp") {
+        if (node.parentId && byId[node.parentId]) return node.parentId;
+        return null;
+      }
+      if (key === "ArrowDown") {
+        if (entry.expanded && entry.children.length) return entry.children[0].node.id;
+        // A collapsed branch opens on the same press rather than doing
+        // nothing: down means "go into this node" and there is a way in.
+        if (entry.hasChildren && !entry.expanded) setExpanded(id, true);
+        return null;
+      }
+      return null;
     }
 
     function focusById(id) {
@@ -2511,7 +2763,7 @@
       var keep = state.selectedId;
       state.selectedId = null;
       render();
-      if (keep) focusRowById(keep);
+      if (keep) focusNodeById(keep);
       else focusPanel();
     }
 
@@ -2561,18 +2813,58 @@
       });
     }
 
+    // The surface is sized to its content, but the chart is a closed box: it
+    // must never grow the window to fit a deep or wide tree (that would make a
+    // tree-shaped window). The report is therefore the sum of the natural
+    // parts, measured from the DOM rather than from the flex result:
+    //   outside the body (header, tools, organiser, footer)
+    // + the chart's own content height, capped
+    // + the detail's content height when open, capped
+    // The chart then flexes inside whatever the window gives it and scrolls.
+    function contentHeight(el) {
+      if (!el) return 0;
+      var rect = el.getBoundingClientRect();
+      return Math.ceil(rect.height);
+    }
+
+    // A scroll container's content height: the painted span of its children
+    // plus the container's own padding, measured from the children so the
+    // client box itself never leaks in (which would make the report grow every
+    // time the window grew to match it).
+    function scrollableContentHeight(el, fallback) {
+      if (!el) return 0;
+      var children = el.children;
+      if (!children.length) return Math.min(contentHeight(el), fallback || 480);
+      var first = children[0].getBoundingClientRect();
+      var last = children[children.length - 1].getBoundingClientRect();
+      var style;
+      try { style = getComputedStyle(el); } catch (err) { style = null; }
+      var padTop = style ? parseFloat(style.paddingTop) || 0 : 0;
+      var padBottom = style ? parseFloat(style.paddingBottom) || 0 : 0;
+      return Math.ceil(last.bottom - first.top + padTop + padBottom);
+    }
+
     function reportHeight() {
       if (state.closing) return;
       if (state.heightFrame) return;
       state.heightFrame = requestAnimationFrame(function () {
         state.heightFrame = null;
         if (typeof hostOptions.reportHeight !== "function") return;
-        var rect = panel.getBoundingClientRect();
-        var scroller = !listEl.hidden ? listEl : (!detailEl.hidden ? detailEl : null);
-        var hiddenByScroll = scroller
-          ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-          : 0;
-        var wanted = rect.height + hiddenByScroll;
+        var bodyEl = sh.getElementById("body");
+        var outer = Math.max(0, contentHeight(panel) - contentHeight(bodyEl));
+        var wanted;
+        if (!chartEl.hidden) {
+          var rootsEl = chartEl.querySelector(".chart-roots");
+          var chartContent = (rootsEl ? rootsEl.getBoundingClientRect().height : 0) + 18;
+          wanted = outer + Math.min(Math.max(chartContent, 170), 380);
+          if (!detailEl.hidden) {
+            wanted += Math.min(Math.max(scrollableContentHeight(detailEl, 160), 120), 280);
+          }
+        } else if (!detailEl.hidden) {
+          wanted = outer + Math.min(Math.max(scrollableContentHeight(detailEl, 400), 120), 720);
+        } else {
+          wanted = contentHeight(panel);
+        }
         // A dialog is an overlay, so its height is not in the panel's flow.
         // Ask the host for enough room for it; the surface clamps to the work
         // area and the dialog scrolls if even that is not enough.
@@ -2605,7 +2897,10 @@
       event.preventDefault();
       openCreateDialog(null);
     });
-    listEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
+    // The chart scrolls on both axes; the reported height is the chart's own
+// height when it fits, and the window keeps the chart in its own scroll
+// region when it does not instead of asking for an unbounded surface.
+    chartEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
 
     dialogForm.addEventListener("submit", function (event) {
@@ -2676,41 +2971,69 @@
         return;
       }
 
-      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      // Spatial navigation across the chart. A focused box knows its own id; the
+    // move is resolved from the layout, not from paint order, so left/right
+    // walk siblings, up climbs to the parent and down drops to the first
+    // child. When the chart is not the focused region (the detail is), the
+    // arrows scroll the detail instead.
+    if (event.key === "ArrowUp" || event.key === "ArrowDown" ||
+        event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      var activeBox = sh.activeElement && sh.activeElement.classList &&
+        sh.activeElement.classList.contains("box") ? sh.activeElement : null;
+      if (activeBox) {
         event.preventDefault();
         event.stopPropagation();
-        if (!listEl.hidden) {
-          var rows = Array.prototype.slice.call(listEl.querySelectorAll(".row"));
-          if (!rows.length) return;
-          var index = rows.indexOf(sh.activeElement);
-          index = index < 0
-            ? 0
-            : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
-          focusRow(rows[index]);
-        } else if (!detailEl.hidden) {
-          detailEl.scrollTop += event.key === "ArrowDown" ? 48 : -48;
-        }
+        var target = spatialTarget(activeBox.dataset.id, event.key);
+        if (target) focusNodeById(target);
         return;
       }
-
-      // Enter/Space on a row selects it; the row's own handler covers rows
-      // focused directly. This is the fallback when focus is on the panel.
-      if ((event.key === "Enter" || event.key === " ") && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        var active = sh.activeElement;
-        if (active && active.classList && active.classList.contains("row")) {
-          event.preventDefault();
-          event.stopPropagation();
-          selectNode(active.dataset.id);
-        }
+      if (!chartEl.hidden && isChartFocused(event.target)) {
+        event.preventDefault();
+        event.stopPropagation();
+        var first = chartEl.querySelector(".box");
+        if (first) focusNodeById(first.dataset.id);
+        return;
       }
-    });
+      if (!detailEl.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        detailEl.scrollTop += event.key === "ArrowDown" ? 48 : -48;
+      }
+      return;
+    }
+
+    // Enter/Space on a box selects it; the box's own handler covers a box
+    // focused directly. This fallback covers focus on the panel after a
+    // selection, where the detail's back button is the natural target.
+    if ((event.key === "Enter" || event.key === " ") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      var active = sh.activeElement;
+      if (active && active.classList && active.classList.contains("box")) {
+        event.preventDefault();
+        event.stopPropagation();
+        selectNode(active.dataset.id);
+      }
+    }
+  });
 
     // ── Boot ────────────────────────────────────────────────────────────────
     if (typeof ResizeObserver === "function") {
       observer = new ResizeObserver(function () { reportHeight(); });
       observer.observe(panel);
     }
-    window.addEventListener("resize", reportHeight);
+    var lastChartWidth = 0;
+    window.addEventListener("resize", function () {
+      // Only a width change can start or stop the chart overflowing; a
+      // height-only nudge (a panel growing, or a capture harness refreshing
+      // the frame) must leave the user's horizontal pan alone.
+      var width = chartEl.clientWidth;
+      var widthChanged = width !== lastChartWidth;
+      lastChartWidth = width;
+      if (widthChanged && !chartEl.hidden) {
+        state.overflowing = false;
+        settleChartScroll();
+      }
+      reportHeight();
+    });
 
     function destroy() {
       state.closing = true;

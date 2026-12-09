@@ -122,6 +122,22 @@ body { position: relative; }
   overflow: hidden;
 }
 
+/* The organisation surface is the one clear plate: the chart is the object,
+   and the window only frames it. The gutter is already transparent, so this
+   drops the plate fill, the silhouette shadow/rim and the frame's drop shadow;
+   the surface row and the panel's own header keep their quiet fills by keeping
+   their own backgrounds below. No other surface is keyed on this attribute. */
+:root[data-clear="true"] .surface-frame { filter: none; }
+:root[data-clear="true"] .surface {
+  background: transparent;
+  box-shadow: none;
+  clip-path: none;
+}
+:root[data-clear="true"] .surface-row {
+  background: color-mix(in srgb, var(--head-bg) 82%, transparent);
+  border-bottom-color: var(--surface-row-line);
+}
+
 /* ── Surface row ───────────────────────────────────────────────────────────
    The quiet strip above the panel: the ring's glyph, the name only where the
    panel's own header does not print it, and the close at the far right. The
