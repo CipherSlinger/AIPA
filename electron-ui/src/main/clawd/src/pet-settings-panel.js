@@ -98,6 +98,7 @@
       // engine card's Configure action), and the model is equipped there too.
       // This surface keeps only the key pool.
       workingDir: "Working directory",
+      workingDirHint: "New tasks run here, and the app may read and write files inside it (plus your allowed folders). Automations and skill lookup use it as their root.",
       path: "Path",
       appearanceLanguage: "Appearance & language",
       theme: "Theme",
@@ -322,6 +323,7 @@
       configured: "已配置",
       notConfigured: "未配置",
       workingDir: "工作目录",
+      workingDirHint: "新任务默认在这里运行，应用可读写其中的文件（以及你授权的其他文件夹）；定时任务与技能查找也以它为根。",
       path: "路径",
       appearanceLanguage: "外观与语言",
       theme: "主题",
@@ -546,6 +548,7 @@
       configured: "설정됨",
       notConfigured: "설정 안 됨",
       workingDir: "작업 폴더",
+      workingDirHint: "새 작업은 기본적으로 이 폴더에서 실행되며, 앱은 이 폴더(및 허용한 다른 폴더)의 파일을 읽고 쓸 수 있습니다. 자동화와 스킬 조회도 이 폴더를 기준으로 합니다.",
       path: "경로",
       appearanceLanguage: "모양 및 언어",
       theme: "테마",
@@ -2086,6 +2089,10 @@
       line.appendChild(value);
       line.appendChild(choose);
       made.control.appendChild(line);
+      // What this one folder decides is not obvious from the path alone: it
+      // is the default cwd for new tasks, a root the app may read/write in,
+      // and the base automations and skill lookup resolve against.
+      made.control.appendChild(noteNode(copy.workingDirHint, ""));
       return made.row;
     }
 
