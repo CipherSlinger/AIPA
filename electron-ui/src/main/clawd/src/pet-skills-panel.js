@@ -2289,7 +2289,11 @@
           event.stopPropagation();
           openEngineConfig(card);
         });
-        titleLine.appendChild(configBtn);
+        // Pin the gear to the card itself, not to the title line: the title
+        // line is positioned and sits at the cell's centre, so an absolute
+        // button inside it landed on top of the name at 83px cells. The card
+        // is the containing block the stylesheet's top-left corner means.
+        el.appendChild(configBtn);
       }
       var desc = document.createElement("span");
       desc.className = "card-desc";
