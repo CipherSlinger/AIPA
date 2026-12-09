@@ -26,11 +26,24 @@ contextBridge.exposeInMainWorld("quickCommandAPI", {
   onResult: (cb) => subscribe("quick-command-result", cb),
   ready: () => ipcRenderer.send("quick-command-ready"),
   // The page states its choice, never an id: main holds the captured target.
-  submit: (text, mode) =>
-    ipcRenderer.send("quick-command-submit", {
+  // An optional screenshot travels as the bounded inline data URL main already
+  // showed it; main re-validates the prefix, shape and size before dispatch.
+  submit: (text, mode, image) => {
+    const payload = {
       prompt: String(text || ""),
       mode: mode === "continue" ? "continue" : "new",
-    }),
+    };
+    if (image && typeof image === "object" && typeof image.dataUrl === "string") {
+      payload.image = {
+        dataUrl: image.dataUrl,
+        mime: typeof image.mime === "string" ? image.mime : "image/png",
+        width: Number(image.width) || 0,
+        height: Number(image.height) || 0,
+        bytes: Number(image.bytes) || 0,
+      };
+    }
+    ipcRenderer.send("quick-command-submit", payload);
+  },
   close: () => ipcRenderer.send("quick-command-close"),
   // The page measures its suggestion list; main owns the ceiling and the
   // work-area clamp, so this is only "I need this many more pixels".

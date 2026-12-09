@@ -482,6 +482,29 @@ function openQuickCommandFromShortcut() {
   }
 }
 
+/**
+ * Open the ASK bar with a screenshot already attached. Main's screen-ask module
+ * captures the frame and calls this; the factory owns the pet anchor, the ring
+ * cleanup and the module lifetime, exactly as the shortcut path does. The
+ * attachment is an in-memory `{ dataUrl, mime, width, height, bytes }`.
+ */
+function openQuickAskWithAttachment(attachment) {
+  if (isQuitting || !win || win.isDestroyed()) return false;
+  if (!attachment || typeof attachment !== "object" || typeof attachment.dataUrl !== "string") {
+    return false;
+  }
+  // The ring and the bar both own the keyboard while up; a screenshot ask
+  // means "ask", so the ring gives way just like the plain chord.
+  closePetMenu();
+  closePetChooser();
+  try {
+    return getQuickCommand().open({ attachment }) === true;
+  } catch (err) {
+    console.warn("Clawd: screenshot ask could not open:", err && err.message);
+    return false;
+  }
+}
+
 function registerQuickCommandShortcut() {
   _quickCommandChord = null;
   for (const chord of QUICK_COMMAND_CHORDS) {
@@ -1764,6 +1787,13 @@ const _quickCommandCtx = {
     continueFailed: t("quickCommandContinueFailed"),
     continueUnavailable: t("quickCommandContinueUnavailable"),
     untitledThread: t("quickCommandUntitledThread"),
+    // Screenshot chip and the "engine cannot read images" result note. The
+    // screenshot itself is captured by main's screen-ask module; this bar only
+    // renders it and hands the same data URL back on submit.
+    attachmentLabel: t("quickCommandAttachmentLabel"),
+    attachmentRemove: t("quickCommandAttachmentRemove"),
+    attachmentNotice: t("quickCommandAttachmentNotice"),
+    attachmentUnsupported: t("quickCommandAttachmentUnsupported"),
     // The result card's close control and its in-flight caption. Inline
     // page strings, like the rest of the quick-command copy; no i18n edit.
     ...quickCommandResultLabels(lang),
@@ -3281,6 +3311,12 @@ module.exports = function createClawdIntegration(aipaContext) {
      * itself is never opened on the way.
      */
     openPetSurface: (panel, directive) => openPetSurface(panel, directive),
+    /**
+     * Open the ASK bar with an in-memory screenshot attached. Main's screen-ask
+     * chord calls this; returns false when the pet is hidden/gone (nothing to
+     * anchor the bar to) or the attachment is malformed.
+     */
+    openQuickAskWithAttachment: (attachment) => openQuickAskWithAttachment(attachment),
     /**
      * Build the plugin-surface manager without opening a window. Desktop
      * widgets need its host (the plugin bridge, the `aipa-plugin:` isolation,

@@ -277,6 +277,17 @@ interface ClawdInstance {
   openTaskCapture: () => boolean
   /** Rollback primitive: the standalone bar, ignoring the hosting flag. */
   openTaskCaptureStandalone: () => boolean
+  /** Open the ASK bar with an in-memory screenshot attached. */
+  openQuickAskWithAttachment: (attachment: ClawdQuickAskAttachment) => boolean
+}
+
+/** The in-memory screenshot shape `screen-ask.ts` hands to the quick-ask bar. */
+export interface ClawdQuickAskAttachment {
+  dataUrl: string
+  mime?: string
+  width?: number
+  height?: number
+  bytes?: number
 }
 
 const log = createLogger('clawd-integration')
@@ -1086,6 +1097,22 @@ export function isClawdAttentionAvailable(): boolean {
   try {
     return clawdInstance.isRunning()
   } catch {
+    return false
+  }
+}
+
+/**
+ * Open the pet's quick-ask bar with a screenshot captured by `screen-ask.ts`.
+ * The data URL stays in memory: this is the only cross-module handoff, and the
+ * bar sends the same string back on submit. Returns false when the pet is
+ * disabled, hidden or gone, which is a normal no-op for a global chord.
+ */
+export function openClawdQuickAskWithAttachment(attachment: ClawdQuickAskAttachment): boolean {
+  if (!clawdInstance) return false
+  try {
+    return clawdInstance.openQuickAskWithAttachment(attachment) === true
+  } catch (err) {
+    log.warn('openClawdQuickAskWithAttachment failed:', String(err))
     return false
   }
 }

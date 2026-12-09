@@ -57,11 +57,28 @@ export function isAttachmentPath(candidate: unknown): candidate is string {
 }
 
 /**
- * The renderer boundary for `cli:sendMessage.input`. The protocol also has
- * `image`/`audio` URL variants, but this app only ever produces text and
- * `localImage`; anything else is dropped rather than trusted. A `localImage`
- * must name a file this process wrote, so a compromised renderer cannot ask
- * Codex to read an arbitrary file.
+ * A bounded inline image. Codex 0.145 accepts `{ type: 'image', url }` and
+ * forwards a `data:image/...;base64,` URL to the model as `input_image`; this
+ * is the variant the quick-command screenshot path uses so the bytes never
+ * have to touch disk. Only PNG/JPEG and only this many characters survive the
+ * renderer boundary — a remote URL is refused rather than fetched.
+ */
+const MAX_INLINE_IMAGE_CHARS = 6_000_000
+const INLINE_IMAGE_URL = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/i
+
+function isInlineImageUrl(value: unknown): value is string {
+  return typeof value === 'string'
+    && value.length <= MAX_INLINE_IMAGE_CHARS
+    && INLINE_IMAGE_URL.test(value)
+}
+
+/**
+ * The renderer boundary for `cli:sendMessage.input`. Text, `localImage` inside
+ * this app's attachments directory, and bounded inline PNG/JPEG data URLs are
+ * forwarded; anything else is dropped rather than trusted. A `localImage` must
+ * name a file this process wrote, so a compromised renderer cannot ask Codex
+ * to read an arbitrary file; an inline image carries its own bytes, so there
+ * is no path or remote fetch to abuse.
  */
 export function sanitizeCodexInput(input: unknown): CodexUserInput[] | undefined {
   if (!Array.isArray(input)) return undefined
@@ -73,6 +90,8 @@ export function sanitizeCodexInput(input: unknown): CodexUserInput[] | undefined
       cleaned.push({ type: 'text', text: record.text })
     } else if (record.type === 'localImage' && isAttachmentPath(record.path)) {
       cleaned.push({ type: 'localImage', path: path.resolve(record.path) })
+    } else if (record.type === 'image' && isInlineImageUrl(record.url)) {
+      cleaned.push({ type: 'image', url: record.url })
     }
   }
   return cleaned.length > 0 ? cleaned : undefined

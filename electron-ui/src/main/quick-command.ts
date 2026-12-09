@@ -38,6 +38,7 @@ import { abortCliTurn } from './ipc/register/cli/register-cli-handlers'
 import { markClawdNoticesRead, recordClawdNotice } from './clawd-notifications'
 import { notifyClawdState } from './clawd-bridge'
 import { resolveQuickCommandTarget, type QuickCommandTarget } from './active-session'
+import { getSelectedEngineId } from './engines/registry'
 import type { BridgeSink } from './ipc/register/types'
 import type { IpcMainEvent, Rectangle } from 'electron'
 
@@ -62,6 +63,19 @@ const HISTORY_LIMIT = 40
 const HISTORY_MAX_CHARS = 2000
 const EDGE_MARGIN = 8
 const PET_GAP = 10
+/**
+ * The screenshot chip sits above the field. Main sizes the fresh window with
+ * it already included so the bar does not open clipped and then grow; the
+ * page reports its measured height on the ordinary resize channel afterwards.
+ */
+const ATTACHMENT_EXTRA_HEIGHT = 48
+/**
+ * A 1920x1080 PNG data URL is usually 1–4 MB. This ceiling is the trust
+ * boundary for the renderer round-trip: anything larger is treated as no
+ * attachment rather than handed to the engine.
+ */
+const MAX_ATTACHMENT_DATA_URL = 6_000_000
+const INLINE_IMAGE_PREFIX = /^data:image\/(png|jpeg);base64,/i
 // A local page either loads or it does not; this only guards the ready
 // handshake so a renderer that never reports back cannot leave an invisible,
 // focused window over the desktop.
@@ -105,6 +119,30 @@ export interface QuickCommandLabels {
   /** The result card's close control and its two in-flight captions. */
   done: string
   thinking: string
+  /** Screenshot chip: what the thumbnail is and its remove control. */
+  attachmentLabel: string
+  attachmentRemove: string
+  /** First screenshot in this app session: the one-line privacy notice. */
+  attachmentNotice: string
+  /** Result note when the selected engine cannot read images. */
+  attachmentUnsupported: string
+}
+
+/**
+ * A screenshot captured by `screen-ask.ts` and carried to the bar in memory
+ * only. `dataUrl` is a small PNG; nothing here is ever written to disk by the
+ * quick-command path.
+ */
+export interface QuickAskAttachment {
+  dataUrl: string
+  mime: string
+  width: number
+  height: number
+  bytes: number
+}
+
+export interface QuickCommandOpenOptions {
+  attachment?: QuickAskAttachment
 }
 
 /** The pet factory's labels plus the two history captions read from i18n. */
@@ -156,6 +194,8 @@ interface PendingStart {
   turnError: string
   /** The engine rejected the equipped model; the turn continued on its default. */
   modelFallback: string
+  /** A screenshot was attached but the selected engine cannot read images. */
+  attachmentDropped: boolean
   done: boolean
 }
 
@@ -186,6 +226,37 @@ function sanitizeHistoryText(value: unknown): string {
   const trimmed = value.trim()
   if (!trimmed) return ''
   return trimmed.length > HISTORY_MAX_CHARS ? trimmed.slice(0, HISTORY_MAX_CHARS) : trimmed
+}
+
+/**
+ * The page round-trips the screenshot it was shown, so this is a boundary:
+ * only a bounded inline PNG/JPEG data URL is accepted. The bytes are already
+ * in memory; no path or URL from the page is ever read.
+ */
+function sanitizeAttachment(raw: unknown): QuickAskAttachment | null {
+  if (!raw || typeof raw !== 'object') return null
+  const record = raw as Record<string, unknown>
+  const dataUrl = typeof record.dataUrl === 'string' ? record.dataUrl : ''
+  const match = INLINE_IMAGE_PREFIX.exec(dataUrl)
+  if (!match) return null
+  if (dataUrl.length <= match[0].length || dataUrl.length > MAX_ATTACHMENT_DATA_URL) return null
+  if (!/^[A-Za-z0-9+/=]+$/.test(dataUrl.slice(match[0].length))) return null
+  const width = typeof record.width === 'number' && Number.isFinite(record.width) && record.width > 0
+    ? Math.round(record.width)
+    : 0
+  const height = typeof record.height === 'number' && Number.isFinite(record.height) && record.height > 0
+    ? Math.round(record.height)
+    : 0
+  const bytes = typeof record.bytes === 'number' && Number.isFinite(record.bytes) && record.bytes > 0
+    ? Math.round(record.bytes)
+    : 0
+  return {
+    dataUrl,
+    mime: match[1].toLowerCase() === 'jpeg' ? 'image/jpeg' : 'image/png',
+    width,
+    height,
+    bytes,
+  }
 }
 
 /**
@@ -245,6 +316,11 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
   let target: QuickCommandTarget | null = null
   /** Newest first. Reloaded at every open, updated only by an accepted ask. */
   let history: HistoryEntry[] = []
+  /**
+   * The privacy line is shown once per app session, with the first screenshot
+   * a user attaches. It is a notice, not consent: the chord was the gesture.
+   */
+  let attachmentNoticeShown = false
   /** Window height in device-independent pixels, grown for suggestions. */
   let barHeight = HEIGHT
   /**
@@ -514,6 +590,10 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     error?: { message: string; kind: 'error' | 'empty' | 'busy' }
     /** A finished card this window is opening straight into. */
     result?: Record<string, unknown>
+    /** A screenshot the ask will carry, already measured and in memory. */
+    attachment?: QuickAskAttachment
+    /** First-use privacy line; omitted after the session's first attachment. */
+    attachmentNotice?: string
   }
 
   /**
@@ -528,8 +608,12 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
   ): boolean {
     if (!ctx.win || ctx.win.isDestroyed()) return false
     // A result window opens already in the result band, so the card never
-    // flashes at the input bar's height before its own measurement lands.
-    const initialHeight = page.result ? RESULT_MIN_HEIGHT : HEIGHT
+    // flashes at the input bar's height before its own measurement lands. An
+    // attachment opens with the chip's band already reserved for the same
+    // reason: the first paint should be the final shape.
+    const initialHeight = page.result
+      ? RESULT_MIN_HEIGHT
+      : HEIGHT + (page.attachment ? ATTACHMENT_EXTRA_HEIGHT : 0)
     barHeight = initialHeight
     barLoaded = false
     resultSession = !!page.result
@@ -641,6 +725,10 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         ...(page.prompt ? { prompt: page.prompt } : {}),
         ...(error ? { error } : {}),
         ...(result ? { result } : {}),
+        // Inline image data stays in this renderer's memory; it is never
+        // persisted or logged here. The page shows exactly this data URL.
+        ...(page.attachment ? { attachment: page.attachment } : {}),
+        ...(page.attachment && page.attachmentNotice ? { attachmentNotice: page.attachmentNotice } : {}),
       })
       barLoaded = true
     })
@@ -674,11 +762,17 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
    * shortcut is a way to ask, not a toggle that can silently swallow a
    * half-typed question.
    */
-  function open(): boolean {
+  function open(options: QuickCommandOpenOptions = {}): boolean {
+    const attachment = sanitizeAttachment(options.attachment)
     if (barWin && !barWin.isDestroyed()) {
       // A result card is a reading surface, not an ask surface. Asking again
       // replaces it with a fresh input bar rather than focusing the answer.
       if (resultSession) {
+        close(false)
+      } else if (attachment && !starting) {
+        // The chord captured a fresh screen; replace an idle bar so the chip
+        // shows the new shot instead of silently ignoring it. A bar that has
+        // already committed its start is never closed out from under the turn.
         close(false)
       } else {
         if (!barWin.isVisible()) {
@@ -693,7 +787,25 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     if (!ctx.win || ctx.win.isDestroyed()) return false
     history = loadHistory()
     target = resolveTarget()
-    return createBarWindow({}, target, history)
+    let attachmentNotice = ''
+    if (attachment && !attachmentNoticeShown) {
+      try {
+        attachmentNotice = ctx.getLabels().attachmentNotice
+      } catch {
+        // The bar's own label read below will fail visibly; the notice is
+        // optional and must not be the reason opening throws.
+      }
+    }
+    const created = createBarWindow(
+      {
+        ...(attachment ? { attachment } : {}),
+        ...(attachmentNotice ? { attachmentNotice } : {}),
+      },
+      target,
+      history,
+    )
+    if (created && attachmentNotice) attachmentNoticeShown = true
+    return created
   }
 
   /**
@@ -713,7 +825,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
    * was the one that refused. A bar the user has opened in the meantime is
    * preferred over spawning another.
    */
-  function reopenInput(prompt: string, message: string): void {
+  function reopenInput(prompt: string, message: string, attachment?: QuickAskAttachment): void {
     if (barWin && !barWin.isDestroyed()) {
       if (barLoaded) showBarError(message, 'error')
       else queuedError = { message, kind: 'error' }
@@ -723,7 +835,11 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     history = loadHistory()
     target = resolveTarget()
     createBarWindow(
-      { prompt, error: { message, kind: 'error' } },
+      {
+        prompt,
+        error: { message, kind: 'error' },
+        ...(attachment ? { attachment } : {}),
+      },
       target,
       history,
     )
@@ -911,6 +1027,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     const sessionRaw = data.claudeSessionId ?? data.codexThreadId ?? attempt.targetId
     const sessionId = typeof sessionRaw === 'string' && isValidSessionId(sessionRaw) ? sessionRaw : ''
     const subtype = typeof data.subtype === 'string' ? data.subtype : 'unknown'
+    // One details line under the answer. An engine that could not read the
+    // screenshot says so here; a model fallback keeps its own sentence. Both
+    // may be true at once and neither may silently disappear.
+    const noteText = [
+      attempt.modelFallback,
+      attempt.attachmentDropped ? labels.attachmentUnsupported : '',
+    ].filter(Boolean).join(' · ')
 
     // The turn is over, whatever it produced: the pet must not keep claiming
     // it is thinking. The result card (or its absence) is what comes next.
@@ -931,7 +1054,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       // The answer came from the engine's default, not the equipped model. The
       // card states it in its details line so the reply is never attributed to
       // a model that did not run; it is still an answer, not an error.
-      const note = attempt.modelFallback ? { note: attempt.modelFallback } : {}
+      // `noteText` may also say the engine could not take the screenshot.
       // The card is the product surface. showResultCard reuses a live bar when
       // the user has one open and otherwise creates a result-only window; the
       // answer is never demoted to a transient bubble.
@@ -941,7 +1064,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         pill: labels.replyPill,
         message,
         meta,
-        ...note,
+        ...(noteText ? { note: noteText } : {}),
         ...(sessionId ? { sessionId } : {}),
       })
       return
@@ -959,7 +1082,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
         title: labels.errorTitle,
         pill: labels.errorPill,
         message,
-        ...(attempt.modelFallback ? { note: attempt.modelFallback } : {}),
+        ...(noteText ? { note: noteText } : {}),
         ...(sessionId ? { sessionId } : {}),
       })
       return
@@ -974,9 +1097,10 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
    * `cli:steerTurn` requires, and merging a fresh question into a turn this
    * bar cannot name would answer the wrong conversation.
    *
-   * The page sends `{ prompt, mode }`; a bare string is the old one-payload
-   * contract and means "the target this bar opened with". CONTINUE supplies the
-   * thread id captured at open, NEW supplies none. The page never names an id.
+   * The page sends `{ prompt, mode, image? }`; a bare string is the old
+   * one-payload contract and means "the target this bar opened with". CONTINUE
+   * supplies the thread id captured at open, NEW supplies none. The page never
+   * names an id or a path; an image, if present, is a bounded inline data URL.
    */
   async function handleSubmit(raw: unknown): Promise<void> {
     const payload = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
@@ -1018,6 +1142,14 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       return
     }
 
+    // A screenshot is a Codex-only input today. Every other engine still gets
+    // the question as text; the result card says the image was dropped rather
+    // than letting the user believe it was read. `image` is only the accepted
+    // in-memory data URL, never a path.
+    const pickedImage = sanitizeAttachment(payload?.image)
+    const image = pickedImage && getSelectedEngineId() === 'codex' ? pickedImage : null
+    const attachmentDropped = !!pickedImage && !image
+
     const attempt: PendingStart = {
       cancelled: false,
       bridgeId: null,
@@ -1030,6 +1162,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       toolCount: 0,
       turnError: '',
       modelFallback: '',
+      attachmentDropped,
       done: false,
     }
     starts.add(attempt)
@@ -1050,6 +1183,17 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           ...(continueId ? { sessionId: continueId } : {}),
           model: getPref('model'),
           permissionMode: getPref('permissionMode'),
+          // Codex 0.145 accepts `image` UserInputs whose `url` is an inline
+          // `data:image/...;base64,` URL. The text part stays first so an
+          // image-only turn can never leave the model without the question.
+          ...(image
+            ? {
+                input: [
+                  { type: 'text', text: prompt },
+                  { type: 'image', url: image.dataUrl },
+                ],
+              }
+            : {}),
           // Persist the thread: the reply notice opens it afterwards.
           ephemeral: false,
           internalTag: 'quick-command',
@@ -1096,14 +1240,19 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       const lead = continueId
         ? ctx.getLabels().continueFailed
         : ctx.getLabels().failed
-      const message = detail ? `${lead}: ${detail}` : lead
+      const dropNote = attachmentDropped ? ctx.getLabels().attachmentUnsupported : ''
+      const message = [detail ? `${lead}: ${detail}` : lead, dropNote]
+        .filter(Boolean)
+        .join(' ')
       // Nothing ran, so this is a refused start, not a failed answer. The input
       // popup is already gone; bring it back with the prompt and the reason so
       // the user can correct the question and press Enter again. The error
-      // *card* is for a turn that started and then failed.
+      // *card* is for a turn that started and then failed. A Codex screenshot
+      // rides back with it; a dropped one stays dropped, because the engine
+      // that refused it still cannot read it.
       starts.delete(attempt)
       idlePet(attempt)
-      reopenInput(prompt, message)
+      reopenInput(prompt, message, image ?? undefined)
       return
     }
 

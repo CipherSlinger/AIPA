@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <!-- Local-only page: no image, font, fetch or media sources. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<!-- Inline data: images only: the screenshot chip is an in-memory PNG. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
 /* The quick bar is the pet's instrument too: the same plate as the ring's
    level list and a hosted surface — near-opaque glass, clipped corners, one
@@ -278,6 +279,77 @@ body { padding: 8px; }
 }
 #input::placeholder { color: var(--muted); opacity: 0.9; }
 #input:disabled { opacity: 0.55; cursor: default; }
+
+/* ── Screenshot chip ─────────────────────────────────────────────────────────
+   The one thing the ask will carry besides the text. The thumbnail is the
+   actual captured frame (an inline data URL), the meta line states its size,
+   and × drops it before Enter. Nothing here is a path: the image never leaves
+   this process's memory until the turn is dispatched. */
+.attach {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 7px;
+}
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  max-width: 100%;
+  gap: 7px;
+  padding: 3px 4px 3px 3px;
+  border: 1px solid var(--field-border);
+  background: var(--field-bg);
+  border-radius: 2px;
+}
+.attach-thumb {
+  display: block;
+  flex: none;
+  width: 48px;
+  height: 27px;
+  object-fit: cover;
+  border: 1px solid var(--row-line);
+  background: rgba(0, 0, 0, 0.35);
+}
+.attach-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.attach-remove {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.attach-remove:hover,
+.attach-remove:focus-visible {
+  color: var(--accent-ink);
+  outline: none;
+}
+.attach-remove:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: 1px;
+}
+.attach-note {
+  padding-left: 2px;
+  font-size: 9px;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  color: var(--muted);
+}
 
 /* ── Error / busy line ────────────────────────────────────────────────────── */
 .error {
@@ -833,6 +905,16 @@ kbd {
     <span class="spacer"></span>
     <span class="status" id="status" aria-live="polite"></span>
   </div>
+  <!-- The screenshot the chord captured. Only main can put an image here;
+       the page can show it and drop it, never add or replace one. -->
+  <div class="attach" id="attach" hidden>
+    <div class="attach-chip" id="attachChip">
+      <img class="attach-thumb" id="attachThumb" alt="">
+      <span class="attach-meta" id="attachMeta"></span>
+      <button class="attach-remove" id="attachRemove" type="button">×</button>
+    </div>
+    <div class="attach-note" id="attachNote" hidden></div>
+  </div>
   <form class="field" id="form" autocomplete="off">
     <span class="prompt" aria-hidden="true">&gt;</span>
     <!-- A textarea, so a longer question can be written on more than one
@@ -918,6 +1000,11 @@ kbd {
   var resultProgress = document.getElementById("resultProgress");
   var doneBtn = document.getElementById("doneBtn");
   var copyBtn = document.getElementById("copyBtn");
+  var attachEl = document.getElementById("attach");
+  var attachThumb = document.getElementById("attachThumb");
+  var attachMeta = document.getElementById("attachMeta");
+  var attachRemove = document.getElementById("attachRemove");
+  var attachNote = document.getElementById("attachNote");
 
   var labels = {
     ask: "Quick command",
@@ -950,6 +1037,10 @@ kbd {
     copy: "Copy",
     copied: "Copied",
     thinking: "Thinking…",
+    attachmentLabel: "Screenshot",
+    attachmentRemove: "Remove screenshot",
+    attachmentNotice: "A screenshot is attached to this question.",
+    attachmentUnsupported: "The current engine cannot read screenshots, so this question was sent as text only.",
     // Filled from i18n.js by main on every open; empty here so no English
     // string is baked into this page.
     historyLabel: "",
@@ -974,6 +1065,11 @@ kbd {
   var target = { canContinue: false, mode: "new", label: "" };
   // Newest first. Main sends all of it; the list shows the first five.
   var history = [];
+  // The screenshot main attached to this open: { dataUrl, mime, width, height,
+  // bytes } or null. It is the exact image that will be sent; × clears it.
+  var attachment = null;
+  // One-line first-use notice; only the first screenshot of an app session.
+  var attachmentNotice = "";
   // Suggestion row under the keyboard, -1 for none. Distinct from recallIndex:
   // ↑ pulls history into the field, ↓ selects a row in the list.
   var selected = -1;
@@ -1727,6 +1823,44 @@ kbd {
     errorEl.hidden = false;
   }
 
+  function formatBytes(bytes) {
+    if (typeof bytes !== "number" || !isFinite(bytes) || bytes <= 0) return "";
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  /**
+   * Paint the chip exactly as main handed it over. The thumbnail is the same
+   * data URL that submit will send back; there is no second source and no
+   * path. Hiding it is enough — the string stays in this page's memory only.
+   */
+  function renderAttachment() {
+    if (!attachment) {
+      attachEl.hidden = true;
+      attachThumb.removeAttribute("src");
+      attachThumb.alt = "";
+      attachMeta.textContent = "";
+      attachNote.textContent = "";
+      attachNote.hidden = true;
+      return;
+    }
+    attachEl.hidden = false;
+    attachThumb.src = attachment.dataUrl;
+    attachThumb.alt = labels.attachmentLabel || "";
+    var parts = [];
+    if (attachment.width > 0 && attachment.height > 0) {
+      parts.push(attachment.width + "×" + attachment.height);
+    }
+    var size = formatBytes(attachment.bytes);
+    if (size) parts.push(size);
+    attachMeta.textContent = [labels.attachmentLabel].concat(parts).filter(Boolean).join(" · ");
+    attachRemove.setAttribute("aria-label", labels.attachmentRemove || "Remove screenshot");
+    attachRemove.title = labels.attachmentRemove || "";
+    attachNote.textContent = attachmentNotice || "";
+    attachNote.hidden = !attachmentNotice;
+  }
+
   function suggestVisible() {
     return !pending && history.length > 0 && input.value.length === 0;
   }
@@ -1794,6 +1928,13 @@ kbd {
     // The field's own growth travels on the same channel: main adds the extra
     // to the bar's base height and re-anchors the window to the pet.
     var extra = Math.max(0, input.offsetHeight - INPUT_LINE_HEIGHT);
+    if (!attachEl.hidden) {
+      var attachStyle = window.getComputedStyle(attachEl);
+      var attachMargin = parseFloat(attachStyle.marginTop) || 0;
+      // A hidden note has no height; the measured box is the chip plus the
+      // optional first-use line, so main reserves exactly what is drawn.
+      extra += Math.round(attachEl.getBoundingClientRect().height + attachMargin);
+    }
     if (!suggestEl.hidden) {
       var margin = parseFloat(window.getComputedStyle(suggestEl).marginTop) || 0;
       extra += Math.round(suggestEl.getBoundingClientRect().height + margin);
@@ -1919,6 +2060,7 @@ kbd {
   function setPending(on) {
     pending = !!on;
     input.disabled = pending;
+    attachRemove.disabled = pending;
     progress.hidden = !pending;
     status.textContent = pending ? labels.starting : "";
     if (pending) {
@@ -1965,7 +2107,18 @@ kbd {
     // The bar must not turn into a thinking card in between.
     // Defensive: a stale mode can never ask main to continue without a target.
     var mode = target.canContinue && target.mode === "continue" ? "continue" : "new";
-    api.submit(value, mode);
+    // The chip's data URL is the whole attachment. Main re-validates the
+    // prefix, shape and size; the page never names a file or a URL itself.
+    var image = attachment
+      ? {
+          dataUrl: attachment.dataUrl,
+          mime: attachment.mime || "image/png",
+          width: attachment.width || 0,
+          height: attachment.height || 0,
+          bytes: attachment.bytes || 0
+        }
+      : null;
+    api.submit(value, mode, image);
   }
 
   function show(payload) {
@@ -2014,8 +2167,27 @@ kbd {
       label: typeof incoming.label === "string" ? incoming.label : ""
     };
 
+    // The screenshot, if any, belongs to this open only. It is the same inline
+    // PNG main captured; accepting it here is display-only (main re-validates
+    // it on submit) and it never touches persistent storage.
+    attachment = null;
+    if (data.attachment && typeof data.attachment.dataUrl === "string" &&
+        data.attachment.dataUrl.indexOf("data:image/") === 0) {
+      attachment = {
+        dataUrl: data.attachment.dataUrl,
+        mime: typeof data.attachment.mime === "string" ? data.attachment.mime : "image/png",
+        width: typeof data.attachment.width === "number" ? data.attachment.width : 0,
+        height: typeof data.attachment.height === "number" ? data.attachment.height : 0,
+        bytes: typeof data.attachment.bytes === "number" ? data.attachment.bytes : 0
+      };
+    }
+    attachmentNotice = attachment && typeof data.attachmentNotice === "string"
+      ? data.attachmentNotice
+      : "";
+
     pending = false;
     composing = false;
+    attachRemove.disabled = false;
     // A refused start is handed back with the prompt intact, so the user can
     // correct it and press Enter again without retyping.
     input.value = typeof data.prompt === "string" ? data.prompt : "";
@@ -2028,6 +2200,9 @@ kbd {
     clearError();
     renderTarget();
     historyHintEl.hidden = history.length === 0 || !labels.historyHint;
+    // The chip's measured height rides the same resize request as the
+    // suggestion list, so the window opens at its final shape.
+    renderAttachment();
     // Run before ready(): the resize request reaches main ahead of the reveal,
     // so the bar is first shown at its final height.
     renderSuggestions();
@@ -2072,6 +2247,18 @@ kbd {
     target.mode = target.mode === "continue" ? "new" : "continue";
     if (errorEl.dataset.kind === "error") clearError();
     renderTarget();
+    try { input.focus(); } catch (err) { /* window may be going away */ }
+  });
+
+  // Losing the screenshot is a local edit like clearing the field: Enter will
+  // send text only. The note disappears with it; it described the removed image.
+  attachRemove.addEventListener("click", function (event) {
+    event.preventDefault();
+    if (pending) return;
+    attachment = null;
+    attachmentNotice = "";
+    renderAttachment();
+    requestHeight();
     try { input.focus(); } catch (err) { /* window may be going away */ }
   });
 

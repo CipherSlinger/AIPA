@@ -25,6 +25,7 @@ import { listNavPlugins } from './plugins/nav-plugin-manager'
 import { decodePluginPath, pluginHost } from './plugins/plugin-url'
 import { endAllPluginEdits } from './plugins/plugin-edit-session'
 import { initDesktopWidgets, restoreDesktopWidgets } from './desktop-widgets'
+import { registerScreenAsk, unregisterScreenAsk } from './screen-ask'
 import { registerAllHandlers } from './ipc/index'
 import { runMainStartupTasks, syncDeptBudgetsFromOrgStore, watchOrgStore } from './startup/main-startup'
 import { buildAutomationsSubmenu } from './automation-menu'
@@ -1260,6 +1261,14 @@ app.whenReady().then(() => {
   } catch (err) {
     log.warn('registerGlobalHotkey failed (non-fatal):', String(err))
   }
+  // Screenshot & ask: one explicit chord, registered independently of whether
+  // the pet has finished booting. The trigger itself no-ops while the pet is
+  // absent, so a slow or disabled pet never breaks the chord lifecycle.
+  try {
+    registerScreenAsk()
+  } catch (err) {
+    log.warn('registerScreenAsk failed (non-fatal):', String(err))
+  }
 
   // The pet comes up after the tray and hotkeys, so a slow pet init can never
   // delay the only surfaces available while there is no window.
@@ -1303,6 +1312,9 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   isQuitting = true
+  // Release the screenshot-ask chord first: it is independent of the pet, and
+  // its module state must not keep a stale accelerator after shutdown.
+  try { unregisterScreenAsk() } catch { /* best-effort */ }
   // Stop the due reminder first: its timers must not fire while the surfaces
   // below are being torn down.
   try { stopDueReminder() } catch { /* best-effort */ }
