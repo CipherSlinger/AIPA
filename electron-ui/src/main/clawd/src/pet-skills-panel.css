@@ -569,6 +569,19 @@
   text-transform: uppercase;
   color: var(--muted);
 }
+/* Capacity is the one line that explains a full backpack: the inventory holds
+   every installed card, but only the equipped ones run. It sits under the tab
+   row so the numbers follow whichever lane is open. */
+.inv-capacity {
+  margin: 5px 1px 3px;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.inv-capacity:empty { display: none; }
+
 .inv-count {
   min-width: 18px;
   padding: 0 4px;

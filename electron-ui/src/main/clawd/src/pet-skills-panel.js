@@ -175,6 +175,7 @@
           <button class="seg inv-tab" type="button" role="tab" id="invTab-key" data-kind="key" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-mcp" data-kind="mcp" aria-selected="false" aria-controls="invPanel"></button>
         </div>
+        <p class="inv-capacity" id="invCapacity" role="status"></p>
         <div class="inv-group" id="invPanel" role="tabpanel" aria-label="Inventory"></div>
       </section>
     </div>
@@ -308,7 +309,8 @@
       unequipHint: "Double-click or press Delete to unequip.",
       emptySlotTitle: "Empty slot",
       wrongCategory: "That card does not fit this slot.",
-      allSlotsFull: "All four skill slots are full.",
+      allSlotsFull: "All four skill slots are full — drop a skill onto a slot to replace the one there.",
+      capacity: "Equipped {skills}/{maxSkills} skills · {mcp}/{maxMcp} toolsets",
       legacyHint: "Claude Code is a legacy engine; this build cannot equip it.",
       engineFixed: "Codex is the fixed engine in this build.",
       alreadyEquipped: "Already equipped.",
@@ -375,7 +377,7 @@
       mcpEngineCodex: "Codex",
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "the active engine",
-      mcpFull: "The toolset already holds two servers.",
+      mcpFull: "The toolset already holds two servers — drop a server onto a slot to replace it.",
       noMcp: "No MCP servers configured.",
       engineReadsMcp: "reads MCP",
       engineIgnoresMcp: "does not read MCP",
@@ -501,7 +503,8 @@
       unequipHint: "双击或按 Delete 卸下。",
       emptySlotTitle: "空槽位",
       wrongCategory: "这张卡片不能放进这个槽位。",
-      allSlotsFull: "四个技能槽位都已装满。",
+      allSlotsFull: "四个技能槽位都已装满——把技能拖到某个槽位上即可替换。",
+      capacity: "已装备 {skills}/{maxSkills} 个技能 · {mcp}/{maxMcp} 个工具组",
       legacyHint: "Claude Code 是旧版引擎，此版本无法装备。",
       engineFixed: "此版本固定使用 Codex 引擎。",
       alreadyEquipped: "已经装备。",
@@ -567,7 +570,7 @@
       mcpEngineCodex: "Codex",
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "当前引擎",
-      mcpFull: "工具组已装有两个服务器。",
+      mcpFull: "工具组已装有两个服务器——把服务器拖到槽位上即可替换。",
       noMcp: "还没有配置 MCP 服务器。",
       engineReadsMcp: "读取 MCP",
       engineIgnoresMcp: "不读取 MCP",
@@ -693,7 +696,8 @@
       unequipHint: "더블클릭하거나 Delete로 해제하세요.",
       emptySlotTitle: "빈 슬롯",
       wrongCategory: "이 카드는 이 슬롯에 맞지 않습니다.",
-      allSlotsFull: "네 개의 스킬 슬롯이 모두 찼습니다.",
+      allSlotsFull: "네 개의 스킬 슬롯이 모두 찼습니다. 슬롯에 스킬을 놓으면 교체됩니다.",
+      capacity: "장착한 스킬 {skills}/{maxSkills} · 도구 세트 {mcp}/{maxMcp}",
       legacyHint: "Claude Code는 레거시 엔진이라 이 빌드에서는 장착할 수 없습니다.",
       engineFixed: "이 빌드는 Codex 엔진을 고정으로 사용합니다.",
       alreadyEquipped: "이미 장착되어 있습니다.",
@@ -759,7 +763,7 @@
       mcpEngineCodex: "Codex",
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "현재 엔진",
-      mcpFull: "도구 세트에 이미 서버 두 개가 있습니다.",
+      mcpFull: "도구 세트에 이미 서버 두 개가 있습니다. 슬롯에 서버를 놓으면 교체됩니다.",
       noMcp: "구성된 MCP 서버가 없습니다.",
       engineReadsMcp: "MCP 사용",
       engineIgnoresMcp: "MCP 미사용",
@@ -1013,6 +1017,7 @@
     var inventoryEl = sh.getElementById("inventory");
     var invTitleEl = sh.getElementById("invTitle");
     var invCountEl = sh.getElementById("invCount");
+    var invCapacityEl = sh.getElementById("invCapacity");
     var invTabsEl = sh.getElementById("invTabs");
     var invPanelEl = sh.getElementById("invPanel");
     var invTabEls = Array.prototype.slice.call(invTabsEl.querySelectorAll(".inv-tab"));
@@ -2104,18 +2109,27 @@
       }
 
       // Candidate anchors, best first. The tooltip is a floating layer, so the
-      // only hard rule is: inside the plate and not over the doll plate. Below
-      // the card is preferred; above it when there is no room; then beside it
-      // (to whichever side has more space) when neither vertical slot clears
-      // the doll. A slot anchor sits inside the doll, so its first two
-      // candidates are the inventory lane under the plate and the header lane
-      // above it; those placements drop the pointer, since the arrow cannot
-      // reach across the plate.
+      // only hard rules are: inside the plate, not over the doll plate, and
+      // never over the item it explains. Side placements come first — the
+      // explanation pops out of the item's left or right edge — so opening a
+      // tooltip does not paint a panel on top of the cell (or the row under
+      // it) the user is pointing at. Below/above follow for the narrow lanes
+      // where neither side fits. The side with more room beside the card is
+      // tried first.
+      var roomRight = panelRect.right - margin - (cardRect.right + gap);
+      var roomLeft = (cardRect.left - gap) - (panelRect.left + margin);
+      var firstSide = roomRight >= roomLeft ? "right" : "left";
+      var secondSide = firstSide === "right" ? "left" : "right";
+      var sideCandidate = function (side) {
+        return side === "right"
+          ? { side: "right", left: cardRect.right + gap, top: cardRect.top }
+          : { side: "left", left: cardRect.left - gap - tipRect.width, top: cardRect.top };
+      };
       var candidates = [
+        sideCandidate(firstSide),
+        sideCandidate(secondSide),
         { side: "below", left: cardRect.left, top: cardRect.bottom + gap },
         { side: "above", left: cardRect.left, top: cardRect.top - gap - tipRect.height },
-        { side: "right", left: cardRect.right + gap, top: cardRect.top },
-        { side: "left", left: cardRect.left - gap - tipRect.width, top: cardRect.top },
       ];
       if (dollRect && overlaps(cardRect, dollRect)) {
         // A slot sits inside the doll plate. Its tooltip goes to the header lane
@@ -2146,6 +2160,9 @@
           rect.top >= panelRect.top && rect.bottom <= panelRect.bottom;
         if (!inside) continue;
         if (dollRect && overlaps(rect, dollRect)) continue;
+        // The explanation must never sit on top of the item it explains; a
+        // placement that does is worse than one that covers a neighbour.
+        if (overlaps(rect, cardRect)) continue;
         chosen = { side: c.side, left: left, top: top, detached: c.detached === true };
         break;
       }
@@ -2160,9 +2177,14 @@
         for (var l = 0; l < lanes.length; l += 1) {
           var laneTop = lanes[l].top;
           if (laneTop < minTop || laneTop > maxTop) continue;
+          var laneLeft = Math.max(minLeft, Math.min(cardRect.left, maxLeft));
+          // The lane may run straight through the anchor (an inventory card
+          // sitting just under the plate); that would cover the item, so try
+          // the next lane instead.
+          if (overlaps(rectOf(laneLeft, laneTop), cardRect)) continue;
           chosen = {
             side: lanes[l].side,
-            left: Math.max(minLeft, Math.min(cardRect.left, maxLeft)),
+            left: laneLeft,
             top: laneTop,
             detached: lanes[l].detached,
           };
@@ -2532,6 +2554,19 @@
         }
       }
       paintInvTabs(counts);
+      // Capacity is a layout fact, not a decoration: with four skill slots and
+      // two toolset slots, a full backpack has to say how many of its cards are
+      // actually equipped and that the rest stay available.
+      var equippedSkills = 0;
+      for (var si2 = 0; si2 < state.loadout.skills.length; si2 += 1) {
+        if (state.loadout.skills[si2]) equippedSkills += 1;
+      }
+      invCapacityEl.textContent = fmt(t().capacity, {
+        skills: equippedSkills,
+        maxSkills: SLOT_COUNT,
+        mcp: state.loadout.mcpServerIds.length,
+        maxMcp: MCP_SLOT_COUNT,
+      });
       // A filtered tab can be empty while another tab holds the matches. Keep
       // the user's tab and say where the hits are instead of switching under
       // them; the tab labels already carry each lane's count.
