@@ -56,14 +56,15 @@
 
   var TEMPLATE = `
   <div class="panel" id="panel" role="dialog" tabindex="-1" aria-label="Settings">
-    <header class="head">
+    <header class="head" id="head">
       <span class="eyebrow" id="eyebrow">SETTINGS</span>
       <span class="count" id="count" data-zero="false" aria-live="polite">0</span>
       <span class="spacer"></span>
       <span class="scope" id="scope"></span>
     </header>
+    <div class="tabs" id="tabs" role="tablist"></div>
     <div class="body" id="body">
-      <div class="sections" id="sections"></div>
+      <div class="sections" id="sections" role="tabpanel" tabindex="-1"></div>
     </div>
     <div class="scrim" id="scrim" hidden>
       <div class="dialog sao-dialog" id="dialog" role="dialog" aria-modal="true"
@@ -82,7 +83,7 @@
         </div>
       </div>
     </div>
-    <footer class="foot">
+    <footer class="foot" id="foot">
       <span class="foot-note" id="footNote" aria-live="polite"></span>
     </footer>
   </div>`;
@@ -223,7 +224,12 @@
       permissionsHint: "These rules and the default mode are written to the Claude CLI settings file; other settings there are left untouched.",
       confirmDelete: "Delete",
       confirmRemove: "Remove",
-      sectionIndex: "Jump to",
+      tabsLabel: "Settings sections",
+      tabGeneral: "General",
+      tabPermissions: "Permissions",
+      tabPet: "Pet",
+      tabExtensions: "Extensions",
+      tabAbout: "About",
       navPool: "Keys",
       navFolder: "Folder",
       navBehavior: "Behavior",
@@ -448,7 +454,12 @@
       permissionsHint: "这些规则和默认模式会写入 Claude CLI 设置文件，其中其他设置保持不变。",
       confirmDelete: "删除",
       confirmRemove: "移除",
-      sectionIndex: "跳转",
+      tabsLabel: "设置分区",
+      tabGeneral: "常规",
+      tabPermissions: "权限",
+      tabPet: "桌宠",
+      tabExtensions: "扩展",
+      tabAbout: "关于",
       navPool: "密钥",
       navFolder: "文件夹",
       navBehavior: "行为",
@@ -673,7 +684,12 @@
       permissionsHint: "이 규칙과 기본 모드는 Claude CLI 설정 파일에 기록되며, 그 밖의 설정은 그대로 유지됩니다.",
       confirmDelete: "삭제",
       confirmRemove: "제거",
-      sectionIndex: "이동",
+      tabsLabel: "설정 섹션",
+      tabGeneral: "일반",
+      tabPermissions: "권한",
+      tabPet: "펫",
+      tabExtensions: "확장",
+      tabAbout: "정보",
       navPool: "키",
       navFolder: "폴더",
       navBehavior: "동작",
@@ -793,6 +809,52 @@
   var PANEL_MCP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
   var PANEL_MCP_TYPES = ["stdio", "http", "sse"];
 
+  // ── Pages ────────────────────────────────────────────────────────────────
+  // The settings used to be one long scroll with a jump bar. They are five
+  // pages now, each holding only its own sections; the rail switches pages
+  // instead of scrolling to a row. The grouping is by what the user is doing:
+  // the everyday setup, the two security surfaces, the pet itself, the
+  // installed add-ons, and the reference/version rows. The order of the keys
+  // is the rail's order and also the section order inside each page.
+  var TABS = ["general", "permissions", "pet", "extensions", "about"];
+  var TAB_LABEL_KEY = {
+    general: "tabGeneral",
+    permissions: "tabPermissions",
+    pet: "tabPet",
+    extensions: "tabExtensions",
+    about: "tabAbout",
+  };
+  // A section key -> the page that owns it. `focusTabFor` uses this to switch
+  // to the right page before a directive or a row action asks for focus.
+  var SECTION_TAB = {
+    pool: "general",
+    folder: "general",
+    behavior: "general",
+    permissions: "permissions",
+    pet: "pet",
+    org: "pet",
+    appearance: "pet",
+    plugins: "extensions",
+    mcp: "extensions",
+    shortcuts: "about",
+    version: "about",
+  };
+  // The nav keys the old jump bar used; kept so a directive that names one of
+  // them still lands on the right page.
+  var NAV_KEY_TAB = {
+    navPool: "general",
+    navFolder: "general",
+    navBehavior: "general",
+    navPermissions: "permissions",
+    navPet: "pet",
+    navOrg: "pet",
+    navAppearance: "pet",
+    navPlugins: "extensions",
+    navMcp: "extensions",
+    navShortcuts: "about",
+    navVersion: "about",
+  };
+
   function fill(template, params) {
     var out = String(template || "");
     var source = params || {};
@@ -817,6 +879,9 @@
     var countEl = sh.getElementById("count");
     var scopeEl = sh.getElementById("scope");
     var bodyEl = sh.getElementById("body");
+    var headEl = sh.getElementById("head");
+    var footEl = sh.getElementById("foot");
+    var tabsEl = sh.getElementById("tabs");
     var sectionsEl = sh.getElementById("sections");
     var footNoteEl = sh.getElementById("footNote");
     var scrimEl = sh.getElementById("scrim");
@@ -837,6 +902,9 @@
       noteTone: "",
       mode: initialMode,
       busy: "",
+      // Which settings page is showing. Remembered across repaints within the
+      // window's lifetime; a fresh window starts on General.
+      settingsTab: "general",
       focusKey: "",
       pathEl: null,
       booted: false,
@@ -3931,117 +3999,212 @@
       render();
     }
 
-    // A compact index for a panel that has outgrown one screen. It is part of
-    // the body, sticky at the top of the scroll lane, so the header and footer
-    // stay fixed and the rows still scroll beneath it.
-    function jumpBar(defs) {
-      var copy = t();
-      var bar = document.createElement("div");
-      bar.className = "jump";
-      bar.setAttribute("role", "navigation");
-      bar.setAttribute("aria-label", copy.sectionIndex);
-      for (var i = 0; i < defs.length; i++) {
-        (function (index) {
-          var chip = document.createElement("button");
-          chip.className = "jump-chip";
-          chip.id = "jump-" + index;
-          chip.type = "button";
-          chip.textContent = copy[defs[index].navKey] || String(index + 1);
-          chip.addEventListener("click", function (event) {
-            event.preventDefault();
-            jumpTo(index);
-          });
-          bar.appendChild(chip);
-        })(i);
-      }
-      return bar;
+    // ── Tabs ─────────────────────────────────────────────────────────────────
+    // One page at a time. The rail is a real tablist: roving tabindex, Left /
+    // Right / Home / End move between pages and keep focus on the tab, and a
+    // click switches the page without scrolling. Only the active page's
+    // sections are built, so a repaint of the pool or MCP list cannot touch
+    // rows on another page.
+    function tabForName(name) {
+      if (!name) return "";
+      if (TABS.indexOf(name) >= 0) return name;
+      if (SECTION_TAB[name]) return SECTION_TAB[name];
+      if (NAV_KEY_TAB[name]) return NAV_KEY_TAB[name];
+      return "";
     }
 
-    function jumpTo(index) {
-      var el = sh.getElementById("settings-section-" + index);
-      if (!el || !bodyEl) return;
-      var bar = sh.querySelector(".jump");
-      var pad = bar ? bar.getBoundingClientRect().height + 6 : 0;
-      var top = el.getBoundingClientRect().top - bodyEl.getBoundingClientRect().top +
-        bodyEl.scrollTop - pad;
-      bodyEl.scrollTop = Math.max(0, top);
-      state.focusKey = "jump-" + index;
-      restoreFocus();
+    /**
+     * Land a caller on the page that owns `key`. `key` is a tab id, a section
+     * key or one of the old nav keys. Returns true when the page changed.
+     * Directives and a pending `focusKey` both resolve through this, so an
+     * action that finishes after the user moved to another page brings its row
+     * into view before focus is restored.
+     */
+    function focusTabFor(key) {
+      var next = tabForName(key);
+      if (!next || next === state.settingsTab) return false;
+      state.settingsTab = next;
+      return true;
+    }
+
+    // Which page a focus target lives on. Only the ids the panel writes are
+    // listed; anything unknown leaves the current page alone. Exact ids are
+    // matched before prefixes so `dir-add` on Permissions is not caught by
+    // `dir-choose` on General.
+    var FOCUS_EXACT_TAB = {
+      "dir-choose": "general",
+      "dir-add": "permissions",
+      "notifySound": "general",
+      "desktopNotifications": "general",
+      "petSoundMuted": "pet",
+      "launchAtLogin": "pet",
+      "pet-settings-open": "pet",
+      "org-open": "pet",
+    };
+    var FOCUS_PREFIX_TAB = [
+      ["pool-", "general"],
+      ["key-", "general"],
+      ["fontSize-", "general"],
+      ["permission-", "general"],
+      ["cliMode-", "permissions"],
+      ["rule-", "permissions"],
+      ["dir-remove-", "permissions"],
+      ["folder-", "permissions"],
+      ["petSize-", "pet"],
+      ["theme-", "pet"],
+      ["lang-", "pet"],
+      ["plugin-", "extensions"],
+      ["nav-", "extensions"],
+      ["mcp-", "extensions"],
+    ];
+    function tabForFocusKey(id) {
+      if (!id) return "";
+      if (FOCUS_EXACT_TAB[id]) return FOCUS_EXACT_TAB[id];
+      for (var i = 0; i < FOCUS_PREFIX_TAB.length; i++) {
+        if (id.indexOf(FOCUS_PREFIX_TAB[i][0]) === 0) return FOCUS_PREFIX_TAB[i][1];
+      }
+      return "";
+    }
+
+    function renderTabs() {
+      var copy = t();
+      tabsEl.setAttribute("aria-label", copy.tabsLabel);
+      tabsEl.textContent = "";
+      for (var i = 0; i < TABS.length; i++) {
+        (function (id) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.id = "tab-" + id;
+          btn.className = "seg";
+          btn.setAttribute("role", "tab");
+          btn.setAttribute("aria-controls", "sections");
+          btn.setAttribute("aria-selected", id === state.settingsTab ? "true" : "false");
+          btn.tabIndex = id === state.settingsTab ? 0 : -1;
+          btn.textContent = copy[TAB_LABEL_KEY[id]] || id;
+          btn.addEventListener("click", function (event) {
+            event.preventDefault();
+            activateTab(id);
+          });
+          tabsEl.appendChild(btn);
+        })(TABS[i]);
+      }
+    }
+
+    // Switch pages. The tab keeps focus: the repaint restores it by id, and
+    // focus never moves into a row.
+    function activateTab(id) {
+      if (TABS.indexOf(id) < 0) return;
+      if (id === state.settingsTab) {
+        state.focusKey = "tab-" + id;
+        restoreFocus();
+        return;
+      }
+      state.settingsTab = id;
+      state.focusKey = "tab-" + id;
+      render();
+    }
+
+    // The sections that belong to one page, in reading order. Called only for
+    // the active page, so no other page's row builders run.
+    function sectionDefs(tab) {
+      var copy = t();
+      if (tab === "general") {
+        return [
+          // The model picker and the generic key row are gone: the model is
+          // equipped in the Skills paper-doll, and keys are edited through the
+          // pool's own Edit action. The single-key row survives only for a
+          // profile that has a saved key but no pool entry to edit.
+          {
+            key: "pool", title: copy.keyPool,
+            rows: state.poolLoaded && !state.pool.length && configured(state.summary)
+              ? [singleKeyRow(), poolListRow(), poolAddRow()]
+              : [poolListRow(), poolAddRow()],
+          },
+          { key: "folder", title: copy.workingDir, rows: [dirRow()] },
+          {
+            key: "behavior", title: copy.behavior, rows: [
+              textSizeRow(),
+              permissionRow(),
+              boolSwitchRow(copy.completionSound, "notifySound", state.summary.notifySound,
+                writeAppBool("notifySound", "notifySound", "notifySound"), canPrefWrite()),
+              boolSwitchRow(copy.desktopNotifications, "desktopNotifications",
+                state.summary.desktopNotifications,
+                writeAppBool("desktopNotifications", "desktopNotifications", "desktopNotifications"),
+                canPrefWrite()),
+            ],
+          },
+        ];
+      }
+      if (tab === "permissions") {
+        return [
+          {
+            key: "permissions", title: copy.permissionsFolders, rows: [
+              cliModeRow(),
+              ruleListRow(copy.allowRules, "allow", copy.addRule),
+              ruleListRow(copy.denyRules, "deny", copy.addRule),
+              ruleListRow(copy.askRules, "ask", copy.addRule),
+              dirListRow(),
+              allowedFoldersRow(),
+            ],
+          },
+        ];
+      }
+      if (tab === "pet") {
+        return [
+          {
+            key: "pet", title: copy.pet, rows: [
+              petSizeRow(),
+              petSoundRow(),
+              dndRow(),
+              boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
+                writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
+              petSettingsRow(),
+            ],
+          },
+          { key: "org", title: copy.organisation, rows: [organisationRow()] },
+          { key: "appearance", title: copy.appearanceLanguage, rows: [themeRow(), languageRow()] },
+        ];
+      }
+      if (tab === "extensions") {
+        return [
+          {
+            key: "plugins", title: copy.plugins,
+            rows: [pluginListRow(), pluginInstallRow(), pluginNavRow()],
+          },
+          {
+            key: "mcp", title: copy.mcp,
+            rows: state.mcpAddOpen
+              ? [mcpConfigRow(), mcpListRow(), mcpAddRow(), mcpReloadRow()]
+              : [mcpConfigRow(), mcpListRow(), mcpReloadRow()],
+          },
+        ];
+      }
+      return [
+        { key: "shortcuts", title: copy.shortcuts, rows: [shortcutRow()] },
+        { key: "version", title: copy.version, rows: [versionRow()] },
+      ];
     }
 
     function render() {
-      var copy = t();
-      // A background repaint (pool or permissions arriving) must not drop the control the
-      // user is in. Capture its id before the subtree is replaced.
+      // A background repaint (pool or permissions arriving) must not drop the
+      // control the user is in. Capture its id before the subtree is replaced.
       var active = sh.activeElement;
       var activeId = active && active.id &&
         (active.tagName === "INPUT" || active.tagName === "SELECT" ||
           active.tagName === "BUTTON" || active.tagName === "TEXTAREA")
         ? active.id : "";
+      // An action that finished after the user switched pages asks for focus
+      // on a row that lives elsewhere; show that row's page so focus lands.
+      if (state.focusKey) {
+        var wantedTab = tabForFocusKey(state.focusKey);
+        if (wantedTab) focusTabFor(wantedTab);
+      }
       sectionsEl.textContent = "";
       state.pathEl = null;
 
-      var defs = [
-        // The model picker and the generic key row are gone: the model is
-        // equipped in the Skills paper-doll, and keys are edited through the
-        // pool's own Edit action. The single-key row survives only for a
-        // profile that has a saved key but no pool entry to edit.
-        {
-          navKey: "navPool", title: copy.keyPool,
-          rows: state.poolLoaded && !state.pool.length && configured(state.summary)
-            ? [singleKeyRow(), poolListRow(), poolAddRow()]
-            : [poolListRow(), poolAddRow()],
-        },
-        { navKey: "navFolder", title: copy.workingDir, rows: [dirRow()] },
-        {
-          navKey: "navBehavior", title: copy.behavior, rows: [
-            textSizeRow(),
-            permissionRow(),
-            boolSwitchRow(copy.completionSound, "notifySound", state.summary.notifySound,
-              writeAppBool("notifySound", "notifySound", "notifySound"), canPrefWrite()),
-            boolSwitchRow(copy.desktopNotifications, "desktopNotifications",
-              state.summary.desktopNotifications,
-              writeAppBool("desktopNotifications", "desktopNotifications", "desktopNotifications"),
-              canPrefWrite()),
-          ],
-        },
-        {
-          navKey: "navPermissions", title: copy.permissionsFolders, rows: [
-            cliModeRow(),
-            ruleListRow(copy.allowRules, "allow", copy.addRule),
-            ruleListRow(copy.denyRules, "deny", copy.addRule),
-            ruleListRow(copy.askRules, "ask", copy.addRule),
-            dirListRow(),
-            allowedFoldersRow(),
-          ],
-        },
-        {
-          navKey: "navPet", title: copy.pet, rows: [
-            petSizeRow(),
-            petSoundRow(),
-            dndRow(),
-            boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
-              writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
-            petSettingsRow(),
-          ],
-        },
-        { navKey: "navOrg", title: copy.organisation, rows: [organisationRow()] },
-        { navKey: "navAppearance", title: copy.appearanceLanguage, rows: [themeRow(), languageRow()] },
-        {
-          navKey: "navPlugins", title: copy.plugins,
-          rows: [pluginListRow(), pluginInstallRow(), pluginNavRow()],
-        },
-        {
-          navKey: "navMcp", title: copy.mcp,
-          rows: state.mcpAddOpen
-            ? [mcpConfigRow(), mcpListRow(), mcpAddRow(), mcpReloadRow()]
-            : [mcpConfigRow(), mcpListRow(), mcpReloadRow()],
-        },
-        { navKey: "navShortcuts", title: copy.shortcuts, rows: [shortcutRow()] },
-        { navKey: "navVersion", title: copy.version, rows: [versionRow()] },
-      ];
-
-      sectionsEl.appendChild(jumpBar(defs));
+      renderTabs();
+      sectionsEl.setAttribute("aria-labelledby", "tab-" + state.settingsTab);
+      var defs = sectionDefs(state.settingsTab);
       for (var i = 0; i < defs.length; i++) {
         appendSection(defs[i].title, defs[i].rows, i);
       }
@@ -4363,6 +4526,9 @@
       state.mcpNoteTone = "";
       state.dialog = null;
       state.dialogReturn = "";
+      // A reload (a fresh window, or a host re-show) starts on the page a
+      // one-shot directive names, else General. Repaints never reset it.
+      state.settingsTab = tabForName(hostApi.directive && hostApi.directive.tab) || "general";
       setNote("", "");
       state.failed = false;
       // A reload replaces the confirmed state; do not let an in-flight control
@@ -4404,15 +4570,37 @@
       });
     }
 
+    // What the window needs for the ACTIVE page. The panel fills the window, so
+    // its rect is the window's height; with tabs a shorter page has to shrink
+    // it. The body is a flex lane (it can be taller than its rows), so its
+    // client height says nothing about the page. The content is the sections
+    // element plus the header / rail / footer bands and their paddings.
+    function naturalPanelHeight() {
+      var panelStyles = window.getComputedStyle(panel);
+      var total = parseFloat(panelStyles.paddingTop) + parseFloat(panelStyles.paddingBottom);
+      var chrome = [headEl, tabsEl, footEl];
+      for (var i = 0; i < chrome.length; i++) {
+        if (chrome[i]) total += chrome[i].getBoundingClientRect().height;
+      }
+      if (sectionsEl) total += sectionsEl.getBoundingClientRect().height;
+      if (bodyEl) {
+        // The content box excludes the lane's scrolling viewport; the padding
+        // is layout and belongs to the window. A body whose rows overflow
+        // still reports its natural height this way.
+        var bodyStyles = window.getComputedStyle(bodyEl);
+        total += parseFloat(bodyStyles.paddingTop);
+        total += parseFloat(bodyStyles.paddingBottom);
+      }
+      return total;
+    }
+
     function reportHeight() {
       if (state.closing) return;
       if (state.heightFrame) return;
       state.heightFrame = requestAnimationFrame(function () {
         state.heightFrame = null;
         if (typeof hostApi.reportHeight !== "function") return;
-        var rect = panel.getBoundingClientRect();
-        var hidden = bodyEl ? Math.max(0, bodyEl.scrollHeight - bodyEl.clientHeight) : 0;
-        hostApi.reportHeight(Math.ceil(rect.height + hidden));
+        hostApi.reportHeight(Math.ceil(naturalPanelHeight()));
       });
     }
 
@@ -4444,6 +4632,7 @@
     scrimEl.addEventListener("mousedown", function (event) {
       if (event.target === scrimEl) closeDialog();
     });
+    tabsEl.addEventListener("keydown", onTabsKeydown);
     dialogEl.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
       // Escape closes only the dialog; the surface stays open.
@@ -4463,6 +4652,24 @@
         confirmDialog();
       }
     });
+
+    // Left/Right/Home/End only mean "previous/next page" while the rail has
+    // focus. The generic handler below must not steal them from the tablist.
+    function onTabsKeydown(event) {
+      if (event.isComposing || event.keyCode === 229) return;
+      var key = event.key;
+      if (key !== "ArrowRight" && key !== "ArrowLeft" && key !== "Home" && key !== "End") return;
+      event.preventDefault();
+      event.stopPropagation();
+      var current = TABS.indexOf(state.settingsTab);
+      if (current < 0) current = 0;
+      var next;
+      if (key === "Home") next = 0;
+      else if (key === "End") next = TABS.length - 1;
+      else if (key === "ArrowRight") next = (current + 1) % TABS.length;
+      else next = (current - 1 + TABS.length) % TABS.length;
+      activateTab(TABS[next]);
+    }
 
     sh.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
@@ -4546,6 +4753,16 @@
     return {
       focus: focusPanel,
       destroy: destroy,
+      // A re-open of an already-mounted Settings lands on the page its
+      // directive names (`{ tab: "permissions" }` or a section/nav key). The
+      // page switch repaints; the tab keeps focus so the surface's own
+      // re-focus cannot drop it into a row.
+      applyDirective: function (directive) {
+        if (!directive || typeof directive.tab !== "string") return;
+        if (!focusTabFor(directive.tab)) return;
+        state.focusKey = "tab-" + state.settingsTab;
+        render();
+      },
     };
   }
 

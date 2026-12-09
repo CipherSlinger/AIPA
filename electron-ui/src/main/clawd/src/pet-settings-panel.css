@@ -657,44 +657,37 @@
 .rule-row.is-folder .rule-text { color: var(--text); }
 .rule-row .chip-action { margin-top: 0; }
 
-/* ── Section index ─────────────────────────────────────────────────────────
-   Twelve sections no longer fit one lane. The index is sticky inside the
-   body, so the header/footer stay put and the rows scroll beneath it. */
-.jump {
-  position: sticky;
-  top: -2px;
-  z-index: 6;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 4px;
-  padding: 5px 0 6px;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--row-bg);
-}
-.jump-chip {
-  appearance: none;
+/* ── Tab rail ────────────────────────────────────────────────────────────────
+   Five pages instead of one long scroll: the rail sits under the header, and
+   the body below it shows the active page alone. The buttons are the panel's
+   own `.seg` segment material, so the rail reads as part of the instrument,
+   not a second title bar. */
+.tabs {
+  position: relative;
+  z-index: 1;
   flex: none;
-  padding: 2px 5px;
-  border: 1px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 7px;
-  font-weight: 700;
-  line-height: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  cursor: pointer;
-  outline: none;
-  transition: color var(--motion-local), border-color var(--motion-local), background var(--motion-local);
+  display: flex;
+  gap: 3px;
+  padding: 6px 12px 7px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--head-bg);
 }
-.jump-chip:hover,
-.jump-chip:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
-.jump-chip:active { background: var(--wash-press); }
-.jump-chip:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.tabs .seg {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 4px;
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+/* The segment's selected state is `aria-selected` here (a tab, not a toggle),
+   so mirror the pressed segment's ink, border and wash. */
+.tabs .seg[aria-selected="true"] {
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+  background: var(--wash-selected);
+}
+.tabs .seg[aria-selected="true"]:hover { color: var(--accent-ink); }
 
 /* ── List rows (plugins, MCP servers) ────────────────────────────────────── */
 .item-list {
