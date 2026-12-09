@@ -36,4 +36,8 @@ contextBridge.exposeInMainWorld("quickCommandAPI", {
   // work-area clamp, so this is only "I need this many more pixels".
   resize: (extra) =>
     ipcRenderer.send("quick-command-resize", { extra: Number(extra) || 0 }),
+  // The card's Copy action. The main process owns the OS clipboard: a hidden
+  // or unfocused window cannot use the web clipboard API reliably, and this
+  // page is often shown without focus once the answer lands.
+  copyText: (text) => ipcRenderer.send("quick-command-copy", { text: String(text || "") }),
 });

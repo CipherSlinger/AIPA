@@ -771,6 +771,14 @@ kbd {
   transition: filter var(--motion-local), box-shadow var(--motion-local);
 }
 .done-btn:hover { filter: brightness(1.08); }
+/* Copy is the secondary action: the same weight and corner, no fill, so the
+   amber Done stays the one primary button in the row. */
+.done-btn--plain {
+  border-color: var(--field-border);
+  background: transparent;
+  color: var(--muted);
+}
+.done-btn--plain:hover { color: var(--text); border-color: var(--muted); filter: none; }
 .done-btn:active { filter: brightness(0.94); }
 .done-btn:focus-visible {
   box-shadow: 0 0 0 2px var(--amber), 0 0 0 3px var(--row-bg);
@@ -866,6 +874,7 @@ kbd {
       <span class="hint" id="resultMeta" hidden></span>
       <span class="hint"><kbd>Enter</kbd><kbd>Esc</kbd></span>
       <span class="spacer2"></span>
+      <button class="done-btn done-btn--plain" id="copyBtn" type="button">Copy</button>
       <button class="done-btn" id="doneBtn" type="button">Done</button>
     </div>
     <div class="progress" id="resultProgress" hidden aria-hidden="true"><span></span></div>
@@ -908,6 +917,7 @@ kbd {
   var resultMeta = document.getElementById("resultMeta");
   var resultProgress = document.getElementById("resultProgress");
   var doneBtn = document.getElementById("doneBtn");
+  var copyBtn = document.getElementById("copyBtn");
 
   var labels = {
     ask: "Quick command",
@@ -937,6 +947,8 @@ kbd {
     // supplies the same two strings); the defaults make the standalone
     // screenshot harness readable.
     done: "Done",
+    copy: "Copy",
+    copied: "Copied",
     thinking: "Thinking…",
     // Filled from i18n.js by main on every open; empty here so no English
     // string is baked into this page.
@@ -1518,6 +1530,7 @@ kbd {
     suggestList.setAttribute("aria-label", labels.historyLabel);
     historyHintText.textContent = labels.historyHint;
     doneBtn.textContent = labels.done;
+    copyBtn.textContent = labels.copy;
     panel.setAttribute("aria-label", labels.ask);
   }
 
@@ -2147,6 +2160,56 @@ kbd {
   doneBtn.addEventListener("click", function (event) {
     event.preventDefault();
     if (api) api.close();
+  });
+
+  /**
+   * Copy the answer as plain text. The card is the pet's only answer surface
+   * for a quick ask, so the answer has to be usable without hunting for the
+   * conversation. The clipboard API is the normal path; the deprecated
+   * execCommand fallback covers a window that is not focused.
+   */
+  var copyResetTimer = 0;
+  function copyAnswer() {
+    var text = resultText ? (resultText.innerText || resultText.textContent || "") : "";
+    if (!text.trim()) return;
+    var markCopied = function () {
+      copyBtn.textContent = labels.copied;
+      if (copyResetTimer) window.clearTimeout(copyResetTimer);
+      copyResetTimer = window.setTimeout(function () {
+        copyResetTimer = 0;
+        copyBtn.textContent = labels.copy;
+      }, 1400);
+    };
+    var fallback = function () {
+      try {
+        var field = document.createElement("textarea");
+        field.value = text;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.left = "-9999px";
+        document.body.appendChild(field);
+        field.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(field);
+        if (ok) markCopied();
+      } catch (err) { /* the answer stays visible; nothing else to try */ }
+    };
+    // Main owns the OS clipboard: the card is often shown without focus, and
+    // an unfocused window cannot copy through the web API.
+    if (api && typeof api.copyText === "function") {
+      api.copyText(text);
+      markCopied();
+      return;
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(text).then(markCopied).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+  copyBtn.addEventListener("click", function (event) {
+    event.preventDefault();
+    copyAnswer();
   });
 
   // Clicking inside the panel must not count as click-away; that is handled by

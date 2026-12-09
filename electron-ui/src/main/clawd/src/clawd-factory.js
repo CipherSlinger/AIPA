@@ -1721,9 +1721,11 @@ function getPetMenu() {
  * page's own default.
  */
 function quickCommandResultLabels(lang) {
-  if (lang === "zh" || lang === "zh-TW") return { done: "完成", thinking: "正在思考…" };
-  if (lang === "ko") return { done: "완료", thinking: "생각 중…" };
-  return { done: "Done", thinking: "Thinking…" };
+  if (lang === "zh" || lang === "zh-TW") {
+    return { done: "完成", copy: "复制", copied: "已复制", thinking: "正在思考…" };
+  }
+  if (lang === "ko") return { done: "완료", copy: "복사", copied: "복사됨", thinking: "생각 중…" };
+  return { done: "Done", copy: "Copy", copied: "Copied", thinking: "Thinking…" };
 }
 
 const _quickCommandCtx = {

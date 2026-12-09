@@ -27,7 +27,7 @@
  * which decision Enter will make, and one click flips it for that ask only.
  * With no trustworthy target the bar says NEW CONVERSATION, exactly as before.
  */
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain } from 'electron'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -1178,6 +1178,24 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     }
   }
 
+  /**
+   * The result card's Copy button. The page cannot rely on the web clipboard
+   * API here: the card is shown without focus, and a hidden window has no
+   * selection to copy. Main writes the OS clipboard instead, and the text is
+   * exactly what the card displays (the page sends its rendered text).
+   */
+  const handleCopy = (event: IpcMainEvent, raw: unknown) => {
+    if (!isSender(event)) return
+    const payload = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
+    const text = typeof payload?.text === 'string' ? payload.text : ''
+    if (!text.trim()) return
+    try {
+      clipboard.writeText(text)
+    } catch (err) {
+      console.warn('Clawd: quick command copy failed:', cleanErrorText(err))
+    }
+  }
+  ipcMain.on('quick-command-copy', handleCopy)
   ipcMain.on('quick-command-ready', handleReady)
   ipcMain.on('quick-command-submit', handleSubmitEvent)
   ipcMain.on('quick-command-close', handleClose)
@@ -1186,6 +1204,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
 
   function cleanup(): void {
     close(false)
+    ipcMain.removeListener('quick-command-copy', handleCopy)
     ipcMain.removeListener('quick-command-ready', handleReady)
     ipcMain.removeListener('quick-command-submit', handleSubmitEvent)
     ipcMain.removeListener('quick-command-close', handleClose)
