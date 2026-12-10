@@ -159,8 +159,10 @@
 }
 
 /* The node is a column segment: box, then the connector stem into its
-   children's bus. Every box has a fixed max width and a hairline border over a
-   translucent fill, so it stays legible on the clear window in both skins. */
+   children's bus. The window is clear, but the box is not: 80% glass over a
+   wallpaper made the name hard to read. The fill is near-opaque now — only the
+   empty space between boxes lets the desktop through, which is what "see
+   through" was asked for in the first place. */
 .chart-node {
   position: relative;
   display: flex;
@@ -189,7 +191,7 @@
   border-radius: 3px;
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 70%),
-    color-mix(in srgb, var(--row-bg) 80%, transparent);
+    color-mix(in srgb, var(--row-bg) 97%, transparent);
   color: inherit;
   font: inherit;
   text-align: left;
@@ -204,14 +206,14 @@
   border-color: color-mix(in srgb, var(--accent) 52%, transparent);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%),
-    color-mix(in srgb, var(--row-bg) 90%, transparent);
+    color-mix(in srgb, var(--row-bg) 99%, transparent);
 }
 .box:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 .box.is-current {
   border-color: color-mix(in srgb, var(--accent) 62%, transparent);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 76%),
-    color-mix(in srgb, var(--row-bg) 92%, transparent);
+    color-mix(in srgb, var(--row-bg) 99%, transparent);
   box-shadow: inset 2px 0 0 var(--accent-ink);
 }
 .chart-node.is-selected .box {
@@ -319,7 +321,7 @@
   padding: 10px 12px 11px;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: 4px;
-  background: color-mix(in srgb, var(--head-bg) 96%, transparent);
+  background: color-mix(in srgb, var(--head-bg) 99%, transparent);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
   pointer-events: none;
   color: var(--text);
