@@ -224,8 +224,7 @@
       confirmDelete: "Delete",
       confirmRemove: "Remove",
       tabsLabel: "Settings sections",
-      tabGeneral: "General",
-      tabPermissions: "Permissions",
+      tabGeneral: "AI & permissions",
       tabPet: "Appearance & behavior",
       tabExtensions: "Extensions",
       tabAbout: "About",
@@ -436,8 +435,7 @@
       confirmDelete: "删除",
       confirmRemove: "移除",
       tabsLabel: "设置分区",
-      tabGeneral: "常规",
-      tabPermissions: "权限",
+      tabGeneral: "AI 与权限",
       tabPet: "外观与行为",
       tabExtensions: "扩展",
       tabAbout: "关于",
@@ -648,8 +646,7 @@
       confirmDelete: "삭제",
       confirmRemove: "제거",
       tabsLabel: "설정 섹션",
-      tabGeneral: "일반",
-      tabPermissions: "권한",
+      tabGeneral: "AI 및 권한",
       tabPet: "모양 및 동작",
       tabExtensions: "확장",
       tabAbout: "정보",
@@ -757,13 +754,12 @@
   // The settings used to be one long scroll with a jump bar. They are five
   // pages now, each holding only its own sections; the rail switches pages
   // instead of scrolling to a row. The grouping is by what the user is doing:
-  // the everyday setup, the two security surfaces, the pet itself, the
-  // installed add-ons, and the reference/version rows. The order of the keys
+  // what the assistant may use and where (keys, folder, permissions), how it
+  // looks and interrupts, the installed add-ons, and the reference rows. The order of the keys
   // is the rail's order and also the section order inside each page.
-  var TABS = ["general", "permissions", "pet", "extensions", "about"];
+  var TABS = ["general", "pet", "extensions", "about"];
   var TAB_LABEL_KEY = {
     general: "tabGeneral",
-    permissions: "tabPermissions",
     pet: "tabPet",
     extensions: "tabExtensions",
     about: "tabAbout",
@@ -774,7 +770,7 @@
     pool: "general",
     folder: "general",
     behavior: "pet",
-    permissions: "permissions",
+    permissions: "general",
     pet: "pet",
     org: "pet",
     appearance: "pet",
@@ -789,7 +785,7 @@
     navPool: "general",
     navFolder: "general",
     navBehavior: "pet",
-    navPermissions: "permissions",
+    navPermissions: "general",
     navPet: "pet",
     navOrg: "pet",
     navAppearance: "pet",
@@ -3756,11 +3752,12 @@
 
     // Which page a focus target lives on. Only the ids the panel writes are
     // listed; anything unknown leaves the current page alone. Exact ids are
-    // matched before prefixes so `dir-add` on Permissions is not caught by
-    // `dir-choose` on General.
+    // matched before prefixes so `dir-add` is not caught by `dir-choose`; the
+    // two now live on the same page, but the ordering still matters for the
+    // prefix table.
     var FOCUS_EXACT_TAB = {
       "dir-choose": "general",
-      "dir-add": "permissions",
+      "dir-add": "general",
       "notifySound": "pet",
       "desktopNotifications": "pet",
       "petSoundMuted": "pet",
@@ -3772,10 +3769,10 @@
       ["pool-", "general"],
       ["key-", "general"],
       ["fontSize-", "pet"],
-      ["permission-", "permissions"],
-      ["rule-", "permissions"],
-      ["dir-remove-", "permissions"],
-      ["folder-", "permissions"],
+      ["permission-", "general"],
+      ["rule-", "general"],
+      ["dir-remove-", "general"],
+      ["folder-", "general"],
       ["petSize-", "pet"],
       ["theme-", "pet"],
       ["lang-", "pet"],
@@ -3847,15 +3844,12 @@
               : [poolListRow(), poolAddRow()],
           },
           { key: "folder", title: copy.workingDir, rows: [dirRow()] },
-        ];
-      }
-      if (tab === "permissions") {
-        return [
           {
+            // Keys, working folder, permission mode and the allow/deny lists
+            // all describe one thing: what the assistant may use and where it
+            // may work. One page means a user never has to guess which of the
+            // two holds the switch they are looking for.
             key: "permissions", title: copy.permissionsFolders, rows: [
-              // The permission mode sits with the rules it selects: choosing
-              // "plan" or "auto review" is a permission decision, and the
-              // allow/deny lists below are the same subject.
               permissionRow(),
               ruleListRow(copy.allowRules, "allow", copy.addRule),
               ruleListRow(copy.denyRules, "deny", copy.addRule),
@@ -4483,7 +4477,7 @@
       focus: focusPanel,
       destroy: destroy,
       // A re-open of an already-mounted Settings lands on the page its
-      // directive names (`{ tab: "permissions" }` or a section/nav key). The
+      // directive names (`{ tab: "pet" }` or a section/nav key). The
       // page switch repaints; the tab keeps focus so the surface's own
       // re-focus cannot drop it into a row.
       applyDirective: function (directive) {
