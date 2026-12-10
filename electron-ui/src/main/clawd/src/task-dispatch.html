@@ -1,129 +1,66 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-mode="dark">
 <head>
 <meta charset="UTF-8">
-<!-- Local-only page: no image, font, fetch or media sources. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<!-- Local-only page: the two sibling stylesheets are the pet surfaces' own
+     vocabulary (the plate and the SAO dialog controls); nothing leaves disk. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'">
+<link rel="stylesheet" href="pet-surface.css">
+<link rel="stylesheet" href="sao-dialog.css">
 <style>
-/* One plate, two explicit skins: the SAO HUD slab for dark, the pet's neutral
-   card for light. The mode is decided in main and carried on body[data-theme],
-   so an OS colour-scheme flip cannot turn a light form dark halfway through. */
-* { box-sizing: border-box; margin: 0; padding: 0; }
-[hidden] { display: none !important; }
+/* The dispatch form is a pet surface: the same plate, surface row and tokens
+   as every other surface (pet-surface.css), and the settings panel's control
+   grammar — uppercase micro-labels, hairline rows, the segmented field
+   material, and SAO's circular confirm/cancel pair (sao-dialog.css). The
+   teal HUD this window used to wear is gone; only the amber vocabulary is
+   left. */
 
-html, body {
-  width: 100%;
-  background: transparent;
-  overflow: hidden;
-  user-select: none;
-  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
-  -webkit-font-smoothing: antialiased;
-}
-
-/* Dark (default). */
-:root {
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --text: #dff7f3;
-  --muted: #7fa8a2;
-  --accent: #3fe0c8;
-  --accent-ink: #04211d;
-  --line: rgba(63, 224, 200, 0.28);
-  --line-soft: rgba(63, 224, 200, 0.05);
-  --field-bg: rgba(63, 224, 200, 0.035);
-  --field-border: rgba(63, 224, 200, 0.16);
-  --field-focus: rgba(63, 224, 200, 0.5);
-  --row-active: rgba(63, 224, 200, 0.08);
-  --error: #ff8b8b;
-  --warn: #f0b429;
-  --panel-bg:
-    linear-gradient(var(--line-soft) 1px, transparent 1px),
-    linear-gradient(90deg, var(--line-soft) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(8, 14, 20, 0.94), rgba(4, 10, 14, 0.97));
-  --panel-size: 100% 22px, 22px 100%, 100% 100%;
-  --panel-border: var(--line);
-  --panel-shadow: inset 0 0 28px rgba(63, 224, 200, 0.05);
-  --panel-radius: 0;
-  --panel-clip: polygon(
-    0 12px, 12px 0,
-    calc(100% - 18px) 0, 100% 18px,
-    100% calc(100% - 10px), calc(100% - 10px) 100%,
-    18px 100%, 0 calc(100% - 18px)
-  );
-  --text-shadow: 0 0 12px rgba(63, 224, 200, 0.10);
-}
-
-/* Light: the same card the pet's neutral surfaces use. */
-body[data-theme="light"] {
-  --text: #18181b;
-  --muted: #71717a;
-  --accent: #d97757;
-  --accent-ink: #ffffff;
-  --line: rgba(0, 0, 0, 0.10);
-  --line-soft: transparent;
-  --field-bg: rgba(0, 0, 0, 0.03);
-  --field-border: rgba(0, 0, 0, 0.12);
-  --field-focus: rgba(217, 119, 87, 0.55);
-  --row-active: rgba(0, 0, 0, 0.045);
-  --error: #b42318;
-  --warn: #a15c07;
-  --panel-bg: linear-gradient(180deg, #fbfbfa, #f4f4f2);
-  --panel-size: 100% 100%;
-  --panel-border: var(--line);
-  --panel-shadow: 0 4px 16px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --panel-radius: 16px;
-  --panel-clip: none;
-  --text-shadow: none;
-}
-
-body { padding: 8px; }
-
-.panel {
+/* This page is sized to its content, so the plate stays in flow instead of
+   filling the viewport. The frame still carries the layered shadow; the body's
+   padding is the transparent gutter that shadow falls into. */
+html, body { height: auto; }
+body { padding: var(--shadow-pad); }
+.surface-frame { position: relative; inset: auto; }
+.surface {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding: 14px 16px 13px;
-  color: var(--text);
-  background: var(--panel-bg);
-  background-size: var(--panel-size);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--panel-radius);
-  clip-path: var(--panel-clip);
-  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.45));
-  box-shadow: var(--panel-shadow);
-  text-shadow: var(--text-shadow);
+  inset: auto;
   opacity: 0;
-  transform: translateY(6px) scale(0.985);
-  transition: opacity 0.16s linear, transform 0.20s var(--ease);
+  transition: opacity 0.16s linear;
 }
-.panel.visible { opacity: 1; transform: none; }
+.surface.visible { opacity: 1; }
 
-.scan {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 30%;
-  pointer-events: none;
-  display: none;
-  background: linear-gradient(180deg, rgba(63, 224, 200, 0.10), transparent);
-  animation: hudScan 5.5s linear infinite;
+:root {
+  --accent: var(--amber);
+  --accent-ink: var(--amber);
+  --hairline: color-mix(in srgb, var(--text) 13%, transparent);
+  --wash-press: color-mix(in srgb, var(--accent) 18%, transparent);
+  --control-border: color-mix(in srgb, var(--muted) 70%, transparent);
+  --control-bg: color-mix(in srgb, var(--row-bg) 92%, var(--text) 2%);
+  --ok: #7fe0a0;
+  --error: #ffb454;
+  --warn: #f0b429;
+  --motion: 180ms cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
 }
-body[data-theme="dark"] .scan { display: block; }
-@keyframes hudScan {
-  0%   { transform: translateY(-120%); opacity: 0; }
-  12%  { opacity: 1; }
-  88%  { opacity: 1; }
-  100% { transform: translateY(420%); opacity: 0; }
+:root[data-mode="light"] {
+  /* Amber is a fill and a border on white glass, not a text ink. */
+  --accent-ink: #7a5000;
+  --ok: #1d6b3d;
+  --error: #9a5400;
+  --warn: #8a5b00;
 }
+:root[data-mode="light"] .sao-circle { --sao-disc-focus: #7a5000; }
+:root[data-mode="light"] .sao-circle--cancel { --sao-disc-cancel-focus: #a12f26; }
 
-.head {
+/* ── Head band ────────────────────────────────────────────────────────────── */
+.td-head {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
-  padding: 0 2px 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 12px 9px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--head-bg);
 }
 .eyebrow {
   display: inline-flex;
@@ -132,9 +69,11 @@ body[data-theme="dark"] .scan { display: block; }
   flex: none;
   font-size: 9px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-ink);
+  text-shadow: 0 0 0.6px currentColor;
 }
 .eyebrow::before {
   content: "";
@@ -142,336 +81,339 @@ body[data-theme="dark"] .scan { display: block; }
   height: 5px;
   transform: rotate(45deg);
   background: currentColor;
-  box-shadow: 0 0 8px currentColor;
   flex: none;
 }
-body[data-theme="light"] .eyebrow::before {
-  box-shadow: none;
-  border-radius: 1px;
-}
-.spacer { flex: 1; }
-.badge {
+.td-spacer { flex: 1 1 auto; }
+.td-scope {
   flex: none;
-  padding: 2px 7px;
-  border: 1px solid var(--field-border);
-  color: var(--muted);
-  font-size: 8px;
+  font-size: 8.5px;
   font-weight: 700;
+  line-height: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-}
-body[data-theme="light"] .badge {
-  border-radius: 999px;
-  font-size: 9px;
-  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
-.body {
+/* ── Body ─────────────────────────────────────────────────────────────────── */
+.td-body {
+  flex: none;
+  padding: 2px 12px 12px;
+  background: var(--row-bg);
+}
+.fields {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  flex: none;
-  padding-top: 11px;
+  border-top: 1px solid var(--hairline);
 }
-
-.label {
-  display: block;
-  flex: none;
-  padding: 0 2px 1px;
-  color: var(--muted);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-body[data-theme="light"] .label {
-  font-size: 10px;
-  letter-spacing: 0.03em;
-  text-transform: none;
-}
-
 .field {
   display: flex;
-  align-items: center;
-  flex: none;
-  min-height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--field-border);
-  background: var(--field-bg);
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
-  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
-}
-body[data-theme="light"] .field { clip-path: none; border-radius: 9px; }
-.field:focus-within {
-  border-color: var(--field-focus);
-  box-shadow: inset 0 0 14px rgba(63, 224, 200, 0.07);
-}
-body[data-theme="light"] .field:focus-within {
-  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.20);
-}
-.area-field {
-  align-items: stretch;
-  padding: 8px 10px;
-}
-.control {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  letter-spacing: 0.01em;
-  caret-color: var(--accent);
-  user-select: text;
-}
-.control::placeholder { color: var(--muted); opacity: 0.86; }
-.control:disabled { opacity: 0.6; }
-#titleInput { height: 32px; padding: 0; }
-#goalInput {
-  min-height: 60px;
-  max-height: 132px;
-  padding: 0;
-  line-height: 1.45;
-  resize: none;
-  overflow-y: hidden;
-}
-
-/* Working folder: a label, a path that ellipsizes, and the system dialog's
-   button. The path is read-only; the full value stays on hover. */
-.folder-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  min-height: 34px;
-  padding: 0 8px 0 10px;
-  border: 1px solid var(--field-border);
-  background: var(--field-bg);
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
-}
-body[data-theme="light"] .folder-field { clip-path: none; border-radius: 9px; }
-.folder {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
-  font-size: 12px;
-  letter-spacing: 0.01em;
-  direction: ltr;
-}
-.choose {
-  flex: none;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid var(--field-border);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 10px;
-  cursor: pointer;
-  outline: none;
-  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
-}
-body[data-theme="light"] .choose { border-radius: 7px; }
-.choose:hover { color: var(--text); border-color: var(--field-focus); background: var(--row-active); }
-.choose:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
-.choose:disabled { opacity: 0.5; cursor: default; }
-
-.selects {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  flex: none;
-}
-.select-field { display: block; min-width: 0; }
-.select-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 1px;
-  min-height: 34px;
-  padding: 0 6px 0 10px;
-  border: 1px solid var(--field-border);
-  background: var(--field-bg);
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
-}
-body[data-theme="light"] .select-wrap { clip-path: none; border-radius: 9px; }
-.select-wrap:focus-within {
-  border-color: var(--field-focus);
-  box-shadow: inset 0 0 14px rgba(63, 224, 200, 0.07);
-}
-body[data-theme="light"] .select-wrap:focus-within {
-  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.20);
-}
-.select {
-  flex: 1;
-  min-width: 0;
-  height: 32px;
-  padding: 0 2px;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-}
-.select option { background: #101820; color: #e8fffb; }
-body[data-theme="light"] .select option { background: #ffffff; color: #18181b; }
-.select:disabled { opacity: 0.6; cursor: default; }
-.chevron {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  color: var(--muted);
-  pointer-events: none;
-}
-.chevron svg { display: block; width: 12px; height: 12px; }
-
-.error {
-  display: flex;
   align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.fields .field:last-child { border-bottom: 0; }
+.field-label {
   flex: none;
-  min-height: 13px;
-  margin-top: 1px;
-  padding-left: 7px;
-  border-left: 2px solid var(--error);
-  color: var(--error);
-  font-size: 10px;
-  line-height: 1.4;
-  letter-spacing: 0.01em;
+  width: 74px;
+  padding-top: 5px;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
-.error[data-kind="empty"] { color: var(--warn); border-left-color: var(--warn); }
-.error[data-kind="busy"] { color: var(--warn); border-left-color: var(--warn); }
-
-.foot {
+.field-control {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.hint {
-  flex: 1;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 9px;
-  letter-spacing: 0.02em;
 }
-body[data-theme="light"] .hint { font-size: 10px; }
 
-.btn {
-  flex: none;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid transparent;
+/* ── Controls (pet-settings-panel grammar) ────────────────────────────────── */
+.control {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: var(--control-bg);
+  color: var(--text);
   font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  outline: none;
+  user-select: text;
+  caret-color: var(--accent);
+  transition: border-color var(--motion), background var(--motion);
+}
+.control::placeholder { color: var(--muted); opacity: 0.72; }
+.control:hover { border-color: color-mix(in srgb, var(--muted) 92%, transparent); }
+.control:focus-visible {
+  border-color: var(--accent-ink);
+  outline: 1px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+.control:disabled { opacity: 0.55; cursor: default; }
+.control.textarea {
+  min-height: 54px;
+  max-height: 132px;
+  padding: 4px 7px;
+  resize: none;
+  line-height: 15px;
+  overflow-y: hidden;
+}
+#titleInput { height: 24px; }
+
+/* ── Materials drop zone ──────────────────────────────────────────────────── */
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 56px;
+  padding: 9px 10px;
+  border: 1px dashed var(--control-border);
+  border-radius: 0;
+  background: var(--control-bg);
+  color: var(--muted);
   cursor: pointer;
   outline: none;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease, transform 80ms ease;
+  transition: border-color var(--motion), background var(--motion), color var(--motion);
 }
-body[data-theme="light"] .btn { border-radius: 9px; }
-.btn:active { transform: translateY(1px); }
-.btn:focus-visible { outline: 1px solid color-mix(in srgb, var(--accent) 80%, transparent); outline-offset: 2px; }
-.btn.ghost {
-  border-color: var(--field-border);
+.drop-zone:hover,
+.drop-zone:focus-visible {
+  border-color: color-mix(in srgb, var(--muted) 92%, transparent);
+  color: var(--text);
+}
+.drop-zone:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.drop-zone.is-dragging {
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+  color: var(--text);
+}
+.drop-zone.is-busy { opacity: 0.55; cursor: default; }
+.drop-icon { display: block; width: 15px; height: 15px; opacity: 0.85; }
+.drop-hint {
+  font-size: 9px;
+  line-height: 13px;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: inherit;
+}
+.drop-limit {
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.02em;
+  text-align: center;
+  color: var(--faint);
+}
+
+.mat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  list-style: none;
+}
+.mat-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 4px 3px 7px;
+  border: 1px solid var(--hairline);
+  background: var(--control-bg);
+  outline: none;
+}
+.mat-chip:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.mat-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 9px;
+  line-height: 13px;
+  color: var(--text);
+  user-select: text;
+}
+.mat-size {
+  flex: none;
+  font-size: 8px;
+  line-height: 11px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.mat-remove {
+  appearance: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 2px;
   background: transparent;
   color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  outline: none;
+  transition: color 120ms linear, background 120ms linear, border-color 120ms linear;
 }
-.btn.ghost:hover { color: var(--text); border-color: var(--field-focus); background: var(--row-active); }
-.btn.primary {
-  /* Resolved on the button, not on :root: a custom property declared on
-     :root and referencing --accent would keep the root's (dark) accent even
-     under the light body override. */
-  background: var(--accent);
-  color: var(--accent-ink);
-  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+.mat-remove:hover,
+.mat-remove:focus-visible {
+  color: var(--ink);
+  background: var(--amber);
+  border-color: var(--amber);
 }
-body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
-.btn.primary:hover { filter: brightness(1.08); }
-.btn.primary:disabled { opacity: 0.55; cursor: default; filter: none; transform: none; }
+.mat-remove:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.mat-remove:disabled { opacity: 0.45; cursor: default; }
+
+/* ── Inline error ─────────────────────────────────────────────────────────── */
+.note {
+  margin-top: 8px;
+  padding-left: 7px;
+  border-left: 2px solid var(--error);
+  font-size: 9px;
+  line-height: 13px;
+  letter-spacing: 0.01em;
+  color: var(--error);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.note[data-kind="empty"],
+.note[data-kind="busy"] {
+  color: var(--warn);
+  border-left-color: var(--warn);
+}
+
+/* ── Foot ─────────────────────────────────────────────────────────────────── */
+.td-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 9px 12px 3px;
+  border-top: 1px solid var(--hairline);
+  background: var(--head-bg);
+}
+.foot-note {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 8px;
+  line-height: 12px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.foot-note.is-error { color: var(--error); }
+.foot-note.is-ok { color: var(--ok); }
+.td-foot .sao-circle { width: 36px; height: 36px; min-width: 36px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel { transition: none; }
-  .scan { animation: none; display: none !important; }
+  .surface { transition: none; }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 </style>
 </head>
-<body data-theme="dark">
-<form class="panel" id="form" autocomplete="off" novalidate>
-  <div class="scan" aria-hidden="true"></div>
-
-  <header class="head">
-    <span class="eyebrow" id="eyebrow">NEW TASK</span>
-    <span class="spacer"></span>
-    <span class="badge" id="badge">DISPATCH</span>
-  </header>
-
-  <div class="body">
-    <label class="label" id="titleLabel" for="titleInput">Title</label>
-    <div class="field" id="titleField">
-      <input class="control" id="titleInput" type="text" maxlength="120" spellcheck="false"
-             autocomplete="off" autocapitalize="off" placeholder="What needs doing?" />
-    </div>
-
-    <label class="label" id="goalLabel" for="goalInput">Goal</label>
-    <div class="field area-field">
-      <textarea class="control" id="goalInput" rows="3" maxlength="8000" spellcheck="false"
-                placeholder="Describe the outcome, constraints, and what done looks like…"></textarea>
-    </div>
-
-    <div class="label" id="folderLabel">Working folder</div>
-    <div class="folder-field">
-      <span class="folder" id="folderValue" title=""></span>
-      <button class="choose" id="chooseBtn" type="button">Choose…</button>
-    </div>
-
-    <div class="selects">
-      <label class="select-field" for="expertSelect">
-        <span class="label" id="expertLabel">Expert</span>
-        <span class="select-wrap">
-          <select class="select" id="expertSelect"></select>
-          <span class="chevron" aria-hidden="true">
-            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>
-          </span>
-        </span>
-      </label>
-      <label class="select-field" for="workflowSelect">
-        <span class="label" id="workflowLabel">Workflow</span>
-        <span class="select-wrap">
-          <select class="select" id="workflowSelect"></select>
-          <span class="chevron" aria-hidden="true">
-            <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>
-          </span>
-        </span>
-      </label>
-    </div>
-
-    <div class="error" id="error" role="alert" hidden></div>
+<body>
+<div class="surface-frame">
+<form class="surface" id="form" autocomplete="off" novalidate>
+  <!-- The same quiet row every pet surface carries: the mark, the surface
+       name, and the close. This window is not draggable (movable: false), so
+       the row is chrome, not a handle. -->
+  <div class="surface-row" id="surfaceRow">
+    <span class="surface-mark" id="surfaceMark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.6 4.6h16.8v11.4h-9.2L6.4 20v-4H3.6z"/>
+        <path d="M12 7v6M9 10h6"/>
+      </svg>
+    </span>
+    <span class="surface-name" id="surfaceName">NEW TASK</span>
+    <span class="surface-spacer"></span>
+    <button class="surface-close" id="closeBtn" type="button" aria-label="Close" title="Close">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" aria-hidden="true">
+        <path d="M5.4 5.4l13.2 13.2M18.6 5.4 5.4 18.6"/>
+      </svg>
+    </button>
   </div>
 
-  <footer class="foot">
-    <span class="hint" id="hint">Ctrl+Enter dispatches · Esc cancels</span>
-    <button class="btn ghost" id="cancelBtn" type="button">Cancel</button>
-    <button class="btn primary" id="dispatchBtn" type="submit">Dispatch</button>
-  </footer>
+  <div class="td-head">
+    <span class="eyebrow" id="eyebrow">DISPATCH</span>
+    <span class="td-spacer"></span>
+    <span class="td-scope" id="scope">AIPA</span>
+  </div>
+
+  <div class="td-body">
+    <div class="fields">
+      <label class="field" for="titleInput">
+        <span class="field-label" id="titleLabel">Title</span>
+        <span class="field-control">
+          <input class="control" id="titleInput" type="text" maxlength="120" spellcheck="false"
+                 autocomplete="off" autocapitalize="off" placeholder="What needs doing?" />
+        </span>
+      </label>
+
+      <label class="field" for="goalInput">
+        <span class="field-label" id="goalLabel">Goal</span>
+        <span class="field-control">
+          <textarea class="control textarea" id="goalInput" rows="3" maxlength="8000" spellcheck="false"
+                    placeholder="Describe the outcome, constraints, and what done looks like…"></textarea>
+        </span>
+      </label>
+
+      <div class="field">
+        <span class="field-label" id="materialsLabel">Task materials</span>
+        <div class="field-control">
+          <div class="drop-zone" id="dropZone" tabindex="0" role="button"
+               aria-labelledby="materialsLabel" aria-describedby="materialsHint">
+            <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4.2v10.4M7.8 10.4 12 14.6l4.2-4.2"/>
+              <path d="M4.4 15.6v3.2a1.2 1.2 0 0 0 1.2 1.2h12.8a1.2 1.2 0 0 0 1.2-1.2v-3.2"/>
+            </svg>
+            <span class="drop-hint" id="materialsHint">Drop files here, or click to choose</span>
+            <span class="drop-limit" id="materialsLimit">Up to 10 files · 50 MB</span>
+          </div>
+          <ul class="mat-list" id="matList" hidden></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="note" id="error" role="alert" hidden></div>
+  </div>
+
+  <div class="td-foot">
+    <span class="foot-note" id="hint">Ctrl+Enter dispatches · Esc cancels</span>
+    <button class="sao-circle sao-circle--cancel" id="cancelBtn" type="button"
+            aria-label="Cancel" title="Cancel"></button>
+    <button class="sao-circle" id="dispatchBtn" type="submit"
+            aria-label="Dispatch" title="Dispatch"></button>
+  </div>
 </form>
+</div>
 
 <script>
 (function () {
@@ -482,16 +424,22 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
   // English fallbacks: the page must be usable even if the show payload is
   // lost. Real copy always arrives with `task-dispatch-show`.
   var labels = {
-    eyebrow: "NEW TASK", badge: "DISPATCH",
+    eyebrow: "NEW TASK", badge: "DISPATCH", scope: "AIPA",
     titleLabel: "Title", titlePlaceholder: "What needs doing?",
     goalLabel: "Goal", goalPlaceholder: "Describe the outcome, constraints, and what done looks like…",
-    folderLabel: "Working folder", choose: "Choose…", folderDialogTitle: "Choose the working folder",
-    expertLabel: "Expert", workflowLabel: "Workflow", none: "None",
-    dispatch: "Dispatch", cancel: "Cancel", dispatching: "Dispatching…",
+    materialsLabel: "Task materials",
+    materialsHint: "Drop files here, or click to choose",
+    materialsLimit: "Up to 10 files · 50 MB",
+    removeFile: "Remove",
+    filesDialogTitle: "Choose task materials",
+    materialsTooMany: "You can attach at most 10 files.",
+    materialsTooLarge: "Those files exceed the 50 MB limit.",
+    materialsUnreadable: "Those files cannot be attached.",
+    materialsFailed: "Some materials could not be added",
+    dispatch: "Dispatch", cancel: "Cancel", close: "Close", dispatching: "Dispatching…",
     hint: "Ctrl+Enter dispatches · Esc cancels",
     titleRequired: "Give the task a title.",
     goalRequired: "Describe what the task should achieve.",
-    folderInvalid: "That folder cannot be used.",
     busy: "Another dispatch is still running. Wait for it to finish.",
     failed: "Could not dispatch this task", turnFailed: "The turn failed",
     doneTitle: "Task dispatched", donePill: "DONE",
@@ -499,21 +447,31 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
     noReply: "The turn finished without a text reply."
   };
 
-  var state = { folder: "", submitting: false, lastHeight: -1, composing: false };
-  var panel = document.getElementById("form");
+  var MAX_FILES = 10;
+  var MAX_BYTES = 50 * 1024 * 1024;
+
+  var state = {
+    materials: [],
+    submitting: false,
+    lastHeight: -1,
+    composing: false,
+    dragDepth: 0
+  };
+
+  var form = document.getElementById("form");
+  var surfaceName = document.getElementById("surfaceName");
   var eyebrow = document.getElementById("eyebrow");
-  var badge = document.getElementById("badge");
+  var scope = document.getElementById("scope");
+  var closeBtn = document.getElementById("closeBtn");
   var titleLabel = document.getElementById("titleLabel");
   var titleInput = document.getElementById("titleInput");
   var goalLabel = document.getElementById("goalLabel");
   var goalInput = document.getElementById("goalInput");
-  var folderLabel = document.getElementById("folderLabel");
-  var folderValue = document.getElementById("folderValue");
-  var chooseBtn = document.getElementById("chooseBtn");
-  var expertLabel = document.getElementById("expertLabel");
-  var expertSelect = document.getElementById("expertSelect");
-  var workflowLabel = document.getElementById("workflowLabel");
-  var workflowSelect = document.getElementById("workflowSelect");
+  var materialsLabel = document.getElementById("materialsLabel");
+  var materialsHint = document.getElementById("materialsHint");
+  var materialsLimit = document.getElementById("materialsLimit");
+  var dropZone = document.getElementById("dropZone");
+  var matList = document.getElementById("matList");
   var errorEl = document.getElementById("error");
   var hintEl = document.getElementById("hint");
   var cancelBtn = document.getElementById("cancelBtn");
@@ -521,47 +479,44 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
 
   function applyLabels(next) {
     labels = next || labels;
-    eyebrow.textContent = labels.eyebrow;
-    badge.textContent = labels.badge;
+    surfaceName.textContent = labels.eyebrow;
+    eyebrow.textContent = labels.badge;
+    scope.textContent = labels.scope || "AIPA";
     titleLabel.textContent = labels.titleLabel;
     titleInput.placeholder = labels.titlePlaceholder;
     goalLabel.textContent = labels.goalLabel;
     goalInput.placeholder = labels.goalPlaceholder;
-    folderLabel.textContent = labels.folderLabel;
-    chooseBtn.textContent = labels.choose;
-    expertLabel.textContent = labels.expertLabel;
-    workflowLabel.textContent = labels.workflowLabel;
-    hintEl.textContent = labels.hint;
-    cancelBtn.textContent = labels.cancel;
-    if (!state.submitting) dispatchBtn.textContent = labels.dispatch;
-  }
-
-  function optionText(prefix, name) {
-    var head = typeof prefix === "string" ? prefix.trim() : "";
-    var tail = typeof name === "string" ? name.trim() : "";
-    return head ? head + " " + tail : tail;
-  }
-
-  function fillSelect(select, items, iconKey) {
-    select.replaceChildren();
-    var none = document.createElement("option");
-    none.value = "";
-    none.textContent = labels.none;
-    select.appendChild(none);
-    for (var i = 0; i < items.length; i++) {
-      var item = items[i] || {};
-      if (typeof item.id !== "string" || !item.id) continue;
-      var option = document.createElement("option");
-      option.value = item.id;
-      option.textContent = optionText(item[iconKey], item.name) || item.id;
-      option.title = option.textContent;
-      select.appendChild(option);
+    materialsLabel.textContent = labels.materialsLabel;
+    materialsHint.textContent = labels.materialsHint;
+    materialsLimit.textContent = labels.materialsLimit;
+    hintEl.textContent = state.submitting ? labels.dispatching : labels.hint;
+    cancelBtn.setAttribute("aria-label", labels.cancel);
+    cancelBtn.title = labels.cancel;
+    closeBtn.setAttribute("aria-label", labels.close || labels.cancel);
+    closeBtn.title = labels.close || labels.cancel;
+    if (!state.submitting) {
+      dispatchBtn.setAttribute("aria-label", labels.dispatch);
+      dispatchBtn.title = labels.dispatch;
     }
   }
 
-  function renderFolder() {
-    folderValue.textContent = state.folder || "";
-    folderValue.title = state.folder || "";
+  function baseName(p) {
+    var parts = String(p || "").split(/[\\/]/);
+    return parts[parts.length - 1] || String(p || "");
+  }
+
+  function formatSize(bytes) {
+    var value = typeof bytes === "number" && bytes >= 0 ? bytes : 0;
+    if (value < 1024) return value + " B";
+    if (value < 1024 * 1024) return (value / 1024).toFixed(value < 10 * 1024 ? 1 : 0) + " KB";
+    var mb = value / (1024 * 1024);
+    return (mb < 10 ? mb.toFixed(1) : String(Math.round(mb))) + " MB";
+  }
+
+  function totalBytes() {
+    var total = 0;
+    for (var i = 0; i < state.materials.length; i++) total += state.materials[i].size || 0;
+    return total;
   }
 
   function showError(message, kind, field) {
@@ -572,7 +527,7 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
     try {
       if (field === "title") titleInput.focus();
       else if (field === "goal") goalInput.focus();
-      else if (field === "folder") chooseBtn.focus();
+      else if (field === "materials") dropZone.focus();
     } catch (err) { /* the window may be going away */ }
   }
 
@@ -583,12 +538,117 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
     fit();
   }
 
+  /**
+   * Add files the user gave us, holding the form's caps. A refused file is
+   * never silent: the reason is the inline note, the same place a failed copy
+   * reports later. Paths are de-duplicated so a double drop is one chip.
+   */
+  function addMaterials(items) {
+    if (state.submitting || !items || !items.length) return;
+    var next = state.materials.slice();
+    var seen = {};
+    for (var s = 0; s < next.length; s++) seen[next[s].key] = true;
+    var total = totalBytes();
+    var reason = "";
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      if (!item || !item.path) continue;
+      var key = String(item.path).toLowerCase();
+      if (seen[key]) continue;
+      if (next.length >= MAX_FILES) { reason = "count"; break; }
+      var size = typeof item.size === "number" && item.size >= 0 ? item.size : 0;
+      if (total + size > MAX_BYTES) { reason = "size"; continue; }
+      seen[key] = true;
+      total += size;
+      next.push({
+        key: key,
+        path: item.path,
+        name: item.name || baseName(item.path),
+        size: size,
+        source: item.source === "drop" ? "drop" : "picker"
+      });
+    }
+    state.materials = next;
+    renderMaterials();
+    if (reason === "count") showError(labels.materialsTooMany, "empty");
+    else if (reason === "size") showError(labels.materialsTooLarge, "empty");
+    else clearError();
+    fit();
+  }
+
+  function removeMaterial(index) {
+    if (state.submitting) return;
+    if (index < 0 || index >= state.materials.length) return;
+    state.materials.splice(index, 1);
+    renderMaterials();
+    clearError();
+    fit();
+  }
+
+  function renderMaterials() {
+    matList.replaceChildren();
+    for (var i = 0; i < state.materials.length; i++) {
+      (function (index, material) {
+        var chip = document.createElement("li");
+        chip.className = "mat-chip";
+        chip.tabIndex = state.submitting ? -1 : 0;
+        chip.dataset.index = String(index);
+        chip.title = material.path;
+
+        var name = document.createElement("span");
+        name.className = "mat-name";
+        name.textContent = material.name;
+        chip.appendChild(name);
+
+        var size = document.createElement("span");
+        size.className = "mat-size";
+        size.textContent = formatSize(material.size);
+        chip.appendChild(size);
+
+        var remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "mat-remove";
+        remove.textContent = "✕";
+        remove.disabled = state.submitting;
+        remove.setAttribute("aria-label", labels.removeFile + " " + material.name);
+        remove.title = labels.removeFile;
+        remove.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          removeMaterial(index);
+        });
+        chip.appendChild(remove);
+
+        // Backspace/Delete on the focused chip removes it, exactly as the chip
+        // ✕ does. The event is stopped so the window never treats it as a
+        // navigation key.
+        chip.addEventListener("keydown", function (event) {
+          if (state.composing || event.isComposing || event.keyCode === 229) return;
+          if (event.key !== "Backspace" && event.key !== "Delete") return;
+          event.preventDefault();
+          event.stopPropagation();
+          removeMaterial(index);
+        });
+        matList.appendChild(chip);
+      })(i, state.materials[i]);
+    }
+    matList.hidden = state.materials.length === 0;
+  }
+
+  function materialsForSubmit() {
+    var out = [];
+    for (var i = 0; i < state.materials.length; i++) {
+      out.push({ path: state.materials[i].path, source: state.materials[i].source });
+    }
+    return out;
+  }
+
   /** Grow the textarea to its content, capped at roughly six lines. */
   function growGoal() {
     goalInput.style.height = "auto";
     var cap = 132;
     var next = Math.min(goalInput.scrollHeight, cap);
-    goalInput.style.height = Math.max(60, next) + "px";
+    goalInput.style.height = Math.max(54, next) + "px";
     goalInput.style.overflowY = goalInput.scrollHeight > cap ? "auto" : "hidden";
   }
 
@@ -608,11 +668,12 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
     state.submitting = busy;
     titleInput.disabled = busy;
     goalInput.disabled = busy;
-    expertSelect.disabled = busy;
-    workflowSelect.disabled = busy;
-    chooseBtn.disabled = busy;
+    dropZone.classList.toggle("is-busy", busy);
+    dropZone.tabIndex = busy ? -1 : 0;
     dispatchBtn.disabled = busy;
-    dispatchBtn.textContent = busy ? labels.dispatching : labels.dispatch;
+    cancelBtn.disabled = busy;
+    hintEl.textContent = busy ? labels.dispatching : labels.hint;
+    renderMaterials();
   }
 
   function submit() {
@@ -627,34 +688,68 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
     api.submit({
       title: titleInput.value,
       goal: goalInput.value,
-      folder: state.folder,
-      personaId: expertSelect.value,
-      workflowId: workflowSelect.value
+      materials: materialsForSubmit()
     });
   }
 
   function show(payload) {
     var data = payload && typeof payload === "object" ? payload : {};
-    document.body.dataset.theme = data.mode === "light" ? "light" : "dark";
+    document.documentElement.dataset.mode = data.mode === "light" ? "light" : "dark";
+    document.documentElement.lang = typeof data.lang === "string" ? data.lang : "en";
     applyLabels(data.labels);
-    state.folder = typeof data.defaultFolder === "string" ? data.defaultFolder : "";
-    renderFolder();
-    fillSelect(expertSelect, Array.isArray(data.personas) ? data.personas : [], "emoji");
-    fillSelect(workflowSelect, Array.isArray(data.workflows) ? data.workflows : [], "icon");
     clearError();
     setBusy(false);
     state.lastHeight = -1;
     fit();
-    panel.classList.add("visible");
+    form.classList.add("visible");
     window.setTimeout(function () {
       if (api && typeof api.ready === "function") api.ready();
       try { titleInput.focus(); } catch (err) { /* not focusable yet */ }
     }, 0);
   }
 
+  // ── Materials: pick and drop ──
+
+  function pickFiles() {
+    if (state.submitting || !api || typeof api.pickFiles !== "function") return;
+    Promise.resolve(api.pickFiles()).then(function (items) {
+      if (!items) return;
+      addMaterials(Array.isArray(items) ? items : []);
+    }).catch(function () { /* dialog cancelled or unavailable */ });
+  }
+
+  function pathsFromFileList(files) {
+    var out = [];
+    if (!files) return out;
+    for (var i = 0; i < files.length; i++) {
+      var file = files[i];
+      var p = "";
+      try {
+        p = api && typeof api.getPathForFile === "function" ? api.getPathForFile(file) : "";
+      } catch (err) { p = ""; }
+      if (!p && typeof file.path === "string") p = file.path;
+      if (!p) continue;
+      out.push({
+        path: p,
+        name: file.name || baseName(p),
+        size: typeof file.size === "number" ? file.size : 0,
+        source: "drop"
+      });
+    }
+    return out;
+  }
+
+  function setDragHighlight(on) {
+    if (on) dropZone.classList.add("is-dragging");
+    else dropZone.classList.remove("is-dragging");
+    // A highlight left behind by a drag that ended outside the window must not
+    // make the zone look armed forever.
+    if (!on) state.dragDepth = 0;
+  }
+
   // ── Events ──
 
-  panel.addEventListener("submit", function (event) {
+  form.addEventListener("submit", function (event) {
     event.preventDefault();
     submit();
   });
@@ -685,14 +780,52 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
   });
   titleInput.addEventListener("input", clearError);
 
-  chooseBtn.addEventListener("click", function () {
-    if (!api || typeof api.pickFolder !== "function") return;
-    Promise.resolve(api.pickFolder(state.folder)).then(function (picked) {
-      if (typeof picked !== "string" || !picked) return;
-      state.folder = picked;
-      renderFolder();
-      clearError();
-    }).catch(function () { /* dialog cancelled or unavailable */ });
+  dropZone.addEventListener("click", function (event) {
+    event.preventDefault();
+    pickFiles();
+  });
+  dropZone.addEventListener("keydown", function (event) {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    event.stopPropagation();
+    pickFiles();
+  });
+
+  // Files dragged anywhere over the plate open the zone's highlight; the drop
+  // itself is accepted on the whole window, since a user aiming at a small
+  // target should not be refused for an 8px miss.
+  document.addEventListener("dragenter", function (event) {
+    if (state.submitting) return;
+    if (!event.dataTransfer || event.dataTransfer.types.indexOf("Files") === -1) return;
+    event.preventDefault();
+    state.dragDepth += 1;
+    setDragHighlight(true);
+  });
+  document.addEventListener("dragover", function (event) {
+    if (!event.dataTransfer || event.dataTransfer.types.indexOf("Files") === -1) return;
+    event.preventDefault();
+    try { event.dataTransfer.dropEffect = state.submitting ? "none" : "copy"; } catch (err) { /* older webContents */ }
+  });
+  document.addEventListener("dragleave", function (event) {
+    if (!event.dataTransfer || event.dataTransfer.types.indexOf("Files") === -1) return;
+    state.dragDepth = Math.max(0, state.dragDepth - 1);
+    if (state.dragDepth === 0) setDragHighlight(false);
+  });
+  document.addEventListener("drop", function (event) {
+    event.preventDefault();
+    setDragHighlight(false);
+    if (state.submitting) return;
+    var items = pathsFromFileList(event.dataTransfer && event.dataTransfer.files);
+    if (items.length === 0) {
+      showError(labels.materialsUnreadable, "error", "materials");
+      return;
+    }
+    addMaterials(items);
+  });
+
+  closeBtn.addEventListener("click", function () {
+    if (api && typeof api.close === "function") api.close();
   });
 
   cancelBtn.addEventListener("click", function () {
@@ -712,7 +845,6 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
       return;
     }
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      // Ctrl/Cmd+Enter dispatches from anywhere, including a select.
       event.preventDefault();
       submit();
     }
@@ -721,7 +853,7 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
   // Clicking the plate background keeps the keyboard in the form instead of
   // letting the click-away blur close it.
   document.body.addEventListener("mousedown", function (event) {
-    if (event.target === document.body) {
+    if (event.target === document.body || (event.target && event.target.id === "surfaceRow")) {
       event.preventDefault();
       try { titleInput.focus(); } catch (err) { /* window closing */ }
     }
@@ -734,7 +866,7 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
     api.onError(function (payload) {
       var data = payload && typeof payload === "object" ? payload : {};
       setBusy(false);
-      showError(typeof data.message === "string" ? data.message : labels.failed, data.kind, data.field);
+      showError(typeof data.message === "string" && data.message ? data.message : labels.failed, data.kind, data.field);
     });
     api.onState(function (payload) {
       var data = payload && typeof payload === "object" ? payload : {};
@@ -747,7 +879,10 @@ body[data-theme="light"] .btn.primary { clip-path: none; border-radius: 9px; }
 
   // A window that never receives its show payload still paints the form.
   window.setTimeout(function () {
-    if (!panel.classList.contains("visible")) fit();
+    if (!form.classList.contains("visible")) {
+      form.classList.add("visible");
+      fit();
+    }
   }, 300);
 })();
 </script>

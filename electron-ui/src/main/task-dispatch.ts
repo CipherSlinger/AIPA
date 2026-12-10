@@ -3,11 +3,18 @@
  *
  * The pet used to open its chat surface with `{ fresh: true }`: a blank
  * conversation is a fine place to think, but a poor place to hand over a
- * specific piece of work. This window is the hand-over form instead. It asks
- * what the task is, what the outcome should be, where the work lives, and
- * which expert/workflow should shape the turn; then it creates a real task,
- * starts one turn in the task's own folder, and returns the answer to the pet
- * as a notice whose click opens the task.
+ * specific piece of work. This window is the hand-over form instead: a title,
+ * a goal, and the files the job needs. It creates the task in AIPA's own
+ * `~/AIPA/Tasks` root (the user names no folder), copies the attached files
+ * into the task's `materials/`, starts one turn there, and returns the answer
+ * to the pet as a notice whose click opens the task.
+ *
+ * The equipped skills, workflows and experts are all already in the assembled
+ * system prefix (turn assembly loads the loadout), so the form asks for none
+ * of them: the prompt tells the model to pick what fits and say which one it
+ * used. Equipping stays the user's; selection is the model's. On success the
+ * answer's `Used: <name>` line (when present) is lifted out of the result
+ * material and led in the notice detail, so the user sees what was picked.
  *
  * Shape follows `quick-command.ts` for the same reasons: the window is created
  * on demand and destroyed on close (a hidden BrowserWindow keeps a GPU surface
@@ -18,21 +25,22 @@
  * The turn is an internal bridge (`{ internal: true }`) because no chat surface
  * is open to answer approvals or elicitations. It is persisted
  * (`ephemeral: false`) and linked to the task so the finished notice can open a
- * real conversation. The equipped model runs; an expert's preferred model is
- * deliberately not applied (that is the Skills slot's job).
+ * real conversation.
  */
 import { BrowserWindow, dialog, ipcMain, nativeTheme, screen } from 'electron'
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
-import { getPref, getRawPref } from './config/config-manager'
+import { getPref } from './config/config-manager'
 import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
 import { registerAllowedRoot } from './utils/allowed-roots'
 import {
+  addMaterials,
   addTextMaterial,
   createTask,
+  deleteTask,
   linkTaskSession,
   MAX_TASK_BRIEF_CHARS,
+  type TaskMaterialSource,
   type TaskView,
 } from './tasks/task-store'
 import { dispatchEngineTurn } from './engines/dispatch'
@@ -58,10 +66,19 @@ const REVEAL_TIMEOUT_MS = 1200
 
 /** The form's own title cap. The store accepts 200; a dispatch is a title, not a brief. */
 const TITLE_MAX = 120
-/** The goal is the core of the prompt; the expert/workflow blocks are modifiers. */
+/** The goal is the core of the prompt; the delegation block is a modifier. */
 const GOAL_MAX = 6000
-const BLOCK_MAX = 4000
+/**
+ * The one instruction block that tells the model the equipped capabilities are
+ * available and it should choose. Bounded well under the brief's 400-char cap.
+ */
+const DELEGATION_MAX = 360
 const PROMPT_MAX = 12000
+/** The form's own material caps; the store copies what survives these. */
+const MAX_FILES = 10
+/** The form's total attachment budget; no single file may exceed it either. */
+const MAX_TOTAL_BYTES = 50 * 1024 * 1024
+const MAX_FILES_IPC = 40
 /** The result note is a summary material, not a transcript backup. */
 const RESULT_NOTE_MAX = 8000
 const NOTICE_MESSAGE_MAX = 240
@@ -92,23 +109,27 @@ function logWarn(message: string, detail?: unknown): void {
 export interface TaskDispatchLabels {
   eyebrow: string
   badge: string
+  scope: string
   titleLabel: string
   titlePlaceholder: string
   goalLabel: string
   goalPlaceholder: string
-  folderLabel: string
-  choose: string
-  folderDialogTitle: string
-  expertLabel: string
-  workflowLabel: string
-  none: string
+  materialsLabel: string
+  materialsHint: string
+  materialsLimit: string
+  removeFile: string
+  filesDialogTitle: string
+  materialsTooMany: string
+  materialsTooLarge: string
+  materialsUnreadable: string
+  materialsFailed: string
   dispatch: string
   cancel: string
+  close: string
   dispatching: string
   hint: string
   titleRequired: string
   goalRequired: string
-  folderInvalid: string
   busy: string
   failed: string
   turnFailed: string
@@ -123,23 +144,27 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
   en: {
     eyebrow: 'NEW TASK',
     badge: 'DISPATCH',
+    scope: 'AIPA',
     titleLabel: 'Title',
     titlePlaceholder: 'What needs doing?',
     goalLabel: 'Goal',
     goalPlaceholder: 'Describe the outcome, constraints, and what done looks like…',
-    folderLabel: 'Working folder',
-    choose: 'Choose…',
-    folderDialogTitle: 'Choose the working folder',
-    expertLabel: 'Expert',
-    workflowLabel: 'Workflow',
-    none: 'None',
+    materialsLabel: 'Task materials',
+    materialsHint: 'Drop files here, or click to choose',
+    materialsLimit: 'Up to 10 files · 50 MB',
+    removeFile: 'Remove',
+    filesDialogTitle: 'Choose task materials',
+    materialsTooMany: 'You can attach at most 10 files.',
+    materialsTooLarge: 'Those files exceed the 50 MB limit.',
+    materialsUnreadable: 'Those files cannot be attached.',
+    materialsFailed: 'Some materials could not be added',
     dispatch: 'Dispatch',
     cancel: 'Cancel',
+    close: 'Close',
     dispatching: 'Dispatching…',
     hint: 'Ctrl+Enter dispatches · Esc cancels',
     titleRequired: 'Give the task a title.',
     goalRequired: 'Describe what the task should achieve.',
-    folderInvalid: 'That folder cannot be used.',
     busy: 'Another dispatch is still running. Wait for it to finish.',
     failed: 'Could not dispatch this task',
     turnFailed: 'The turn failed',
@@ -152,23 +177,27 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
   zh: {
     eyebrow: '新任务',
     badge: '分派',
+    scope: 'AIPA',
     titleLabel: '标题',
     titlePlaceholder: '需要做什么？',
     goalLabel: '目标',
     goalPlaceholder: '说明要达到的结果、限制条件，以及怎样算完成…',
-    folderLabel: '工作文件夹',
-    choose: '选择…',
-    folderDialogTitle: '选择工作文件夹',
-    expertLabel: '专家',
-    workflowLabel: '工作流',
-    none: '无',
+    materialsLabel: '任务资料',
+    materialsHint: '拖动文件到此处，或点击选择',
+    materialsLimit: '最多 10 个文件 · 50 MB',
+    removeFile: '移除',
+    filesDialogTitle: '选择任务资料',
+    materialsTooMany: '最多只能附加 10 个文件。',
+    materialsTooLarge: '这些文件超过了 50 MB 限制。',
+    materialsUnreadable: '无法附加这些文件。',
+    materialsFailed: '部分资料无法添加',
     dispatch: '分派',
     cancel: '取消',
+    close: '关闭',
     dispatching: '正在分派…',
     hint: 'Ctrl+Enter 分派 · Esc 取消',
     titleRequired: '请填写任务标题。',
     goalRequired: '请说明任务要达成的目标。',
-    folderInvalid: '无法使用该文件夹。',
     busy: '另一个任务仍在分派中，请等待它完成。',
     failed: '无法分派此任务',
     turnFailed: '本轮执行失败',
@@ -181,23 +210,27 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
   ko: {
     eyebrow: '새 작업',
     badge: '실행',
+    scope: 'AIPA',
     titleLabel: '제목',
     titlePlaceholder: '무엇을 해야 하나요?',
     goalLabel: '목표',
     goalPlaceholder: '원하는 결과, 제약 조건, 완료 기준을 설명하세요…',
-    folderLabel: '작업 폴더',
-    choose: '선택…',
-    folderDialogTitle: '작업 폴더 선택',
-    expertLabel: '전문가',
-    workflowLabel: '워크플로',
-    none: '없음',
+    materialsLabel: '작업 자료',
+    materialsHint: '파일을 여기로 끌어다 놓거나 클릭해 선택하세요',
+    materialsLimit: '최대 10개 파일 · 50 MB',
+    removeFile: '제거',
+    filesDialogTitle: '작업 자료 선택',
+    materialsTooMany: '파일은 최대 10개까지 첨부할 수 있습니다.',
+    materialsTooLarge: '파일이 50 MB 제한을 넘습니다.',
+    materialsUnreadable: '이 파일들은 첨부할 수 없습니다.',
+    materialsFailed: '일부 자료를 추가하지 못했습니다',
     dispatch: '실행',
     cancel: '취소',
+    close: '닫기',
     dispatching: '실행 중…',
     hint: 'Ctrl+Enter 실행 · Esc 취소',
     titleRequired: '작업 제목을 입력하세요.',
     goalRequired: '작업이 달성해야 할 목표를 설명하세요.',
-    folderInvalid: '이 폴더를 사용할 수 없습니다.',
     busy: '다른 작업이 아직 실행 중입니다. 끝날 때까지 기다리세요.',
     failed: '이 작업을 실행할 수 없습니다',
     turnFailed: '실행이 실패했습니다',
@@ -215,170 +248,57 @@ function labelsFor(lang: string): TaskDispatchLabels {
 
 // ── Prompt composition ──────────────────────────────────────────────────────
 
-export interface DispatchPersona {
-  id: string
-  name: string
-  emoji: string
-  systemPrompt: string
-}
-
-export interface DispatchWorkflowStep {
-  title: string
-  prompt: string
-  nodeType?: string
-  parallelPrompts?: string[]
-}
-
-export interface DispatchWorkflow {
-  id: string
-  name: string
-  icon: string
-  steps: DispatchWorkflowStep[]
-}
-
-function nonEmpty(value: unknown, max: number): string {
-  if (typeof value !== 'string') return ''
-  const trimmed = value.trim()
-  return trimmed.length > max ? trimmed.slice(0, max) : trimmed
-}
-
-/** Read `prefs.personas` as the form needs it: id, name, emoji, prompt. */
-export function readDispatchPersonas(): DispatchPersona[] {
-  let raw: unknown
-  try {
-    raw = getRawPref('personas')
-  } catch {
-    return []
-  }
-  if (!Array.isArray(raw)) return []
-  const out: DispatchPersona[] = []
-  const seen = new Set<string>()
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue
-    const record = item as Record<string, unknown>
-    const id = nonEmpty(record.id, 200)
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-    out.push({
-      id,
-      name: nonEmpty(record.name, 80) || id,
-      emoji: nonEmpty(record.emoji, 16),
-      systemPrompt: typeof record.systemPrompt === 'string' ? record.systemPrompt : '',
-    })
-    if (out.length >= 40) break
-  }
-  return out
-}
-
-/** Read `prefs.workflows` as the form needs it: id, name, icon, ordered steps. */
-export function readDispatchWorkflows(): DispatchWorkflow[] {
-  let raw: unknown
-  try {
-    raw = getRawPref('workflows')
-  } catch {
-    return []
-  }
-  if (!Array.isArray(raw)) return []
-  const out: DispatchWorkflow[] = []
-  const seen = new Set<string>()
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue
-    const record = item as Record<string, unknown>
-    const id = nonEmpty(record.id, 200)
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-    const stepsRaw = Array.isArray(record.steps) ? record.steps : []
-    const steps: DispatchWorkflowStep[] = []
-    for (const stepRaw of stepsRaw) {
-      if (!stepRaw || typeof stepRaw !== 'object') continue
-      const step = stepRaw as Record<string, unknown>
-      const parallel = Array.isArray(step.parallelPrompts)
-        ? step.parallelPrompts.filter((value): value is string => typeof value === 'string')
-        : []
-      steps.push({
-        title: nonEmpty(step.title, 120),
-        prompt: typeof step.prompt === 'string' ? step.prompt : '',
-        ...(typeof step.nodeType === 'string' ? { nodeType: step.nodeType } : {}),
-        ...(parallel.length ? { parallelPrompts: parallel } : {}),
-      })
-      if (steps.length >= 40) break
-    }
-    out.push({
-      id,
-      name: nonEmpty(record.name, 120) || id,
-      icon: nonEmpty(record.icon, 16),
-      steps,
-    })
-    if (out.length >= 40) break
-  }
-  return out
-}
-
 function clip(value: string, max: number): string {
   const trimmed = value.trim()
   if (trimmed.length <= max) return trimmed
   return trimmed.slice(0, max).trimEnd()
 }
 
-/** `1. <title>: <prompt>` rows, mirroring the workflow queue's prompt rules. */
-function workflowStepRows(workflow: DispatchWorkflow): string[] {
-  const rows: string[] = []
-  let index = 0
-  for (const step of workflow.steps) {
-    if (!step || step.nodeType === 'note') continue
-    const prompts = step.nodeType === 'parallel' && step.parallelPrompts?.length
-      ? step.parallelPrompts
-      : [step.prompt]
-    for (const raw of prompts) {
-      const prompt = typeof raw === 'string' ? raw.trim() : ''
-      if (!prompt) continue
-      index += 1
-      const title = step.title.trim() || `Step ${index}`
-      rows.push(`${index}. ${title}: ${prompt}`)
-      if (rows.length >= 40) return rows
-    }
-  }
-  return rows
+/**
+ * The instruction that hands capability selection to the model.
+ *
+ * Turn assembly already puts every equipped skill, workflow and expert in the
+ * system prefix (see `turns/turn-context.ts`), so the form asks for none of
+ * them. This block only says they are there and asks the model to choose; it
+ * is deliberately small and is placed after the goal.
+ */
+const DELEGATION_BLOCK =
+  'The equipped skills, workflows and experts are available in this turn. ' +
+  'Use the ones that fit this task, without asking me to choose. ' +
+  'If you used a workflow or expert, end your answer with one line: Used: <name>.'
+  .slice(0, DELEGATION_MAX)
+
+/**
+ * The turn's prompt: the goal, then the bounded delegation block. The budget is
+ * spent in that order and the result never exceeds `PROMPT_MAX`, so a very long
+ * goal cannot silently drop the instruction — it is clipped, and the goal is
+ * returned whole only when it fits (the goal is clipped to `GOAL_MAX` first).
+ */
+export function buildTaskDispatchPrompt(goal: string): string {
+  let budget = PROMPT_MAX
+  const goalBlock = clip(goal, Math.min(GOAL_MAX, budget))
+  if (!goalBlock) return ''
+  budget -= goalBlock.length + 2
+  const delegation = budget > 0 ? clip(DELEGATION_BLOCK, budget) : ''
+  return (delegation ? goalBlock + '\n\n' + delegation : goalBlock).slice(0, PROMPT_MAX)
+}
+
+/** The single `Used: <name>` line, if the answer has one. */
+export function extractUsedLine(text: string): string {
+  const match = /^Used:\s*(\S.{0,80})$/m.exec(text || '')
+  return match ? 'Used: ' + match[1].trim() : ''
 }
 
 /**
- * The turn's prompt. The goal stands alone; an expert adds a labelled prompt
- * block; a workflow adds its ordered steps. Each modifier block is bounded and
- * the whole string never exceeds `PROMPT_MAX` — a very long goal cannot crowd
- * the workflow out silently because the budget is spent in block order and the
- * total is computed from what was actually appended.
+ * Split the answer's `Used: …` line from the prose. The provenance goes to the
+ * notice detail; the material keeps the answer without that one line.
  */
-export function buildTaskDispatchPrompt(
-  goal: string,
-  persona: DispatchPersona | null,
-  workflow: DispatchWorkflow | null,
-): string {
-  let budget = PROMPT_MAX
-  const parts: string[] = []
-  const take = (text: string, max: number): string => {
-    if (!text.trim() || budget <= 0) return ''
-    const block = clip(text, Math.min(max, budget))
-    budget -= block.length + 2
-    return block
-  }
-
-  const goalBlock = take(goal, GOAL_MAX)
-  if (goalBlock) parts.push(goalBlock)
-
-  if (persona) {
-    const system = clip(persona.systemPrompt, BLOCK_MAX)
-    const expert = take([`Expert: ${persona.name}`, system].filter(Boolean).join('\n'), BLOCK_MAX)
-    if (expert) parts.push(expert)
-  }
-
-  if (workflow) {
-    const rows = workflowStepRows(workflow)
-    const body = [`Workflow: ${workflow.name}`, ...rows].filter(Boolean).join('\n')
-    const block = take(body, BLOCK_MAX)
-    if (block) parts.push(block)
-  }
-
-  return parts.join('\n\n').slice(0, PROMPT_MAX)
+export function splitUsedLine(text: string): { text: string; used: string } {
+  const used = extractUsedLine(text)
+  if (!used) return { text, used: '' }
+  const kept = (text || '').split(/\r?\n/).filter(line => !/^Used:\s*\S/.test(line))
+  const trimmed = kept.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()
+  return { text: trimmed, used }
 }
 
 // ── Runtime ─────────────────────────────────────────────────────────────────
@@ -393,7 +313,6 @@ interface InFlight {
   /** One session row per dispatch, even if both the sink and the promise see it. */
   linked: boolean
   purpose: 'dispatch' | 'followup'
-  personaId?: string
   texts: Map<string, string>
   lastTextItem: string
   turnError: string
@@ -419,7 +338,7 @@ function ensureIpc(): void {
   ipcMain.on('task-dispatch-focus', handleFocus)
   ipcMain.on('task-dispatch-resize', handleResize)
   ipcMain.on('task-dispatch-open', handleOpenEvent)
-  ipcMain.handle('task-dispatch-pick-folder', handlePickFolder)
+  ipcMain.handle('task-dispatch-pick-files', handlePickFiles)
 }
 
 function isSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
@@ -454,14 +373,6 @@ function resolveMode(): 'light' | 'dark' {
   } catch {
     return 'dark'
   }
-}
-
-function defaultFolder(): string {
-  try {
-    const workingDir = getPref('workingDir')
-    if (typeof workingDir === 'string' && workingDir.trim()) return workingDir.trim()
-  } catch { /* home below */ }
-  return os.homedir()
 }
 
 /**
@@ -578,11 +489,8 @@ export function openTaskDispatch(): boolean {
   const bounds = computeBounds(initialHeight)
   if (!bounds) return false
 
-  let personas: DispatchPersona[] = []
-  let workflows: DispatchWorkflow[] = []
-  try { personas = readDispatchPersonas() } catch { /* form opens without them */ }
-  try { workflows = readDispatchWorkflows() } catch { /* form opens without them */ }
   const labels = labelsFor(getClawdLanguage())
+  const lang = getClawdLanguage()
 
   try {
     dispatchWin = new BrowserWindow({
@@ -633,18 +541,8 @@ export function openTaskDispatch(): boolean {
     if (!dispatchWin || dispatchWin.isDestroyed()) return
     send('task-dispatch-show', {
       mode: resolveMode(),
+      lang,
       labels,
-      defaultFolder: defaultFolder(),
-      personas: personas.map(persona => ({
-        id: persona.id,
-        name: persona.name,
-        emoji: persona.emoji,
-      })),
-      workflows: workflows.map(workflow => ({
-        id: workflow.id,
-        name: workflow.name,
-        icon: workflow.icon,
-      })),
     })
     loaded = true
   })
@@ -680,39 +578,10 @@ function normalizeGoal(raw: unknown): string {
   return raw.trim().slice(0, GOAL_MAX)
 }
 
-function resolvePersona(id: unknown): DispatchPersona | null {
-  if (typeof id !== 'string' || !id) return null
-  return readDispatchPersonas().find(persona => persona.id === id) ?? null
-}
-
-function resolveWorkflow(id: unknown): DispatchWorkflow | null {
-  if (typeof id !== 'string' || !id) return null
-  return readDispatchWorkflows().find(workflow => workflow.id === id) ?? null
-}
-
-/**
- * The gate the quick-ask/capture paths use: the folder must be absolute and
- * inside a root the app was given. The dialog path registers the pick first,
- * so a folder the user just chose resolves here without widening anything.
- */
-function resolveFolder(raw: unknown): string {
-  const fallback = defaultFolder()
-  const requested = typeof raw === 'string' && raw.trim() ? raw.trim() : fallback
-  if (!path.isAbsolute(requested)) throw new Error('Path must be an absolute path')
-  const stat = fs.statSync(requested)
-  if (!stat.isDirectory()) throw new Error('That path is not a folder')
-  let prefWorkingDir: string | undefined
-  try {
-    const value = getPref('workingDir')
-    if (typeof value === 'string' && value.trim()) prefWorkingDir = value
-  } catch { /* home/.claude/grants still apply */ }
-  return safePath(requested, getAllowedFsRoots(prefWorkingDir || fallback))
-}
-
 function showInlineError(
   message: string,
   kind: 'error' | 'empty' | 'busy' = 'error',
-  field?: 'title' | 'goal' | 'folder',
+  field?: 'title' | 'goal' | 'materials',
 ): void {
   send('task-dispatch-error', {
     message,
@@ -746,7 +615,6 @@ function linkAttempt(attempt: InFlight, sessionId: string): void {
     const result = linkTaskSession(attempt.taskId, {
       sessionId,
       purpose: attempt.purpose,
-      ...(attempt.personaId ? { personaId: attempt.personaId } : {}),
     })
     if (!result.ok) logWarn(`task dispatch could not link session ${sessionId}:`, result.error)
   } catch (err) {
@@ -841,9 +709,14 @@ function finishTurn(attempt: InFlight, data: Record<string, unknown>): void {
   attempt.subtype = subtype
 
   if (subtype === 'success') {
-    const text = replyText(attempt).trim() || labels.noReply
+    const answer = replyText(attempt).trim()
+    const { text, used } = answer ? splitUsedLine(answer) : { text: labels.noReply, used: '' }
     writeResultMaterial(attempt, text)
-    showResultNotice(attempt, 'done', labels.doneTitle, labels.donePill, text, sessionId)
+    // The `Used: …` provenance belongs in the notice detail, where the user
+    // sees which skill was picked; the material keeps the answer itself. The
+    // line leads so a long answer's 240-char clip cannot cut it away.
+    const detail = used ? `${used} — ${text}` : text
+    showResultNotice(attempt, 'done', labels.doneTitle, labels.donePill, detail, sessionId)
     return
   }
 
@@ -901,6 +774,63 @@ function makeSink(attempt: InFlight): BridgeSink {
   }
 }
 
+interface SubmittedMaterial {
+  path: string
+  source: TaskMaterialSource
+}
+
+function readSubmittedMaterials(raw: unknown): SubmittedMaterial[] {
+  if (!Array.isArray(raw)) return []
+  const out: SubmittedMaterial[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const record = item as Record<string, unknown>
+    const filePath = typeof record.path === 'string' ? record.path.trim() : ''
+    if (!filePath || !path.isAbsolute(filePath)) continue
+    const key = filePath.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ path: filePath, source: record.source === 'drop' ? 'drop' : 'picker' })
+    if (out.length >= MAX_FILES_IPC) break
+  }
+  return out
+}
+
+/**
+ * Pre-flight the attachments before a task exists. Every refusal is a sentence
+ * the user can act on, and nothing has been created yet, so a retry is clean.
+ * The store's own gate runs again in `addMaterials`; this pass exists so the
+ * common failure (a path outside the app's roots, an over-limit file) is
+ * reported before a task folder is made.
+ */
+function preflightMaterials(items: SubmittedMaterial[], labels: TaskDispatchLabels): string {
+  if (!items.length) return ''
+  if (items.length > MAX_FILES) return labels.materialsTooMany
+  let workingDir: string | undefined
+  try {
+    const value = getPref('workingDir')
+    if (typeof value === 'string' && value.trim()) workingDir = value
+  } catch { /* home/.claude/grants still apply */ }
+  const roots = getAllowedFsRoots(workingDir)
+  let total = 0
+  for (const item of items) {
+    try {
+      const safe = safePath(item.path, roots)
+      const stat = fs.statSync(safe)
+      if (!stat.isFile()) throw new Error('Not a file')
+      if (stat.size > MAX_TOTAL_BYTES) return `${labels.materialsTooLarge} (${path.basename(item.path)})`
+      total += stat.size
+      if (total > MAX_TOTAL_BYTES) return labels.materialsTooLarge
+    } catch (err) {
+      const detail = cleanErrorText(err)
+      const name = path.basename(item.path) || item.path
+      return detail ? `${labels.materialsFailed}: ${name} — ${detail}` : `${labels.materialsFailed}: ${name}`
+    }
+  }
+  return ''
+}
+
 async function handleSubmit(raw: unknown): Promise<void> {
   // Check the durable in-flight turn before the per-window submit flag: after
   // a successful dispatch the form is gone and `submitting` is false, so a
@@ -925,28 +855,25 @@ async function handleSubmit(raw: unknown): Promise<void> {
     return
   }
 
-  let folder: string
-  try {
-    folder = resolveFolder(payload.folder)
-  } catch (err) {
-    const detail = cleanErrorText(err)
-    showInlineError(detail ? `${labels.folderInvalid} ${detail}` : labels.folderInvalid, 'error', 'folder')
+  const materials = readSubmittedMaterials(payload.materials)
+  const materialError = preflightMaterials(materials, labels)
+  if (materialError) {
+    showInlineError(materialError, 'error', 'materials')
     return
   }
 
-  const persona = resolvePersona(payload.personaId)
-  const workflow = resolveWorkflow(payload.workflowId)
-  const prompt = buildTaskDispatchPrompt(goal, persona, workflow)
+  const prompt = buildTaskDispatchPrompt(goal)
 
   submitting = true
   send('task-dispatch-state', { state: 'dispatching' })
 
+  // No parentDirectory: the task is created under AIPA's own `~/AIPA/Tasks`
+  // root, the same default every title-only capture uses.
   let created: ReturnType<typeof createTask>
   try {
     created = createTask({
       title,
       brief: goal.slice(0, MAX_TASK_BRIEF_CHARS),
-      parentDirectory: folder,
     })
   } catch (err) {
     submitting = false
@@ -964,6 +891,42 @@ async function handleSubmit(raw: unknown): Promise<void> {
   }
 
   const task: TaskView = created.task
+
+  // Copy the attachments before the turn: a file that cannot be copied must be
+  // named where the user wrote the job, not silently dropped. A failed copy
+  // aborts the dispatch and removes the just-made task, so a retry starts from
+  // a clean slate (the originals are untouched; the copy was the failure).
+  if (materials.length) {
+    const failures: string[] = []
+    // One call per source keeps the provenance honest without a second field
+    // on the store; there are only two user-driven sources.
+    for (const source of ['picker', 'drop'] as const) {
+      const batch = materials.filter(item => item.source === source).map(item => item.path)
+      if (!batch.length) continue
+      try {
+        const result = addMaterials(task.id, batch, source)
+        if (!result.ok) {
+          const named = result.errors?.map(entry => `${path.basename(entry.path) || entry.path} — ${entry.error}`) ?? []
+          failures.push(...(named.length ? named : [result.error]))
+        } else {
+          failures.push(...result.errors.map(entry => `${path.basename(entry.path) || entry.path} — ${entry.error}`))
+        }
+      } catch (err) {
+        failures.push(cleanErrorText(err))
+      }
+    }
+    if (failures.length) {
+      submitting = false
+      send('task-dispatch-state', { state: 'idle' })
+      const first = failures[0] || labels.failed
+      showInlineError(`${labels.materialsFailed}: ${first}`, 'error', 'materials')
+      try { deleteTask(task.id, { deleteFiles: true }) } catch (err) {
+        logWarn('task dispatch could not discard an unusable task:', cleanErrorText(err))
+      }
+      return
+    }
+  }
+
   const attempt: InFlight = {
     cancelled: false,
     taskId: task.id,
@@ -971,8 +934,7 @@ async function handleSubmit(raw: unknown): Promise<void> {
     petId: `task-dispatch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     bridgeId: null,
     linked: false,
-    purpose: created.reused === true ? 'followup' : 'dispatch',
-    ...(persona ? { personaId: persona.id } : {}),
+    purpose: 'dispatch',
     texts: new Map(),
     lastTextItem: '',
     turnError: '',
@@ -1100,24 +1062,47 @@ function handleResize(event: IpcMainEvent, raw: unknown): void {
   }
 }
 
-async function handlePickFolder(event: IpcMainInvokeEvent, raw: unknown): Promise<string | null> {
-  if (!isSender(event) || !dispatchWin || dispatchWin.isDestroyed()) return null
+interface PickedFile {
+  path: string
+  name: string
+  size: number
+  source: 'picker'
+}
+
+/**
+ * The material picker's IPC. The system dialog is main's, so the grant it
+ * creates is main's too: every picked file's folder becomes readable (the user
+ * answered an OS dialog naming it), exactly as the old folder picker did. The
+ * sizes come back with the paths so the page can show chips before dispatch.
+ */
+async function handlePickFiles(event: IpcMainInvokeEvent): Promise<PickedFile[]> {
+  if (!isSender(event) || !dispatchWin || dispatchWin.isDestroyed()) return []
   const labels = labelsFor(getClawdLanguage())
-  const seed = typeof raw === 'string' && raw.trim() ? raw.trim() : defaultFolder()
   try {
     const result = await dialog.showOpenDialog(dispatchWin, {
-      properties: ['openDirectory'],
-      title: labels.folderDialogTitle,
-      ...(path.isAbsolute(seed) && fs.existsSync(seed) ? { defaultPath: seed } : {}),
+      properties: ['openFile', 'multiSelections'],
+      title: labels.filesDialogTitle,
     })
-    if (result.canceled || !result.filePaths[0]) return null
-    const picked = result.filePaths[0]
-    // The one place a folder becomes readable: the user answered an OS dialog.
-    try { registerAllowedRoot(picked) } catch { /* session grant still applies */ }
-    return picked
+    if (result.canceled) return []
+    const out: PickedFile[] = []
+    for (const picked of result.filePaths) {
+      if (out.length >= MAX_FILES_IPC) break
+      try {
+        const stat = fs.statSync(picked)
+        if (!stat.isFile()) continue
+        try { registerAllowedRoot(path.dirname(picked)) } catch { /* session grant still applies */ }
+        out.push({
+          path: picked,
+          name: path.basename(picked),
+          size: stat.size,
+          source: 'picker',
+        })
+      } catch { /* the file vanished between the dialog and the stat */ }
+    }
+    return out
   } catch (err) {
-    logWarn('task dispatch folder picker failed:', cleanErrorText(err))
-    return null
+    logWarn('task dispatch file picker failed:', cleanErrorText(err))
+    return []
   }
 }
 
@@ -1144,5 +1129,5 @@ export function shutdownTaskDispatch(): void {
   ipcMain.removeListener('task-dispatch-focus', handleFocus)
   ipcMain.removeListener('task-dispatch-resize', handleResize)
   ipcMain.removeListener('task-dispatch-open', handleOpenEvent)
-  ipcMain.removeHandler('task-dispatch-pick-folder')
+  ipcMain.removeHandler('task-dispatch-pick-files')
 }
