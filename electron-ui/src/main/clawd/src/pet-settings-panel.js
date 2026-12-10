@@ -227,7 +227,7 @@
       tabsLabel: "Settings sections",
       tabGeneral: "General",
       tabPermissions: "Permissions",
-      tabPet: "Pet",
+      tabPet: "Appearance & behavior",
       tabExtensions: "Extensions",
       tabAbout: "About",
       navPool: "Keys",
@@ -440,7 +440,7 @@
       tabsLabel: "设置分区",
       tabGeneral: "常规",
       tabPermissions: "权限",
-      tabPet: "桌宠",
+      tabPet: "外观与行为",
       tabExtensions: "扩展",
       tabAbout: "关于",
       navPool: "密钥",
@@ -653,7 +653,7 @@
       tabsLabel: "설정 섹션",
       tabGeneral: "일반",
       tabPermissions: "권한",
-      tabPet: "펫",
+      tabPet: "모양 및 동작",
       tabExtensions: "확장",
       tabAbout: "정보",
       navPool: "키",
@@ -776,7 +776,7 @@
   var SECTION_TAB = {
     pool: "general",
     folder: "general",
-    behavior: "general",
+    behavior: "pet",
     permissions: "permissions",
     pet: "pet",
     org: "pet",
@@ -791,7 +791,7 @@
   var NAV_KEY_TAB = {
     navPool: "general",
     navFolder: "general",
-    navBehavior: "general",
+    navBehavior: "pet",
     navPermissions: "permissions",
     navPet: "pet",
     navOrg: "pet",
@@ -3792,8 +3792,8 @@
     var FOCUS_EXACT_TAB = {
       "dir-choose": "general",
       "dir-add": "permissions",
-      "notifySound": "general",
-      "desktopNotifications": "general",
+      "notifySound": "pet",
+      "desktopNotifications": "pet",
       "petSoundMuted": "pet",
       "launchAtLogin": "pet",
       "pet-settings-open": "pet",
@@ -3802,7 +3802,7 @@
     var FOCUS_PREFIX_TAB = [
       ["pool-", "general"],
       ["key-", "general"],
-      ["fontSize-", "general"],
+      ["fontSize-", "pet"],
       ["permission-", "permissions"],
       ["cliMode-", "permissions"],
       ["rule-", "permissions"],
@@ -3879,17 +3879,6 @@
               : [poolListRow(), poolAddRow()],
           },
           { key: "folder", title: copy.workingDir, rows: [dirRow()] },
-          {
-            key: "behavior", title: copy.behavior, rows: [
-              textSizeRow(),
-              boolSwitchRow(copy.completionSound, "notifySound", state.summary.notifySound,
-                writeAppBool("notifySound", "notifySound", "notifySound"), canPrefWrite()),
-              boolSwitchRow(copy.desktopNotifications, "desktopNotifications",
-                state.summary.desktopNotifications,
-                writeAppBool("desktopNotifications", "desktopNotifications", "desktopNotifications"),
-                canPrefWrite()),
-            ],
-          },
         ];
       }
       if (tab === "permissions") {
@@ -3912,6 +3901,22 @@
       }
       if (tab === "pet") {
         return [
+          { key: "appearance", title: copy.appearanceLanguage, rows: [themeRow(), languageRow()] },
+          {
+            // Appearance and behaviour are one decision: how the assistant
+            // looks (text size, pet, theme) and how it interrupts (sound,
+            // notifications). They share the page so the user does not have to
+            // remember which of the two holds a switch.
+            key: "behavior", title: copy.behavior, rows: [
+              textSizeRow(),
+              boolSwitchRow(copy.completionSound, "notifySound", state.summary.notifySound,
+                writeAppBool("notifySound", "notifySound", "notifySound"), canPrefWrite()),
+              boolSwitchRow(copy.desktopNotifications, "desktopNotifications",
+                state.summary.desktopNotifications,
+                writeAppBool("desktopNotifications", "desktopNotifications", "desktopNotifications"),
+                canPrefWrite()),
+            ],
+          },
           {
             key: "pet", title: copy.pet, rows: [
               petSizeRow(),
@@ -3923,7 +3928,6 @@
             ],
           },
           { key: "org", title: copy.organisation, rows: [organisationRow()] },
-          { key: "appearance", title: copy.appearanceLanguage, rows: [themeRow(), languageRow()] },
         ];
       }
       if (tab === "extensions") {
