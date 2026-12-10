@@ -18,7 +18,7 @@
  * several open at once. Escape (through the panel's own close, or the page's
  * fallback) and the panel's close() are the ways out.
  */
-const { BrowserWindow, ipcMain } = require("electron");
+const { BrowserWindow, ipcMain, session } = require("electron");
 const path = require("path");
 
 // The plate is the menu's hosted lane, standalone: 550 wide. The window is
@@ -57,6 +57,36 @@ const isLinux = process.platform === "linux";
 // focused window sitting over the desktop. A surface loads fourteen panel
 // modules and a panel stylesheet, so the budget is wider than the menu's.
 const REVEAL_TIMEOUT_MS = 3000;
+
+// Every surface window carries two preloads. The panel bridge is the primary
+// `webPreferences.preload`; the Settings bridge is the one the Settings panel
+// reads, and it lives in its own file so the clawd Settings window can expose
+// the same API. A sandboxed preload cannot require a sibling, so the second
+// one runs as a session-registered script. Only the PANEL bridge goes in the
+// session: registering the primary there too would execute it twice, and the
+// second `contextBridge.exposeInMainWorld` would throw.
+const SURFACE_PARTITION = "clawd-pet-surface";
+let surfaceSession = null;
+function getSurfaceSession() {
+  if (surfaceSession) return surfaceSession;
+  try {
+    // No "persist:" prefix: the partition lives in memory, so the injected
+    // bridge never writes a cache to the user's profile.
+    const ses = session.fromPartition(SURFACE_PARTITION);
+    // Registered scripts are idempotent by id: re-registering on a later
+    // surface open replaces the entry rather than stacking a second one.
+    ses.registerPreloadScript({
+      id: "clawd-settings-bridge",
+      type: "frame",
+      filePath: path.join(__dirname, "preload-pet-settings.js"),
+    });
+    surfaceSession = ses;
+  } catch (err) {
+    console.warn("Clawd: pet surface session unavailable:", err && err.message);
+    surfaceSession = null;
+  }
+  return surfaceSession;
+}
 
 /**
  * The surface ids the ring can open. Each maps 1:1 to a panel module global in
@@ -391,6 +421,7 @@ module.exports = function initPetSurface(ctx) {
 
     const cascade = visibleCount();
     const bounds = computeBounds(id, WIDTH, MIN_HEIGHT, cascade);
+    const ses = getSurfaceSession();
     let win;
     try {
       win = new BrowserWindow({
@@ -417,6 +448,11 @@ module.exports = function initPetSurface(ctx) {
         ...(isLinux ? { type: LINUX_WINDOW_TYPE } : {}),
         ...(isMac ? { type: "panel", roundedCorners: false } : {}),
         webPreferences: {
+          // Only the primary preload can be named here; the Settings bridge
+          // rides along through the session's registered script (see
+          // getSurfaceSession). Without the session, fall back to a plain
+          // window with the panel bridge alone, as before.
+          ...(ses ? { session: ses } : {}),
           preload: path.join(__dirname, "preload-pet-surface.js"),
           nodeIntegration: false,
           contextIsolation: true,

@@ -5,21 +5,73 @@ const core = globalThis.ClawdSettingsCore;
 // Icons resolve via settings-icons.js at render time (keyed by tab id),
 // not as emoji/unicode glyphs \u2014 those rendered inconsistently across
 // system fonts and didn't dark-mode well.
-const SIDEBAR_TABS = [
-  { id: "general", labelKey: "sidebarGeneral", available: true },
-  { id: "pet", labelKey: "sidebarPet", available: true },
-  { id: "notifications", labelKey: "sidebarNotifications", available: true },
-  { id: "sessions", labelKey: "sidebarSessions", available: true },
-  { id: "permissions", labelKey: "sidebarPermissions", available: true },
-  { id: "agents", labelKey: "sidebarAgents", available: true, groupStart: true },
-  { id: "remote-ssh", labelKey: "sidebarRemoteSsh", available: true },
-  { id: "discord-presence", labelKey: "sidebarDiscordPresence", available: true },
-  { id: "theme", labelKey: "sidebarTheme", available: true, groupStart: true },
-  { id: "animOverrides", labelKey: "sidebarAnimOverrides", available: true },
-  { id: "shortcuts", labelKey: "sidebarShortcuts", available: true },
-  { id: "recap", labelKey: "sidebarRecap", available: true, groupStart: true },
-  { id: "about", labelKey: "sidebarAbout", available: true },
+//
+// The first four are AIPA's own pages (settings-tab-aipa.js): the pet surface's
+// Settings panel mounted whole, with the sidebar replacing its rail. The rest
+// are the fork's original tabs, kept under a "Pet (advanced)" heading \u2014 this is
+// the "\u5168\u91cf\u642c" the merged window is for: every page still renders, and the
+// everyday ones are first.
+const AIPA_TABS = [
+  { id: "aipa-general", iconId: "permissions", available: true, group: "aipa", sectionStart: true },
+  { id: "aipa-appearance", iconId: "theme", available: true, group: "aipa" },
+  { id: "aipa-extensions", iconId: "remote-ssh", available: true, group: "aipa" },
+  { id: "aipa-about", iconId: "about", available: true, group: "aipa" },
 ];
+
+const FORK_TABS = [
+  { id: "general", labelKey: "sidebarGeneral", available: true, group: "pet", sectionStart: true },
+  { id: "pet", labelKey: "sidebarPet", available: true, group: "pet" },
+  { id: "notifications", labelKey: "sidebarNotifications", available: true, group: "pet" },
+  { id: "sessions", labelKey: "sidebarSessions", available: true, group: "pet" },
+  { id: "permissions", labelKey: "sidebarPermissions", available: true, group: "pet" },
+  { id: "agents", labelKey: "sidebarAgents", available: true, group: "pet" },
+  { id: "remote-ssh", labelKey: "sidebarRemoteSsh", available: true, group: "pet" },
+  { id: "discord-presence", labelKey: "sidebarDiscordPresence", available: true, group: "pet" },
+  { id: "theme", labelKey: "sidebarTheme", available: true, group: "pet" },
+  { id: "animOverrides", labelKey: "sidebarAnimOverrides", available: true, group: "pet" },
+  { id: "shortcuts", labelKey: "sidebarShortcuts", available: true, group: "pet" },
+  { id: "recap", labelKey: "sidebarRecap", available: true, group: "pet" },
+  { id: "about", labelKey: "sidebarAbout", available: true, group: "pet" },
+];
+
+const SIDEBAR_TABS = [...AIPA_TABS, ...FORK_TABS];
+
+// Route vocabulary: AIPA's own ids and the panel's four page names both resolve
+// to the adapter tab that hosts them, so `open({ tab: "pet" })` and an old
+// saved "aipa-appearance" land on the same page.
+const AIPA_TAB_IDS = {
+  "aipa": "aipa-general",
+  "ai-permissions": "aipa-general",
+  "appearance": "aipa-appearance",
+  "extensions": "aipa-extensions",
+  "about-aipa": "aipa-about",
+};
+
+// AIPA's four page labels live with the adapter (the panel's own table), so the
+// sidebar and the panel never disagree about what a page is called.
+function aipaTabLabel(tab) {
+  const api = globalThis.ClawdSettingsTabAipa;
+  if (api && typeof api.label === "function") return api.label(tab.id);
+  return tab.id;
+}
+
+// A group heading is drawn as a non-interactive row before the first tab of
+// its group. The group itself is a property of the tab list, not a control.
+const GROUP_HEADINGS = { aipa: "groupAipa", pet: "groupPet" };
+const GROUP_TABLES = {
+  en: { groupAipa: "AIPA", groupPet: "Pet (advanced)" },
+  zh: { groupAipa: "AIPA", groupPet: "\u684c\u5ba0\uff08\u9ad8\u7ea7\uff09" },
+  ko: { groupAipa: "AIPA", groupPet: "\ud3ab (\uace0\uae09)" },
+  ja: { groupAipa: "AIPA", groupPet: "\u30da\u30c3\u30c8\uff08\u8a73\u7d30\uff09" },
+  "pt-BR": { groupAipa: "AIPA", groupPet: "Pet (avan\u00e7ado)" },
+  es: { groupAipa: "AIPA", groupPet: "Mascota (avanzado)" },
+};
+
+function groupHeadingText(groupId) {
+  const lang = String((core.state && core.state.snapshot && core.state.snapshot.lang) || "en");
+  const table = GROUP_TABLES[lang] || GROUP_TABLES[lang.split("-")[0]] || GROUP_TABLES.en;
+  return table[GROUP_HEADINGS[groupId]] || "";
+}
 
 function getTabIcon(tabId) {
   const icons = globalThis.ClawdSettingsIcons;
@@ -53,14 +105,32 @@ function renderSidebar() {
     options: SIDEBAR_TABS.map((tab) => ({ ...tab, value: tab.id, disabled: !tab.available })),
     onChange: (value) => core.ops.selectTab(value),
     renderLabel(item, tab) {
-      item.classList.toggle("sidebar-item-group-start", tab.groupStart === true);
+      item.classList.toggle("sidebar-item-group-start", tab.sectionStart === true);
+      item.classList.toggle("sidebar-item-aipa", tab.group === "aipa");
       // Icons come from the bundled settings-icons.js, never user input.
+      const text = tab.group === "aipa" ? aipaTabLabel(tab) : core.helpers.t(tab.labelKey);
       item.innerHTML =
-        `<span class="sidebar-item-icon" aria-hidden="true">${getTabIcon(tab.id)}</span>` +
-        `<span class="sidebar-item-label">${core.helpers.escapeHtml(core.helpers.t(tab.labelKey))}</span>` +
+        `<span class="sidebar-item-icon" aria-hidden="true">${getTabIcon(tab.iconId || tab.id)}</span>` +
+        `<span class="sidebar-item-label">${core.helpers.escapeHtml(text)}</span>` +
         (tab.available ? "" : `<span class="sidebar-item-soon">${core.helpers.escapeHtml(core.helpers.t("sidebarSoon"))}</span>`);
     },
   });
+  // Group headings sit between the two bands. They are decoration for the
+  // list, not controls: each one is a plain row, `aria-hidden` because the tab
+  // list already names every page.
+  const heading = document.createElement("div");
+  heading.className = "sidebar-group-heading";
+  heading.setAttribute("aria-hidden", "true");
+  heading.textContent = groupHeadingText("pet");
+  const firstFork = sidebarTabs.element.querySelector('[data-value="general"]');
+  if (firstFork) sidebarTabs.element.insertBefore(heading, firstFork);
+
+  const aipaHeading = document.createElement("div");
+  aipaHeading.className = "sidebar-group-heading sidebar-group-heading-first";
+  aipaHeading.setAttribute("aria-hidden", "true");
+  aipaHeading.textContent = groupHeadingText("aipa");
+  sidebarTabs.element.insertBefore(aipaHeading, sidebarTabs.element.firstChild);
+
   sidebar.appendChild(sidebarTabs.element);
 }
 
@@ -99,6 +169,26 @@ core.ops.installRenderHooks({
   content: renderContent,
 });
 
+// ── Skin ──────────────────────────────────────────────────────────────────
+// The window is created in the ring's two-value mode and the whole page keys
+// its palette on `<html data-mode>`. main re-sends the mode when AIPA's theme
+// or the OS changes while the window is open.
+function applyWindowMode(mode) {
+  const next = mode === "light" ? "light" : "dark";
+  document.documentElement.dataset.mode = next;
+  if (globalThis.ClawdSettingsTabAipa && typeof globalThis.ClawdSettingsTabAipa.applyMode === "function") {
+    globalThis.ClawdSettingsTabAipa.applyMode(next);
+  }
+}
+
+applyWindowMode(window.settingsAPI && window.settingsAPI.initialMode);
+if (window.settingsAPI && typeof window.settingsAPI.onModeChanged === "function") {
+  window.settingsAPI.onModeChanged(applyWindowMode);
+}
+
+// AIPA's four pages come first: they wrap the pet surface's Settings panel,
+// which this window hosts unchanged (see settings-tab-aipa.js).
+if (globalThis.ClawdSettingsTabAipa) globalThis.ClawdSettingsTabAipa.init(core);
 globalThis.ClawdSettingsTabGeneral.init(core);
 globalThis.ClawdSettingsTabPet.init(core);
 globalThis.ClawdSettingsTabNotifications.init(core);
@@ -119,9 +209,15 @@ if (globalThis.ClawdSettingsTabRemoteSsh) globalThis.ClawdSettingsTabRemoteSsh.i
 if (globalThis.ClawdSettingsTabMobile) globalThis.ClawdSettingsTabMobile.init(core);
 
 core.ops.restoreNavigationState();
+const KNOWN_TAB_IDS = new Set(SIDEBAR_TABS.map((tab) => tab.id));
 function selectRequestedTab(tab) {
-  if (tab === "recap" || tab === "sessions") {
-    core.ops.selectTab(tab, { persist: false });
+  // AIPA routes name either vocabulary: one of the adapter's four ids, a fork
+  // tab (`sessions`, `recap`), or an alias (`ai`, `appearance`, `about-aipa`).
+  // An unknown id is ignored and the restored tab stays.
+  if (typeof tab !== "string" || !tab) return;
+  const resolved = AIPA_TAB_IDS[tab] || tab;
+  if (KNOWN_TAB_IDS.has(resolved)) {
+    core.ops.selectTab(resolved, { persist: false });
   }
 }
 if (window.settingsAPI && typeof window.settingsAPI.onRequestedTab === "function") {

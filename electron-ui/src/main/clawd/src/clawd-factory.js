@@ -1599,9 +1599,9 @@ function handlePetMenuAction(actionId) {
       callPetMenuCallback("openNotices");
       break;
     case "settings": callPetMenuCallback("openSettings"); break;
-    // The settings surface's status rows cannot write their prefs (its bridge
-    // has no channel for them), so this hands off to the full pet Settings
-    // window, which already owns size/sound/login/update and the rest.
+    // The 550px Settings surface is retired from the ring: its four pages are
+    // the first four tabs of the merged window now, and a hand-off that used
+    // to open the surface opens that window on the page it meant.
     case "pet-settings": openSettingsWindow(); break;
     case "hide": callPetMenuCallback("toggleHidden"); break;
     case "native": showPetContextMenu(); break;
@@ -2622,8 +2622,53 @@ ipcMain.handle("settings:get-about-info", () => ({
 ipcMain.handle("settings:check-for-updates", () => _updater.getUpdateCheckSnapshot());
 ipcMain.handle("settings:clear-update-error", () => _updater.getUpdateCheckSnapshot());
 
-// ── Settings panel window ──
+// The AIPA panel's Organisation row asks for the org surface from inside the
+// merged Settings window. Ids are validated by `openPetSurface` against its
+// own registry; this is a request, not a route.
+ipcMain.handle("settings:open-pet-surface", (_event, id) => {
+  if (typeof id !== "string" || !id) return false;
+  return openPetSurface(id, undefined) === true;
+});
+
+// ── Settings window ──
+// One window for everything: AIPA's four pages (the old 550px Settings surface,
+// mounted from pet-settings-panel.js) and the pet's own thirteen tabs. The
+// ring's Settings petal, the pet menu's footer, the tray and the app menu all
+// land here now; the separate 550px surface is retired from the ring.
 let settingsWindow = null;
+// The window is created in the ring's skin. A timer re-sends a resolved mode
+// when AIPA's theme or the OS changes while it is open; the page repaints from
+// the two-value mode alone.
+let settingsWindowMode = "dark";
+let settingsThemeWatch = null;
+
+const SETTINGS_WINDOW_THEME_POLL_MS = 4000;
+
+// The merged window carries two preloads: the fork's `settingsAPI` and AIPA's
+// panel bridge. A sandboxed preload cannot `require` a sibling, so the panel
+// bridge is registered on a dedicated session next to the primary preload.
+// The isolation also keeps the injected bridge out of AIPA's React window.
+let settingsWindowSession = null;
+function getSettingsWindowSession() {
+  if (settingsWindowSession) return settingsWindowSession;
+  try {
+    const { session } = require("electron");
+    // Persisted partition so the fork's saved tab and collapsed-group
+    // localStorage survive a restart, as they did before this window got its
+    // own preload script.
+    const ses = session.fromPartition("persist:clawd-settings");
+    ses.registerPreloadScript({
+      id: "clawd-settings-panel-bridge",
+      type: "frame",
+      filePath: path.join(__dirname, "preload-pet-settings.js"),
+    });
+    settingsWindowSession = ses;
+  } catch (err) {
+    console.warn("Clawd: Settings panel bridge unavailable:", err && err.message);
+    settingsWindowSession = null;
+  }
+  return settingsWindowSession;
+}
 
 function getSettingsWindowIcon() {
   if (isMac) return undefined;
@@ -2635,30 +2680,105 @@ function getSettingsWindowIcon() {
   return undefined;
 }
 
-function openSettingsWindow() {
+/** How the merged Settings window should paint right now. */
+function resolveSettingsWindowMode() {
+  return resolvePetMenuMode(
+    appTheme,
+    nativeTheme && nativeTheme.shouldUseDarkColors === true
+  );
+}
+
+function sendSettingsWindowMode() {
+  if (!settingsWindow || settingsWindow.isDestroyed()) return;
+  const mode = resolveSettingsWindowMode();
+  if (mode === settingsWindowMode) return;
+  settingsWindowMode = mode;
+  try { settingsWindow.webContents.send("settings:mode-changed", mode); } catch { /* gone */ }
+}
+
+function startSettingsThemeWatch() {
+  if (settingsThemeWatch) return;
+  settingsThemeWatch = setInterval(sendSettingsWindowMode, SETTINGS_WINDOW_THEME_POLL_MS);
+  if (settingsThemeWatch && typeof settingsThemeWatch.unref === "function") settingsThemeWatch.unref();
+}
+
+function stopSettingsThemeWatch() {
+  if (!settingsThemeWatch) return;
+  clearInterval(settingsThemeWatch);
+  settingsThemeWatch = null;
+}
+
+// A route tab requested before the renderer is ready. settings-renderer.js
+// consumes it on boot (`settingsAPI.consumeRequestedTab`) and on re-open
+// (`onRequestedTab`), the same contract the standalone runtime uses.
+let pendingSettingsTab = null;
+let settingsRendererReady = false;
+
+function sendSettingsRequestedTab() {
+  if (!pendingSettingsTab || !settingsWindow || settingsWindow.isDestroyed()) return;
+  if (!settingsRendererReady) return;
+  const wc = settingsWindow.webContents;
+  if (!wc || (typeof wc.isDestroyed === "function" && wc.isDestroyed())) return;
+  const tab = pendingSettingsTab;
+  pendingSettingsTab = null;
+  try { wc.send("settings:select-tab", tab); } catch { /* gone */ }
+}
+
+/**
+ * Open (or focus) the merged Settings window. `tab` names a page: an AIPA
+ * adapter id (`aipa-general` …), a fork tab (`sessions`, `recap`, …), or one
+ * of the aliases settings-window.js normalises. The ring's Settings petal,
+ * the tray, the app menu and the pet's own rows all land here; the old 550px
+ * surface is retired from them.
+ */
+function openSettingsWindow(tab) {
+  if (typeof tab === "string" && tab) pendingSettingsTab = tab;
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     if (settingsWindow.isMinimized()) settingsWindow.restore();
     settingsWindow.show();
     settingsWindow.focus();
+    sendSettingsWindowMode();
+    sendSettingsRequestedTab();
     return;
   }
   const iconPath = getSettingsWindowIcon();
+  settingsWindowMode = resolveSettingsWindowMode();
   const opts = {
-    width: 800, height: 560, minWidth: 640, minHeight: 480, show: false,
+    width: 860, height: 640, minWidth: 640, minHeight: 480, show: false,
     frame: true, transparent: false, resizable: true, minimizable: true,
     maximizable: true, skipTaskbar: false, alwaysOnTop: false, title: "Clawd Settings",
-    backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1c1f" : "#f5f5f7",
+    // The near-opaque plate (pet-surface.css) behind the first paint.
+    backgroundColor: settingsWindowMode === "light" ? "#f6f8f7" : "#0c181c",
     webPreferences: {
+      ...(() => {
+        const ses = getSettingsWindowSession();
+        return ses ? { session: ses } : {};
+      })(),
       preload: path.join(__dirname, "preload-settings.js"),
       nodeIntegration: false, contextIsolation: true,
+      additionalArguments: [
+        `--settings-mode=${settingsWindowMode}`,
+      ],
     },
   };
   if (iconPath) opts.icon = iconPath;
   settingsWindow = new BrowserWindow(opts);
+  settingsRendererReady = false;
   settingsWindow.setMenuBarVisibility(false);
   settingsWindow.loadFile(path.join(__dirname, "settings.html"));
+  if (settingsWindow.webContents && typeof settingsWindow.webContents.once === "function") {
+    settingsWindow.webContents.once("did-finish-load", () => {
+      settingsRendererReady = true;
+      sendSettingsRequestedTab();
+    });
+  }
   settingsWindow.once("ready-to-show", () => { settingsWindow.show(); settingsWindow.focus(); });
-  settingsWindow.on("closed", () => { settingsWindow = null; });
+  settingsWindow.on("closed", () => {
+    settingsWindow = null;
+    settingsRendererReady = false;
+    stopSettingsThemeWatch();
+  });
+  startSettingsThemeWatch();
 }
 
 function createWindow() {
@@ -3776,10 +3896,12 @@ module.exports = function createClawdIntegration(aipaContext) {
       appTheme = typeof themeId === "string" ? themeId : "";
       // Same reason as the language refresh above: an open surface resolved
       // its dark/light mode on mount and would otherwise keep the old skin
-      // until it was closed and reopened.
+      // until it was closed and reopened. The merged Settings window takes the
+      // two-value mode over its own channel so it repaints in place.
       try { getPetSurface().refreshEnvironment(); } catch (err) {
         console.warn("Clawd: surface theme refresh failed:", err && err.message);
       }
+      sendSettingsWindowMode();
     },
     /**
      * Skin for the permission bubble ("sao" | "clawd"). Applies to the next
@@ -3800,8 +3922,16 @@ module.exports = function createClawdIntegration(aipaContext) {
       soundMuted = v;
       _settingsController.applyUpdate("soundMuted", v);
     },
-    /** Open clawd settings window */
-    openSettings: () => openSettingsWindow(),
+    /** Open the merged clawd Settings window (AIPA's pages + the pet's tabs). */
+    openSettings: (tab) => {
+      try {
+        openSettingsWindow(tab);
+        return true;
+      } catch (err) {
+        console.warn("Clawd: settings window could not open:", err && err.message);
+        return false;
+      }
+    },
     /** Reset pet position to screen bottom right */
     resetPosition: () => {
       if (!win || win.isDestroyed()) return;

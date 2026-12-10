@@ -40,6 +40,16 @@ const discordDefaultAppIdArg = process.argv.find((a) => a.startsWith(DISCORD_DEF
 const discordDefaultAppIdPresent =
   !!discordDefaultAppIdArg && discordDefaultAppIdArg.slice(DISCORD_DEFAULT_APP_ID_FLAG.length) === "1";
 
+// The window's dark/light mode is resolved in main (AIPA's theme id, or the OS
+// in the standalone pet) and passed by value, like the Discord flag. The page
+// keys its palette on `document.documentElement.dataset.mode`, so the first
+// paint is already in the right skin instead of flashing the other one.
+const SETTINGS_MODE_FLAG = "--settings-mode=";
+const settingsModeArg = process.argv.find((a) => a.startsWith(SETTINGS_MODE_FLAG));
+const initialMode = settingsModeArg && settingsModeArg.slice(SETTINGS_MODE_FLAG.length) === "light"
+  ? "light"
+  : "dark";
+
 const listeners = new Set();
 const shortcutFailureListeners = new Set();
 const shortcutRecordKeyListeners = new Set();
@@ -55,6 +65,7 @@ const recapChangedListeners = new Set();
 const updateCheckStatusListeners = new Set();
 const requestedTabListeners = new Set();
 const officialThemeProgressListeners = new Set();
+const modeChangedListeners = new Set();
 let pendingRequestedTab = null;
 ipcRenderer.on("settings-changed", (_event, payload) => {
   for (const cb of listeners) {
@@ -136,8 +147,17 @@ ipcRenderer.on("officialTheme:progress", (_event, payload) => {
     try { cb(payload); } catch (err) { console.warn("official theme progress listener threw:", err); }
   }
 });
+ipcRenderer.on("settings:mode-changed", (_event, mode) => {
+  if (mode !== "light" && mode !== "dark") return;
+  for (const cb of modeChangedListeners) {
+    try { cb(mode); } catch (err) { console.warn("settings mode listener threw:", err); }
+  }
+});
 
 contextBridge.exposeInMainWorld("settingsAPI", {
+  // The resolved skin ("dark" | "light") the window was created in. The page
+  // applies it to `<html data-mode>` before the renderer paints.
+  initialMode,
   // Capability flag: true when a default Discord App ID is hardcoded (maintainer-
   // shipped), so the presence enable switch can be ready without a user-saved App ID.
   discordDefaultAppIdPresent,
@@ -207,6 +227,12 @@ contextBridge.exposeInMainWorld("settingsAPI", {
   getPreviewSoundUrl: () => ipcRenderer.invoke("settings:get-preview-sound-url"),
   command: (action, payload) => ipcRenderer.invoke("settings:command", { action, payload }),
   openDashboard: () => ipcRenderer.send("settings:open-dashboard"),
+  // The AIPA panel's Organisation row opens the org surface without closing
+  // this window. Main validates the id against its surface registry.
+  openPetSurface: (id) => {
+    if (typeof id !== "string" || !id || id.length > 140) return Promise.resolve(false);
+    return ipcRenderer.invoke("settings:open-pet-surface", id).catch(() => false);
+  },
   listAgents: () => ipcRenderer.invoke("settings:list-agents"),
   pickAgentDiscoveryPath: (kind) => ipcRenderer.invoke("settings:pick-agent-discovery-path", { kind }),
   getClaudeConfigDirs: () => ipcRenderer.invoke("settings:claude-config-dirs"),
@@ -249,6 +275,13 @@ contextBridge.exposeInMainWorld("settingsAPI", {
   resetMobileAccess: () => ipcRenderer.invoke("settings:reset-mobile-access"),
   onChanged: (cb) => {
     if (typeof cb === "function") listeners.add(cb);
+  },
+  // AIPA's theme (or the OS, in `system`) switched while this window is open.
+  // The page swaps its two-value skin in place; nothing re-mounts.
+  onModeChanged: (cb) => {
+    if (typeof cb !== "function") return () => {};
+    modeChangedListeners.add(cb);
+    return () => modeChangedListeners.delete(cb);
   },
   onDeepseekBalanceStatusChanged: (cb) => {
     if (typeof cb !== "function") return () => {};

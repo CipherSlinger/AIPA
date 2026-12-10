@@ -245,7 +245,8 @@ interface ClawdInstance {
   setBubbleFollow: (v: boolean) => void
   getSoundMuted: () => boolean
   setSoundMuted: (v: boolean) => void
-  openSettings: () => void
+  /** Open the merged Settings window, optionally on one page. */
+  openSettings: (tab?: string) => boolean
   resetPosition: () => void
   showAttentionBubble: (payload: ClawdAttentionBubblePayload) => Promise<string | null>
   hideAttentionBubble: () => void
@@ -617,9 +618,23 @@ export function openClawdStartTaskRoute(taskId: unknown): boolean {
   return openPetSurfaceRoute('chat', directive)
 }
 
-/** The pet's Settings surface (not AIPA's modal, and never the main window). */
-export function openClawdSettingsRoute(): boolean {
-  return openPetSurfaceRoute('settings')
+/**
+ * The pet's Settings window (not AIPA's modal, and never the main window).
+ *
+ * One window now: AIPA's four pages (AI & permissions / Appearance & behavior
+ * / Extensions / About) are the first four tabs, and the pet's own thirteen
+ * follow under "Pet (advanced)". The ring's Settings petal, the pet menu footer
+ * and the tray all land here; the separate 550px surface is retired from the
+ * ring, though the panel module itself is the source of those four tabs.
+ */
+export function openClawdSettingsRoute(tab?: string): boolean {
+  if (!clawdInstance) return false
+  try {
+    return clawdInstance.openSettings(typeof tab === 'string' ? tab : undefined) === true
+  } catch (err) {
+    log.warn('openClawdSettingsRoute failed:', String(err))
+    return false
+  }
 }
 
 /**
@@ -857,7 +872,7 @@ const petMenuCallbacks = {
    * AIPA window; a click from the pet belongs beside the pet, and opening the
    * window to reach it would defeat the surface it already hosts.
    */
-  openSettings: (): boolean => openClawdSettingsRoute(),
+  openSettings: (): boolean => openClawdSettingsRoute('aipa-general'),
   /** Hide/show the pet, the same call the tray submenu makes. */
   toggleHidden: (): void => {
     try { clawdInstance?.toggleVisibility() } catch { /* pet already gone */ }

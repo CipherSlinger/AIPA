@@ -88,7 +88,18 @@ function createSettingsWindowRuntime(options = {}) {
   const appDir = options.appDir || path.join(__dirname, "..");
   const settingsHtmlPath = options.settingsHtmlPath || path.join(__dirname, "settings.html");
   const preloadPath = options.preloadPath || path.join(__dirname, "preload-settings.js");
+  // The AIPA panel tabs mount inside this window, and they read their own
+  // bridge (`settingsPanelAPI`, preload-pet-settings.js). A sandboxed preload
+  // cannot require a sibling, so the second bridge is registered on the
+  // window's own session next to the primary `settingsAPI` preload.
+  const panelPreloadPath = options.panelPreloadPath
+    || path.join(__dirname, "preload-pet-settings.js");
+  const electronSession = options.session || null;
   const discordDefaultAppIdPresent = !!options.discordDefaultAppIdPresent;
+  // "dark" | "light" | undefined. Undefined resolves from the OS, which is what
+  // the standalone pet has always done; AIPA passes its theme mapping so the
+  // window follows `light` / `vscode` / `system` exactly as the ring does.
+  const getMode = typeof options.getMode === "function" ? options.getMode : null;
   const scheduleLater = typeof options.setTimeout === "function" ? options.setTimeout : setTimeout;
   const clearScheduled = typeof options.clearTimeout === "function" ? options.clearTimeout : clearTimeout;
 
@@ -102,25 +113,46 @@ function createSettingsWindowRuntime(options = {}) {
   let pendingRequestedTab = null;
   let settingsRendererLoaded = false;
 
-  const ALLOWED_TABS = new Set([
-    "general",
-    "pet",
-    "notifications",
-    "sessions",
-    "permissions",
-    "agents",
-    "theme",
-    "animOverrides",
-    "shortcuts",
-    "discord-presence",
-    "remote-ssh",
-    "recap",
-    "about",
-  ]);
+  // AIPA's four pages live beside the fork's thirteen. A route may name either
+// vocabulary: the adapter's id, the panel's page name, or the fork tab.
+const ALLOWED_TABS = new Set([
+  "aipa-general",
+  "aipa-appearance",
+  "aipa-extensions",
+  "aipa-about",
+  "general",
+  "pet",
+  "notifications",
+  "sessions",
+  "permissions",
+  "agents",
+  "theme",
+  "animOverrides",
+  "shortcuts",
+  "discord-presence",
+  "remote-ssh",
+  "recap",
+  "about",
+]);
 
-  function normalizeRequestedTab(value) {
-    return typeof value === "string" && ALLOWED_TABS.has(value) ? value : null;
-  }
+// Route aliases: AIPA code that used to open the 550px surface names a page
+// (`ai`, `permissions`, `appearance`, `extensions`, `about`); the panel's own
+// section keys land on their page too.
+const TAB_ALIASES = {
+  "ai": "aipa-general",
+  "ai-permissions": "aipa-general",
+  "appearance": "aipa-appearance",
+  "behavior": "aipa-appearance",
+  "extensions": "aipa-extensions",
+  "about-aipa": "aipa-about",
+  "version": "aipa-about",
+};
+
+function normalizeRequestedTab(value) {
+  if (typeof value !== "string") return null;
+  const resolved = TAB_ALIASES[value] || value;
+  return ALLOWED_TABS.has(resolved) ? resolved : null;
+}
 
   function sendRequestedTab(win) {
     if (!pendingRequestedTab || !settingsRendererLoaded || !isLiveWindow(win)) return false;
@@ -140,6 +172,47 @@ function createSettingsWindowRuntime(options = {}) {
 
   function getWindow() {
     return settingsWindow;
+  }
+
+  // One session for every Settings window this runtime creates: the window is
+  // a single page, and the isolated partition keeps the injected panel bridge
+  // from following the app's other windows. A caller may pass its own session
+  // (embedded AIPA uses the default one so its IPC gates see the real frame).
+  let settingsSession = null;
+  function getSettingsSession() {
+    if (settingsSession) return settingsSession;
+    try {
+      const ses = electronSession || electronSessionFactory();
+      if (!ses || typeof ses.registerPreloadScript !== "function") return null;
+      ses.registerPreloadScript({
+        id: "clawd-settings-panel-bridge",
+        type: "frame",
+        filePath: panelPreloadPath,
+      });
+      settingsSession = ses;
+    } catch (err) {
+      console.warn("Clawd: Settings panel bridge unavailable:", err && err.message);
+      settingsSession = null;
+    }
+    return settingsSession;
+  }
+
+  function electronSessionFactory() {
+    const { session } = require("electron");
+    // Persisted partition so the fork's saved tab / scroll positions and the
+    // collapsed-group map (localStorage) survive a restart, as they did on the
+    // app's default session before this window got its own preload script.
+    return session.fromPartition("persist:clawd-settings");
+  }
+
+  function resolveMode() {
+    if (getMode) {
+      try {
+        const wanted = getMode();
+        if (wanted === "light" || wanted === "dark") return wanted;
+      } catch { /* fall through to the OS */ }
+    }
+    return nativeTheme.shouldUseDarkColors ? "dark" : "light";
   }
 
   function isLiveWindow(win) {
@@ -318,6 +391,22 @@ function createSettingsWindowRuntime(options = {}) {
     }
   }
 
+  // AIPA or the OS switched theme while the window is open. The page owns its
+  // two-value skin off `<html data-mode>`; this only re-resolves it, so no
+  // reload is needed and the user's scroll and focus survive.
+  function notifyModeChanged(win) {
+    if (!isLiveWindow(win)) return;
+    let mode = "";
+    try {
+      const wanted = getMode ? getMode() : (nativeTheme.shouldUseDarkColors ? "dark" : "light");
+      if (wanted === "light" || wanted === "dark") mode = wanted;
+    } catch { /* fall through */ }
+    const wc = win.webContents;
+    if (!mode || !wc || (typeof wc.isDestroyed === "function" && wc.isDestroyed())) return;
+    if (typeof wc.send !== "function") return;
+    try { wc.send("settings:mode-changed", mode); } catch { /* gone */ }
+  }
+
   function applyTitleToWindow() {
     const win = getWindow();
     if (!isLiveWindow(win) || typeof win.setTitle !== "function") return;
@@ -444,6 +533,11 @@ function createSettingsWindowRuntime(options = {}) {
     const iconPath = getIconPath();
     const bounds = computeInitialBounds();
     const createScale = getTextScale(bounds);
+    // The ring's two-value mode, resolved by the caller (AIPA's theme id, or
+    // the OS in the standalone pet). The page keys its whole palette on
+    // `<html data-mode>`, and the window's native background matches it so no
+    // white flash precedes the first paint.
+    const mode = resolveMode();
     const opts = {
       ...bounds,
       minWidth: Math.min(scaleWidth(MIN_WIDTH, createScale), bounds.width),
@@ -461,17 +555,20 @@ function createSettingsWindowRuntime(options = {}) {
       // activating the window — same treatment the permission prompts get.
       ...(isMac ? { acceptFirstMouse: true } : {}),
       title: getTitle(),
-      // Match settings.html's dark-mode palette to avoid a white flash before
-      // CSS media query kicks in. Hex values must stay in sync with the
-      // `--bg` CSS variable in settings.html for each theme.
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1c1f" : "#f5f5f7",
+      // The plate's near-opaque dark / white-glass light value (pet-surface.css).
+      backgroundColor: mode === "light" ? "#f6f8f7" : "#0c181c",
       webPreferences: {
+        ...(() => {
+          const ses = getSettingsSession();
+          return ses ? { session: ses } : {};
+        })(),
         preload: preloadPath,
         nodeIntegration: false,
         contextIsolation: true,
         // Sandboxed preloads can't require app modules; pass build-time flags by value.
         additionalArguments: [
           `--discord-default-app-id-present=${discordDefaultAppIdPresent ? "1" : "0"}`,
+          `--settings-mode=${mode}`,
         ],
       },
     };
@@ -560,7 +657,17 @@ function createSettingsWindowRuntime(options = {}) {
     showPendingSettingsWindow = showCreatedWindow;
     createdWindow.once("ready-to-show", showCreatedWindow);
     readyToShowFallbackTimer = scheduleTimer(showCreatedWindow, READY_TO_SHOW_FALLBACK_MS);
+    // The OS theme can flip while the window is open. The page repaints in
+    // place; only a `system` preference follows it, so a pinned `light` or
+    // `vscode` re-resolves to the same value and sends nothing.
+    const onNativeThemeUpdated = () => notifyModeChanged(createdWindow);
+    if (nativeTheme && typeof nativeTheme.on === "function") {
+      nativeTheme.on("updated", onNativeThemeUpdated);
+    }
     createdWindow.on("closed", () => {
+      if (nativeTheme && typeof nativeTheme.removeListener === "function") {
+        nativeTheme.removeListener("updated", onNativeThemeUpdated);
+      }
       const isCurrentWindow = settingsWindow === createdWindow;
       if (isCurrentWindow) {
         showPendingSettingsWindow = null;
@@ -588,6 +695,7 @@ function createSettingsWindowRuntime(options = {}) {
     openWhenReady,
     applyTextScaleToWindow,
     notifySizeContextChanged,
+    notifyModeChanged: () => notifyModeChanged(getWindow()),
     applyTitleToWindow,
     notifyRecapChanged,
   };

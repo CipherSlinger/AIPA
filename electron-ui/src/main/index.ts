@@ -10,6 +10,7 @@ import {
   isClawdAttentionAvailable,
   noteClawdMainWindow,
   openClawdPetMenuPanel,
+  openClawdSettingsRoute,
   showClawdNotice,
   type ClawdPetMenuDirective,
   type ClawdPetMenuPanel,
@@ -452,7 +453,7 @@ function isZhMenu(): boolean {
  * id against its own registry (`PET_SURFACE_IDS` plus the terminal id), so
  * these are real routes even when the compile-time union has not caught up.
  */
-type PetRoutePanel = ClawdPetMenuPanel | 'settings' | 'runs'
+type PetRoutePanel = ClawdPetMenuPanel | 'runs'
 
 /**
  * Open one pet surface. Returns false when the pet is off, hidden, or the
@@ -514,10 +515,14 @@ function openAutomationsSettings(): void {
   log.warn('Automations: the pet runs surface is not routable')
 }
 
-/** Edit → Settings, Help → Keyboard Shortcuts / About. The pet settings surface owns all three. */
-function openPetSettingsSurface(): void {
-  if (openPetPanel('settings')) return
-  log.warn('Settings: the pet settings surface is not routable')
+/**
+ * Edit → Settings, Help → Keyboard Shortcuts / About. All three open the merged
+ * clawd Settings window; it is not a pet surface route (a hidden pet must not
+ * block the app menu), so it calls the window opener directly.
+ */
+function openPetSettingsSurface(tab?: string): void {
+  if (openClawdSettingsRoute(tab)) return
+  log.warn('Settings: the settings window is not routable')
 }
 
 /**
@@ -705,10 +710,10 @@ function rebuildAppMenu(recentSessionItems: Electron.MenuItemConstructorOptions[
     {
       label: 'Help',
       submenu: [
-        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: () => openPetSettingsSurface() },
+        { label: 'Keyboard Shortcuts', accelerator: 'CmdOrCtrl+/', click: () => openPetSettingsSurface('shortcuts') },
         { type: 'separator' },
-        // The settings surface's Version section answers "which AIPA is this?".
-        { label: 'About AIPA', click: () => openPetSettingsSurface() },
+        // The merged window's About page answers "which AIPA is this?".
+        { label: 'About AIPA', click: () => openPetSettingsSurface('aipa-about') },
         {
           label: 'Open Config Folder',
           click: () => {

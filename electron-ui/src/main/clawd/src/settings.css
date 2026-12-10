@@ -1,55 +1,115 @@
 * { box-sizing: border-box; }
 
+/* The plate's tokens. The window wears the ring's SAO skin: the near-opaque
+   dark plate (pet-surface.css `--row-bg` / `--head-bg`), amber accent, hairline
+   borders. The light variant is the window's white glass. The page keys these
+   off `<html data-mode>`, resolved in main from AIPA's theme id (or the OS in
+   the standalone pet) and re-sent when it changes. */
 :root {
-  --bg: #f5f5f7;
-  --panel-bg: #ffffff;
-  --sidebar-bg: #ececef;
-  --sidebar-hover: rgba(0, 0, 0, 0.05);
-  --sidebar-active: #ffffff;
-  --sidebar-active-text: #0a0a0c;
-  --text-primary: #18181b;
-  --text-secondary: #6b6b70;
-  --text-tertiary: #9b9ba0;
-  --border: rgba(0, 0, 0, 0.08);
-  --row-border: rgba(0, 0, 0, 0.06);
-  --accent: #d97757;
-  --accent-hover: #c4684a;
-  --warning-action: #d05d14;
-  --danger-action: #c4473a;
-  --danger-action-hover: #ad392f;
-  --switch-off: #d4d4d8;
-  --switch-on: #d97757;
-  --switch-knob: #ffffff;
-  --toast-bg: #18181b;
-  --toast-text: #f5f5f7;
-  --toast-error: #b91c1c;
-  --scroll-thumb: rgba(0, 0, 0, 0.15);
-  --scroll-thumb-hover: rgba(0, 0, 0, 0.25);
+  --ink-plate: #060f12;
+  --bg: #0c181c;
+  --panel-bg: #0d1a1e;
+  --sidebar-bg: #0a1518;
+  --sidebar-hover: rgba(214, 232, 230, 0.06);
+  --sidebar-active: rgba(243, 175, 18, 0.10);
+  --sidebar-active-text: #f3af12;
+  --text-primary: #eaf6f4;
+  --text-secondary: #a9c2be;
+  --text-tertiary: #708684;
+  --border: rgba(158, 172, 176, 0.38);
+  --row-border: rgba(214, 232, 230, 0.10);
+  --accent: #f3af12;
+  --accent-hover: #f7c24a;
+  --accent-ink-on-fill: #241a05;
+  --warning-action: #f3af12;
+  --danger-action: #b4433f;
+  --danger-action-hover: #c94f4a;
+  --switch-off: rgba(158, 172, 176, 0.30);
+  --switch-on: #f3af12;
+  --switch-knob: #eaf6f4;
+  --toast-bg: #101f24;
+  --toast-text: #eaf6f4;
+  --toast-error: #ff8b84;
+  --scroll-thumb: rgba(169, 194, 190, 0.22);
+  --scroll-thumb-hover: rgba(169, 194, 190, 0.38);
+  --control-bg: rgba(12, 24, 28, 0.72);
+  --control-border: rgba(169, 194, 190, 0.34);
+  --hairline: rgba(214, 232, 230, 0.10);
+  /* The pet surface's token names. pet-settings-panel.js is mounted in this
+     window unchanged and reads the same custom properties through its shadow
+     root; these carry the plate's values so the panel draws the material its
+     stylesheet expects. */
+  --amber: #f3af12;
+  --amber-fill: rgb(222, 166, 32);
+  --ink: #241a05;
+  --text: #eaf6f4;
+  --muted: #a9c2be;
+  --faint: #708684;
+  --glyph: #dbe9e8;
+  --row-bg: rgba(12, 24, 28, 0.94);
+  --row-text: #eaf6f4;
+  --row-muted: #a9c2be;
+  --head-bg: rgba(12, 24, 28, 0.97);
+  --col-border: rgba(158, 172, 176, 0.38);
+  --col-rim: rgba(214, 232, 230, 0.08);
+  --hint: #b8cbc8;
+  --footer-bg: rgba(8, 18, 21, 0.82);
+  --ok-token: #7fe0a0;
   --settings-disclosure-duration: 0.2s;
   --settings-disclosure-easing: cubic-bezier(0.22, 1, 0.36, 1);
   --settings-disclosure-fade-duration: 0.15s;
   --settings-disclosure-shift-duration: 0.18s;
   --settings-disclosure-shift: -4px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1c1c1f;
-    --panel-bg: #232327;
-    --sidebar-bg: #18181b;
-    --sidebar-hover: rgba(255, 255, 255, 0.05);
-    --sidebar-active: #2e2e33;
-    --sidebar-active-text: #f5f5f7;
-    --text-primary: #f4f4f5;
-    --text-secondary: #a1a1aa;
-    --text-tertiary: #71717a;
-    --border: rgba(255, 255, 255, 0.08);
-    --row-border: rgba(255, 255, 255, 0.06);
-    --switch-off: #3f3f46;
-    --switch-knob: #f4f4f5;
-    --scroll-thumb: rgba(255, 255, 255, 0.1);
-    --scroll-thumb-hover: rgba(255, 255, 255, 0.2);
-  }
+
+html[data-mode="light"] {
+  --ink-plate: #d3dedb;
+  --bg: #f2f7f6;
+  --panel-bg: #f8fbfa;
+  --sidebar-bg: #eef4f2;
+  --sidebar-hover: rgba(32, 42, 47, 0.06);
+  --sidebar-active: rgba(122, 80, 0, 0.10);
+  --sidebar-active-text: #7a5000;
+  --text-primary: #202a2f;
+  --text-secondary: #48565c;
+  --text-tertiary: #66757b;
+  --border: rgba(108, 118, 122, 0.42);
+  --row-border: rgba(82, 94, 96, 0.16);
+  --accent: #8a5c00;
+  --accent-hover: #6b4700;
+  --accent-ink-on-fill: #fff8e6;
+  --warning-action: #8a5c00;
+  --danger-action: #a63734;
+  --danger-action-hover: #8e2e2b;
+  --switch-off: rgba(108, 118, 122, 0.34);
+  --switch-on: #8a5c00;
+  --switch-knob: #ffffff;
+  --toast-bg: #20302f;
+  --toast-text: #f4f8f7;
+  --toast-error: #a83a33;
+  --scroll-thumb: rgba(72, 86, 92, 0.24);
+  --scroll-thumb-hover: rgba(72, 86, 92, 0.42);
+  --control-bg: rgba(255, 255, 255, 0.80);
+  --control-border: rgba(108, 118, 122, 0.44);
+  --hairline: rgba(82, 94, 96, 0.16);
+  --amber: #7a5000;
+  --amber-fill: #8a5c00;
+  --ink: #fff8e6;
+  --text: #202a2f;
+  --muted: #48565c;
+  --faint: #66757b;
+  --glyph: #58636a;
+  --row-bg: rgba(255, 255, 255, 0.94);
+  --row-text: #202a2f;
+  --row-muted: #4b565c;
+  --head-bg: rgba(255, 255, 255, 0.97);
+  --col-border: rgba(108, 118, 122, 0.60);
+  --col-rim: rgba(255, 255, 255, 0.60);
+  --hint: #4a555c;
+  --footer-bg: rgba(255, 255, 255, 0.92);
+  --ok-token: #1d6b3d;
 }
+
 
 html, body {
   height: 100%;
@@ -179,9 +239,10 @@ html, body {
   color: var(--text-tertiary);
   font-weight: 600;
 }
-@media (prefers-color-scheme: dark) {
-  .sidebar-item-soon { background: rgba(255, 255, 255, 0.08); }
-}
+
+  html[data-mode="dark"] .sidebar-item-soon {
+ background: rgba(255, 255, 255, 0.08); }
+
 
 /* ── Content panel ── */
 .content {
@@ -238,10 +299,10 @@ html, body {
   --recap-agent-fallback-10: #0e7490;
   --recap-agent-fallback-11: #6d28d9;
 }
-@media (prefers-color-scheme: dark) {
-  .recap-page-header,
-  .recap-card,
-  .recap-state-card {
+
+  html[data-mode="dark"] .recap-page-header,
+html[data-mode="dark"] .recap-card,
+html[data-mode="dark"] .recap-state-card {
     --recap-cell-covered: rgba(255, 255, 255, 0.09);
     --recap-agent-claude: #e08a6b;
     --recap-agent-codex: #60a5fa;
@@ -261,7 +322,7 @@ html, body {
     --recap-agent-fallback-10: #22d3ee;
     --recap-agent-fallback-11: #a78bfa;
   }
-}
+
 .recap-page-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -344,9 +405,10 @@ html, body {
   overflow: visible;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.06);
 }
-@media (prefers-color-scheme: dark) {
-  .recap-card { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24); }
-}
+
+  html[data-mode="dark"] .recap-card {
+ box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24); }
+
 .recap-card-heading {
   display: flex;
   align-items: flex-start;
@@ -905,9 +967,10 @@ html, body {
 .section-rows:has(.language-picker.menu-mounted) {
   overflow: visible;
 }
-@media (prefers-color-scheme: dark) {
-  .section-rows { background: #1a1a1d; }
-}
+
+  html[data-mode="dark"] .section-rows {
+ background: #1a1a1d; }
+
 
 .agent-hint-banner {
   display: flex;
@@ -1001,11 +1064,11 @@ html, body {
 .collapsible-group-header:hover {
   background: rgba(0, 0, 0, 0.025);
 }
-@media (prefers-color-scheme: dark) {
-  .collapsible-group-header:hover {
+
+  html[data-mode="dark"] .collapsible-group-header:hover {
     background: rgba(255, 255, 255, 0.035);
   }
-}
+
 .collapsible-group-header:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -1131,11 +1194,11 @@ html, body {
   background: rgba(217, 119, 87, 0.12);
   color: var(--accent);
 }
-@media (prefers-color-scheme: dark) {
-  .collapsible-summary-chip {
+
+  html[data-mode="dark"] .collapsible-summary-chip {
     background: rgba(255, 255, 255, 0.08);
   }
-}
+
 .settings-disclosure-body {
   display: grid;
   grid-template-rows: 1fr;
@@ -1249,12 +1312,12 @@ html, body {
 .settings-option-list .settings-option-item:last-child {
   border-bottom: 1px solid var(--row-border);
 }
-@media (prefers-color-scheme: dark) {
-  .settings-option-list .settings-option-item {
+
+  html[data-mode="dark"] .settings-option-list .settings-option-item {
     background: color-mix(in srgb, var(--panel-bg) 82%, #ffffff 3%);
     box-shadow: none;
   }
-}
+
 @media (prefers-reduced-motion: reduce) {
   .collapsible-group-header,
   .collapsible-group-chevron,
@@ -1304,11 +1367,11 @@ html, body {
   color: #d11a2a;
   font-weight: 600;
 }
-@media (prefers-color-scheme: dark) {
-  .row-label.row-label-danger {
+
+  html[data-mode="dark"] .row-label.row-label-danger {
     color: #ff6b6b;
   }
-}
+
 
 .row-control {
   flex-shrink: 0;
@@ -1458,7 +1521,7 @@ html, body {
   margin-top: calc((var(--volume-track-height) - var(--volume-thumb-diameter)) / 2);
   border-radius: 50%;
   border: 2px solid var(--accent);
-  background: #fff;
+  background: var(--switch-knob);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
   transition: transform 0.12s ease, box-shadow 0.18s ease;
 }
@@ -1832,12 +1895,12 @@ html, body {
 .agent-dsh-notice[data-kind="failed-target"] {
   color: #9a6700;
 }
-@media (prefers-color-scheme: dark) {
-  .agent-dsh-notice[data-kind="restart-required"],
-  .agent-dsh-notice[data-kind="failed-target"] {
+
+  html[data-mode="dark"] .agent-dsh-notice[data-kind="restart-required"],
+html[data-mode="dark"] .agent-dsh-notice[data-kind="failed-target"] {
     color: #f6c343;
   }
-}
+
 .agent-dsh-notice-line {
   overflow-wrap: anywhere;
 }
@@ -1882,11 +1945,11 @@ html, body {
 .agent-dsh-notice[data-kind="skipped-install"] {
   color: #9a6700;
 }
-@media (prefers-color-scheme: dark) {
-  .agent-dsh-notice[data-kind="skipped-install"] {
+
+  html[data-mode="dark"] .agent-dsh-notice[data-kind="skipped-install"] {
     color: #f6c343;
   }
-}
+
 .agent-install-skipped-detail {
   color: var(--text-secondary);
   font-size: 11px;
@@ -1957,16 +2020,21 @@ html, body {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-@media (prefers-color-scheme: dark) {
-  .agent-status-dot,
-  .settings-status-dot { background: #8ce99a; }
-  .agent-status.warn,
-  .settings-status.warn,
-  .agent-status.warn .agent-status-dot,
-  .settings-status.warn .settings-status-dot { color: #f6c343; }
-  .agent-status.warn .agent-status-dot,
-  .settings-status.warn .settings-status-dot { background: #f6c343; }
-}
+
+  html[data-mode="dark"] .agent-status-dot,
+html[data-mode="dark"] .settings-status-dot {
+ background: #8ce99a; }
+
+  html[data-mode="dark"] .agent-status.warn,
+html[data-mode="dark"] .settings-status.warn,
+html[data-mode="dark"] .agent-status.warn .agent-status-dot,
+html[data-mode="dark"] .settings-status.warn .settings-status-dot {
+ color: #f6c343; }
+
+  html[data-mode="dark"] .agent-status.warn .agent-status-dot,
+html[data-mode="dark"] .settings-status.warn .settings-status-dot {
+ background: #f6c343; }
+
 
 /* Card-body groups: label in a left gutter, rows only name + control.
    The dashed separators keep rows apart now that the descriptions are folded
@@ -2173,9 +2241,10 @@ html, body {
 .agent-disconnect-detail span {
   min-width: 0;
 }
-@media (prefers-color-scheme: dark) {
-  .agent-disconnect-link { color: var(--text-tertiary); }
-}
+
+  html[data-mode="dark"] .agent-disconnect-link {
+ color: var(--text-tertiary); }
+
 .agent-integration-action {
   min-width: 72px;
   padding-inline: 8px;
@@ -2189,9 +2258,10 @@ html, body {
   padding: 2px;
   gap: 1px;
 }
-@media (prefers-color-scheme: dark) {
-  .segmented { background: rgba(255, 255, 255, 0.08); }
-}
+
+  html[data-mode="dark"] .segmented {
+ background: rgba(255, 255, 255, 0.08); }
+
 .segmented button {
   position: relative;
   z-index: 1;
@@ -2690,9 +2760,10 @@ html, body {
   justify-content: center;
   overflow: hidden;
 }
-@media (prefers-color-scheme: dark) {
-  .theme-thumb { background: rgba(255, 255, 255, 0.04); }
-}
+
+  html[data-mode="dark"] .theme-thumb {
+ background: rgba(255, 255, 255, 0.04); }
+
 .theme-thumb img {
   max-width: 100%;
   max-height: 100%;
@@ -2766,9 +2837,10 @@ html, body {
   letter-spacing: 0.04em;
   flex-shrink: 0;
 }
-@media (prefers-color-scheme: dark) {
-  .theme-card-badge { background: rgba(255, 255, 255, 0.08); }
-}
+
+  html[data-mode="dark"] .theme-card-badge {
+ background: rgba(255, 255, 255, 0.08); }
+
 .theme-card-badge.accent {
   background: rgba(217, 119, 87, 0.15);
   color: var(--accent);
@@ -3207,9 +3279,10 @@ html, body {
   border-radius: 10px;
   border: 1px solid var(--border);
 }
-@media (prefers-color-scheme: dark) {
-  .anim-idle-visual-row { background: #1a1a1d; }
-}
+
+  html[data-mode="dark"] .anim-idle-visual-row {
+ background: #1a1a1d; }
+
 
 .anim-override-list {
   display: flex;
@@ -3225,11 +3298,11 @@ html, body {
 .anim-override-row.inherited > .anim-override-summary {
   background: rgba(0, 0, 0, 0.025);
 }
-@media (prefers-color-scheme: dark) {
-  .anim-override-row.inherited > .anim-override-summary {
+
+  html[data-mode="dark"] .anim-override-row.inherited > .anim-override-summary {
     background: rgba(255, 255, 255, 0.03);
   }
-}
+
 .anim-override-row:last-child { border-bottom: none; }
 .anim-override-row > .anim-override-summary {
   cursor: pointer;
@@ -3244,9 +3317,10 @@ html, body {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-@media (prefers-color-scheme: dark) {
-  .anim-override-row > .anim-override-summary:hover { background: rgba(255, 255, 255, 0.04); }
-}
+
+  html[data-mode="dark"] .anim-override-row > .anim-override-summary:hover {
+ background: rgba(255, 255, 255, 0.04); }
+
 .anim-override-row > .anim-override-summary:hover .anim-override-chevron {
   color: var(--text-secondary);
   opacity: 0.95;
@@ -3269,9 +3343,10 @@ html, body {
   cursor: pointer;
   transform: translateX(-3px);
 }
-@media (prefers-color-scheme: dark) {
-  .anim-override-thumb { background: rgba(255, 255, 255, 0.04); }
-}
+
+  html[data-mode="dark"] .anim-override-thumb {
+ background: rgba(255, 255, 255, 0.04); }
+
 .anim-override-thumb img {
   display: block;
   width: 100%;
@@ -3341,9 +3416,10 @@ html, body {
   white-space: nowrap;
   max-width: 100%;
 }
-@media (prefers-color-scheme: dark) {
-  .anim-override-fallback-chip { background: rgba(255, 255, 255, 0.08); }
-}
+
+  html[data-mode="dark"] .anim-override-fallback-chip {
+ background: rgba(255, 255, 255, 0.08); }
+
 .anim-override-fallback-chip-arrow {
   font-size: 12px;
   line-height: 1;
@@ -3432,9 +3508,10 @@ html, body {
   overflow: hidden;
   cursor: pointer;
 }
-@media (prefers-color-scheme: dark) {
-  .anim-override-drawer-preview { background: rgba(255, 255, 255, 0.04); }
-}
+
+  html[data-mode="dark"] .anim-override-drawer-preview {
+ background: rgba(255, 255, 255, 0.04); }
+
 .anim-override-drawer-preview img {
   display: block;
   width: 100%;
@@ -4300,18 +4377,19 @@ html, body {
   background: color-mix(in srgb, var(--panel-bg) 88%, var(--doctor-critical-strong) 12%);
   color: var(--doctor-critical-strong);
 }
-@media (prefers-color-scheme: dark) {
-  .doctor-action-notice.ok {
+
+  html[data-mode="dark"] .doctor-action-notice.ok {
     border-color: rgba(var(--doctor-pass-rgb), 0.42);
     background: color-mix(in srgb, var(--panel-bg) 76%, var(--doctor-pass) 24%);
     color: #8ce99a;
   }
-  .doctor-action-notice.error {
+
+  html[data-mode="dark"] .doctor-action-notice.error {
     border-color: rgba(var(--doctor-critical-rgb), 0.42);
     background: color-mix(in srgb, var(--panel-bg) 76%, var(--doctor-critical) 24%);
     color: #fca5a5;
   }
-}
+
 @keyframes doctor-notice-in {
   from {
     opacity: 0;
@@ -4904,11 +4982,16 @@ html, body {
   background: rgba(185, 28, 28, 0.08);
   border-color: rgba(185, 28, 28, 0.24);
 }
-@media (prefers-color-scheme: dark) {
-  .remote-ssh-status-connecting { color: #fbbf24; }
-  .remote-ssh-status-connected { color: #34d399; }
-  .remote-ssh-status-failed { color: #f87171; }
-}
+
+  html[data-mode="dark"] .remote-ssh-status-connecting {
+ color: #fbbf24; }
+
+  html[data-mode="dark"] .remote-ssh-status-connected {
+ color: #34d399; }
+
+  html[data-mode="dark"] .remote-ssh-status-failed {
+ color: #f87171; }
+
 .remote-ssh-actions {
   display: flex;
   flex-wrap: wrap;
@@ -5466,7 +5549,9 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
-  background: #fff;
+  /* A QR code needs a white tile in both modes: it is a scan target, not
+     chrome. */
+  background: #ffffff;
 }
 .mobile-pair-qr-holder svg {
   display: block;
@@ -5572,4 +5657,325 @@ html, body {
 .theme-official-retry-btn:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+/* ── AIPA tabs (the merged Settings window) ────────────────────────────────
+   The four AIPA pages are the pet surface's own panel, mounted whole. The
+   window supplies the chrome (native title bar, sidebar, the plate); the
+   panel supplies its rows and controls. Everything below keeps the panel
+   from drawing a second frame inside this one and makes its own scroll lane
+   fill the content area. */
+.aipa-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  min-height: 0;
+}
+/* The tab machinery hides inactive panels with the `hidden` attribute. An
+   author `display: flex` above would otherwise outrank the UA's
+   `[hidden] { display: none }`, leaving every page in the flow and pushing the
+   active one a viewport below the fold. */
+.aipa-page[hidden] { display: none !important; }
+.aipa-page > .aipa-panel-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  /* The pet panel draws itself on the plate's row material; the window's
+     content pane is the same material, so no second inset is needed. */
+}
+.aipa-page .aipa-panel-host > * { flex: 1 1 auto; min-height: 0; }
+.aipa-panel-missing {
+  margin: 24px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* The fork's tab pages already carry their own title + subtitle; the AIPA
+   pages lead with the panel's header, so the page needs no extra top inset. */
+.content:has(> .aipa-page) { padding: 0; overflow: hidden; }
+
+/* ── AIPA group in the sidebar ─────────────────────────────────────────────
+   The side rail reads as two bands: AIPA's everyday pages and the pet's
+   advanced ones. The heading is a quiet uppercase micro-label on the plate,
+   and a hairline separates the two bands (the first fork tab's own
+   group-start marker is not needed once the heading exists). */
+.sidebar-group-heading {
+  margin: 14px 12px 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  user-select: none;
+}
+.sidebar-group-heading-first {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+/* The AIPA band is the everyday one; its entries carry the amber ink that
+   marks the instrument's own pages. */
+.sidebar-item-aipa .sidebar-item-label { letter-spacing: 0.01em; }
+.sidebar-item-aipa.active .sidebar-item-icon { color: var(--accent); }
+.sidebar-item.sidebar-item-group-start { margin-top: 0; }
+.sidebar-item.sidebar-item-group-start::before { content: none; }
+
+/* ── SAO skin: the chrome ──────────────────────────────────────────────────
+   The merged window wears the ring's instrument look — the cut-corner plate,
+   uppercase micro labels, an amber active indicator in the rail, hairline
+   row separators, and the amber-fill/ink pair on primary actions. The tokens
+   above carry the palette; this block is the silhouette and the grammar. */
+
+html, body {
+  font-family: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+}
+
+/* The plate: the window is a normal framed window, but its inner surface is
+   the pet surface's cut-corner silhouette drawn as a hairline inset. */
+.app {
+  position: relative;
+  background: linear-gradient(180deg, var(--panel-bg), var(--bg));
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    inset 0 1px 0 rgba(214, 232, 230, 0.06);
+  isolation: isolate;
+}
+.app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    linear-gradient(135deg, transparent 9px, var(--bg) 9.5px) top left / 14px 14px no-repeat,
+    linear-gradient(315deg, transparent 9px, var(--bg) 9.5px) bottom right / 14px 14px no-repeat;
+  opacity: 0.55;
+}
+
+/* ── Rail ────────────────────────────────────────────────────────────────── */
+.sidebar {
+  width: 212px;
+  padding: 14px 10px 18px;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+}
+.sidebar-item {
+  position: relative;
+  gap: 10px;
+  padding: 7px 12px;
+  margin: 1px 0;
+  border-radius: 2px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.sidebar-item:hover:not(.disabled) {
+  background: var(--sidebar-hover);
+  color: var(--text-primary);
+}
+/* The active page is marked by an amber bar on the rail's edge, not a raised
+   card — the instrument's own indicator. */
+.sidebar-item.active {
+  background: var(--sidebar-active);
+  color: var(--sidebar-active-text);
+  box-shadow: none;
+}
+.sidebar-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.sidebar-item-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-tertiary);
+}
+.sidebar-item:hover:not(.disabled) .sidebar-item-icon,
+.sidebar-item.active .sidebar-item-icon { color: var(--accent); }
+.sidebar-item-soon {
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--control-border);
+  border-radius: 1px;
+  font-size: 9px;
+}
+.sidebar-group-heading {
+  border-top-color: var(--border);
+  color: var(--text-tertiary);
+  font-size: 9px;
+}
+
+/* ── Content ─────────────────────────────────────────────────────────────── */
+.content {
+  background: var(--bg);
+  padding: 26px 34px 40px;
+}
+.content h1 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+.content .subtitle {
+  margin-bottom: 22px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.section-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--text-tertiary);
+  margin: 0 0 6px;
+  padding: 0 2px;
+}
+.section { margin-bottom: 24px; }
+
+/* Rows: hairline separators on the plate, no rounded card. */
+.section-rows {
+  background: color-mix(in srgb, var(--panel-bg) 88%, transparent);
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+}
+html[data-mode="dark"] .section-rows {
+  background: color-mix(in srgb, var(--panel-bg) 88%, transparent);
+}
+.row {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+.row:first-child,
+.row:last-child { border-radius: 0; }
+.row:last-child { border-bottom: none; }
+.row-label { font-size: 12.5px; font-weight: 500; color: var(--text-primary); }
+.row-desc { font-size: 11px; line-height: 1.45; color: var(--text-secondary); }
+
+/* ── Controls ────────────────────────────────────────────────────────────── */
+/* The panel's control material: square hairline boxes, amber on state. */
+.settings-text-input,
+.settings-select .language-picker-trigger,
+.language-picker-trigger {
+  border-radius: 2px;
+  border-color: var(--control-border);
+  background: var(--control-bg);
+  color: var(--text-primary);
+}
+.settings-text-input:focus,
+.language-picker-trigger:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.segmented {
+  background: color-mix(in srgb, var(--panel-bg) 70%, transparent);
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  padding: 2px;
+}
+.segmented button {
+  border-radius: 1px;
+  color: var(--text-secondary);
+}
+.segmented button.active {
+  background: var(--sidebar-active);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.switch {
+  width: 34px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--switch-off);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+.switch::after {
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--switch-knob);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.switch.on {
+  background: color-mix(in srgb, var(--switch-on) 24%, transparent);
+  box-shadow: inset 0 0 0 1px var(--switch-on);
+}
+.switch.on::after { transform: translateX(16px); background: var(--switch-on); }
+.switch:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+/* Buttons: the secondary is a hairline square, the accent is the amber fill
+   with the fixed ink (the SAO circle pair's material in the panel dialogs). */
+.soft-btn,
+.settings-button {
+  border-radius: 2px;
+  border-color: var(--control-border);
+  background: var(--control-bg);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.soft-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.soft-btn.accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink-on-fill);
+}
+.soft-btn.accent:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-ink-on-fill);
+}
+.soft-btn:focus-visible,
+.settings-button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Modals: the plate's own paper, amber title rule. */
+.modal-backdrop {
+  background: color-mix(in srgb, var(--ink-plate) 78%, transparent);
+}
+.settings-dialog,
+.settings-confirm-modal,
+.doctor-modal {
+  border-radius: 2px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+.settings-dialog h2,
+.settings-confirm-modal h2 {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* Toasts ride the plate too. */
+.toast {
+  border-radius: 2px;
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  border: 1px solid var(--border);
 }

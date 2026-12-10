@@ -1,0 +1,265 @@
+"use strict";
+
+/**
+ * settings-tab-aipa.js — AIPA's four Settings pages, hosted inside the clawd
+ * Settings window.
+ *
+ * The pages themselves are not reimplemented: `pet-settings-panel.js` (the
+ * 550px pet surface) mounts unchanged into a host element inside our tab, and
+ * reads its own `window.settingsPanelAPI` bridge from preload-pet-settings.js.
+ * This module is only the host adapter:
+ *
+ *   - it maps one sidebar tab to one panel page (`general` / `pet` /
+ *     `extensions` / `about`) and passes that as the mount directive;
+ *   - it supplies the panel's host API (`mode`, `load`, `reportHeight`,
+ *     `close`) from values the window already has;
+ *   - it hides the panel's own rail and header, which the window's sidebar
+ *     and title bar replace;
+ *   - it shims the two page globals the panel probes (`petSurfaceAPI`), so the
+ *     Organisation row's "Open" works from this window too.
+ *
+ * The panel is mounted on every tab entry and destroyed on exit. That is
+ * deliberate: the fork's Pet tab and our Appearance page write the same prefs
+ * through different bridges, and a panel kept alive across tab switches would
+ * show the snapshot it read last. A fresh mount re-reads everything.
+ */
+(function initSettingsTabAipa(root) {
+  const PAGES = {
+    "aipa-general": "general",
+    "aipa-appearance": "pet",
+    "aipa-extensions": "extensions",
+    "aipa-about": "about",
+  };
+
+  // The panel's own strings live with the panel; the sidebar needs its labels
+  // in the window chrome, so they are repeated here for the three languages
+  // the pet speaks. The fork's other languages fall back to English, which is
+  // the same fallback the panel uses.
+  const LABELS = {
+    en: {
+      "aipa-general": "AI & permissions",
+      "aipa-appearance": "Appearance & behavior",
+      "aipa-extensions": "Extensions",
+      "aipa-about": "About",
+      groupAipa: "AIPA",
+      groupPet: "Pet (advanced)",
+    },
+    zh: {
+      "aipa-general": "AI 与权限",
+      "aipa-appearance": "外观与行为",
+      "aipa-extensions": "扩展",
+      "aipa-about": "关于",
+      groupAipa: "AIPA",
+      groupPet: "桌宠（高级）",
+    },
+    ko: {
+      "aipa-general": "AI 및 권한",
+      "aipa-appearance": "모양 및 동작",
+      "aipa-extensions": "확장",
+      "aipa-about": "정보",
+      groupAipa: "AIPA",
+      groupPet: "펫 (고급)",
+    },
+  };
+
+  function languageCode() {
+    const lang = String((document.documentElement && document.documentElement.lang) || "en").toLowerCase();
+    if (lang.indexOf("zh") === 0) return "zh";
+    if (lang.indexOf("ko") === 0) return "ko";
+    return "en";
+  }
+
+  function label(tabId) {
+    const dict = LABELS[languageCode()] || LABELS.en;
+    return dict[tabId] || LABELS.en[tabId] || tabId;
+  }
+
+  function groupLabel(id) {
+    const dict = LABELS[languageCode()] || LABELS.en;
+    return id === "pet" ? dict.groupPet : dict.groupAipa;
+  }
+
+  let mounted = null;
+
+  /**
+   * AIPA theme / OS switched while a panel tab is open. The panel keys its
+   * palette on its host's `data-mode`; the fork's pages key theirs on the
+   * document. Both are set from the same resolved value.
+   */
+  function applyMode(mode) {
+    const next = mode === "light" ? "light" : "dark";
+    if (document.documentElement.dataset.mode !== next) {
+      document.documentElement.dataset.mode = next;
+    }
+    if (mounted && mounted.hostEl) mounted.hostEl.dataset.mode = next;
+  }
+
+  /** The two globals the panel probes. Only the surface opener is shimmed. */
+  function installPanelGlobals() {
+    if (!window.petSurfaceAPI) {
+      window.petSurfaceAPI = {
+        openSurface: function (id) {
+          try {
+            if (window.settingsAPI && typeof window.settingsAPI.openPetSurface === "function") {
+              window.settingsAPI.openPetSurface(id);
+            }
+          } catch (err) { /* the surface router is main's business */ }
+        },
+        // The panel's "full settings" row opens this same window; the adapter
+        // hides that row, but the probe must still see the bridge so the row
+        // is not rendered as a dead "—" value.
+        action: function () {},
+      };
+    }
+    // The panel's own pet-scope reads live on the panel bridge, not this page.
+    // When the bridge is missing the panel degrades to a read-only summary;
+    // say so once in the console rather than fail the tab.
+    if (!window.settingsPanelAPI) {
+      console.warn("AIPA settings: settingsPanelAPI bridge is missing; panel is read-only.");
+    }
+  }
+
+  function injectPanelStyles(hostEl) {
+    const sh = hostEl.shadowRoot;
+    if (!sh) return;
+    const style = document.createElement("style");
+    // The window's sidebar replaces the panel's rail, and the window's native
+    // title bar replaces its eyebrow header. The foot note stays: it is the
+    // panel's save-status line. The "pet settings" row would open this very
+    // window, so it is hidden rather than left as a duplicate door.
+    style.textContent = [
+      ".head, .tabs { display: none; }",
+      ".panel { padding-top: 0; }",
+      ".field:has(#pet-settings-open) { display: none; }",
+      // The panel's row grammar is a fixed label column and a value column;
+      // a short status ("Configured") must wrap as one word, not break mid-
+      // glyph. The panel's base rule sets overflow-wrap:anywhere for paths.
+      ".key-status { overflow-wrap: normal; }",
+      ".seg:focus-visible, .action:focus-visible, .switch:focus-visible {",
+      "  outline-color: var(--accent-ink);",
+      "}",
+    ].join("\n");
+    sh.appendChild(style);
+  }
+
+  function mountPanel(parent, page) {
+    if (!root.PetSettingsPanel || typeof root.PetSettingsPanel.mount !== "function") {
+      const missing = document.createElement("p");
+      missing.className = "aipa-panel-missing";
+      missing.textContent = "Settings panel module is not available in this build.";
+      parent.appendChild(missing);
+      return;
+    }
+    installPanelGlobals();
+
+    const hostEl = document.createElement("div");
+    hostEl.className = "aipa-panel-host";
+    parent.appendChild(hostEl);
+
+    const api = {
+      mode: document.documentElement.dataset.mode === "light" ? "light" : "dark",
+      directive: { tab: page },
+      // The window owns the viewport; the panel must not resize it.
+      reportHeight: function () {},
+      // Escape is the window's own key: no close callback means the panel
+      // leaves it alone.
+      load: function () {
+        if (!window.settingsPanelAPI || typeof window.settingsPanelAPI.load !== "function") {
+          return Promise.resolve({});
+        }
+        return window.settingsPanelAPI.load();
+      },
+    };
+
+    let panel = null;
+    try {
+      panel = root.PetSettingsPanel.mount(hostEl, api);
+    } catch (err) {
+      console.warn("AIPA settings: panel mount failed:", err && err.message);
+    }
+    if (!panel) {
+      const failed = document.createElement("p");
+      failed.className = "aipa-panel-missing";
+      failed.textContent = "The settings panel could not be mounted.";
+      parent.appendChild(failed);
+      return;
+    }
+    injectPanelStyles(hostEl);
+    // The panel sets its own host's `data-mode` from the api; keep ours in
+    // step so a later theme switch updates the same attribute the panel reads.
+    hostEl.dataset.mode = document.documentElement.dataset.mode === "light" ? "light" : "dark";
+    mounted = { hostEl, panel };
+    if (typeof panel.focus === "function") {
+      try { panel.focus(); } catch (err) { /* the panel may still be painting */ }
+    }
+  }
+
+  function destroyPanel() {
+    if (!mounted) return;
+    try { mounted.panel.destroy(); } catch (err) { /* already gone */ }
+    try { mounted.hostEl.remove(); } catch (err) { /* already gone */ }
+    mounted = null;
+  }
+
+  let coreRef = null;
+
+  /**
+   * The panel reads its string table from `document.documentElement.lang`.
+   * This window never set that (the fork's tabs read `snapshot.lang`), so the
+   * adapter mirrors the same preference onto the document before the panel
+   * mounts. The panel speaks en / zh / ko; any other AIPA locale falls back to
+   * English exactly as the pet's own surfaces do.
+   */
+  function syncDocumentLanguage() {
+    const raw = String((coreRef && coreRef.state && coreRef.state.snapshot
+      && coreRef.state.snapshot.lang) || "en").toLowerCase();
+    let code = "en";
+    if (raw.indexOf("zh") === 0) code = "zh";
+    else if (raw.indexOf("ko") === 0) code = "ko";
+    if (document.documentElement.lang !== code) {
+      document.documentElement.lang = code;
+      // The fork's sidebar labels are snapshots of the same preference; a
+      // language written from our Appearance page re-renders them too. This is
+      // the one place the adapter repaints shared chrome, and it is deferred so
+      // it never re-enters the content render that called it.
+      if (coreRef && coreRef.ops && typeof coreRef.ops.requestRender === "function") {
+        setTimeout(function () {
+          try { coreRef.ops.requestRender({ sidebar: true }); } catch (err) { /* gone */ }
+        }, 0);
+      }
+    }
+  }
+
+  function makeRender(tabId) {
+    return function render(parent) {
+      destroyPanel();
+      syncDocumentLanguage();
+      parent.classList.add("aipa-page");
+      parent.dataset.aipaPage = PAGES[tabId] || "general";
+      mountPanel(parent, PAGES[tabId] || "general");
+    };
+  }
+
+  function init(core) {
+    coreRef = core;
+    for (const tabId of Object.keys(PAGES)) {
+      core.tabs[tabId] = {
+        render: makeRender(tabId),
+        onExit: function () { destroyPanel(); },
+      };
+    }
+  }
+
+  // The live appearance can change while a tab is open (AIPA theme or
+  // language switched elsewhere). The panel reads `data-mode` on its host at
+  // mount; remounting on the next tab entry is enough, and switching now would
+  // drop the user's focus mid-edit. Existing rows update through the panel's
+  // own CSS (it reads the inherited tokens live).
+  root.ClawdSettingsTabAipa = {
+    init,
+    label,
+    groupLabel,
+    applyMode,
+    isAipaTab: (tabId) => Object.prototype.hasOwnProperty.call(PAGES, tabId),
+  };
+})(globalThis);
