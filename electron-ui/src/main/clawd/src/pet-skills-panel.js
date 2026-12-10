@@ -6,12 +6,15 @@
  * beside it and one MCP list on the other side, with a classic game backpack
  * under the plate. Skills, workflows and experts are all equippable skills
  * now, so the skill list carries all three kinds (each row has a type badge).
- * The backpack is a grid of square cells switched by seven tabs (Engine /
- * Model / Skill / Workflow / Expert / Key / MCP); each tab holds every card of
- * its category this build can actually equip, and its label carries the match
- * count. The search field filters within the active tab: the other tabs keep
- * their counts, and when the active tab has no matches the empty state names
- * the tabs that do, so a search never looks like it found nothing.
+ * The backpack is a grid of square cells switched by five tabs (Engine /
+ * Model / Skill / Key / MCP); each tab holds every card of its category this
+ * build can actually equip, and its label carries the match count. The Skill
+ * tab merges skills, workflows and experts into one lane (skills, then
+ * workflows, then experts); a card keeps its own badge, so the kind is still
+ * visible without a tab of its own. The search field filters within the active
+ * tab: the other tabs keep their counts, and when the active tab has no
+ * matches the empty state names the tabs that do, so a search never looks like
+ * it found nothing.
  *
  * Interaction contract:
  *   - drag a card to a matching slot (pointer or HTML5 drag);
@@ -179,8 +182,6 @@
           <button class="seg inv-tab is-active" type="button" role="tab" id="invTab-engine" data-kind="engine" aria-selected="true" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-model" data-kind="model" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-skill" data-kind="skill" aria-selected="false" aria-controls="invPanel"></button>
-          <button class="seg inv-tab" type="button" role="tab" id="invTab-workflow" data-kind="workflow" aria-selected="false" aria-controls="invPanel"></button>
-          <button class="seg inv-tab" type="button" role="tab" id="invTab-expert" data-kind="expert" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-key" data-kind="key" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-mcp" data-kind="mcp" aria-selected="false" aria-controls="invPanel"></button>
         </div>
@@ -203,8 +204,6 @@
       engines: "ENGINES",
       models: "MODELS",
       skills: "SKILLS",
-      workflows: "WORKFLOWS",
-      experts: "EXPERTS",
       searchPlaceholder: "Search inventory",
       searchLabel: "Search inventory",
       clearSearch: "Clear search",
@@ -329,7 +328,7 @@
       emptySlotTitle: "Empty slot",
       wrongCategory: "That card does not fit this slot.",
       allSlotsFull: "The skill list is full — remove a row before equipping another.",
-      capacity: "Equipped — Skills {skills} · Workflows {workflows} · Experts {experts} · Servers {mcp}",
+      capacity: "Equipped — {skills} skills · {mcp} servers",
       legacyHint: "Claude Code is a legacy engine; this build cannot equip it.",
       engineFixed: "Codex is the fixed engine in this build.",
       alreadyEquipped: "Already equipped.",
@@ -346,8 +345,6 @@
       saveFailed: "Could not save the loadout.",
       noModels: "No models available.",
       noSkills: "No skills installed yet.",
-      noWorkflows: "No workflows yet.",
-      noExperts: "No experts yet.",
       noMatches: "No matching cards.",
       workflowSteps: "STEPS",
       expertPrompt: "PROMPT",
@@ -411,8 +408,6 @@
       engines: "引擎",
       models: "模型",
       skills: "技能",
-      workflows: "工作流",
-      experts: "专家",
       searchPlaceholder: "搜索背包",
       searchLabel: "搜索背包",
       clearSearch: "清除搜索",
@@ -536,7 +531,7 @@
       emptySlotTitle: "空槽位",
       wrongCategory: "这张卡片不能放进这个槽位。",
       allSlotsFull: "技能列表已满——先移除一行再装备。",
-      capacity: "已装备 {skills} 个技能 · {workflows} 个工作流 · {experts} 位专家 · {mcp} 个服务器",
+      capacity: "已装备 {skills} 个技能 · {mcp} 个服务器",
       legacyHint: "Claude Code 是旧版引擎，此版本无法装备。",
       engineFixed: "此版本固定使用 Codex 引擎。",
       alreadyEquipped: "已经装备。",
@@ -553,8 +548,6 @@
       saveFailed: "无法保存装备。",
       noModels: "没有可用模型。",
       noSkills: "还没有安装技能。",
-      noWorkflows: "还没有工作流。",
-      noExperts: "还没有专家。",
       noMatches: "没有匹配的卡片。",
       workflowSteps: "步骤",
       expertPrompt: "提示词",
@@ -617,8 +610,6 @@
       engines: "엔진",
       models: "모델",
       skills: "스킬",
-      workflows: "워크플로",
-      experts: "전문가",
       searchPlaceholder: "인벤토리 검색",
       searchLabel: "인벤토리 검색",
       clearSearch: "검색 지우기",
@@ -742,7 +733,7 @@
       emptySlotTitle: "빈 슬롯",
       wrongCategory: "이 카드는 이 슬롯에 맞지 않습니다.",
       allSlotsFull: "스킬 목록이 가득 찼습니다. 행을 하나 제거한 뒤 장착하세요.",
-      capacity: "장착한 스킬 {skills} · 워크플로 {workflows} · 전문가 {experts} · 서버 {mcp}",
+      capacity: "장착한 스킬 {skills} · 서버 {mcp}",
       legacyHint: "Claude Code는 레거시 엔진이라 이 빌드에서는 장착할 수 없습니다.",
       engineFixed: "이 빌드는 Codex 엔진을 고정으로 사용합니다.",
       alreadyEquipped: "이미 장착되어 있습니다.",
@@ -759,8 +750,6 @@
       saveFailed: "장비를 저장하지 못했습니다.",
       noModels: "사용 가능한 모델이 없습니다.",
       noSkills: "아직 설치된 스킬이 없습니다.",
-      noWorkflows: "아직 워크플로가 없습니다.",
-      noExperts: "아직 전문가가 없습니다.",
       noMatches: "일치하는 카드가 없습니다.",
       workflowSteps: "단계",
       expertPrompt: "프롬프트",
@@ -2846,24 +2835,39 @@
       return el;
     }
 
-    // The backpack's seven lanes, in the order the tabs show them.
-    var INVENTORY_TABS = ["engine", "model", "skill", "workflow", "expert", "key", "mcp"];
+    // The backpack's five lanes, in the order the tabs show them. Workflows
+    // and experts have no lane of their own: they are equipped skills now, so
+    // they share the Skill lane and keep only their card badge and row badge.
+    var INVENTORY_TABS = ["engine", "model", "skill", "key", "mcp"];
+    // Kinds that live in the merged Skill lane. A card of any of these kinds is
+    // reached through the one Skill tab.
+    var SKILL_LANE_KINDS = { skill: true, workflow: true, expert: true };
+
+    /** The inventory tab a card kind appears under, or null if unknown. */
+    function inventoryTabOf(kind) {
+      if (INVENTORY_TABS.indexOf(kind) !== -1) return kind;
+      return SKILL_LANE_KINDS[kind] ? "skill" : null;
+    }
+
+    /** The Skill lane: skills, then workflows, then experts. */
+    function skillLaneCards() {
+      return matchedSkills().concat(matchedWorkflows(), matchedExperts());
+    }
 
     function tabCards(kind) {
       if (kind === "engine") return matchedEngines();
       if (kind === "model") return matchedModels();
-      if (kind === "skill") return matchedSkills();
-      if (kind === "workflow") return matchedWorkflows();
-      if (kind === "expert") return matchedExperts();
+      if (kind === "skill") return skillLaneCards();
       if (kind === "key") return matchedKeys();
       return matchedMcp();
     }
 
     function tabEmptyText(kind) {
       if (kind === "model") return state.models.length ? t().noMatches : t().noModels;
-      if (kind === "skill") return state.rows.length ? t().noMatches : t().noSkills;
-      if (kind === "workflow") return state.workflows.length ? t().noMatches : t().noWorkflows;
-      if (kind === "expert") return state.experts.length ? t().noMatches : t().noExperts;
+      if (kind === "skill") {
+        var any = state.rows.length || state.workflows.length || state.experts.length;
+        return any ? t().noMatches : t().noSkills;
+      }
       if (kind === "key") return state.keys.length ? t().noMatches : t().noKeys;
       if (kind === "mcp") return state.mcpServers.length ? t().noMatches : t().noMcp;
       return t().noMatches;
@@ -2932,12 +2936,12 @@
       }
       paintInvTabs(counts);
       // Capacity is a layout fact, not a decoration: the lists have no fixed
-      // slots now, so the line says how many of each kind are equipped and the
-      // rest stay in the backpack.
+      // slots now, so the line says how many skills (all three kinds share the
+      // list) and servers are equipped; the rest stay in the backpack.
       invCapacityEl.textContent = fmt(t().capacity, {
-        skills: state.loadout.equippedSkills.length,
-        workflows: state.loadout.equippedWorkflows.length,
-        experts: state.loadout.equippedExperts.length,
+        skills: state.loadout.equippedSkills.length +
+          state.loadout.equippedWorkflows.length +
+          state.loadout.equippedExperts.length,
         mcp: state.loadout.mcpServerIds.length,
       });
       // A filtered tab can be empty while another tab holds the matches. Keep
@@ -3867,10 +3871,12 @@
       if (!key) return;
       state.pendingFocus = "";
       // A pending card may live in another backpack tab (an install can finish
-      // while the user browses elsewhere). Open that tab before focusing.
+      // while the user browses elsewhere). Open that tab before focusing. A
+      // workflow or expert card lives in the merged Skill lane.
       var match = /^card:([^:]+):/.exec(key);
-      if (match && INVENTORY_TABS.indexOf(match[1]) !== -1 && state.invTab !== match[1]) {
-        state.invTab = match[1];
+      var tab = match ? inventoryTabOf(match[1]) : null;
+      if (tab && state.invTab !== tab) {
+        state.invTab = tab;
         paintInventory();
         reportHeight();
       }
@@ -4083,8 +4089,9 @@
 
     // ── Backpack tabs ──────────────────────────────────────────────────────
     function selectInvTab(kind) {
-      if (INVENTORY_TABS.indexOf(kind) === -1 || state.invTab === kind) return;
-      state.invTab = kind;
+      var tab = inventoryTabOf(kind);
+      if (!tab || state.invTab === tab) return;
+      state.invTab = tab;
       // The open tooltip points at a card that is about to leave the DOM.
       hideTooltip();
       paintInventory();

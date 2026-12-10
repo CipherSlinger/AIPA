@@ -3803,7 +3803,7 @@
       ["pool-", "general"],
       ["key-", "general"],
       ["fontSize-", "general"],
-      ["permission-", "general"],
+      ["permission-", "permissions"],
       ["cliMode-", "permissions"],
       ["rule-", "permissions"],
       ["dir-remove-", "permissions"],
@@ -3882,7 +3882,6 @@
           {
             key: "behavior", title: copy.behavior, rows: [
               textSizeRow(),
-              permissionRow(),
               boolSwitchRow(copy.completionSound, "notifySound", state.summary.notifySound,
                 writeAppBool("notifySound", "notifySound", "notifySound"), canPrefWrite()),
               boolSwitchRow(copy.desktopNotifications, "desktopNotifications",
@@ -3897,6 +3896,10 @@
         return [
           {
             key: "permissions", title: copy.permissionsFolders, rows: [
+              // The permission mode sits with the rules it selects: choosing
+              // "plan" or "auto review" is a permission decision, and the
+              // allow/deny lists below are the same subject.
+              permissionRow(),
               cliModeRow(),
               ruleListRow(copy.allowRules, "allow", copy.addRule),
               ruleListRow(copy.denyRules, "deny", copy.addRule),
