@@ -19,9 +19,15 @@ const { applyStationaryCollectionBehavior } = require("./mac-window");
 const hitGeometry = require("./hit-geometry");
 const animationCycle = require("./animation-cycle");
 const { findNearestWorkArea, computeLooseClamp, SYNTHETIC_WORK_AREA } = require("./work-area");
-const { getLaunchSizingWorkArea, getProportionalPixelSize } = require("./size-utils");
+const { getLaunchSizingWorkArea, getLaunchPixelSize, getProportionalPixelSize } = require("./size-utils");
 const { createRendererConfigChannel } = require("./renderer-config-channel");
 const { PANELS_IN_MENU } = require("./panels-in-menu");
+// Movement/decoration engines shared with the standalone pet's main.js. They
+// are context-driven and carry no Electron state of their own.
+const initRoam = require("./roam");
+const initGravity = require("./gravity");
+const { createIdleActivityController } = require("./idle-activity");
+const { createTestReactionHandler } = require("./test-reaction");
 
 // Upstream 1.7 delivers the theme config to the sandboxed preloads over
 // synchronous IPC (`renderer-config:get-pet` / `renderer-config:get-hit`)
@@ -36,6 +42,10 @@ const isMac = process.platform === "darwin";
 const isLinux = process.platform === "linux";
 const isWin = process.platform === "win32";
 const LINUX_WINDOW_TYPE = "toolbar";
+// A reduced tick owned by this file (cursor polling / eye tracking / idle
+// sleeper). It is the same module the standalone pet uses but does not drive
+// roam or idle activities; see `tickMovement` below.
+const initTick = require("./tick");
 
 
 // ── Windows: FFI for taskbar hiding ──
@@ -203,6 +213,26 @@ const _settingsController = createSettingsController({
 });
 
 let lang = _settingsController.get("lang");
+
+// ── Behaviour preferences (the old Pet tab) ──
+// The settings controller is the single writer; these mirrors follow its
+// broadcasts so a switch written from AIPA's Settings panel (or the pet's own
+// window) reaches the live pet. Updated in wireSettingsSubscribers below.
+let allowEdgePinningCached = _settingsController.get("allowEdgePinning") === true;
+let disableMiniModeCached = _settingsController.get("disableMiniMode") === true;
+let keepSizeAcrossDisplaysCached = _settingsController.get("keepSizeAcrossDisplays") === true;
+let gravityEnabledCached = _settingsController.get("gravity") === true;
+let freeRoamEnabledCached = _settingsController.get("freeRoam") === true;
+let idleActivitiesEnabledCached = _settingsController.get("idleActivities") === true;
+let idleActivityFrequencyCached = _settingsController.get("idleActivityFrequency") || "medium";
+let eyeTrackingEnabledCached = _settingsController.get("eyeTrackingEnabled") !== false;
+let fullscreenAutoHideCached = _settingsController.get("fullscreenAutoHide") === true;
+let testReactionsEnabledCached = _settingsController.get("testReactionsEnabled") === true;
+// macOS cannot leave the private Space once delegated into it, so there the
+// stored launch value stays the applied one; everywhere else this follows the
+// switch live (and the topmost watchdog reads it).
+let petAlwaysOnTopCached = !isMac && _settingsController.get("petAlwaysOnTop") !== false;
+
 // AIPA's theme id ("light" | "vscode" | "system"), pushed from the app. The
 // pet never had a theme of its own; the ring resolves this per open so a
 // switch while the menu is closed is picked up by the next right-click.
@@ -241,6 +271,20 @@ function hydrateSystemBackedSettings() {
 function flushRuntimeStateToPrefs() {
   if (!win || win.isDestroyed()) return;
   const bounds = win.getBounds();
+  // "Keep size across displays" (size-utils.js) freezes the pet at the pixel
+  // size it was picked at and remembers the display it was realized on. This
+  // flush is the only writer of those fields in this factory, so they ride
+  // along whenever the toggle is on.
+  const keepSnapshot = keepSizeAcrossDisplaysCached && isProportionalMode()
+    ? {
+        savedPixelWidth: bounds.width,
+        savedPixelHeight: bounds.height,
+        savedPixelWorkArea: (() => {
+          const wa = getNearestWorkArea(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+          return wa ? { width: wa.width, height: wa.height } : null;
+        })(),
+      }
+    : {};
   _settingsController.applyBulk({
     x: bounds.x,
     y: bounds.y,
@@ -250,6 +294,7 @@ function flushRuntimeStateToPrefs() {
     miniEdge: _mini.getMiniEdge(),
     preMiniX: _mini.getPreMiniX(),
     preMiniY: _mini.getPreMiniY(),
+    ...keepSnapshot,
   });
 }
 
@@ -374,6 +419,33 @@ function isProportionalMode(size) {
 
 function getProportionalRatio(size) {
   return parseFloat((size || currentSize).slice(2)) || 10;
+}
+
+// Keep-size remembers the realized pixel size. These two helpers are the
+// factory's single source for "how big is the pet right now, on this display".
+let keepSizeFrozen = null;
+
+function getEffectiveCurrentPixelSize(overrideWa) {
+  if (keepSizeAcrossDisplaysCached && isProportionalMode() && keepSizeFrozen) {
+    return keepSizeFrozen;
+  }
+  return getCurrentPixelSize(overrideWa);
+}
+
+function resetKeepSizeFrozen() {
+  keepSizeFrozen = null;
+}
+
+// Re-seed the frozen size after the toggle or the size key changed. Called
+// only from the settings subscriber, so the window is normally up.
+function seedKeepSizeFrozen() {
+  if (!keepSizeAcrossDisplaysCached || !isProportionalMode()) {
+    resetKeepSizeFrozen();
+    return;
+  }
+  if (!win || win.isDestroyed()) return;
+  const bounds = win.getBounds();
+  keepSizeFrozen = { width: bounds.width, height: bounds.height };
 }
 
 function getCurrentPixelSize(overrideWa) {
@@ -1064,6 +1136,10 @@ const _stateCtx = {
   set idlePaused(v) { idlePaused = v; },
   get forceEyeResend() { return forceEyeResend; },
   set forceEyeResend(v) { forceEyeResend = v; },
+  // A decorative idle beat keeps the logical state at "idle"; the walk visual
+  // must not overwrite it (state.js checks this before applying "roam").
+  isIdleActivityPlaying: () => !!(_moveRuntime.idleActivity
+    && _moveRuntime.idleActivity.isAnimating()),
   get mouseStillSince() { return _tick ? _tick._mouseStillSince : Date.now(); },
   get pendingPermissions() { return pendingPermissions; },
   get showSessionId() { return showSessionId; },
@@ -1147,7 +1223,14 @@ const _tickCtx = {
   set mouseOverPet(v) { mouseOverPet = v; },
   get forceEyeResend() { return forceEyeResend; },
   set forceEyeResend(v) { forceEyeResend = v; },
+  get eyeTrackingEnabled() { return eyeTrackingEnabledCached; },
   get startupRecoveryActive() { return _state.getStartupRecoveryActive(); },
+  // Free roam and idle activities schedule themselves off this loop. The
+  // engines are constructed after `_mini`, so the hook reads them lazily.
+  onTick: () => {
+    if (_moveRuntime.roam) _moveRuntime.roam.tick();
+    if (_moveRuntime.idleActivity) _moveRuntime.idleActivity.tick();
+  },
   sendToRenderer,
   sendToHitWin,
   setState,
@@ -1157,8 +1240,11 @@ const _tickCtx = {
   getObjRect,
   getHitRectScreen,
 };
-const _tick = require("./tick")(_tickCtx);
+const _tick = initTick(_tickCtx);
 const { startMainTick, resetIdleTimer } = _tick;
+
+// Filled by `wireMovementRuntimes()` once `_mini` and the theme are ready.
+const _moveRuntime = { roam: null, gravity: null, idleActivity: null };
 
 // ── Terminal focus ──
 const _allowSetForeground = _win32ffi ? _win32ffi.AllowSetForegroundWindow : null;
@@ -1186,6 +1272,9 @@ const _serverCtx = {
   showPermissionBubble: (...args) => { closePetMenu(); return showPermissionBubble(...args); },
   replyOpencodePermission,
   permLog,
+  // Decorative test-result reactions ride the same validated state POST; the
+  // handler above owns the opt-in and visibility gate.
+  handleTestResult: (result, context) => handleTestResult(result, context),
 };
 const _server = require("./server")(_serverCtx);
 const { startHttpServer, getHookServerPort } = _server;
@@ -1202,6 +1291,7 @@ function scheduleHwndRecovery() {
   hwndRecoveryTimer = setTimeout(() => {
     hwndRecoveryTimer = null;
     if (!win || win.isDestroyed()) return;
+    if (!petAlwaysOnTopCached) return;
     win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
     if (hitWin && !hitWin.isDestroyed()) hitWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
     forceEyeResend = true;
@@ -1216,6 +1306,9 @@ function guardAlwaysOnTop(w) {
   if (!isWin) return;
   w.on("always-on-top-changed", (_, isOnTop) => {
     if (!isOnTop && w && !w.isDestroyed()) {
+      // "Keep the pet on top of other windows" off is the user asking other
+      // windows to be able to cover the pet; the guard must not fight it.
+      if (w === win && !petAlwaysOnTopCached) return;
       w.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
       if (w === win && !dragLocked && !_mini.getIsAnimating()) {
         forceEyeResend = true;
@@ -1232,11 +1325,13 @@ function guardAlwaysOnTop(w) {
 function startTopmostWatchdog() {
   if (!isWin || topmostWatchdog) return;
   topmostWatchdog = setInterval(() => {
-    if (win && !win.isDestroyed()) {
+    // The whole band follows the preference. Bubbles and the menu keep their
+    // own levels when the pet itself is allowed to sit below other windows.
+    if (win && !win.isDestroyed() && petAlwaysOnTopCached) {
       win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
-    }
-    if (hitWin && !hitWin.isDestroyed()) {
-      hitWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
+      if (hitWin && !hitWin.isDestroyed()) {
+        hitWin.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
+      }
     }
     for (const perm of pendingPermissions) {
       if (perm.bubble && !perm.bubble.isDestroyed() && perm.bubble.isVisible()) perm.bubble.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
@@ -2046,6 +2141,83 @@ function wireSettingsSubscribers() {
     if ("showSessionId" in changes) showSessionId = changes.showSessionId;
     if ("soundMuted" in changes) soundMuted = changes.soundMuted;
 
+    // ── Behaviour switches (the old Pet tab) ──
+    if ("allowEdgePinning" in changes) {
+      allowEdgePinningCached = changes.allowEdgePinning === true;
+      reclampPetAfterEdgePinningChange();
+    }
+    if ("disableMiniMode" in changes) {
+      disableMiniModeCached = changes.disableMiniMode === true;
+      rebuildAllMenus();
+      if (disableMiniModeCached && _mini && _mini.getMiniMode()) exitMiniMode();
+    }
+    if ("keepSizeAcrossDisplays" in changes) {
+      keepSizeAcrossDisplaysCached = changes.keepSizeAcrossDisplays === true;
+      if (!keepSizeAcrossDisplaysCached) {
+        resetKeepSizeFrozen();
+        // Rebase to the size this display would compute, matching the
+        // standalone pet's rebase-before-commit contract.
+        if (win && !win.isDestroyed()) {
+          const size = getCurrentPixelSize();
+          const { x, y } = win.getBounds();
+          const clamped = clampToScreen(x, y, size.width, size.height);
+          win.setBounds({ ...clamped, width: size.width, height: size.height });
+          syncHitWin();
+          flushRuntimeStateToPrefs();
+        }
+      } else {
+        seedKeepSizeFrozen();
+      }
+    }
+    if ("gravity" in changes) {
+      gravityEnabledCached = changes.gravity === true;
+      if (_moveRuntime.gravity) _moveRuntime.gravity.setEnabled(gravityEnabledCached);
+    }
+    if ("freeRoam" in changes) {
+      freeRoamEnabledCached = changes.freeRoam === true;
+      if (_moveRuntime.roam) _moveRuntime.roam.setEnabled(freeRoamEnabledCached);
+    }
+    if ("roamConstrainAxis" in changes) {
+      if (_moveRuntime.roam) _moveRuntime.roam.setConstrainAxis(changes.roamConstrainAxis === true);
+    }
+    if ("idleActivities" in changes) {
+      idleActivitiesEnabledCached = changes.idleActivities === true;
+      if (_moveRuntime.idleActivity) _moveRuntime.idleActivity.setEnabled(idleActivitiesEnabledCached);
+    }
+    if ("idleActivityFrequency" in changes) {
+      idleActivityFrequencyCached = changes.idleActivityFrequency || "medium";
+      if (_moveRuntime.idleActivity) _moveRuntime.idleActivity.setFrequency(idleActivityFrequencyCached);
+    }
+    if ("eyeTrackingEnabled" in changes) {
+      eyeTrackingEnabledCached = changes.eyeTrackingEnabled !== false;
+      // Apply without waiting for the next cursor move: a re-enable forces a
+      // resend; a disable parks the gaze. The tick owns the actual gate.
+      forceEyeResend = true;
+      if (!eyeTrackingEnabledCached) {
+        sendToRenderer("eye-move", 0, 0);
+      }
+    }
+    if ("testReactionsEnabled" in changes) {
+      testReactionsEnabledCached = changes.testReactionsEnabled === true;
+    }
+    if ("fullscreenAutoHide" in changes) {
+      fullscreenAutoHideCached = changes.fullscreenAutoHide === true;
+      if (fullscreenAutoHideCached) startFullscreenAutoHidePolling();
+      else stopFullscreenAutoHidePolling();
+    }
+    // The always-on-top preference is cross-platform here (the pet body's
+    // topmost band is maintained on every OS). macOS cannot leave the private
+    // Space it delegated into, so there it applies on the next launch.
+    if ("petAlwaysOnTop" in changes && !isMac) {
+      petAlwaysOnTopCached = changes.petAlwaysOnTop !== false;
+      if (win && !win.isDestroyed()) {
+        win.setAlwaysOnTop(petAlwaysOnTopCached, WIN_TOPMOST_LEVEL);
+        if (hitWin && !hitWin.isDestroyed()) {
+          hitWin.setAlwaysOnTop(petAlwaysOnTopCached, WIN_TOPMOST_LEVEL);
+        }
+      }
+    }
+
     if ("hideBubbles" in changes) {
       try { syncPermissionShortcuts(); } catch (err) {
         console.warn("Clawd: syncPermissionShortcuts failed:", err && err.message);
@@ -2502,7 +2674,16 @@ function createWindow() {
   const launchSizingWorkArea = getLaunchSizingWorkArea(
     prefs, getPrimaryWorkAreaSafe() || SYNTHETIC_WORK_AREA, getNearestWorkArea,
   );
-  const size = getCurrentPixelSize(launchSizingWorkArea);
+  // Keep-size across displays: honor the frozen pixel size saved by the last
+  // flush instead of recomputing it from this launch display.
+  const launchSize = getLaunchPixelSize(
+    prefs,
+    getCurrentPixelSize(launchSizingWorkArea),
+  );
+  keepSizeFrozen = keepSizeAcrossDisplaysCached && isProportionalMode() && launchSize
+    ? { width: launchSize.width, height: launchSize.height }
+    : null;
+  const size = keepSizeFrozen || launchSize;
 
   let startX, startY;
   if (prefs.miniMode) {
@@ -2549,7 +2730,9 @@ function createWindow() {
   }
 
   if (isWin) {
-    win.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
+    // The stored preference decides the first launch band too; off lets
+    // ordinary windows cover the pet, which is the whole point of the switch.
+    win.setAlwaysOnTop(petAlwaysOnTopCached, WIN_TOPMOST_LEVEL);
   }
 
   // On Linux, setSkipTaskbar must be called BEFORE showInactive().
@@ -2653,7 +2836,7 @@ function createWindow() {
   ipcMain.on("move-window-by", (event, dx, dy) => {
     if (_mini.getMiniMode() || _mini.getMiniTransitioning()) return;
     const { x, y } = win.getBounds();
-    const size = getCurrentPixelSize();
+    const size = getEffectiveCurrentPixelSize();
     const newX = x + dx, newY = y + dy;
     const looseClamped = looseClampToDisplays(newX, newY, size.width, size.height);
     win.setBounds({ ...looseClamped, width: size.width, height: size.height });
@@ -2680,8 +2863,11 @@ function createWindow() {
       if (win && !win.isDestroyed()) {
         dragAnchor = { cursor: screen.getCursorScreenPoint(), bounds: win.getBounds() };
       }
+      if (_moveRuntime.gravity) _moveRuntime.gravity.beginDrag();
     } else {
       dragAnchor = null;
+      // A click on a falling pet sends no drag-end: let it fall again.
+      if (_moveRuntime.gravity) _moveRuntime.gravity.endPress();
     }
   });
 
@@ -2691,7 +2877,7 @@ function createWindow() {
     if (!dragAnchor || !win || win.isDestroyed()) return;
     if (_mini.getMiniMode() || _mini.getMiniTransitioning()) return;
     if (typeof cursorX !== "number" || typeof cursorY !== "number") return;
-    const size = Math.round(getCurrentPixelSize().width);
+    const size = Math.round(getEffectiveCurrentPixelSize().width);
     const newX = Math.round(dragAnchor.bounds.x + (cursorX - dragAnchor.cursor.x));
     const newY = Math.round(dragAnchor.bounds.y + (cursorY - dragAnchor.cursor.y));
     const looseClamped = looseClampToDisplays(newX, newY, size, size);
@@ -2709,14 +2895,27 @@ function createWindow() {
 
   ipcMain.on("drag-end", () => {
     if (!_mini.getMiniMode() && !_mini.getMiniTransitioning()) {
-      checkMiniModeSnap();
+      // The "disable mini mode" switch is the user saying "never collapse on
+      // an edge snap", so the snap is skipped entirely while it is on.
+      if (!disableMiniModeCached) checkMiniModeSnap();
+      if (_mini.getMiniMode() || _mini.getMiniTransitioning()) return;
       if (win && !win.isDestroyed()) {
-        const size = getCurrentPixelSize();
+        const size = getEffectiveCurrentPixelSize();
         const { x, y } = win.getBounds();
         const clamped = clampToScreen(x, y, size.width, size.height);
         win.setBounds({ ...clamped, width: size.width, height: size.height });
         syncHitWin();
         repositionUpdateBubble();
+        flushRuntimeStateToPrefs();
+        // Gravity on: a pet released in mid-air falls to the floor.
+        if (_moveRuntime.gravity) {
+          _moveRuntime.gravity.startFall((landed, landing) => {
+            if (landed && landing && landing.intensity > 0) {
+              sendToRenderer("gravity-landed", landing.intensity);
+            }
+            if (landed) flushRuntimeStateToPrefs();
+          });
+        }
       }
     }
   });
@@ -2825,10 +3024,12 @@ function createWindow() {
     reapplyMacVisibility();
     if (!win || win.isDestroyed()) return;
     if (_mini.getMiniMode()) { _mini.handleDisplayChange(); return; }
-    const size = getCurrentPixelSize();
+    // Keep-size freezes the pixel size, so a display metric change must not
+    // recompute it; only the position is re-clamped.
+    const size = getEffectiveCurrentPixelSize();
     const { x, y } = win.getBounds();
     const clamped = clampToScreen(x, y, size.width, size.height);
-    if (isProportionalMode() || clamped.x !== x || clamped.y !== y) {
+    if ((isProportionalMode() && !keepSizeFrozen) || clamped.x !== x || clamped.y !== y) {
       win.setBounds({ ...clamped, width: size.width, height: size.height });
       syncHitWin();
       repositionUpdateBubble();
@@ -2838,7 +3039,7 @@ function createWindow() {
     reapplyMacVisibility();
     if (!win || win.isDestroyed()) return;
     if (_mini.getMiniMode()) { exitMiniMode(); return; }
-    const size = getCurrentPixelSize();
+    const size = getEffectiveCurrentPixelSize();
     const { x, y } = win.getBounds();
     const clamped = clampToScreen(x, y, size.width, size.height);
     win.setBounds({ ...clamped, width: size.width, height: size.height });
@@ -2867,8 +3068,11 @@ function clampToScreen(x, y, w, h) {
   const nearest = getNearestWorkArea(x + w / 2, y + h / 2);
   const mLeft  = Math.round(w * 0.25);
   const mRight = Math.round(w * 0.25);
-  const mTop   = Math.round(h * 0.6);
-  const mBot   = Math.round(h * 0.04);
+  // Edge pinning lets the pet's body hang off the screen edge, so its top and
+  // bottom decorations can reach beyond the work area. Off, the usual narrow
+  // margins keep the whole sprite on screen.
+  const mTop   = allowEdgePinningCached ? Math.round(h * 0.6) : Math.round(h * 0.25);
+  const mBot   = allowEdgePinningCached ? Math.round(h * 0.25) : Math.round(h * 0.04);
   return {
     x: Math.max(nearest.x - mLeft, Math.min(x, nearest.x + nearest.width - w + mRight)),
     y: Math.max(nearest.y - mTop,  Math.min(y, nearest.y + nearest.height - h + mBot)),
@@ -2899,7 +3103,171 @@ const _miniCtx = {
 };
 const _mini = require("./mini")(_miniCtx);
 const { enterMiniMode, exitMiniMode, enterMiniViaMenu, miniPeekIn, miniPeekOut,
-        checkMiniModeSnap, cancelMiniTransition, animateWindowX, animateWindowParabola } = _mini;
+        checkMiniModeSnap, cancelMiniTransition, animateWindowX, animateWindowParabola,
+        setFullscreenAutoHidden } = _mini;
+
+// ── Movement & decoration engines ──
+// Free roam, gravity, idle activities and test-result reactions are the same
+// modules the standalone pet runs; they need the pet window, the mini state
+// and the renderer bridge, so they are built once `_mini` exists.
+
+// Turning edge pinning on or off changes where the pet may rest; re-apply the
+// clamp now so the change shows without waiting for the next drag.
+function reclampPetAfterEdgePinningChange() {
+  if (!win || win.isDestroyed()) return;
+  if (dragLocked || _mini.getMiniMode() || _mini.getMiniTransitioning()) return;
+  const size = getEffectiveCurrentPixelSize();
+  const { x, y } = win.getBounds();
+  const clamped = clampToScreen(x, y, size.width, size.height);
+  if (clamped.x !== x || clamped.y !== y) {
+    win.setBounds({ ...clamped, width: size.width, height: size.height });
+    syncHitWin();
+  }
+}
+
+// The fullscreen auto-hide probe is only constructed while the switch is on:
+// polling user32/SkyLight for a feature that is off is waste.
+let _fullscreenProbe = null;
+let _fullscreenAutoHideTimer = null;
+function clearFullscreenAutoHideOverride() {
+  setFullscreenAutoHidden(false);
+}
+function stopFullscreenAutoHidePolling() {
+  if (_fullscreenAutoHideTimer) {
+    clearInterval(_fullscreenAutoHideTimer);
+    _fullscreenAutoHideTimer = null;
+  }
+  _fullscreenProbe = null;
+  clearFullscreenAutoHideOverride();
+}
+function startFullscreenAutoHidePolling() {
+  if (!isWin && !isMac) return;
+  if (_fullscreenAutoHideTimer) return;
+  try {
+    _fullscreenProbe = isMac
+      ? require("./mac-fullscreen-detect").createMacFullscreenProbe({ isMac })
+      : require("./win-fullscreen-detect").createForegroundFullscreenProbe({ isWin });
+  } catch (err) {
+    console.warn("Clawd: fullscreen probe unavailable:", err && err.message);
+    _fullscreenProbe = null;
+    return;
+  }
+  const poll = () => {
+    if (!_fullscreenProbe || !fullscreenAutoHideCached) return;
+    let fullscreen = false;
+    try { fullscreen = _fullscreenProbe() === true; } catch { fullscreen = false; }
+    setFullscreenAutoHidden(fullscreen);
+  };
+  _fullscreenAutoHideTimer = setInterval(poll, 1500);
+  _fullscreenAutoHideTimer.unref?.();
+  poll();
+}
+if (fullscreenAutoHideCached) startFullscreenAutoHidePolling();
+
+function applyPetWindowBounds(bounds) {
+  if (!win || win.isDestroyed() || !bounds) return;
+  win.setBounds({
+    x: Math.round(bounds.x),
+    y: Math.round(bounds.y),
+    width: Math.round(bounds.width),
+    height: Math.round(bounds.height),
+  });
+}
+
+function getPetWindowBounds() {
+  return win && !win.isDestroyed() ? win.getBounds() : null;
+}
+
+// Movement modules clamp against the edge-pinning-aware margins and the
+// keep-size frozen size, which is why they do not use `clampToScreen` alone.
+function clampToScreenVisual(x, y, w, h) {
+  return clampToScreen(x, y, w, h);
+}
+
+const _moveCtx = {
+  get win() { return win; },
+  get dragLocked() { return dragLocked; },
+  get bubbleFollowPet() { return bubbleFollowPet; },
+  get pendingPermissions() { return pendingPermissions; },
+  get miniTransitioning() { return _mini.getMiniTransitioning(); },
+  getPetWindowBounds,
+  applyPetWindowBounds,
+  getEffectiveCurrentPixelSize,
+  syncHitWin,
+  clampToScreenVisual,
+  getNearestWorkArea,
+  getMiniMode: () => _mini.getMiniMode(),
+  getCurrentState: () => _state.getCurrentState(),
+  resolveDisplayState,
+  setState,
+  applyState,
+  getUnattendedMs: () => {
+    const since = _tick ? _tick._mouseStillSince : Date.now();
+    return Date.now() - since;
+  },
+  getSleepTimeoutMs: () => activeTheme.timings.mouseSleepTimeout,
+  isPetHidden: () => petHidden,
+  isSizePreviewActive: () => false,
+  isImeEditingActive: () => pendingPermissions.some(p => p && p.bubble && p.bubble.__clawdMacImeEditing),
+  hasVisiblePermissionBubbles: () => pendingPermissions.some(p => p && p.bubble
+    && !p.bubble.isDestroyed() && p.bubble.isVisible()),
+  hasActiveSessions: () => {
+    for (const [, s] of sessions) {
+      if (s && (s.activity === "working" || s.activity === "thinking" || s.activity === "awaiting")) return true;
+    }
+    return false;
+  },
+  isGravityFalling: () => _moveRuntime.gravity ? _moveRuntime.gravity.isFalling() : false,
+  isGravityEnabled: () => _moveRuntime.gravity ? _moveRuntime.gravity.isEnabled() : false,
+  isIdleActivityPlaying: () => _moveRuntime.idleActivity ? _moveRuntime.idleActivity.isAnimating() : false,
+  setRoamHeading: (headingLeft) => sendToRenderer("roam-heading", !!headingLeft),
+  repositionAnchoredSurfaces: () => repositionFloatingBubbles(),
+  repositionBubbles: () => repositionFloatingBubbles(),
+  // There is no fence in this factory: roam stays inside the clamp region.
+  roamFence: null,
+};
+
+function wireMovementRuntimes() {
+  _moveRuntime.roam = initRoam(_moveCtx);
+  _moveRuntime.gravity = initGravity(_moveCtx, { enabled: gravityEnabledCached });
+  _moveRuntime.roam.setEnabled(freeRoamEnabledCached);
+  _moveRuntime.roam.setConstrainAxis(_settingsController.get("roamConstrainAxis") === true);
+  _moveRuntime.idleActivity = createIdleActivityController({
+    getTheme: () => activeTheme,
+    getCurrentState: () => _state.getCurrentState(),
+    canPlay: () => {
+      if (!win || win.isDestroyed()) return false;
+      if (doNotDisturb || idlePaused || menuOpen) return false;
+      if (dragLocked) return false;
+      if (_mini.getMiniMode() || _mini.getMiniTransitioning()) return false;
+      if (petHidden) return false;
+      return true;
+    },
+    restoreIdleVisual: () => {
+      if (_state.getCurrentState() !== "idle") return;
+      _state.applyState("idle", _state.getSvgOverride("idle"));
+    },
+    // This renderer does not settle visual generations, so every beat commits
+    // on send; the controller has a timeout fallback of its own.
+    isVisualGenerationCurrent: () => true,
+    sendToRenderer,
+  });
+  _moveRuntime.idleActivity.setEnabled(idleActivitiesEnabledCached);
+  _moveRuntime.idleActivity.setFrequency(idleActivityFrequencyCached);
+}
+wireMovementRuntimes();
+
+// Test-result reactions (decorative; the gate owns the opt-in and visibility).
+const handleTestResult = createTestReactionHandler({
+  getEnabled: () => testReactionsEnabledCached === true,
+  getDoNotDisturb: () => doNotDisturb,
+  isPetHidden: () => petHidden,
+  getMiniMode: () => _mini.getMiniMode(),
+  getMiniTransitioning: () => _mini.getMiniTransitioning(),
+  isDragging: () => dragLocked,
+  hasPetWindow: () => !!(win && !win.isDestroyed()),
+  sendToRenderer,
+});
 
 Object.defineProperties(this || {}, {});
 

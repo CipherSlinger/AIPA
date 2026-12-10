@@ -145,8 +145,40 @@
       shortcuts: "Shortcuts",
       briefShortcut: "Brief shortcut",
       petSettings: "Pet settings",
-      petSettingsHint: "Opens the pet's full settings window.",
+      petSettingsHint: "Agents, notifications, sessions, shortcuts, themes, recap and about still live in the pet's own settings window.",
       open: "Open",
+      sectionPetWindow: "Pet window",
+      rowPetKeepSize: "Keep size across displays",
+      rowPetKeepSizeHint: "Don't auto-resize when the pet moves to another monitor. Size still follows the control above on the display it is on.",
+      rowPetGravity: "Gravity",
+      rowPetGravityHint: "A pet released in mid-air falls to the floor of its display. While on, Free roam only moves sideways.",
+      rowPetEdgePinning: "Allow pinning to screen edges",
+      rowPetEdgePinningHint: "Top and bottom decorations (sparkles, buildings, bubbles…) may be clipped by the screen edge.",
+      rowPetMiniMode: "Mini mode at screen edges",
+      rowPetMiniModeHint: "Dragging the pet to a left or right edge collapses it to the side. Turning this off exits mini mode right away and disables that menu item.",
+      rowPetFullscreenAutoHide: "Auto-hide in fullscreen",
+      rowPetFullscreenAutoHideHint: "Hide the pet while a fullscreen app (a game, a video) is in the foreground, and bring it back when fullscreen ends. Windows and macOS.",
+      rowPetAlwaysOnTop: "Keep the pet on top of other windows",
+      rowPetAlwaysOnTopHint: "The pet floats above normal windows. Turn off to let other windows cover it. Permission bubbles are not affected.",
+      rowPetAlwaysOnTopMacNote: "Takes effect after the pet restarts.",
+      rowPetEyeTracking: "Eyes follow the cursor",
+      rowPetEyeTrackingHint: "While idle, the pet's eyes follow your cursor. Turn off to keep them looking forward.",
+      rowPetTestReactions: "Test result reactions",
+      rowPetTestReactionsHint: "Celebrate a recognized passing test with confetti; shake the pet on a failure.",
+      rowPetIdleBehavior: "When idle",
+      rowPetIdleBehaviorHint: "What the pet does when no agent is active.",
+      idleBehaviorNone: "Stay put",
+      idleBehaviorRoam: "Free roam",
+      idleBehaviorActivities: "Idle activities",
+      rowRoamStyle: "Movement style",
+      rowRoamStyleHint: "How Free roam plots each walk.",
+      roamNatural: "Natural",
+      roamAxis: "Horizontal / vertical",
+      rowIdleFrequency: "How often",
+      rowIdleFrequencyHint: "How often an idle animation may play.",
+      idleFreqLow: "Rarely",
+      idleFreqMedium: "Sometimes",
+      idleFreqHigh: "Often",
       modeDefault: "Default",
       modeAcceptEdits: "Accept Edits",
       modeAutoReview: "Auto Review",
@@ -356,8 +388,40 @@
       shortcuts: "快捷键",
       briefShortcut: "简报快捷键",
       petSettings: "桌宠设置",
-      petSettingsHint: "打开桌宠的完整设置窗口。",
+      petSettingsHint: "代理、通知、会话、快捷键、主题、回顾和关于仍在桌宠自带的设置窗口中。",
       open: "打开",
+      sectionPetWindow: "桌宠窗口",
+      rowPetKeepSize: "跨显示器保持大小",
+      rowPetKeepSizeHint: "桌宠移动到另一台显示器时不自动重新缩放。尺寸仍按上方控件在当前显示器上调整。",
+      rowPetGravity: "重力",
+      rowPetGravityHint: "在半空中松手时，桌宠会落到所在显示器的地面。开启后自由漫步只会横向移动。",
+      rowPetEdgePinning: "允许贴靠屏幕边缘",
+      rowPetEdgePinningHint: "贴边时，顶部和底部的装饰（花花、建筑、气泡等）可能被屏幕边缘裁掉。",
+      rowPetMiniMode: "侧边自动迷你模式",
+      rowPetMiniModeHint: "把桌宠拖到左右边缘松手会收起。关闭后立即退出迷你模式，并禁用菜单里的这一项。",
+      rowPetFullscreenAutoHide: "全屏时自动隐藏",
+      rowPetFullscreenAutoHideHint: "全屏应用（游戏、视频）在前台时隐藏桌宠，退出全屏后恢复。仅 Windows 与 macOS。",
+      rowPetAlwaysOnTop: "桌宠保持在最前",
+      rowPetAlwaysOnTopHint: "桌宠浮动在普通窗口之上。关闭后可被其他窗口遮挡。权限气泡不受影响。",
+      rowPetAlwaysOnTopMacNote: "重启桌宠后生效。",
+      rowPetEyeTracking: "眼睛跟随光标",
+      rowPetEyeTrackingHint: "待机时桌宠的眼睛会跟着鼠标准转。关闭后保持正视前方。",
+      rowPetTestReactions: "测试结果动画",
+      rowPetTestReactionsHint: "识别到测试通过时撒花，失败时让桌宠抖一抖。",
+      rowPetIdleBehavior: "空闲时",
+      rowPetIdleBehaviorHint: "没有 Agent 运行时桌宠做什么。",
+      idleBehaviorNone: "原地待机",
+      idleBehaviorRoam: "自由漫步",
+      idleBehaviorActivities: "小动作",
+      rowRoamStyle: "移动方式",
+      rowRoamStyleHint: "自由漫步每段路线的移动方向。",
+      roamNatural: "自然",
+      roamAxis: "横向 / 纵向",
+      rowIdleFrequency: "出现频率",
+      rowIdleFrequencyHint: "空闲小动作出现的频率。",
+      idleFreqLow: "很少",
+      idleFreqMedium: "偶尔",
+      idleFreqHigh: "经常",
       modeDefault: "默认",
       modeAcceptEdits: "接受编辑",
       modeAutoReview: "自动复核",
@@ -567,8 +631,40 @@
       shortcuts: "단축키",
       briefShortcut: "브리핑 단축키",
       petSettings: "펫 설정",
-      petSettingsHint: "펫의 전체 설정 창을 엽니다.",
+      petSettingsHint: "에이전트, 알림, 세션, 단축키, 테마, 리뷰, 정보는 펫 자체 설정 창에 있습니다.",
       open: "열기",
+      sectionPetWindow: "펫 창",
+      rowPetKeepSize: "디스플레이 간 크기 유지",
+      rowPetKeepSizeHint: "펫이 다른 모니터로 이동해도 자동으로 크기를 바꾸지 않습니다. 크기는 현재 디스플레이에서 위 컨트롤을 따릅니다.",
+      rowPetGravity: "중력",
+      rowPetGravityHint: "공중에서 놓으면 펫이 디스플레이 바닥으로 떨어집니다. 켜져 있는 동안 자유 이동은 좌우로만 움직입니다.",
+      rowPetEdgePinning: "화면 가장자리 고정 허용",
+      rowPetEdgePinningHint: "가장자리에 붙을 때 위/아래 장식(반짝이, 건물, 말풍선 등)이 잘릴 수 있습니다.",
+      rowPetMiniMode: "가장자리에서 미니 모드",
+      rowPetMiniModeHint: "펫을 좌우 가장자리로 끌면 옆으로 접힙니다. 끄면 즉시 미니 모드가 해제되고 메뉴 항목도 꺼집니다.",
+      rowPetFullscreenAutoHide: "전체 화면에서 자동 숨기기",
+      rowPetFullscreenAutoHideHint: "전체 화면 앱(게임, 영상)이 앞에 있을 때 펫을 숨기고 끝나면 다시 표시합니다. Windows 및 macOS.",
+      rowPetAlwaysOnTop: "펫을 다른 창 위에 유지",
+      rowPetAlwaysOnTopHint: "펫이 일반 창 위에 떠 있습니다. 끄면 다른 창이 펫을 가릴 수 있습니다. 권한 말풍선은 영향받지 않습니다.",
+      rowPetAlwaysOnTopMacNote: "펫을 다시 시작한 뒤 적용됩니다.",
+      rowPetEyeTracking: "눈이 커서를 따라감",
+      rowPetEyeTrackingHint: "대기 중 펫의 눈이 커서를 따라갑니다. 끄면 정면을 바라봅니다.",
+      rowPetTestReactions: "테스트 결과 애니메이션",
+      rowPetTestReactionsHint: "테스트 통과를 인식하면 축하하고, 실패하면 펫이 흔들립니다.",
+      rowPetIdleBehavior: "대기 중",
+      rowPetIdleBehaviorHint: "에이전트가 없을 때 펫이 하는 행동.",
+      idleBehaviorNone: "그대로 있기",
+      idleBehaviorRoam: "자유 이동",
+      idleBehaviorActivities: "대기 동작",
+      rowRoamStyle: "이동 방식",
+      rowRoamStyleHint: "자유 이동이 각 걸음을 계획하는 방식.",
+      roamNatural: "자연스럽게",
+      roamAxis: "가로 / 세로",
+      rowIdleFrequency: "빈도",
+      rowIdleFrequencyHint: "대기 동작이 나타나는 빈도.",
+      idleFreqLow: "드물게",
+      idleFreqMedium: "가끔",
+      idleFreqHigh: "자주",
       modeDefault: "기본",
       modeAcceptEdits: "편집 허용",
       modeAutoReview: "자동 검토",
@@ -749,6 +845,19 @@
   // so an invalid name never leaves the panel. The preload is the authority.
   var PANEL_MCP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
   var PANEL_MCP_TYPES = ["stdio", "http", "sse"];
+  // The pet's mutually-exclusive idle behaviour and its frequency enum. Same
+  // ids the pet's own settings tab and `setIdleBehavior` command use.
+  var IDLE_BEHAVIORS = ["none", "roam", "activities"];
+  var IDLE_FREQUENCIES = ["low", "medium", "high"];
+  // The page is a sandboxed renderer with no `process`; the platform only
+  // decides whether one hint says "Mac" and whether a Windows/macOS-only row
+  // is disabled elsewhere.
+  function isMacPlatform() {
+    return /mac/i.test((navigator && navigator.platform) || "");
+  }
+  function isWinOrMac() {
+    return isMacPlatform() || /win/i.test((navigator && navigator.platform) || "");
+  }
 
   // ── Pages ────────────────────────────────────────────────────────────────
   // The settings used to be one long scroll with a jump bar. They are five
@@ -942,11 +1051,26 @@
         petSoundMuted: null,
         petDoNotDisturb: null,
         launchAtLogin: null,
+        // The old Pet tab's switches. `null` = not reported by this build.
+        petKeepSizeAcrossDisplays: null,
+        petGravity: null,
+        petAllowEdgePinning: null,
+        petDisableMiniMode: null,
+        petFullscreenAutoHide: null,
+        petAlwaysOnTop: null,
+        petEyeTracking: null,
+        petTestReactions: null,
+        petRoamConstrainAxis: null,
+        petIdleBehavior: "",
+        petIdleActivityFrequency: "",
         orgDepartmentCount: 0,
         orgActiveDepartment: "",
       };
     }
     var ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
+    function booleanOrNull(value) {
+      return typeof value === "boolean" ? value : null;
+    }
 
     // Engine status from main is another process's data: only these fields,
     // coerced to primitives. A key has no field here to land in.
@@ -985,6 +1109,20 @@
         petDoNotDisturb: typeof source.petDoNotDisturb === "boolean"
           ? source.petDoNotDisturb : null,
         launchAtLogin: typeof source.launchAtLogin === "boolean" ? source.launchAtLogin : null,
+        petKeepSizeAcrossDisplays: booleanOrNull(source.petKeepSizeAcrossDisplays),
+        petGravity: booleanOrNull(source.petGravity),
+        petAllowEdgePinning: booleanOrNull(source.petAllowEdgePinning),
+        petDisableMiniMode: booleanOrNull(source.petDisableMiniMode),
+        petFullscreenAutoHide: booleanOrNull(source.petFullscreenAutoHide),
+        petAlwaysOnTop: booleanOrNull(source.petAlwaysOnTop),
+        petEyeTracking: booleanOrNull(source.petEyeTracking),
+        petTestReactions: booleanOrNull(source.petTestReactions),
+        petRoamConstrainAxis: booleanOrNull(source.petRoamConstrainAxis),
+        petIdleBehavior: IDLE_BEHAVIORS.indexOf(textValue(source.petIdleBehavior)) !== -1
+          ? textValue(source.petIdleBehavior) : "",
+        petIdleActivityFrequency:
+          IDLE_FREQUENCIES.indexOf(textValue(source.petIdleActivityFrequency)) !== -1
+            ? textValue(source.petIdleActivityFrequency) : "",
         orgDepartmentCount: typeof source.orgDepartmentCount === "number" &&
           isFinite(source.orgDepartmentCount) && source.orgDepartmentCount > 0
           ? Math.min(5000, Math.round(source.orgDepartmentCount)) : 0,
@@ -1491,6 +1629,37 @@
         paint: function (v) { state.summary.petSize = v; },
         focusId: function (v) { return "petSize-" + v; },
         invoke: function (v) { return call("setPetPref", ["size", v]); },
+      });
+    }
+
+    // The old Pet tab's switches. Every key is written as the switch's own
+    // state, except mini mode, whose stored flag is the inverted "disable".
+    function writePetSwitch(key, field, focusId) {
+      return function (value) {
+        writeThroughControl(focusId, value, {
+          read: function () { return state.summary[field]; },
+          paint: function (v) { state.summary[field] = v; },
+          focusId: focusId,
+          invoke: function (v) { return call("setPetPref", [key, v]); },
+        });
+      };
+    }
+
+    function writePetIdleBehavior(value) {
+      writeThroughControl("petIdleBehavior", value, {
+        read: function () { return state.summary.petIdleBehavior; },
+        paint: function (v) { state.summary.petIdleBehavior = v; },
+        focusId: function (v) { return "petIdleBehavior-" + v; },
+        invoke: function (v) { return call("setPetIdleBehavior", [v]); },
+      });
+    }
+
+    function writePetIdleFrequency(value) {
+      writeThroughControl("petIdleActivityFrequency", value, {
+        read: function () { return state.summary.petIdleActivityFrequency; },
+        paint: function (v) { state.summary.petIdleActivityFrequency = v; },
+        focusId: function (v) { return "petIdleFrequency-" + v; },
+        invoke: function (v) { return call("setPetPref", ["idleActivityFrequency", v]); },
       });
     }
 
@@ -2301,6 +2470,138 @@
         },
         canPetPrefWrite(), copy.on, copy.soundMuted);
     }
+    // ── Pet window (the old Pet tab) ────────────────────────────────────────
+    // One switch row with an optional extra hint line. All of these write
+    // through the pet's `settings:update` (see the preload), which persists
+    // the pref and runs its live effect; a build that cannot report the value
+    // paints "missing" rather than guessing.
+    function petWindowSwitchRow(label, id, value, onToggle, hint, extraHint) {
+      var made = makeRow(label);
+      if (value !== true && value !== false) {
+        made.control.appendChild(readOnlyValue(t().missing, { missing: true }));
+        return made.row;
+      }
+      made.control.appendChild(switchControl(
+        label, id, value, onToggle, !canPetPrefWrite(), t().on, t().off));
+      if (hint) made.control.appendChild(noteNode(hint, ""));
+      if (extraHint) made.control.appendChild(noteNode(extraHint, ""));
+      return made.row;
+    }
+
+    function petWindowRows() {
+      var copy = t();
+      var rows = [
+        petWindowSwitchRow(copy.rowPetKeepSize, "petKeepSizeAcrossDisplays",
+          state.summary.petKeepSizeAcrossDisplays,
+          writePetSwitch("keepSizeAcrossDisplays", "petKeepSizeAcrossDisplays", "petKeepSizeAcrossDisplays"),
+          copy.rowPetKeepSizeHint),
+        petWindowSwitchRow(copy.rowPetGravity, "petGravity", state.summary.petGravity,
+          writePetSwitch("gravity", "petGravity", "petGravity"), copy.rowPetGravityHint),
+        petWindowSwitchRow(copy.rowPetEdgePinning, "petAllowEdgePinning",
+          state.summary.petAllowEdgePinning,
+          writePetSwitch("allowEdgePinning", "petAllowEdgePinning", "petAllowEdgePinning"),
+          copy.rowPetEdgePinningHint),
+        // The stored flag is the inverted "disable mini mode"; the switch reads
+        // the way the clawd tab's did.
+        petWindowSwitchRow(copy.rowPetMiniMode, "petMiniMode",
+          state.summary.petDisableMiniMode === null ? null : !state.summary.petDisableMiniMode,
+          function (nextEnabled) {
+            writePetSwitch("disableMiniMode", "petDisableMiniMode", "petMiniMode")(nextEnabled !== true);
+          },
+          copy.rowPetMiniModeHint),
+      ];
+      // Auto-hide is a Windows/macOS feature. On other platforms it is shown
+      // disabled with the same honest hint rather than hidden, so the row does
+      // not appear and vanish across machines.
+      var fsRow = petWindowSwitchRow(copy.rowPetFullscreenAutoHide,
+        "petFullscreenAutoHide", state.summary.petFullscreenAutoHide,
+        writePetSwitch("fullscreenAutoHide", "petFullscreenAutoHide", "petFullscreenAutoHide"),
+        copy.rowPetFullscreenAutoHideHint);
+      var fsSwitch = fsRow.querySelector(".switch");
+      if (!isWinOrMac() && fsSwitch) fsSwitch.disabled = true;
+      rows.push(fsRow);
+      rows.push(petWindowSwitchRow(copy.rowPetAlwaysOnTop, "petAlwaysOnTop",
+        state.summary.petAlwaysOnTop,
+        writePetSwitch("petAlwaysOnTop", "petAlwaysOnTop", "petAlwaysOnTop"),
+        copy.rowPetAlwaysOnTopHint,
+        isMacPlatform() && state.summary.petAlwaysOnTop !== null
+          ? copy.rowPetAlwaysOnTopMacNote : ""));
+      rows.push(petWindowSwitchRow(copy.rowPetEyeTracking, "petEyeTracking",
+        state.summary.petEyeTracking,
+        writePetSwitch("eyeTrackingEnabled", "petEyeTracking", "petEyeTracking"),
+        copy.rowPetEyeTrackingHint));
+      rows.push(petWindowSwitchRow(copy.rowPetTestReactions, "petTestReactions",
+        state.summary.petTestReactions,
+        writePetSwitch("testReactionsEnabled", "petTestReactions", "petTestReactions"),
+        copy.rowPetTestReactionsHint));
+      rows.push(petIdleBehaviorRow());
+      rows.push(petRoamStyleRow());
+      rows.push(petIdleFrequencyRow());
+      return rows;
+    }
+
+    function petIdleBehaviorRow() {
+      var copy = t();
+      var made = makeRow(copy.rowPetIdleBehavior);
+      made.control.appendChild(segmented(
+        copy.rowPetIdleBehavior, "petIdleBehavior", [
+          { id: "none", label: copy.idleBehaviorNone },
+          { id: "roam", label: copy.idleBehaviorRoam },
+          { id: "activities", label: copy.idleBehaviorActivities },
+        ],
+        state.summary.petIdleBehavior, writePetIdleBehavior,
+        { canWrite: canPetPrefWrite() }));
+      made.control.appendChild(noteNode(copy.rowPetIdleBehaviorHint, ""));
+      return made.row;
+    }
+
+    function petRoamStyleRow() {
+      var copy = t();
+      var made = makeRow(copy.rowRoamStyle);
+      // Axis-constrained roam is a Free roam sub-option; it is meaningful only
+      // while Free roam is the idle behaviour.
+      if (state.summary.petIdleBehavior !== "roam") {
+        made.row.hidden = true;
+        made.row.setAttribute("aria-hidden", "true");
+        return made.row;
+      }
+      var axis = state.summary.petRoamConstrainAxis === true ? "axis" : "natural";
+      made.control.appendChild(segmented(
+        copy.rowRoamStyle, "petRoamStyle", [
+          { id: "natural", label: copy.roamNatural },
+          { id: "axis", label: copy.roamAxis },
+        ],
+        state.summary.petRoamConstrainAxis === null ? "" : axis,
+        function (value) {
+          writePetSwitch("roamConstrainAxis", "petRoamConstrainAxis",
+            "petRoamStyle-" + value)(value === "axis");
+        },
+        { canWrite: canPetPrefWrite() }));
+      made.control.appendChild(noteNode(copy.rowRoamStyleHint, ""));
+      return made.row;
+    }
+
+    function petIdleFrequencyRow() {
+      var copy = t();
+      var made = makeRow(copy.rowIdleFrequency);
+      // The frequency is consulted only while idle activities are on.
+      if (state.summary.petIdleBehavior !== "activities") {
+        made.row.hidden = true;
+        made.row.setAttribute("aria-hidden", "true");
+        return made.row;
+      }
+      made.control.appendChild(segmented(
+        copy.rowIdleFrequency, "petIdleFrequency", [
+          { id: "low", label: copy.idleFreqLow },
+          { id: "medium", label: copy.idleFreqMedium },
+          { id: "high", label: copy.idleFreqHigh },
+        ],
+        state.summary.petIdleActivityFrequency, writePetIdleFrequency,
+        { canWrite: canPetPrefWrite() }));
+      made.control.appendChild(noteNode(copy.rowIdleFrequencyHint, ""));
+      return made.row;
+    }
+
     // DND has no persisted pet pref (the pet's schema carries no such key); the
     // live instance owns the state and its menu toggles it. Keep the row as a
     // status read so it never disagrees with what is running.
@@ -3764,6 +4065,16 @@
       "launchAtLogin": "pet",
       "pet-settings-open": "pet",
       "org-open": "pet",
+      // The old Pet tab's controls live in the "pet" page (the same one the
+      // Appearance page's pet section uses).
+      "petKeepSizeAcrossDisplays": "pet",
+      "petGravity": "pet",
+      "petAllowEdgePinning": "pet",
+      "petMiniMode": "pet",
+      "petFullscreenAutoHide": "pet",
+      "petAlwaysOnTop": "pet",
+      "petEyeTracking": "pet",
+      "petTestReactions": "pet",
     };
     var FOCUS_PREFIX_TAB = [
       ["pool-", "general"],
@@ -3774,6 +4085,9 @@
       ["dir-remove-", "general"],
       ["folder-", "general"],
       ["petSize-", "pet"],
+      ["petIdleBehavior-", "pet"],
+      ["petIdleFrequency-", "pet"],
+      ["petRoamStyle-", "pet"],
       ["theme-", "pet"],
       ["lang-", "pet"],
       ["plugin-", "extensions"],
@@ -3885,10 +4199,20 @@
               dndRow(),
               boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
                 writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
+              // Still the door to the settings the pet's own window keeps;
+              // the pet's body controls are above it now.
               petSettingsRow(),
             ],
           },
-          { key: "org", title: copy.organisation, rows: [organisationRow()] },
+          {
+            // The old Pet tab's window/movement/reaction switches. They were
+            // the reason to open the clawd window at all; everything still
+            // there is unrelated to the pet body.
+            key: "petWindow", title: copy.sectionPetWindow, rows: petWindowRows(),
+          },
+          {
+            key: "org", title: copy.organisation, rows: [organisationRow()],
+          },
         ];
       }
       if (tab === "extensions") {

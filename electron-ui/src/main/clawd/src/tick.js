@@ -32,6 +32,24 @@ function refreshTheme() {
   IDLE_ANIMS = (theme.idleAnimations || []).map(a => ({ svg: a.file, duration: a.duration }));
 }
 
+// Eye tracking is a stored preference (#1276). Read it every tick so the
+// switch applies without waiting for the next cursor move, and park the gaze
+// forward when it is turned off. `ctx.eyeTrackingEnabled` is optional so a
+// harness driving the tick without settings still tracks as before.
+function isEyeTrackingEnabled() {
+  return typeof ctx.eyeTrackingEnabled === "function"
+    ? ctx.eyeTrackingEnabled() !== false
+    : ctx.eyeTrackingEnabled !== false;
+}
+
+// Free roam and idle activities are tick-driven (roam.js/idle-activity.js).
+// The factory provides these; a harness without them keeps today's behavior.
+function tickMovement() {
+  if (typeof ctx.onTick === "function") {
+    try { ctx.onTick(); } catch (err) { console.warn("Clawd: tick hook failed:", err && err.message); }
+  }
+}
+
 refreshTheme();
 
 // ── Unified main tick (cursor polling for eye tracking + sleep + mini peek) ──
@@ -44,6 +62,10 @@ function startMainTick() {
 
   mainTickTimer = setInterval(() => {
     if (!ctx.win || ctx.win.isDestroyed()) return;
+
+    // Free roam / idle activities are scheduled off this loop. They run
+    // regardless of whether the cursor needs polling below.
+    tickMovement();
 
     // ── Idle state edge detection (must run every tick for timer cleanup) ──
     const idleNow = ctx.currentState === "idle" && !ctx.idlePaused;
@@ -176,6 +198,17 @@ function startMainTick() {
     if (ctx.eyePauseUntil) {
       if (Date.now() < ctx.eyePauseUntil) return;
       ctx.eyePauseUntil = null;
+    }
+    if (!isEyeTrackingEnabled()) {
+      // Off: keep the eyes looking forward. Send once on the transition (the
+      // dedup below would otherwise skip a second identical 0,0), then stop.
+      if (lastEyeDx !== 0 || lastEyeDy !== 0 || ctx.forceEyeResend) {
+        lastEyeDx = 0;
+        lastEyeDy = 0;
+        ctx.forceEyeResend = false;
+        ctx.sendToRenderer("eye-move", 0, 0);
+      }
+      return;
     }
     if (!moved && !ctx.forceEyeResend) return;
 

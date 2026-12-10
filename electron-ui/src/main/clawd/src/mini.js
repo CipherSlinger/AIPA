@@ -327,6 +327,25 @@ function restoreFromPrefs(prefs, size) {
 }
 
 function getMiniMode() { return miniMode; }
+
+// The pet is hidden because a fullscreen app owns the foreground (#935). This
+// is a display-only override: it never touches the user's Hide Pet flag, and
+// when fullscreen ends the pet comes back exactly as it was.
+function setFullscreenAutoHidden(hidden) {
+  if (!ctx.win || ctx.win.isDestroyed()) return;
+  const next = !!hidden;
+  if (next) {
+    if (miniMode) return;
+    ctx.win.hide();
+    if (ctx.hitWin && !ctx.hitWin.isDestroyed()) ctx.hitWin.hide();
+    return;
+  }
+  // Restore only if the pet is not otherwise hidden; `petHidden` is the user's
+  // own switch, which this override must not undo.
+  if (ctx.petHidden) return;
+  ctx.win.showInactive();
+  if (ctx.hitWin && !ctx.hitWin.isDestroyed()) ctx.hitWin.showInactive();
+}
 function getMiniEdge() { return miniEdge; }
 function getMiniTransitioning() { return miniTransitioning; }
 function getMiniSleepPeeked() { return miniSleepPeeked; }
@@ -351,6 +370,7 @@ return {
   refreshTheme,
   handleDisplayChange, handleResize, restoreFromPrefs,
   getMiniMode, getMiniEdge, getMiniTransitioning, getMiniSleepPeeked, setMiniSleepPeeked, getMiniPeeked, setMiniPeeked,
+  setFullscreenAutoHidden,
   getIsAnimating, getPreMiniX, getPreMiniY, getCurrentMiniX, getMiniSnap,
   get MINI_OFFSET_RATIO() { return MINI_OFFSET_RATIO; },
   PEEK_OFFSET,

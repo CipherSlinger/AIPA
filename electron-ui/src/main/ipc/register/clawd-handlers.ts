@@ -224,9 +224,31 @@ export function registerClawdHandlers(): void {
       permissionMode,
       notifySound: booleanPref(getPref('notifySound' as any), true),
       desktopNotifications: booleanPref(getPref('desktopNotifications' as any), true),
-      // Pet prefs (read-only here; edited in the full pet Settings window).
+      // Pet prefs. Size/sound are edited here and in the full pet window;
+      // the behaviour switches below were the old Pet tab and are edited here
+      // now. Defaults mirror `clawd/src/prefs.js` so a missing key and an
+      // explicit default paint the same control state.
       petSize: cleanText(petPrefs.size, 20) || 'P:9',
       petSoundMuted: booleanPref(petPrefs.soundMuted, false),
+      petKeepSizeAcrossDisplays: booleanPref(petPrefs.keepSizeAcrossDisplays, false),
+      petGravity: booleanPref(petPrefs.gravity, false),
+      petAllowEdgePinning: booleanPref(petPrefs.allowEdgePinning, false),
+      // The stored key is the inverted "disable" flag; the panel paints a
+      // "Mini mode" switch, so the raw flag ships and the panel decides.
+      petDisableMiniMode: booleanPref(petPrefs.disableMiniMode, false),
+      petFullscreenAutoHide: booleanPref(petPrefs.fullscreenAutoHide, false),
+      petAlwaysOnTop: booleanPref(petPrefs.petAlwaysOnTop, true),
+      petEyeTracking: booleanPref(petPrefs.eyeTrackingEnabled, true),
+      petTestReactions: booleanPref(petPrefs.testReactionsEnabled, false),
+      petRoamConstrainAxis: booleanPref(petPrefs.roamConstrainAxis, false),
+      // The idle mode is derived from the two mutually-exclusive flags; the
+      // frequency is only meaningful when idleActivities is on.
+      petIdleBehavior: petPrefs.freeRoam === true ? 'roam'
+        : petPrefs.idleActivities === true ? 'activities' : 'none',
+      petIdleActivityFrequency:
+        petPrefs.idleActivityFrequency === 'low' || petPrefs.idleActivityFrequency === 'high'
+          ? petPrefs.idleActivityFrequency
+          : 'medium',
       // DND is runtime state, not a persisted pref: the live pet is the truth.
       petDoNotDisturb: isClawdDoNotDisturb(),
       launchAtLogin: booleanPref(petPrefs.openAtLogin, false),

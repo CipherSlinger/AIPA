@@ -210,6 +210,14 @@ function applyState(state, svgOverride) {
   }
 
   previousState = currentState;
+  // A decorative idle beat (#1252) runs the logical state at "idle" while the
+  // renderer shows another animation. Keep the walk visual suppressed for that
+  // beat, or a start/stop pair mid-walk would strand the pet in its walk pose.
+  if (state === "roam"
+    && typeof ctx.isIdleActivityPlaying === "function"
+    && ctx.isIdleActivityPlaying()) {
+    return;
+  }
   currentState = state;
   stateChangedAt = Date.now();
   ctx.idlePaused = false;

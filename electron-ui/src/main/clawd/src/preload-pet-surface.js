@@ -2200,11 +2200,22 @@ var SETTINGS_APP_PREF_KEYS = [
   "fontSize", "permissionMode", "notifySound", "desktopNotifications",
 ];
 // The pet's own preferences. `size`/`soundMuted` go through `clawd:setPrefs`
-// (writes clawd-prefs.json and applies the value to the live pet); `openAtLogin`
-// goes through the pet's `settings:update` because only that path runs the OS
-// login-item effect. `size` uses the pet's legacy S/M/L ids; the summary's
-// P:<num> value is mapped by the panel.
-var SETTINGS_PET_PREF_KEYS = ["size", "soundMuted", "openAtLogin"];
+// (writes clawd-prefs.json and applies the value to the live pet). Everything
+// else goes through the pet's `settings:update` controller: it persists the
+// same file AND runs the live effects (login item, edge re-clamp, topmost,
+// eye tracking, …), which `clawd:setPrefs` does not. `size` uses the pet's
+// legacy S/M/L ids; the summary's P:<num> value is mapped by the panel.
+var SETTINGS_PET_PREF_KEYS = [
+  "size", "soundMuted", "openAtLogin",
+  // Window & movement (the old Pet tab's switches).
+  "keepSizeAcrossDisplays", "gravity", "allowEdgePinning", "disableMiniMode",
+  "fullscreenAutoHide", "petAlwaysOnTop", "eyeTrackingEnabled",
+  "testReactionsEnabled", "roamConstrainAxis",
+  // Enum: how often idle activities play.
+  "idleActivityFrequency",
+];
+var SETTINGS_PET_IDLE_BEHAVIORS = ["none", "roam", "activities"];
+var SETTINGS_IDLE_FREQUENCIES = ["low", "medium", "high"];
 
 function settingsValidAppPref(key, value) {
   if (key === "fontSize") {
@@ -2223,6 +2234,10 @@ function settingsValidAppPref(key, value) {
 function settingsValidPetPref(key, value) {
   if (key === "size") {
     return value === "S" || value === "M" || value === "L" ? value : null;
+  }
+  if (key === "idleActivityFrequency") {
+    return typeof value === "string" && SETTINGS_IDLE_FREQUENCIES.indexOf(value) !== -1
+      ? value : null;
   }
   return typeof value === "boolean" ? value : null;
 }
@@ -2268,12 +2283,13 @@ function settingsSetPetPref(key, value) {
   var next = settingsValidPetPref(name, value);
   if (next === null) return Promise.resolve({ ok: false, code: "invalid" });
 
-  // openAtLogin is system-backed: `clawd:setPrefs` writes the file but its
-  // `applyClawdPetPref` switch has no case for this key, so the OS login item
-  // would not change. The pet's own `settings:update` channel runs the
-  // controller's openAtLogin effect (and persists the same file). Reuse it
-  // rather than leave a control that only appears to work.
-  if (name === "openAtLogin") {
+  // openAtLogin is system-backed, and the behaviour switches below need their
+  // live effects (edge re-clamp, topmost, eye tracking, …). `clawd:setPrefs`
+  // only writes the file, so those keys go through the pet's own
+  // `settings:update`: the settings controller persists the same file and runs
+  // the effect. `size`/`soundMuted` stay on `clawd:setPrefs`, which already
+  // applies them to the live pet.
+  if (name !== "size" && name !== "soundMuted") {
     return ipcRenderer.invoke("settings:update", { key: name, value: next })
       .then(function (result) {
         var ok = !!result && result.status === "ok";
@@ -2311,6 +2327,33 @@ function settingsSetPetPref(key, value) {
   }).catch(function (err) {
     return { ok: false, code: "failed", error: settingsError(err) };
   });
+}
+
+// A two-key write: "none" clears both flags, "roam"/"activities" set theirs and
+// clear the other. The controller owns that invariant (the two are mutually
+// exclusive), so this is one command, not two independent booleans.
+function settingsSetPetIdleBehavior(mode) {
+  if (SETTINGS_PET_IDLE_BEHAVIORS.indexOf(mode) === -1) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  return ipcRenderer.invoke("settings:command", { action: "setIdleBehavior", payload: { mode: mode } })
+    .then(function (result) {
+      var ok = !!result && result.status === "ok";
+      return Promise.all([
+        settingsReadPetPref("freeRoam"),
+        settingsReadPetPref("idleActivities"),
+      ]).then(function (stored) {
+        var roam = stored[0] === true;
+        var activities = stored[1] === true;
+        var settled = roam ? "roam" : activities ? "activities" : "none";
+        if (!ok) {
+          return { ok: false, code: "failed", mode: settled, error: settingsError(result && result.message) };
+        }
+        return { ok: true, mode: settled };
+      });
+    }).catch(function (err) {
+      return { ok: false, code: "failed", error: settingsError(err) };
+    });
 }
 
 function settingsChooseFolder(defaultPath) {
@@ -3458,6 +3501,9 @@ contextBridge.exposeInMainWorld("settingsPanelAPI", {
   // Whitelisted single-value writes; see settingsSetPref / settingsSetPetPref.
   setPref: (key, value) => settingsSetPref(key, value),
   setPetPref: (key, value) => settingsSetPetPref(key, value),
+  // The mutually-exclusive idle behaviour (none / roam / activities), written
+  // as the controller's one command rather than two racing booleans.
+  setPetIdleBehavior: (mode) => settingsSetPetIdleBehavior(mode),
   // API key pool. Answers are sanitized — no key material crosses the bridge.
   getApiKeyPool: () => settingsPoolAnswer(),
   addApiKey: (args) => settingsAddApiKey(args),
