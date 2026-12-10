@@ -131,10 +131,24 @@ body { position: relative; }
 :root[data-clear="true"] { --shadow-pad: 0px; }
 :root[data-clear="true"] .surface-frame { inset: 0; filter: none; }
 :root[data-clear="true"] .surface {
-  background: transparent;
-  box-shadow: none;
-  clip-path: none;
+  /* A chart needs a ground to sit on. Fully clear left the lines floating over
+     whatever happened to be behind the window — wallpaper, another app's
+     toolbar — and the whole thing read as noise. A faint glass sheet keeps the
+     desktop visible while giving the chart an edge to be read against. */
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--head-bg) 46%, transparent),
+    color-mix(in srgb, var(--row-bg) 38%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--col-border) 55%, transparent);
+  clip-path: polygon(
+    0 10px, 10px 0,
+    calc(100% - 12px) 0, 100% 12px,
+    100% calc(100% - 8px), calc(100% - 8px) 100%,
+    8px 100%, 0 calc(100% - 8px)
+  );
   padding: 0;
+  backdrop-filter: blur(2px);
 }
 :root[data-clear="true"] .surface-row { display: none; }
 
