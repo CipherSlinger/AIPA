@@ -28,6 +28,15 @@
         </svg>
       </button>
     </div>
+    <!-- Clear mode (the org chart) has no surface row. Its one visible close is
+         this faint ✕, which fades in at the window's top-right on mouse-over
+         and is invisible otherwise. Every other surface keeps the row above. -->
+    <button class="surface-clear-close" id="clearClose" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+           stroke-linecap="round" aria-hidden="true">
+        <path d="M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>
+      </svg>
+    </button>
     <div class="host surface-host" id="host"></div>
   </div>
 </div>
@@ -63,6 +72,7 @@
   var markEl = document.getElementById("surfaceMark");
   var nameEl = document.getElementById("surfaceName");
   var closeBtn = document.getElementById("surfaceClose");
+  var clearCloseBtn = document.getElementById("clearClose");
 
   // The one line each panel module exports. The id is the query parameter main
   // wrote when it created the window; the global is the same one the menu's
@@ -140,6 +150,7 @@
   var surfaceId = "";
   var mounted = null;
   var reportedHeight = 0;
+  var reportedWidth = 0;
   var revealed = false;
   var revealTimer = null;
 
@@ -166,7 +177,27 @@
     else window.close();
   }
 
-  function reportHeight(contentHeight) {
+  function reportHeight(contentHeight, contentWidth) {
+    // The org surface has no shell chrome at all: the chart is the window. It
+    // reports its own width too, so main can size a window that fits the whole
+    // tree instead of clipping it into the shared 550px plate. Every other
+    // surface keeps the exact height-only contract it had.
+    var clear = document.documentElement.dataset.clear === "true";
+    if (clear) {
+      // Clear mode removes the shadow gutter (--shadow-pad: 0), so the report
+      // is exactly the chart's natural box — no shell padding to add.
+      var wantedChartHeight = Math.ceil(contentHeight);
+      var wantedChartWidth = Math.ceil(Number(contentWidth) || 0);
+      if (wantedChartHeight === reportedHeight && wantedChartWidth === reportedWidth) {
+        ready();
+        return;
+      }
+      reportedHeight = wantedChartHeight;
+      reportedWidth = wantedChartWidth;
+      if (api) api.reportHeight(wantedChartHeight, wantedChartWidth);
+      ready();
+      return;
+    }
     var wanted = Math.ceil(contentHeight) + PANEL_PAD;
     if (wanted === reportedHeight) {
       ready();
@@ -247,6 +278,16 @@
     // transparent skin off this attribute alone).
     document.documentElement.dataset.clear = surfaceId === "org" ? "true" : "false";
     document.documentElement.lang = typeof data.lang === "string" ? data.lang : "en";
+    if (clearCloseBtn) {
+      var isClear = surfaceId === "org";
+      clearCloseBtn.hidden = !isClear;
+      if (isClear) {
+        var lang = document.documentElement.lang;
+        var clearLabel = (CLOSE_LABELS[lang] || CLOSE_LABELS.en);
+        clearCloseBtn.setAttribute("aria-label", clearLabel);
+        clearCloseBtn.title = clearLabel;
+      }
+    }
     var mode = data.mode === "light" ? "light" : "dark";
     document.documentElement.dataset.mode = mode;
     paintRow(surfaceId, document.documentElement.lang);
@@ -285,6 +326,12 @@
 
   if (closeBtn) {
     closeBtn.addEventListener("click", function (event) {
+      event.preventDefault();
+      close();
+    });
+  }
+  if (clearCloseBtn) {
+    clearCloseBtn.addEventListener("click", function (event) {
       event.preventDefault();
       close();
     });

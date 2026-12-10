@@ -1,20 +1,19 @@
-/* pet-org-panel.css — the editable organisation surface.
+/* pet-org-panel.css — the organisation surface, a read-only chart.
  *
- * The surface plate, the surface row and the menu tokens are the page's; this
- * shadow tree only paints the panel below them. It reads the same custom
- * properties as every other guest (`--text`, `--muted`, `--amber`, `--row-bg`,
- * `--head-bg`, `--col-border`, `--footer-bg`) through the shadow boundary, and
- * follows `data-mode` for the light skin.
+ * The window is the chart. There is no header, tools row, footer, detail pane
+ * or dialog: only node boxes and their connectors, over a fully transparent
+ * window. The whole empty area is a drag region (the page sets the frame and
+ * this stylesheet opts every box back out), and the only close is the shell's
+ * Escape or the page's faint ✕.
  *
  * The tree is drawn as a real org chart, not an indented list: a row of boxes
  * per level, connected by elbow lines (a stem from each parent, a horizontal
  * bus across its children, a short stem into each child). The layout is nested
  * flex columns rather than absolute pixel positions, so every box stays centred
- * over its own subtree and the chart reflows with the boxes. The chart scrolls
- * on both axes inside `.body`; the detail is a section under the chart.
- * Editing lives in the detail view and in in-panel dialogs; there is still no
- * drag handle, because parent change is a picker and position order is two
- * arrow buttons.
+ * over its own subtree and the chart reflows with the boxes.
+ *
+ * A chart larger than the window is scaled down to fit (see fitChart in
+ * pet-org-panel.js) until scale 0.7; below that the chart scrolls.
  */
 *,
 *::before,
@@ -40,7 +39,6 @@
   --kind-company: #d9a441;
   --kind-department: #3fe0c8;
   --kind-team: #8fa9c9;
-  --danger-ink: #e07a6c;
   color: var(--text);
   color-scheme: dark;
 }
@@ -51,11 +49,12 @@
   --kind-company: #8a5b00;
   --kind-department: #0b7c74;
   --kind-team: #4f647a;
-  --danger-ink: #a3341f;
   color-scheme: light;
 }
 
 /* ── Panel ────────────────────────────────────────────────────────────────── */
+/* The panel is the whole window: the chart and one floating card. It has no
+   fill of its own, so the window stays transparent around the tree. */
 .panel {
   position: relative;
   display: flex;
@@ -64,260 +63,54 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  padding: 10px 0;
   color: var(--text);
-  background: none;
+  background: transparent;
   border: 0;
   outline: none;
   opacity: 0;
-  transition: opacity 120ms linear;
+  transition: opacity 140ms linear;
   font-family: var(--ui-font);
+  /* Drag anywhere that is not a node. The boxes opt out below. */
+  -webkit-app-region: drag;
 }
 .panel.visible { opacity: 1; }
 
-.head,
-.tools,
-.body,
-.foot { position: relative; z-index: 1; }
-.head,
-.tools,
-.foot { flex: none; }
-
-/* ── Header ───────────────────────────────────────────────────────────────── */
-.head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px 9px;
-  border-bottom: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--head-bg) 80%, transparent);
-}
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 11px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-}
-.eyebrow::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  transform: rotate(45deg);
-  background: currentColor;
-  flex: none;
-}
-.count {
-  min-width: 18px;
-  padding: 1px 5px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: 1px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 11px;
-  letter-spacing: 0.08em;
-  text-align: center;
-  color: var(--accent-ink);
-  font-variant-numeric: tabular-nums;
-}
-.count[data-zero="true"] { color: var(--muted); }
-.spacer { flex: 1; }
-.scope {
-  flex: none;
-  font-size: 8.5px;
-  font-weight: 700;
-  line-height: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-/* ── Tools ────────────────────────────────────────────────────────────────── */
-.tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px 4px;
-  background: color-mix(in srgb, var(--head-bg) 80%, transparent);
-}
-.filter {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 24px;
-  padding: 0 7px;
-  border: 1px solid var(--hairline);
-  background:
-    linear-gradient(color-mix(in srgb, var(--accent) 3.5%, transparent), color-mix(in srgb, var(--accent) 3.5%, transparent)),
-    var(--row-bg);
-  transition: border-color 140ms ease, background 140ms ease;
-}
-.filter:focus-within {
-  border-color: var(--accent-ink);
-  background:
-    linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)),
-    var(--row-bg);
-}
-.filter-glyph {
-  flex: none;
-  width: 11px;
-  height: 11px;
-  color: var(--muted);
-  transition: color 140ms ease;
-}
-.filter:focus-within .filter-glyph { color: var(--accent-ink); }
-.filter-glyph svg { display: block; width: 100%; height: 100%; }
-.filter-input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 10px;
-  letter-spacing: 0.05em;
-  outline: none;
-  caret-color: var(--accent-ink);
-  user-select: text;
-}
-.filter-input::-webkit-search-cancel-button,
-.filter-input::-webkit-search-decoration {
-  -webkit-appearance: none;
-  appearance: none;
-  display: none;
-}
-.filter-input::placeholder {
-  color: var(--muted);
-  opacity: 0.9;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-.filter-hint {
-  flex: none;
-  padding: 0 4px;
-  border: 1px solid var(--key-border);
-  border-radius: 1px;
-  color: var(--muted);
-  font-size: 8px;
-  line-height: 13px;
-  opacity: 0.7;
-}
-.filter:focus-within .filter-hint,
-.filter.has-query .filter-hint { display: none; }
-.filter-clear {
-  appearance: none;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 15px;
-  height: 15px;
-  padding: 0;
-  border: 1px solid var(--key-border);
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  line-height: 1;
-  cursor: pointer;
-  outline: none;
-  transition: color 140ms ease, border-color 140ms ease;
-}
-.filter.has-query .filter-clear { display: inline-flex; }
-.filter-clear:hover,
-.filter-clear:focus-visible {
-  color: var(--accent-ink);
-  border-color: var(--accent-ink);
-}
-
-/* ── Body ─────────────────────────────────────────────────────────────────── */
-.body {
-  display: flex;
-  flex-direction: column;
+/* ── Chart viewport ───────────────────────────────────────────────────────── */
+.chart {
   flex: 1 1 auto;
   min-height: 0;
-}
-/* The chart is the spatial map. It scrolls on both axes when the tree does
-   not fit the 550px plate; the detail below it scrolls on its own. The flex
-   split gives the chart a floor (enough for three levels) and the detail the
-   rest when a node is selected. */
-.chart {
-  display: block;
-  flex: 1 1 auto;
-  min-height: 132px;
-  padding: 10px 0 4px;
+  padding: 12px 14px 4px;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  /* Dragging works on the chart's empty area as well as the panel's; boxes
+     opt out below so a drag never starts on a node. */
+  -webkit-app-region: drag;
 }
-/* The detail sits under the chart and has its own scroll region. When it is
-   the only body (no chart), it takes the rest of the panel. */
-.detail {
-  display: block;
-  flex: 0 1 auto;
-  max-height: 46%;
-  min-height: 0;
-  padding: 8px 12px 16px;
-  overflow-x: hidden;
-  overflow-y: scroll;
-  overscroll-behavior: contain;
-  border-top: 1px solid var(--hairline);
+.chart::-webkit-scrollbar { width: 8px; height: 8px; }
+.chart::-webkit-scrollbar-track { background: transparent; }
+.chart::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
-.chart::-webkit-scrollbar,
-.detail::-webkit-scrollbar { width: 6px; height: 6px; }
-.chart::-webkit-scrollbar-track,
-.detail::-webkit-scrollbar-track { background: transparent; }
-.chart::-webkit-scrollbar-thumb,
-.detail::-webkit-scrollbar-thumb {
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  transition: background 200ms linear;
-}
-.chart:hover::-webkit-scrollbar-thumb,
-.chart:focus-within::-webkit-scrollbar-thumb,
-.detail:hover::-webkit-scrollbar-thumb,
-.detail:focus-within::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--accent) 42%, transparent);
+.chart:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent) 44%, transparent);
 }
 
 /* ── Chart ────────────────────────────────────────────────────────────────── */
-/* The roots sit on one row; each subtree is a column (box over its children's
-   row). Nested flex means every parent box is centred over its own subtree by
-   the column's width, and the connectors are pseudo-elements that follow the
-   box, so the chart reflows and scrolls as one.
-   Centring that survives overflow: a block-level flex box of max-content
-   width with auto side margins. When the tree fits, the auto margins split the
-   slack and the chart is centred; when it is wider than the plate, the auto
-   margins resolve to 0, so the chart starts at the left edge and scrolls right
-   instead of being clipped on both sides. */
+/* `.chart-scale` is the box the fit pass sizes (a scaled chart needs an
+   explicit size because transforms do not affect layout). The roots inside
+   are laid out at their natural size and transformed as one. */
+.chart-scale {
+  width: max-content;
+  margin: 0 auto;
+}
 .chart-roots {
   display: flex;
   align-items: flex-start;
   gap: 20px;
   width: max-content;
-  margin: 0 auto;
-  padding: 2px 16px 14px;
-}
-/* The plate is 550px, but a window can be narrower (the harness drives it to
-   320px). Below that the box narrows before the chart starts scrolling, so a
-   single department row still fits and only genuinely wide trees pan. */
-@media (max-width: 460px) {
-  .box { width: 124px; max-width: 124px; }
-  .chart-row { gap: 12px; }
-  .chart-roots { padding: 2px 12px 14px; gap: 16px; }
+  transform-origin: top left;
+  padding-bottom: 6px;
 }
 .chart-column {
   display: flex;
@@ -330,10 +123,10 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: 14px;
+  gap: 13px;
   position: relative;
   /* The gap between the bus and the child boxes; the child stem fills it. */
-  padding-top: 14px;
+  padding-top: 16px;
 }
 /* The bus: a 1px top line per child column, extended half the sibling gap to
    the left and right so the segments meet. The first and last columns stop at
@@ -342,9 +135,9 @@
 .chart-row > .chart-column::after {
   content: "";
   position: absolute;
-  top: -14px;
-  left: -9px;
-  right: -9px;
+  top: -16px;
+  left: -11px;
+  right: -11px;
   height: 0;
   border-top: 1px solid var(--line);
   pointer-events: none;
@@ -356,19 +149,18 @@
 .chart-row > .chart-column > .chart-node::before {
   content: "";
   position: absolute;
-  top: -14px;
+  top: -16px;
   left: 50%;
   width: 1px;
-  height: 14px;
+  height: 16px;
   margin-left: -0.5px;
   background: var(--line);
   pointer-events: none;
 }
 
-/* The node is a column segment: box, optional collapsed pill, then the
-   connector stem into its children's bus. Every box has a fixed max width and
-   a hairline border over a translucent fill, so it stays legible on the clear
-   plate in both skins. */
+/* The node is a column segment: box, then the connector stem into its
+   children's bus. Every box has a fixed max width and a hairline border over a
+   translucent fill, so it stays legible on the clear window in both skins. */
 .chart-node {
   position: relative;
   display: flex;
@@ -380,7 +172,7 @@
   /* The parent's stem: from the bottom of the box down to the bus. */
   content: "";
   width: 1px;
-  height: 14px;
+  height: 16px;
   background: var(--line);
 }
 
@@ -389,50 +181,51 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   width: 160px;
   max-width: 160px;
-  padding: 6px 8px 7px;
+  padding: 8px 10px 9px;
   border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
-  border-radius: 2px;
+  border-radius: 3px;
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--accent) 5%, transparent), transparent 70%),
-    color-mix(in srgb, var(--row-bg) 72%, transparent);
+    color-mix(in srgb, var(--row-bg) 80%, transparent);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
   outline: none;
-  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  /* Every box is interactive; the surrounding panel is the drag region. */
+  -webkit-app-region: no-drag;
+  transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
 }
 .box:hover,
 .box:focus-visible {
   border-color: color-mix(in srgb, var(--accent) 52%, transparent);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%),
-    color-mix(in srgb, var(--row-bg) 82%, transparent);
+    color-mix(in srgb, var(--row-bg) 90%, transparent);
 }
 .box:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 .box.is-current {
   border-color: color-mix(in srgb, var(--accent) 62%, transparent);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 76%),
-    color-mix(in srgb, var(--row-bg) 84%, transparent);
+    color-mix(in srgb, var(--row-bg) 92%, transparent);
   box-shadow: inset 2px 0 0 var(--accent-ink);
 }
 .chart-node.is-selected .box {
   border-color: var(--accent-ink);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent);
 }
 .chart-node.is-selected .box.is-current {
-  box-shadow: inset 2px 0 0 var(--accent-ink), 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent-ink), 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent);
 }
-.chart-node.is-dimmed .box { opacity: 0.62; }
 
 .box-head {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 .box-kind {
@@ -441,40 +234,29 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 7.5px;
+  font-size: 8px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.box-head .kind-dot {
+.kind-dot {
   flex: none;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   transform: rotate(45deg);
   background: var(--kind-department);
 }
-.box-head .kind-dot[data-kind="company"] { background: var(--kind-company); }
-.box-head .kind-dot[data-kind="team"] { background: var(--kind-team); }
-.box-gap {
-  flex: none;
-  padding: 0 4px;
-  border: 1px solid color-mix(in srgb, var(--muted) 44%, transparent);
-  border-radius: 6px;
-  font-size: 7.5px;
-  font-weight: 700;
-  line-height: 10px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
+.kind-dot[data-kind="company"] { background: var(--kind-company); }
+.kind-dot[data-kind="team"] { background: var(--kind-team); }
 .box-active {
   flex: none;
-  padding: 0 3px;
+  padding: 0 4px;
   border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
   border-radius: 1px;
-  font-size: 7px;
+  font-size: 7.5px;
   font-weight: 700;
-  line-height: 10px;
+  line-height: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent-ink);
@@ -484,7 +266,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: 0.01em;
@@ -499,770 +281,159 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-/* A collapsed branch's expand disc, centred under the box, on the stem. */
-.expand-pill {
-  appearance: none;
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  margin-top: 2px;
-  padding: 0 3px;
-  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--head-bg) 94%, transparent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  outline: none;
-  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
-}
-.expand-pill:hover,
-.expand-pill:focus-visible {
-  color: var(--ink, #241a05);
-  background: var(--accent);
-  border-color: var(--accent);
-}
 
-/* The elbow connectors. Every child in a row hangs from a short stem whose
-   top meets the horizontal bus; the bus spans between the first and last
-   child's centre, and the parent's stem (on .chart-node) meets it in the
-   middle. Borders are 1px, so the corners are crisp. */
 /* ── Empty state ───────────────────────────────────────────────────────── */
 .empty {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-direction: column;
+  gap: 6px;
   flex: 1 1 auto;
   min-height: 0;
   padding: 22px 20px;
-}
-.empty-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  max-width: 340px;
   text-align: center;
+  -webkit-app-region: drag;
 }
 .empty-title {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text);
 }
 .empty-sub {
-  font-size: 9.5px;
+  max-width: 320px;
+  font-size: 10.5px;
   line-height: 1.5;
   color: var(--muted);
 }
 
-/* ── Detail ───────────────────────────────────────────────────────────────── */
-.detail-head {
+/* ── Hover popup ──────────────────────────────────────────────────────────── */
+/* A read-only card near the hovered node. It is pointer-events:none, so the
+   pointer never has to travel into it and it never covers interaction with the
+   node it describes (it hangs beside it, and flips above when short on room). */
+.org-popup {
+  position: absolute;
+  z-index: 6;
+  width: 250px;
+  max-width: calc(100% - 20px);
+  padding: 10px 12px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--head-bg) 96%, transparent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  color: var(--text);
+  -webkit-app-region: no-drag;
+}
+:host([data-mode="light"]) .org-popup {
+  box-shadow: 0 10px 26px rgba(16, 42, 46, 0.18);
+}
+.popup-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: 6px;
 }
-.back-btn {
-  appearance: none;
-  padding: 2px 7px;
-  border: 1px solid var(--hairline);
-  background: var(--row-bg);
-  color: var(--muted);
-  font: inherit;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  outline: none;
-  transition: color 140ms ease, border-color 140ms ease;
-}
-.back-btn:hover,
-.back-btn:focus-visible {
-  color: var(--accent-ink);
-  border-color: var(--accent-ink);
-}
-.detail-badge,
-.detail-active {
-  flex: none;
-  padding: 1px 5px;
-  border: 1px solid color-mix(in srgb, var(--muted) 36%, transparent);
-  border-radius: 1px;
+.popup-kind {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 8px;
   font-weight: 700;
-  line-height: 11px;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.detail-badge[data-kind="company"] { color: var(--kind-company); border-color: color-mix(in srgb, var(--kind-company) 45%, transparent); }
-.detail-active {
-  margin-left: auto;
+.popup-active {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
+  border-radius: 1px;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--accent-ink);
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.detail-title {
-  font-size: 15px;
+.popup-name {
+  margin-top: 4px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: 0.01em;
-  color: var(--text);
   overflow-wrap: anywhere;
 }
-.detail-stats {
-  margin-top: 4px;
-  font-size: 9.5px;
+.popup-stats {
+  margin-top: 3px;
+  font-size: 10px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.detail-dir {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-top: 10px;
-  padding: 7px 8px;
-  border: 1px solid var(--hairline);
-  background: var(--row-bg);
+.popup-charter {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--hairline);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--text) 86%, transparent);
+  overflow-wrap: anywhere;
 }
-.field-label {
+.popup-label {
+  margin-top: 9px;
   font-size: 8px;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--accent-ink);
 }
-.dir-value {
-  font-family: inherit;
+.popup-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+.popup-chip {
+  padding: 2px 7px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
   font-size: 9.5px;
   color: var(--text);
-  overflow-wrap: anywhere;
-  user-select: text;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
-
-.section { margin-top: 14px; }
-.section-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--hairline);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-}
-.section-count {
-  min-width: 16px;
-  padding: 0 4px;
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
-  border-radius: 1px;
-  font-size: 8px;
-  line-height: 12px;
-  text-align: center;
-  color: var(--accent-ink);
-  font-variant-numeric: tabular-nums;
-}
-.positions,
-.teams {
+.popup-positions {
   list-style: none;
-  margin-top: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.position {
+  margin-top: 4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 8px;
-  border: 1px solid var(--hairline);
-  background: var(--row-bg);
 }
-.position-title {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-.position-brief {
-  font-size: 9px;
-  line-height: 1.45;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.team {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px;
-  border-left: 2px solid color-mix(in srgb, var(--kind-team) 55%, transparent);
-  background: color-mix(in srgb, var(--text) 3%, transparent);
-}
-.team-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 10px;
-  color: var(--text);
-}
-.team-kind {
-  flex: none;
-  font-size: 7.5px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.quiet {
-  margin-top: 6px;
-  font-size: 9.5px;
-  color: var(--muted);
-}
-
-/* ── Footer ───────────────────────────────────────────────────────────────── */
-.foot {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 7px 10px 2px;
-  border-top: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--footer-bg, var(--head-bg)) 80%, transparent);
-}
-.foot-note {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 8px;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-.ghost {
-  appearance: none;
-  flex: none;
-  height: 22px;
-  padding: 0 9px;
-  border: 1px solid color-mix(in srgb, var(--accent) 46%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  outline: none;
-  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
-}
-.ghost:hover,
-.ghost:focus-visible {
-  color: var(--ink, #241a05);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.ghost:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
-.foot-note.is-error { color: var(--danger-ink); }
-
-/* ── Save indicator ───────────────────────────────────────────────────────── */
-.save-state {
-  flex: none;
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.save-state[data-state="saved"] { color: var(--kind-department); }
-.save-state[data-state="failed"] { color: var(--danger-ink); }
-
-/* ── Detail actions ───────────────────────────────────────────────────────── */
-.action-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 10px;
-}
-.act {
-  appearance: none;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid var(--key-border);
-  border-radius: 0;
-  background: var(--row-bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  outline: none;
-  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
-}
-.act:hover,
-.act:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
-.act:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
-.act.primary {
-  color: var(--accent-ink);
-  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-.act.danger {
-  color: var(--danger-ink);
-  border-color: color-mix(in srgb, var(--danger-ink) 50%, transparent);
-}
-.act.danger:hover,
-.act.danger:focus-visible {
-  color: var(--ink, #241a05);
-  background: var(--danger-ink);
-  border-color: var(--danger-ink);
-}
-.act:disabled,
-.act:disabled:hover {
-  opacity: 0.45;
-  cursor: default;
-  color: var(--muted);
-  border-color: var(--hairline);
-  background: var(--row-bg);
-}
-
-.mini {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 19px;
-  height: 17px;
-  padding: 0;
-  border: 1px solid var(--key-border);
-  border-radius: 0;
-  background: var(--row-bg);
-  color: var(--muted);
-  font: inherit;
-  font-size: 10px;
-  line-height: 1;
-  cursor: pointer;
-  outline: none;
-  transition: color 140ms ease, border-color 140ms ease;
-}
-.mini:hover,
-.mini:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
-.mini:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
-.mini:disabled,
-.mini:disabled:hover {
-  opacity: 0.35;
-  cursor: default;
-  color: var(--muted);
-  border-color: var(--hairline);
-}
-
-.section-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--hairline);
-}
-.section-head .section-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-.section-add { margin-left: 2px; }
-
-.position-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.position-row .position-title { flex: 1 1 auto; min-width: 0; }
-.pos-actions {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  gap: 3px;
-}
-
-.teams .team { align-items: center; }
-.team-open {
-  appearance: none;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 10px;
-  text-align: left;
-  cursor: pointer;
-  outline: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.team-open:hover,
-.team-open:focus-visible {
-  color: var(--accent-ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.team-open:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
-
-.empty-action {
-  appearance: none;
-  margin-top: 9px;
-  height: 24px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 46%, transparent);
-  border-radius: 0;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  outline: none;
-  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
-}
-.empty-action:hover,
-.empty-action:focus-visible {
-  color: var(--ink, #241a05);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.empty-action:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
-
-/* ── Dialogs ──────────────────────────────────────────────────────────────── */
-.scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 16px 14px;
-  overflow-y: auto;
-  background: rgba(0, 0, 0, 0.48);
-}
-.scrim.is-closing { pointer-events: none; }
-:host([data-mode="light"]) .scrim { background: rgba(38, 42, 46, 0.34); }
-
-.dialog {
-  width: 100%;
-  max-width: 430px;
-  max-height: 100%;
-  overflow-y: auto;
-  padding: 10px 12px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
-  background: var(--head-bg, var(--row-bg));
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-}
-.dialog::-webkit-scrollbar { width: 6px; }
-.dialog::-webkit-scrollbar-track { background: transparent; }
-.dialog::-webkit-scrollbar-thumb {
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 34%, transparent);
-}
-.dialog-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.dialog-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-}
-.dialog-x {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 19px;
-  height: 19px;
-  padding: 0;
-  border: 1px solid var(--key-border);
-  border-radius: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-  outline: none;
-}
-.dialog-x:hover,
-.dialog-x:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
-.dialog-x:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
-
-.dialog-message {
-  margin: 4px 0 2px;
+.popup-position {
+  position: relative;
+  padding-left: 10px;
   font-size: 10.5px;
-  line-height: 1.55;
+  line-height: 1.45;
   color: var(--text);
   overflow-wrap: anywhere;
 }
-.dialog-note {
-  margin: 5px 0 2px;
+.popup-position::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 1px;
+  width: 3px;
+  height: 3px;
+  transform: rotate(45deg);
+  background: var(--kind-team);
+}
+.popup-more {
+  margin-top: 4px;
+  padding-left: 10px;
   font-size: 9px;
-  line-height: 1.5;
   color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.dialog-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-top: 8px;
-}
-.dialog-label {
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.dialog-input,
-.dialog-select {
-  width: 100%;
-  height: 26px;
-  padding: 0 7px;
-  border: 1px solid var(--key-border);
-  border-radius: 0;
-  background: var(--row-bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 10px;
-  letter-spacing: 0.02em;
-  outline: none;
-  user-select: text;
-}
-.dialog-select { color-scheme: dark; }
-:host([data-mode="light"]) .dialog-select { color-scheme: light; }
-.dialog-input:focus,
-.dialog-select:focus {
-  border-color: var(--accent-ink);
-  outline: 1px solid var(--accent-ink);
-  outline-offset: -1px;
-}
-.dialog-input::placeholder { color: var(--muted); opacity: 0.85; }
-.dialog-error {
-  margin-top: 7px;
-  font-size: 9px;
-  line-height: 1.45;
-  color: var(--danger-ink);
-  overflow-wrap: anywhere;
-}
-.dialog-error:empty { display: none; }
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 10px;
-}
-.btn {
-  appearance: none;
-  height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--key-border);
-  border-radius: 0;
-  background: var(--row-bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  outline: none;
-  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
-}
-.btn:hover,
-.btn:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
-.btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
-.btn.ghost { color: var(--muted); }
-.btn.primary {
-  color: var(--ink, #241a05);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.btn.primary:hover,
-.btn.primary:focus-visible { color: var(--ink, #241a05); filter: brightness(1.06); }
-.btn.danger {
-  color: var(--danger-ink);
-  border-color: color-mix(in srgb, var(--danger-ink) 55%, transparent);
-  background: color-mix(in srgb, var(--danger-ink) 12%, transparent);
-}
-.btn.danger:hover,
-.btn.danger:focus-visible {
-  color: var(--ink, #241a05);
-  background: var(--danger-ink);
-  border-color: var(--danger-ink);
-}
-
-/* The organiser's last structural change and its one Undo. */
-.organiser-note {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 10px;
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--accent, #6366f1) 40%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent, #6366f1) 8%, transparent);
-  font-size: 12px;
-  line-height: 1.4;
-}
-.organiser-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--ink-soft, currentColor);
-}
-.organiser-undo {
-  flex: 0 0 auto;
-  font: inherit;
-  color: var(--accent, #6366f1);
-  background: transparent;
-  border: 1px solid currentColor;
-  border-radius: 7px;
-  padding: 3px 9px;
-  cursor: pointer;
-}
-.organiser-undo:hover,
-.organiser-undo:focus-visible {
-  background: color-mix(in srgb, var(--accent, #6366f1) 14%, transparent);
-  outline: none;
-}
-
-/* Expertise chips: the editable definition of what a desk does. */
-.expertise-chips {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.expertise-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 4px 3px 9px;
-  border: 1px solid var(--hairline, rgba(127, 127, 127, 0.35));
-  border-radius: 999px;
-  background: var(--chip-bg, transparent);
-  font-size: 12px;
-}
-.expertise-label { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expertise-chip .mini { width: 18px; height: 18px; }
-
-/* Tasks filed here. */
-.dept-tasks,
-.experience {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-}
-.dept-task {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--hairline, rgba(127, 127, 127, 0.18));
-}
-.dept-task:last-child { border-bottom: none; }
-.dept-task-open,
-.experience-open {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  background: transparent;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dept-task-open:hover,
-.dept-task-open:focus-visible,
-.experience-open:hover,
-.experience-open:focus-visible {
-  color: var(--accent, #6366f1);
-  text-decoration: underline;
-  outline: none;
-}
-.dept-task-status {
-  flex: 0 0 auto;
-  font-size: 11px;
-  opacity: 0.65;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-/* Experience log: newest first, short and read-only. */
-.experience-entry {
-  padding: 7px 0;
-  border-bottom: 1px solid var(--hairline, rgba(127, 127, 127, 0.18));
-}
-.experience-entry:last-child { border-bottom: none; }
-.experience-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-.experience-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 12px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.experience-open {
-  flex: 0 0 auto;
-  font-size: 11px;
-  color: var(--accent, #6366f1);
-}
-.experience-summary {
-  margin: 3px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--ink-soft, currentColor);
-  word-break: break-word;
-}
-.experience-lessons {
-  margin: 3px 0 0;
-  font-size: 11px;
-  line-height: 1.45;
-  opacity: 0.8;
-  word-break: break-word;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {

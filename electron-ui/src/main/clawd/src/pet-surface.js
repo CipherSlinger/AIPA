@@ -32,6 +32,18 @@ const WIDTH = PLATE_WIDTH + SHADOW_PAD * 2;
 const MIN_HEIGHT = 260;
 const MAX_HEIGHT = 720;
 const EDGE_MARGIN = 8;
+
+// The organisation surface is not a plate: it is the chart. It reports both a
+// natural width and a height and gets its own envelope, keyed on `id === "org"`
+// alone. The ceiling is the smaller of a fixed box and 90% of the work area, so
+// a normal company tree opens whole; only a tree that genuinely exceeds the
+// ceiling falls back to the page's scale-to-fit / scroll.
+const ORG_MIN_WIDTH = 720;
+const ORG_MIN_HEIGHT = 520;
+const ORG_MAX_WIDTH = 1400;
+const ORG_MAX_HEIGHT = 1000;
+const ORG_WORK_AREA_FRACTION = 0.9;
+const ORG_ID = "org";
 // Surfaces open centred on the work area. A second window peeks one step down
 // and to the right so a stack stays distinguishable, then the clamp keeps it
 // on screen.
@@ -100,6 +112,40 @@ module.exports = function initPetSurface(ctx) {
     return Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, room));
   }
 
+  /**
+   * The size band for one surface. Every surface but the org chart keeps the
+   * shared 550px plate: a fixed width and the 260–720 height band. The org
+   * chart gets a wide, tall box clamped to 90% of the work area.
+   */
+  function sizeBand(id, area) {
+    if (id !== ORG_ID) {
+      return { minW: WIDTH, maxW: WIDTH, minH: MIN_HEIGHT, maxH: maxHeightFor(area) };
+    }
+    const roomW = Math.max(1, area.width - EDGE_MARGIN * 2);
+    const roomH = Math.max(1, area.height - EDGE_MARGIN * 2);
+    const minW = Math.min(ORG_MIN_WIDTH, roomW);
+    const minH = Math.min(ORG_MIN_HEIGHT, roomH);
+    const maxW = Math.max(minW, Math.min(
+      ORG_MAX_WIDTH,
+      roomW,
+      Math.floor(area.width * ORG_WORK_AREA_FRACTION),
+    ));
+    const maxH = Math.max(minH, Math.min(
+      ORG_MAX_HEIGHT,
+      roomH,
+      Math.floor(area.height * ORG_WORK_AREA_FRACTION),
+    ));
+    return { minW, maxW, minH, maxH };
+  }
+
+  function clampSize(id, area, rawWidth, rawHeight) {
+    const band = sizeBand(id, area);
+    return {
+      width: Math.round(Math.max(band.minW, Math.min(band.maxW, rawWidth))),
+      height: Math.round(Math.max(band.minH, Math.min(band.maxH, rawHeight))),
+    };
+  }
+
   function clampAxis(value, areaStart, areaSize, size) {
     const min = areaStart + EDGE_MARGIN;
     const max = areaStart + areaSize - size - EDGE_MARGIN;
@@ -115,7 +161,8 @@ module.exports = function initPetSurface(ctx) {
    * the right so a stack stays distinguishable without leaving the centre.
    * Without a pet (a harness or a dying pet) the primary display is used.
    */
-  function computeBounds(height, cascade) {
+  function computeBounds(id, width, height, cascade) {
+    const w = Math.round(width);
     const h = Math.round(height);
     const petBounds = ctx.win && !ctx.win.isDestroyed() ? ctx.win.getBounds() : null;
     let area = { x: 0, y: 0, width: 1280, height: 800 };
@@ -126,45 +173,62 @@ module.exports = function initPetSurface(ctx) {
       if (found && found.width > 0) area = found;
     } catch { /* keep the default */ }
 
-    const targetHeight = Math.max(MIN_HEIGHT, Math.min(maxHeightFor(area), h));
+    const band = sizeBand(id, area);
+    const targetWidth = Math.max(band.minW, Math.min(band.maxW, w));
+    const targetHeight = Math.max(band.minH, Math.min(band.maxH, h));
     const peek = Math.min(Math.max(0, cascade), 4) * CASCADE_STEP;
     return {
-      x: clampAxis(area.x + Math.round((area.width - WIDTH) / 2) + peek,
-        area.x, area.width, WIDTH),
+      x: clampAxis(area.x + Math.round((area.width - targetWidth) / 2) + peek,
+        area.x, area.width, targetWidth),
       y: clampAxis(area.y + Math.round((area.height - targetHeight) / 2) + peek,
         area.y, area.height, targetHeight),
-      width: WIDTH,
+      width: targetWidth,
       height: targetHeight,
     };
   }
 
-  /** Resize to a panel's reported height, keeping the top edge stable. */
-  function applyReportedHeight(win, rawHeight) {
+  /**
+   * Resize to a panel's reported size, keeping the top edge stable.
+   *
+   * Every surface but the org chart reports only a height and is clamped to the
+   * fixed plate width. The org chart also reports its natural width; its own
+   * band lets the window grow to fit the whole tree (within the ceiling), and
+   * on the first report it is re-centred, because the window was created at the
+   * minimum size.
+   */
+  function applyReportedHeight(id, win, rawHeight, rawWidth) {
     if (!win || win.isDestroyed()) return;
     if (typeof rawHeight !== "number" || !Number.isFinite(rawHeight)) return;
     const current = win.getBounds();
     const area = ctx.getNearestWorkArea(
       current.x + Math.round(current.width / 2),
       current.y + Math.round(current.height / 2));
-    const height = Math.max(MIN_HEIGHT, Math.min(maxHeightFor(area), Math.round(rawHeight)));
-    // The newest surface in a group has just revealed the body the row must
-    // accommodate; line the whole group up before the window is shown.
-    const x = clampAxis(current.x, area.x, area.width, WIDTH);
-    // The window was created at the minimum height, so the first real size
-    // report is what makes "centred" true: move it up by half the growth.
-    // Later reports keep the top edge stable instead of re-centring content
-    // that merely grew.
+    const org = id === ORG_ID && typeof rawWidth === "number" && Number.isFinite(rawWidth);
+    const knownWidth = org ? rawWidth : current.width;
+    const size = clampSize(id, area, knownWidth, rawHeight);
+    const width = org ? size.width : WIDTH;
+    const height = org ? size.height : Math.max(MIN_HEIGHT, Math.min(maxHeightFor(area), size.height));
+
+    // The window was created at the minimum size, so the first real size report
+    // is what makes "centred" true: re-centre on both axes (the org chart also
+    // changes width). Later reports keep the top edge stable, and the org chart
+    // keeps its left edge too, instead of re-centring a tree that merely grew.
     const firstSizing = !firstHeightSeen.has(win);
     if (firstSizing) firstHeightSeen.add(win);
+    const peek = peekFor.get(win) || 0;
+    const x = firstSizing
+      ? clampAxis(area.x + Math.round((area.width - width) / 2) + peek,
+        area.x, area.width, width)
+      : clampAxis(current.x, area.x, area.width, width);
     const y = firstSizing
-      ? clampAxis(area.y + Math.round((area.height - height) / 2) + (peekFor.get(win) || 0),
+      ? clampAxis(area.y + Math.round((area.height - height) / 2) + peek,
         area.y, area.height, height)
       : clampAxis(current.y, area.y, area.height, height);
-    if (current.x === x && current.y === y && current.width === WIDTH && current.height === height) {
+    if (current.x === x && current.y === y && current.width === width && current.height === height) {
       return;
     }
     try {
-      win.setBounds({ x, y, width: WIDTH, height });
+      win.setBounds({ x, y, width, height });
     } catch (err) {
       console.warn("Clawd: pet surface resize failed:", err && err.message);
     }
@@ -326,7 +390,7 @@ module.exports = function initPetSurface(ctx) {
     if (!ctx.win || ctx.win.isDestroyed()) return false;
 
     const cascade = visibleCount();
-    const bounds = computeBounds(MIN_HEIGHT, cascade);
+    const bounds = computeBounds(id, WIDTH, MIN_HEIGHT, cascade);
     let win;
     try {
       win = new BrowserWindow({
@@ -462,10 +526,10 @@ module.exports = function initPetSurface(ctx) {
     reveal(found.entry.win);
   };
 
-  const handleHeight = (event, height) => {
+  const handleHeight = (event, height, width) => {
     const found = surfaceForSender(event);
     if (!found) return;
-    applyReportedHeight(found.entry.win, height);
+    applyReportedHeight(found.id, found.entry.win, height, width);
   };
 
   const handleClose = (event) => {

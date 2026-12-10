@@ -122,21 +122,61 @@ body { position: relative; }
   overflow: hidden;
 }
 
-/* The organisation surface is the one clear plate: the chart is the object,
-   and the window only frames it. The gutter is already transparent, so this
-   drops the plate fill, the silhouette shadow/rim and the frame's drop shadow;
-   the surface row and the panel's own header keep their quiet fills by keeping
-   their own backgrounds below. No other surface is keyed on this attribute. */
-:root[data-clear="true"] .surface-frame { filter: none; }
+/* The organisation surface is not a plate at all: the chart is the object, and
+   the window only frames it. Clear mode drops the shadow gutter, the plate
+   fill, the silhouette shadow/rim and the frame's drop shadow, and hides the
+   surface row entirely — nothing but node boxes and connectors is drawn. The
+   one visible control is the faint ✕ below, which fades in on window hover.
+   No other surface is keyed on this attribute. */
+:root[data-clear="true"] { --shadow-pad: 0px; }
+:root[data-clear="true"] .surface-frame { inset: 0; filter: none; }
 :root[data-clear="true"] .surface {
   background: transparent;
   box-shadow: none;
   clip-path: none;
+  padding: 0;
 }
-:root[data-clear="true"] .surface-row {
-  background: color-mix(in srgb, var(--head-bg) 82%, transparent);
-  border-bottom-color: var(--surface-row-line);
+:root[data-clear="true"] .surface-row { display: none; }
+
+/* The clear-mode close: a quiet ✕ at the window's top-right, invisible until
+   the pointer is over the window, then a faint mark that brightens on its own
+   hover. It is the only button on the org surface. */
+.surface-clear-close {
+  appearance: none;
+  position: absolute;
+  z-index: 9;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--surface-close);
+  cursor: pointer;
+  outline: none;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+  transition: opacity 160ms ease, color 120ms linear, background 120ms linear;
 }
+.surface-clear-close svg { display: block; width: 13px; height: 13px; }
+html:hover .surface-clear-close {
+  opacity: 0.42;
+  pointer-events: auto;
+}
+.surface-clear-close:hover,
+.surface-clear-close:focus-visible {
+  opacity: 1;
+  color: var(--ink);
+  background: var(--amber);
+}
+.surface-clear-close:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 
 /* ── Surface row ───────────────────────────────────────────────────────────
    The quiet strip above the panel: the ring's glyph, the name only where the

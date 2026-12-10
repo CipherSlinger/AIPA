@@ -48,7 +48,16 @@ contextBridge.exposeInMainWorld("petSurfaceAPI", {
     return () => ipcRenderer.removeListener("pet-surface-reveal", handler);
   },
   ready: () => ipcRenderer.send("pet-surface-ready"),
-  reportHeight: (height) => ipcRenderer.send("pet-surface-height", Number(height) || 0),
+  // Height-only for every surface; the org chart adds a width so main can size
+  // a window to the whole tree. An absent width keeps the old message shape.
+  reportHeight: (height, width) => {
+    const h = Number(height) || 0;
+    if (typeof width === "number" && Number.isFinite(width)) {
+      ipcRenderer.send("pet-surface-height", h, width);
+    } else {
+      ipcRenderer.send("pet-surface-height", h);
+    }
+  },
   close: () => ipcRenderer.send("pet-surface-close"),
   action: (actionId) => {
     if (typeof actionId !== "string" || !actionId) return;
