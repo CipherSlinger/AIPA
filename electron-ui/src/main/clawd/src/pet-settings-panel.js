@@ -189,7 +189,6 @@
       poolMissing: "That key is no longer in the pool.",
       poolMalformed: "The saved pool could not be read safely; no change was made.",
       permissionsFolders: "Permissions & folders",
-      cliDefaultMode: "Default mode",
       allowRules: "Allow rules",
       denyRules: "Deny rules",
       askRules: "Ask rules",
@@ -402,7 +401,6 @@
       poolMissing: "该密钥已不在池中。",
       poolMalformed: "无法安全读取已保存的密钥池；未做任何更改。",
       permissionsFolders: "权限与文件夹",
-      cliDefaultMode: "默认模式",
       allowRules: "允许规则",
       denyRules: "拒绝规则",
       askRules: "询问规则",
@@ -615,7 +613,6 @@
       poolMissing: "해당 키가 더 이상 풀에 없습니다.",
       poolMalformed: "저장된 키 풀을 안전하게 읽을 수 없어 변경하지 않았습니다.",
       permissionsFolders: "권한 및 폴더",
-      cliDefaultMode: "기본 모드",
       allowRules: "허용 규칙",
       denyRules: "거부 규칙",
       askRules: "질문 규칙",
@@ -2005,27 +2002,6 @@
       return made.row;
     }
 
-    function cliModeRow() {
-      var copy = t();
-      var made = makeRow(copy.cliDefaultMode);
-      if (!state.permissionsLoaded) {
-        made.control.appendChild(readOnlyValue(
-          state.permissionsError || copy.missing,
-          { missing: true, title: state.permissionsError }));
-        return made.row;
-      }
-      var options = [];
-      for (var i = 0; i < CLI_PERMISSION_MODES.length; i++) {
-        var id = CLI_PERMISSION_MODES[i];
-        options.push({ id: id, label: modeLabel(id) || id });
-      }
-      made.control.appendChild(segmented(
-        copy.cliDefaultMode, "cliMode", options,
-        state.permissions.defaultMode, writeDefaultMode,
-        { canWrite: canPermissionsWrite() }));
-      return made.row;
-    }
-
     function allowedFoldersRow() {
       var copy = t();
       var made = makeRow(copy.allowedFolders);
@@ -3276,13 +3252,6 @@
       });
     }
 
-    function writeDefaultMode(mode) {
-      if (CLI_PERMISSION_MODES.indexOf(mode) === -1 || !canPermissionsWrite()) return;
-      var next = Object.assign({}, state.permissions);
-      next.defaultMode = mode;
-      savePermissions(next, "cliMode-" + mode);
-    }
-
     function confirmAddRule(dlg) {
       var copy = t();
       var rule = String(dlg.value || "").trim();
@@ -3804,7 +3773,6 @@
       ["key-", "general"],
       ["fontSize-", "pet"],
       ["permission-", "permissions"],
-      ["cliMode-", "permissions"],
       ["rule-", "permissions"],
       ["dir-remove-", "permissions"],
       ["folder-", "permissions"],
@@ -3889,7 +3857,6 @@
               // "plan" or "auto review" is a permission decision, and the
               // allow/deny lists below are the same subject.
               permissionRow(),
-              cliModeRow(),
               ruleListRow(copy.allowRules, "allow", copy.addRule),
               ruleListRow(copy.denyRules, "deny", copy.addRule),
               ruleListRow(copy.askRules, "ask", copy.addRule),
