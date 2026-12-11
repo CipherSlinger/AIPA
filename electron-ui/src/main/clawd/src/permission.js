@@ -1,7 +1,7 @@
 // src/permission.js — Permission bubble management (stacking, show/hide, responses)
 // Extracted from main.js L349-357, L1594-1746
 
-const { BrowserWindow, globalShortcut } = require("electron");
+const { BrowserWindow, globalShortcut, ipcMain } = require("electron");
 const path = require("path");
 const http = require("http");
 const {
@@ -9,11 +9,103 @@ const {
   CLAWD_SERVER_ID,
 } = require("../hooks/server-config");
 const { getBubbleTheme } = require("./bubble-theme");
+const { validateQuestionAnswers } = require("./agent-question-wire");
 
 const isMac = process.platform === "darwin";
 const isLinux = process.platform === "linux";
 const isWin = process.platform === "win32";
 const { execFile } = require("child_process");
+
+// Bubble geometry, in CSS pixels (DIP when textScale is 1).
+//   - Compact cards stay at the ring's lane width.
+//   - The expanded card gets enough width for a real command/path and for the
+//     elicitation form; it is still capped by the work area in repositionBubbles.
+const BUBBLE_BASE_WIDTH = 340;
+const BUBBLE_EXPANDED_WIDTH = 500;
+const BUBBLE_STACK_GAP = 6;
+const BUBBLE_STACK_MARGIN = 8;
+// Keep a single card clear of both work-area edges. The card itself is capped
+// here; the renderer scrolls its detail area inside the resulting window.
+const BUBBLE_HEIGHT_RESERVE = 24;
+// Before the expanded card reports its natural height, open at a readable
+// height instead of the compact estimate so the first expanded paint is usable.
+const BUBBLE_EXPANDED_FALLBACK_HEIGHT = 620;
+const BUBBLE_EXPANDED_CHROME_FALLBACK = 190;
+const BUBBLE_EXPANDED_DETAIL_LINE_FALLBACK = 18;
+const BUBBLE_EXPANDED_MIN_DETAIL_LINES = 5;
+
+let permissionExpansionIpcRegistered = false;
+
+// Fallback height before the renderer reports its first measurement.
+function estimateBubbleHeight(sugCount) {
+  return 200 + (sugCount || 0) * 37;
+}
+
+// The renderer reports {height,state,measurementEpoch,chromeHeight,
+// detailLineHeight} on every paint. The presentation fence drops a report for
+// a state that has since been superseded (expand/collapse races), so a stale
+// compact measurement can never shrink a card the user just expanded.
+function ensureBubblePresentationState(perm) {
+  if (!perm || typeof perm !== "object") return;
+  if (!Number.isInteger(perm.measurementEpoch) || perm.measurementEpoch < 0) {
+    perm.measurementEpoch = 0;
+  }
+  if (perm.expanded !== true) perm.expanded = false;
+}
+
+function currentBubbleState(perm) {
+  return perm && perm.expanded === true ? "expanded" : "compact";
+}
+
+// The largest window a card may occupy in the current work area. Exported via
+// the presentation event so the renderer reports the same cap it paints under.
+function bubbleHeightCapFor(workArea) {
+  const area = Math.floor(Number(workArea && workArea.height) || 0);
+  return area > 0 ? Math.max(1, area - BUBBLE_HEIGHT_RESERVE) : 0;
+}
+
+function naturalBubbleHeight(perm) {
+  if (perm && perm.expanded === true) {
+    if (Number.isFinite(perm.expandedMeasuredHeight) && perm.expandedMeasuredHeight > 0) {
+      return perm.expandedMeasuredHeight;
+    }
+    // Before the first expanded report, open at a readable height. The floor
+    // keeps at least BUBBLE_EXPANDED_MIN_DETAIL_LINES of detail visible even
+    // if a skin's chrome is taller than the default.
+    const readableFloor = (perm.expandedChromeHeight || BUBBLE_EXPANDED_CHROME_FALLBACK)
+      + (perm.expandedDetailLineHeight || BUBBLE_EXPANDED_DETAIL_LINE_FALLBACK)
+        * BUBBLE_EXPANDED_MIN_DETAIL_LINES;
+    return Math.max(readableFloor, BUBBLE_EXPANDED_FALLBACK_HEIGHT);
+  }
+  const compact = Number(perm && (perm.compactMeasuredHeight || perm.measuredHeight));
+  if (Number.isFinite(compact) && compact > 0) return compact;
+  return estimateBubbleHeight(((perm && perm.suggestions) || []).length);
+}
+
+function capBubbleHeight(naturalHeight, workAreaHeight) {
+  const natural = Math.ceil(Number(naturalHeight) || 0);
+  if (natural <= 0) return 1;
+  const area = Math.floor(Number(workAreaHeight) || 0);
+  if (area <= 0) return natural;
+  return Math.max(1, Math.min(natural, area - BUBBLE_HEIGHT_RESERVE));
+}
+
+// The renderer only measures; main decides the on-screen bounds. Sending the
+// same {expanded, measurementEpoch} pair back after every transition is what
+// lets the renderer fence its own stale rAF reports. `maxHeight` is the
+// work-area cap (DIP) so the renderer can report the height it will actually
+// paint: min(content, cap). Without it the renderer would report a 3000px
+// document for a 1016px window and the report would stop describing the card.
+function sendPermissionPresentation(perm, maxHeight) {
+  if (!perm || !perm.bubble || perm.bubble.isDestroyed()) return;
+  try {
+    perm.bubble.webContents.send("permission-presentation", {
+      expanded: perm.expanded === true,
+      measurementEpoch: perm.measurementEpoch || 0,
+      maxHeight: maxHeight > 0 ? maxHeight : undefined,
+    });
+  } catch { /* window went away mid-send */ }
+}
 
 function captureFrontApp(cb) {
   if (!isMac) { cb(null); return; }
@@ -91,6 +183,7 @@ function computeBubbleStackLayout({
   followPet,
   bubbleHeights,
   bubbleWidth: bw,
+  bubbleWidths,
   margin,
   gap,
   workArea: wa,
@@ -99,6 +192,18 @@ function computeBubbleStackLayout({
   const N = bubbleHeights.length;
   const bounds = new Array(N);
   if (N === 0) return bounds;
+
+  // Lanes are laid out at the widest card's width (an expanded card is wider
+  // than its compact siblings); every narrower card is aligned inside that
+  // lane so the stack keeps one edge instead of ragged gaps.
+  const hasWidths = Array.isArray(bubbleWidths) && bubbleWidths.length === N;
+  const widthAt = (i) => {
+    if (!hasWidths) return bw;
+    return Math.max(1, Math.round(Number(bubbleWidths[i]) || bw));
+  };
+  const laneWidth = hasWidths
+    ? Math.max(bw, ...bubbleWidths.map((w) => Math.max(1, Math.round(Number(w) || bw))))
+    : bw;
 
   // totalH = sum of heights + (N-1) gaps. The previous in-place loop in
   // repositionBubbles added a gap after every bubble (N gaps total), which
@@ -110,7 +215,8 @@ function computeBubbleStackLayout({
     if (i < N - 1) totalH += gap;
   }
 
-  let x, yBottom;
+  let xFor = null;
+  let yBottom;
   if (followPet && hitRect) {
     const hitBottom = Math.round(hitRect.bottom);
     const hitLeft = Math.round(hitRect.left);
@@ -122,11 +228,12 @@ function computeBubbleStackLayout({
     //    Iterate oldest→newest growing downward so the visual order matches
     //    the side/corner branches' upward-stacking loop below.
     if (wa.y + wa.height - hitBottom >= totalH) {
-      x = Math.max(wa.x, Math.min(hitCx - Math.round(bw / 2), wa.x + wa.width - bw));
       let yTop = hitBottom;
       for (let i = 0; i < N; i++) {
         const bh = bubbleHeights[i];
-        bounds[i] = { x, y: yTop, width: bw, height: bh };
+        const w = widthAt(i);
+        const x = Math.max(wa.x, Math.min(hitCx - Math.round(w / 2), wa.x + wa.width - w));
+        bounds[i] = { x, y: yTop, width: w, height: bh };
         yTop += bh + gap;
       }
       return bounds;
@@ -135,13 +242,21 @@ function computeBubbleStackLayout({
     // 2. Side — pick the side with more room (right wins on ties).
     const spaceRight = wa.x + wa.width - hitRight;
     const spaceLeft = hitLeft - wa.x;
-    if (spaceRight >= bw && spaceRight >= spaceLeft) {
-      x = Math.min(hitRight, wa.x + wa.width - bw);
-    } else if (spaceLeft >= bw) {
-      x = Math.max(wa.x, hitLeft - bw);
+    if (spaceRight >= laneWidth && spaceRight >= spaceLeft) {
+      // Right edge of the lane; narrower cards hang from that edge.
+      const laneRight = Math.min(hitRight, wa.x + wa.width - laneWidth) + laneWidth;
+      xFor = (i) => Math.max(wa.x, laneRight - widthAt(i));
+    } else if (spaceLeft >= laneWidth) {
+      // Left edge of the lane; the card's right edge stays against the pet.
+      const laneLeft = Math.max(wa.x, hitLeft - laneWidth);
+      xFor = (i) => Math.max(
+        wa.x,
+        Math.min(laneLeft + (laneWidth - widthAt(i)), wa.x + wa.width - widthAt(i))
+      );
     } else {
-      // 3. Corner fallback — neither side has bw of clearance.
-      x = wa.x + wa.width - bw - margin;
+      // 3. Corner fallback — neither side has laneWidth of clearance.
+      const laneRight = wa.x + wa.width - margin;
+      xFor = (i) => Math.max(wa.x, laneRight - widthAt(i));
       yBottom = wa.y + wa.height - margin;
     }
 
@@ -158,7 +273,8 @@ function computeBubbleStackLayout({
     }
   } else {
     // followPet=off (or no hit rect): bottom-right of the nearest work area.
-    x = wa.x + wa.width - bw - margin;
+    const laneRight = wa.x + wa.width - margin;
+    xFor = (i) => Math.max(wa.x, laneRight - widthAt(i));
     yBottom = wa.y + wa.height - margin;
   }
 
@@ -169,7 +285,7 @@ function computeBubbleStackLayout({
     const bh = bubbleHeights[i];
     const y = yBottom - bh;
     yBottom = y - gap;
-    bounds[i] = { x, y, width: bw, height: bh };
+    bounds[i] = { x: xFor(i), y, width: widthAt(i), height: bh };
   }
   return bounds;
 }
@@ -179,15 +295,25 @@ function buildElicitationUpdatedInput(toolInput, answers) {
   const questions = Array.isArray(input.questions) ? input.questions : [];
   const normalizedAnswers = {};
 
-  for (const question of questions) {
-    if (!question || typeof question.question !== "string" || !question.question) continue;
-    const answer = answers && Object.prototype.hasOwnProperty.call(answers, question.question)
-      ? answers[question.question]
-      : undefined;
+  questions.forEach((question, index) => {
+    if (!question || typeof question.question !== "string" || !question.question) return;
+    // The renderer keys answers by question index ("0", "1", …); older
+    // callers keyed by question text. Accept both so a submitted elicitation
+    // is never silently emptied.
+    let answer;
+    if (answers) {
+      if (Object.prototype.hasOwnProperty.call(answers, question.question)) {
+        answer = answers[question.question];
+      } else if (Object.prototype.hasOwnProperty.call(answers, String(index))) {
+        answer = answers[String(index)];
+      } else if (Object.prototype.hasOwnProperty.call(answers, index)) {
+        answer = answers[index];
+      }
+    }
     if (typeof answer === "string" && answer.trim()) {
       normalizedAnswers[question.question] = answer.trim();
     }
-  }
+  });
 
   return {
     ...input,
@@ -198,12 +324,22 @@ function buildElicitationUpdatedInput(toolInput, answers) {
 
 module.exports = function initPermission(ctx) {
 
-// Each entry: { res, abortHandler, suggestions, sessionId, bubble, hideTimer, toolName, toolInput, resolvedSuggestion, createdAt, measuredHeight }
+// Each entry: { res, abortHandler, suggestions, sessionId, bubble, hideTimer,
+//   toolName, toolInput, resolvedSuggestion, createdAt, measuredHeight,
+//   compactMeasuredHeight, expandedMeasuredHeight, expanded, measurementEpoch }
 const pendingPermissions = [];
 // Pure-metadata tools auto-allowed without showing a bubble (zero side effects)
 const PASSTHROUGH_TOOLS = new Set([
   "TaskCreate", "TaskUpdate", "TaskGet", "TaskList", "TaskStop", "TaskOutput",
 ]);
+
+// The clawd factory owns bubble-height / permission-decide. Expansion is
+// registered here so the window-sizing owner also owns the presentation
+// state it fences its measurements with.
+if (!permissionExpansionIpcRegistered) {
+  permissionExpansionIpcRegistered = true;
+  ipcMain.on("permission-set-expanded", (event, expanded) => handleBubbleExpanded(event, expanded));
+}
 
 // ── Permission hotkeys (Ctrl+Shift+Y = Allow, Ctrl+Shift+N = Deny) ──
 const HOTKEY_ALLOW = "CommandOrControl+Shift+Y";
@@ -252,32 +388,51 @@ function hotkeyResolve(behavior, message) {
 function hotkeyAllow() { hotkeyResolve("allow"); }
 function hotkeyDeny()  { hotkeyResolve("deny", "Denied via hotkey"); }
 
-// Fallback height before renderer reports actual measurement
-function estimateBubbleHeight(sugCount) {
-  return 200 + (sugCount || 0) * 37;
+// Work-area cap for the bubble nearest the pet, in DIP. Sent to the renderer
+// with each presentation so its reported height equals the painted card.
+function getCurrentBubbleHeightCap() {
+  if (!ctx.win || ctx.win.isDestroyed()) return 0;
+  const bounds = ctx.win.getBounds();
+  const wa = ctx.getNearestWorkArea(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2
+  );
+  return bubbleHeightCapFor(wa);
 }
 
 function repositionBubbles() {
   // Thin wrapper around computeBubbleStackLayout (top of file). All the
   // geometry lives there so it can be unit-tested without Electron windows.
   if (!ctx.win || ctx.win.isDestroyed()) return;
-  const margin = 8;
-  const gap = 6;
-  const bw = 340;
+  const margin = BUBBLE_STACK_MARGIN;
+  const gap = BUBBLE_STACK_GAP;
   const petBounds = ctx.win.getBounds();
   const cx = petBounds.x + petBounds.width / 2;
   const cy = petBounds.y + petBounds.height / 2;
   const wa = ctx.getNearestWorkArea(cx, cy);
   const hitRect = ctx.bubbleFollowPet ? ctx.getHitRectScreen(petBounds) : null;
 
+  // The natural height is content-driven; the work area is the hard ceiling.
+  // Past it the renderer scrolls its detail area inside this window, so the
+  // Allow/Deny row and the tool name are never the things that get cut off.
   const bubbleHeights = pendingPermissions.map(perm =>
-    perm.measuredHeight || estimateBubbleHeight((perm.suggestions || []).length)
+    capBubbleHeight(naturalBubbleHeight(perm), wa && wa.height)
   );
+  // Width follows the expansion state but never exceeds the work area.
+  const widthCap = wa && Number.isFinite(wa.width)
+    ? Math.max(160, wa.width - margin * 2)
+    : Infinity;
+  const bubbleWidths = pendingPermissions.map(perm => Math.min(
+    perm.expanded === true ? BUBBLE_EXPANDED_WIDTH : BUBBLE_BASE_WIDTH,
+    widthCap
+  ));
+  const laneWidth = bubbleWidths.reduce((max, w) => Math.max(max, w), BUBBLE_BASE_WIDTH);
 
   const bounds = computeBubbleStackLayout({
     followPet: !!ctx.bubbleFollowPet,
     bubbleHeights,
-    bubbleWidth: bw,
+    bubbleWidth: laneWidth,
+    bubbleWidths,
     margin,
     gap,
     workArea: wa,
@@ -292,11 +447,103 @@ function repositionBubbles() {
   }
 }
 
+// Everything the renderer needs for one card. The renderer treats every field
+// as optional, so only the keys this entry actually has are forwarded; the
+// important ones are detailText (the uncapped content the expanded card
+// shows), interaction (plan/elicitation semantics) and presentation (the
+// expand fence).
+function buildPermissionBubblePayload(permEntry) {
+  ensureBubblePresentationState(permEntry);
+  // Session disambiguation: same as Sessions submenu (state.js:648-649) so the
+  // bubble matches what the user sees in the right-click menu. Lets users tell
+  // apart multiple permission requests from the same project directory.
+  const sess = ctx.sessions.get(permEntry.sessionId);
+  const sessionFolder = sess && sess.cwd ? path.basename(sess.cwd) : null;
+  const sessionShortId = permEntry.sessionId
+    ? String(permEntry.sessionId).slice(-3)
+    : null;
+  const reminder = permEntry.permissionReminder;
+  const review = permEntry.permissionReview;
+
+  const payload = {
+    toolName: permEntry.toolName,
+    toolInput: permEntry.toolInput,
+    suggestions: permEntry.suggestions || [],
+    lang: ctx.lang,
+    sessionFolder,
+    sessionShortId,
+    detailText: typeof permEntry.detailText === "string" ? permEntry.detailText : null,
+    detailTruncated: permEntry.detailTruncated === true,
+    elicitationDetailInput: permEntry.elicitationDetailInput || null,
+    interaction: permEntry.interaction && typeof permEntry.interaction === "object"
+      ? permEntry.interaction
+      : null,
+    presentation: {
+      expanded: permEntry.expanded === true,
+      measurementEpoch: permEntry.measurementEpoch || 0,
+      maxHeight: getCurrentBubbleHeightCap(),
+    },
+    reminderTag: reminder && reminder.hold === true && typeof reminder.tag === "string"
+      ? reminder.tag
+      : null,
+    reviewTag: review && review.hold === true ? "external-review" : null,
+    reviewNote: review && typeof review.note === "string" ? review.note : null,
+    reviewWarning: !!(review && review.warning === true),
+    canOfferSessionTrust: typeof ctx.canOfferSessionTrust === "function"
+      && ctx.canOfferSessionTrust(permEntry) === true,
+    sessionTrustError: typeof permEntry.sessionTrustError === "string"
+      ? permEntry.sessionTrustError
+      : null,
+    isElicitation: permEntry.isElicitation === true,
+    isFamilyQuestion: permEntry.isFamilyQuestion === true,
+    isOpencode: permEntry.isOpencode === true,
+    opencodeAlways: permEntry.opencodeAlwaysCandidates || [],
+    opencodePatterns: permEntry.opencodePatterns || [],
+  };
+
+  // Agent / card-kind flags the renderer switches on. Copy only when present
+  // so an older entry shape keeps its old presentation.
+  for (const key of [
+    "isCodex",
+    "isAntigravity",
+    "isHermes",
+    "isDsh",
+    "isZcode",
+    "isKiroDesktopNotify",
+    "isCodexUserInputNotify",
+    "isClaudeTurnAskNotify",
+    "isRemote",
+    "nativeQuestionFocusUnavailable",
+    "questionAwaitingDelivery",
+    "questionDeliveryUnconfirmed",
+    "isCodexSubagent",
+    "codexAgentNickname",
+    "sessionProfileLabel",
+    "displayToolName",
+    "displayToolInput",
+    "displayHost",
+  ]) {
+    if (permEntry[key] !== undefined) payload[key] = permEntry[key];
+  }
+
+  return payload;
+}
+
 function showPermissionBubble(permEntry) {
   const sugCount = (permEntry.suggestions || []).length;
-  const bh = estimateBubbleHeight(sugCount);
+  // Temporary size — repositionBubbles() finalizes once the renderer reports
+  // the real content height. Cap the estimate too so a many-suggestion card
+  // never opens taller than the work area even for one frame.
+  const petBounds = ctx.win && !ctx.win.isDestroyed() ? ctx.win.getBounds() : null;
+  const wa = petBounds
+    ? ctx.getNearestWorkArea(petBounds.x + petBounds.width / 2, petBounds.y + petBounds.height / 2)
+    : null;
+  const bh = capBubbleHeight(estimateBubbleHeight(sugCount), wa && wa.height);
+  const widthCap = wa && Number.isFinite(wa.width)
+    ? Math.max(160, wa.width - BUBBLE_STACK_MARGIN * 2)
+    : Infinity;
   // Temporary position — repositionBubbles() will finalize after renderer reports real height
-  const pos = { x: 0, y: 0, width: 340, height: bh };
+  const pos = { x: 0, y: 0, width: Math.min(BUBBLE_BASE_WIDTH, widthCap), height: bh };
 
   const bub = new BrowserWindow({
     width: pos.width,
@@ -334,26 +581,7 @@ function showPermissionBubble(permEntry) {
   });
 
   bub.webContents.once("did-finish-load", () => {
-    // Session disambiguation: same as Sessions submenu (state.js:648-649) so the
-    // bubble matches what the user sees in the right-click menu. Lets users tell
-    // apart multiple permission requests from the same project directory.
-    const sess = ctx.sessions.get(permEntry.sessionId);
-    const sessionFolder = sess && sess.cwd ? path.basename(sess.cwd) : null;
-    const sessionShortId = permEntry.sessionId
-      ? String(permEntry.sessionId).slice(-3)
-      : null;
-    bub.webContents.send("permission-show", {
-      toolName: permEntry.toolName,
-      toolInput: permEntry.toolInput,
-      suggestions: permEntry.suggestions || [],
-      lang: ctx.lang,
-      isElicitation: permEntry.isElicitation || false,
-      isOpencode: permEntry.isOpencode || false,
-      opencodeAlways: permEntry.opencodeAlwaysCandidates || [],
-      opencodePatterns: permEntry.opencodePatterns || [],
-      sessionFolder,
-      sessionShortId,
-    });
+    bub.webContents.send("permission-show", buildPermissionBubblePayload(permEntry));
     // Don't call bub.focus() — it steals focus from terminal and can trigger
     // false "User answered in terminal" denials in Claude Code, wasting tokens.
   });
@@ -549,13 +777,95 @@ function sendPermissionResponse(res, decisionOrBehavior, message, hookEventName 
   res.end(responseBody);
 }
 
-function handleBubbleHeight(event, height) {
+function handleBubbleHeight(event, measurement) {
   const senderWin = BrowserWindow.fromWebContents(event.sender);
   const perm = pendingPermissions.find(p => p.bubble === senderWin);
-  if (perm && typeof height === "number" && height > 0) {
-    perm.measuredHeight = Math.ceil(height);
+  if (!perm) return;
+  ensureBubblePresentationState(perm);
+
+  // The renderer sends an object; a bare number is the legacy compact report.
+  const legacyHeight = typeof measurement === "number" ? measurement : null;
+  const height = legacyHeight !== null ? legacyHeight : Number(measurement && measurement.height);
+  const state = legacyHeight !== null
+    ? "compact"
+    : (measurement && measurement.state) || currentBubbleState(perm);
+  const epoch = legacyHeight !== null
+    ? perm.measurementEpoch
+    : Number(measurement && measurement.measurementEpoch);
+  if (!(height > 0)) return;
+  // A report belongs to the state that asked for it. Without this fence an
+  // in-flight compact frame can resize (and clip) a card the user has just
+  // expanded, and a stale expanded frame can leave the collapsed card tall.
+  if (state !== currentBubbleState(perm)) return;
+  if (!Number.isInteger(epoch) || epoch !== perm.measurementEpoch) return;
+
+  if (state === "expanded") {
+    perm.expandedMeasuredHeight = Math.ceil(height);
+    const chromeHeight = Number(measurement && measurement.chromeHeight);
+    const detailLineHeight = Number(measurement && measurement.detailLineHeight);
+    if (chromeHeight > 0) perm.expandedChromeHeight = Math.ceil(chromeHeight);
+    if (detailLineHeight > 0) perm.expandedDetailLineHeight = Math.ceil(detailLineHeight);
+  } else {
+    perm.compactMeasuredHeight = Math.ceil(height);
+    // Kept for older callers/tests that read measuredHeight directly.
+    perm.measuredHeight = perm.compactMeasuredHeight;
+  }
+  repositionBubbles();
+}
+
+// The renderer's View details / Collapse / Answer controls. The window is
+// content-sized in both states: expansion widens it and lets main cap the
+// height to the work area (the renderer then scrolls .detail-scroll); collapse
+// returns to the last compact measurement, so no stale tall frame remains.
+function handleBubbleExpanded(event, expanded) {
+  const senderWin = BrowserWindow.fromWebContents(event.sender);
+  const perm = pendingPermissions.find(p => p.bubble === senderWin);
+  if (!perm) return false;
+  // Notify cards are read-only in the bubble (Codex/Kimi/Kiro/native question
+  // boxes): their real action is in the agent's own UI, so an expand gesture
+  // must not turn them into actionable-looking cards.
+  if (perm.isCodexNotify || perm.isKiroDesktopNotify
+    || perm.isCodexUserInputNotify || perm.isClaudeTurnAskNotify) {
+    sendPermissionPresentation(perm, getCurrentBubbleHeightCap());
+    return false;
+  }
+  ensureBubblePresentationState(perm);
+  const wantsExpanded = expanded === true;
+  if (wantsExpanded === perm.expanded) {
+    sendPermissionPresentation(perm, getCurrentBubbleHeightCap());
+    if (wantsExpanded && typeof senderWin.focus === "function") {
+      try { senderWin.focus(); } catch { /* focus is best-effort */ }
+    }
+    return true;
+  }
+
+  if (wantsExpanded) {
+    // One expanded card at a time: collapse siblings first so the stack still
+    // reads oldest→newest and the expanded card owns the work-area budget.
+    for (const other of pendingPermissions) {
+      if (other === perm || other.expanded !== true) continue;
+      ensureBubblePresentationState(other);
+      other.expanded = false;
+      other.measurementEpoch += 1;
+      sendPermissionPresentation(other, getCurrentBubbleHeightCap());
+    }
+    perm.expanded = true;
+    perm.expandedMeasuredHeight = 0;
+    perm.expandedChromeHeight = 0;
+    perm.expandedDetailLineHeight = 0;
+    perm.measurementEpoch += 1;
+    sendPermissionPresentation(perm, getCurrentBubbleHeightCap());
+    repositionBubbles();
+    if (typeof senderWin.focus === "function") {
+      try { senderWin.focus(); } catch { /* focus is best-effort */ }
+    }
+  } else {
+    perm.expanded = false;
+    perm.measurementEpoch += 1;
+    sendPermissionPresentation(perm, getCurrentBubbleHeightCap());
     repositionBubbles();
   }
+  return true;
 }
 
 function handleDecide(event, behavior) {
@@ -568,9 +878,36 @@ function handleDecide(event, behavior) {
     dismissCodexNotify(perm);
     return;
   }
+  // Native family questions (opencode/MiMo) travel over their own wire; the
+  // renderer returns { "0": ["label"], … } and the wire validator turns it
+  // into the indexed arrays the host expects. Anything invalid falls back to
+  // the agent's native prompt rather than guessing.
+  if (perm.isFamilyQuestion) {
+    if (perm.questionAwaitingDelivery && behavior !== "deny-and-focus") return;
+    const answers = !perm.questionDeliveryUnconfirmed
+      && behavior && typeof behavior === "object"
+      && behavior.type === "elicitation-submit"
+      ? validateQuestionAnswers(perm.familyQuestionWire, behavior.answers)
+      : null;
+    if (answers && typeof perm.submitQuestionAnswers === "function") {
+      perm.submitQuestionAnswers(answers);
+      return;
+    }
+    resolvePermissionEntry(perm, "no-decision", "Question native fallback");
+    if (behavior === "deny-and-focus") ctx.focusTerminalForSession(perm.sessionId);
+    return;
+  }
   if (perm.isElicitation && behavior && typeof behavior === "object" && behavior.type === "elicitation-submit") {
     perm.resolvedUpdatedInput = buildElicitationUpdatedInput(perm.toolInput, behavior.answers);
     resolvePermissionEntry(perm, "allow");
+    return;
+  }
+  // Plan feedback: deny with the feedback as the reason so the agent revises
+  // the plan. An empty message means "go to the terminal".
+  if (behavior && typeof behavior === "object" && behavior.type === "plan-feedback") {
+    const feedback = typeof behavior.feedback === "string" ? behavior.feedback.trim() : "";
+    if (!feedback) return;
+    resolvePermissionEntry(perm, "deny", feedback);
     return;
   }
   // opencode "Always" button — map to reply="always" via resolvePermissionEntry
@@ -726,7 +1063,7 @@ return {
   showPermissionBubble, resolvePermissionEntry,
   sendPermissionResponse, repositionBubbles, permLog,
   pendingPermissions, PASSTHROUGH_TOOLS,
-  handleBubbleHeight, handleDecide, cleanup,
+  handleBubbleHeight, handleBubbleExpanded, handleDecide, cleanup,
   showCodexNotifyBubble, clearCodexNotifyBubbles,
   dismissPermissionsByAgent,
   syncPermissionShortcuts,

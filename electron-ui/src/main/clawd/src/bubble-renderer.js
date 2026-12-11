@@ -1,4 +1,15 @@
 const { formatDetail, formatReminderReason, truncate, parseMcpToolName, detectIrreversible, shouldScanIrreversibleCommand } = window.ClawdBubbleFormat;
+
+// The window is created with `?theme=<skin>` (permission.js reads AIPA's
+// petBubbleTheme pref). AIPA's default is the SAO HUD, so a missing/invalid
+// value falls back to it; the classic card is opt-in. This runs while the
+// document is still parsing and before the card is revealed, so the first
+// paint is already in the right skin.
+const bubbleTheme = new URLSearchParams(window.location.search).get("theme") === "clawd"
+  ? "clawd"
+  : "sao";
+document.documentElement.dataset.theme = bubbleTheme;
+
 const card = document.getElementById("card");
 const toolPill = document.getElementById("toolPill");
 const toolPillText = document.getElementById("toolPillText");
@@ -52,6 +63,10 @@ let pendingRestoreState = null;
 let sessionTrustErrorElement = null;
 let compactContentOverflow = false;
 let lastMeasuredViewportWidth = 0;
+// Work-area cap (DIP) from main. The reported height is min(natural, cap) so
+// the number describes the card main will paint, even when the detail area
+// has to scroll inside it.
+let bubbleMaxHeight = 0;
 
 // Mirrors body { padding: 6px; } above. Keep this in sync if the body padding changes.
 const BUBBLE_BODY_PADDING_Y = 12;
@@ -585,13 +600,62 @@ function withUnconstrainedElicitationForm(fn) {
   }
 }
 
+// The skin owns the transparent gutter around the plate (6px classic, 10px
+// SAO), so the measured window height must use the painted padding rather than
+// a constant that only matches one skin.
+function getBubbleBodyPaddingY() {
+  try {
+    const style = window.getComputedStyle(document.body);
+    const top = Number.parseFloat(style.paddingTop);
+    const bottom = Number.parseFloat(style.paddingBottom);
+    if (Number.isFinite(top) && Number.isFinite(bottom)) return top + bottom;
+  } catch { /* fall through to the classic value */ }
+  return BUBBLE_BODY_PADDING_Y;
+}
+
 function measureNaturalBubbleHeight() {
   return withUnconstrainedElicitationForm(() => {
     card.classList.add("measuring");
-    const height = Math.ceil(Math.max(card.offsetHeight, card.scrollHeight) + BUBBLE_BODY_PADDING_Y);
+    const height = Math.ceil(
+      Math.max(card.offsetHeight, card.scrollHeight) + getBubbleBodyPaddingY()
+    );
     card.classList.remove("measuring");
     return height;
   });
+}
+
+// The text-scale sheet sets --clawd-text-zoom alongside the root zoom;
+// measurements are unzoomed CSS px while main's cap is DIP.
+function getBubbleTextZoom() {
+  try {
+    const raw = window.getComputedStyle(document.documentElement)
+      .getPropertyValue("--clawd-text-zoom");
+    const zoom = Number.parseFloat(raw);
+    if (Number.isFinite(zoom) && zoom > 0) return zoom;
+  } catch { /* default */ }
+  return 1;
+}
+
+function measureReportedBubbleHeight() {
+  const natural = measureNaturalBubbleHeight();
+  if (!(bubbleMaxHeight > 0)) {
+    card.classList.remove("capped-compact");
+    return natural;
+  }
+  const cssCap = Math.max(1, Math.floor(bubbleMaxHeight / getBubbleTextZoom()));
+  const capped = natural > cssCap;
+  // Compact cards normally fit the window exactly. If the work area is so
+  // short that even the compact content cannot, let the whole card scroll
+  // rather than clipping the lower actions; the expanded card keeps its
+  // scroll inside .detail-scroll instead.
+  card.classList.toggle("capped-compact", capped && !currentExpanded);
+  return capped ? cssCap : natural;
+}
+
+function applyPresentationFields(presentation) {
+  if (!presentation || typeof presentation !== "object") return;
+  const maxHeight = Number(presentation.maxHeight);
+  if (Number.isFinite(maxHeight) && maxHeight > 0) bubbleMaxHeight = maxHeight;
 }
 
 function applyElicitationViewport() {
@@ -618,7 +682,7 @@ function scheduleBubbleHeightReport() {
   heightReportFrame = requestAnimationFrame(() => {
     heightReportFrame = 0;
     if (!currentData) return;
-    const height = measureNaturalBubbleHeight();
+    const height = measureReportedBubbleHeight();
     lastMeasuredViewportWidth = window.innerWidth;
     const computed = typeof window.getComputedStyle === "function"
       ? window.getComputedStyle(commandBlock)
@@ -1433,6 +1497,7 @@ function show(data) {
     measurementEpoch = Number.isInteger(presentation.measurementEpoch)
       ? presentation.measurementEpoch
       : measurementEpoch;
+    applyPresentationFields(presentation);
     renderSessionTrustError(currentData.sessionTrustError);
     btnAllow.disabled = false;
     btnDeny.disabled = false;
@@ -1459,6 +1524,7 @@ function show(data) {
   measurementEpoch = Number.isInteger(presentation.measurementEpoch)
     ? presentation.measurementEpoch
     : 0;
+  applyPresentationFields(presentation);
   resetBubbleContent();
   currentLang = data.lang || "en";
   const interaction = data.interaction && typeof data.interaction === "object"
@@ -1975,6 +2041,7 @@ if (typeof window.bubbleAPI.onPresentation === "function") {
     if (!Number.isInteger(nextEpoch) || nextEpoch < measurementEpoch) return;
     measurementEpoch = nextEpoch;
     currentExpanded = presentation.expanded === true;
+    applyPresentationFields(presentation);
     if (!currentExpanded) restoreActiveControlToken += 1;
     applyPresentationView();
   });

@@ -91,9 +91,12 @@ body { padding: 6px; }
   overflow: hidden;
 }
 .card.expanded {
-  /* Root CSS zoom leaves vh tied to the unzoomed BrowserWindow. Divide by the
-     injected text scale so the painted card still fits the actual window. */
-  height: calc(100vh / var(--clawd-text-zoom, 1) - 12px);
+  /* The window is already sized to the capped content height (or the work-area
+     cap), so the card fills the body's content box instead of guessing from
+     vh. 100% is zoom-correct: the percentage resolves in the zoomed layout
+     space, unlike vh which stays tied to the unzoomed BrowserWindow. */
+  height: 100%;
+  max-height: 100%;
   min-height: 0;
 }
 .card.measuring {
@@ -115,6 +118,21 @@ body { padding: 6px; }
 .card.visible {
   opacity: 1;
   transform: translateX(0);
+}
+
+/* Last-resort compact scroller: only when the work area is shorter than the
+   compact content (the renderer adds the class from the cap it was given). A
+   normal card is exactly as tall as its window and shows no scrollbar. */
+.card.capped-compact:not(.measuring) {
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.card.capped-compact:not(.measuring)::-webkit-scrollbar { width: 6px; }
+.card.capped-compact:not(.measuring)::-webkit-scrollbar-track { background: transparent; }
+.card.capped-compact:not(.measuring)::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--scroll-thumb);
 }
 .card.hiding {
   opacity: 0;
@@ -294,6 +312,7 @@ body { padding: 6px; }
 .detail-scroll::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
 
 .command-block {
+  flex: 0 0 auto;
   padding: 12px;
   background: var(--cmd-bg);
   border: 1px solid var(--cmd-border);
@@ -375,6 +394,7 @@ body { padding: 6px; }
 .elicitation-progress.visible { display: block; }
 
 .question-card {
+  flex: 0 0 auto;
   padding: 12px;
   background: var(--cmd-bg);
   border: 1px solid var(--cmd-border);
@@ -518,7 +538,10 @@ body { padding: 6px; }
   border-radius: 8px;
   resize: vertical;
   min-height: 48px;
-  max-height: 120px;
+  /* The detail scroller owns the card's height. A short arbitrary cap here
+     only hid text at large text scale; let the field grow and scroll inside
+     its own box when the user drags it very tall. */
+  max-height: 32vh;
   outline: none;
   box-sizing: border-box;
 }
@@ -650,7 +673,7 @@ body { padding: 6px; }
   border-radius: 8px;
   resize: vertical;
   min-height: 48px;
-  max-height: 120px;
+  max-height: 32vh;
   outline: none;
   box-sizing: border-box;
 }
@@ -675,6 +698,658 @@ body { padding: 6px; }
   -webkit-line-clamp: unset;
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+   SAO HUD skin (the `theme=sao` bubble)
+   ──────────────────────────────────────────────────────────────────────────
+   The permission card belongs to the same instrument as the ring, the menu
+   and every pet surface: the near-opaque glass plate with its cut corners,
+   one hairline vocabulary, monospace data wells, amber as the only accent,
+   uppercase 8–9px micro labels and square controls. Nothing here is rounded;
+   the plate's cut-corner silhouette is the only "rounding".
+
+   The `clawd` skin above is untouched: an AIPA user who picks "Classic"
+   still gets the plain card. Tokens mirror pet-surface.css / pet-menu.html so
+   the two skins cannot drift into different palettes.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root[data-theme="sao"] {
+  --ease-spring: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --sao-amber: #f3af12;
+  --sao-amber-ink: #f3af12;
+  --sao-fill: #f3af12;
+  --sao-ink: #241a05;
+  --sao-text: #eaf6f4;
+  --sao-muted: #a9c2be;
+  --sao-faint: #708684;
+  --sao-paper: rgba(12, 24, 28, 0.96);
+  --sao-paper-lift: rgba(21, 36, 40, 0.97);
+  --sao-well: rgba(7, 15, 18, 0.97);
+  --sao-control: rgba(7, 15, 18, 0.9);
+  --sao-line: rgba(158, 172, 176, 0.38);
+  --sao-line-soft: rgba(158, 172, 176, 0.2);
+  --sao-rim: rgba(214, 232, 230, 0.08);
+  --sao-danger: #e05a62;
+  --sao-danger-ink: #e05a62;
+  --sao-wash: color-mix(in srgb, var(--sao-amber) 10%, transparent);
+  --sao-wash-strong: color-mix(in srgb, var(--sao-amber) 18%, transparent);
+  --sao-drop: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.32)) drop-shadow(0 10px 24px rgba(0, 0, 0, 0.32));
+  --ui-font: "Cascadia Code", "SF Mono", ui-monospace, "Segoe UI", sans-serif;
+  color-scheme: dark;
+
+  /* Keep the legacy token names the base rules read. */
+  --card-bg: var(--sao-paper);
+  --card-border: var(--sao-line);
+  --text-primary: var(--sao-text);
+  --header-color: var(--sao-amber-ink);
+  --cmd-bg: var(--sao-well);
+  --cmd-border: var(--sao-line-soft);
+  --cmd-color: var(--sao-text);
+  --scroll-thumb: color-mix(in srgb, var(--sao-amber) 38%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--sao-amber) 58%, transparent);
+  --deny-color: var(--sao-danger-ink);
+  --deny-border: color-mix(in srgb, var(--sao-danger) 46%, transparent);
+  --sug-bg: transparent;
+  --sug-color: var(--sao-text);
+  --sug-border: var(--sao-line-soft);
+  --sug-hover-bg: var(--sao-wash);
+  --sug-hover-border: var(--sao-amber-ink);
+  --sug-hover-color: var(--sao-amber-ink);
+  --sug-arrow: var(--sao-amber-ink);
+  --irreversible-color: var(--sao-amber-ink);
+  --irreversible-bg: color-mix(in srgb, var(--sao-amber) 9%, transparent);
+  --irreversible-border: color-mix(in srgb, var(--sao-amber) 38%, transparent);
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme="sao"] {
+    --sao-amber: #f3af12;
+    --sao-amber-ink: #7a5000;
+    --sao-fill: #f3af12;
+    --sao-text: #202a2f;
+    --sao-muted: #4b565c;
+    --sao-faint: #66757b;
+    --sao-paper: rgba(255, 255, 255, 0.97);
+    --sao-paper-lift: rgba(255, 252, 245, 0.99);
+    --sao-well: rgba(250, 246, 236, 0.99);
+    --sao-control: rgba(250, 246, 236, 0.92);
+    --sao-line: rgba(108, 118, 122, 0.55);
+    --sao-line-soft: rgba(108, 118, 122, 0.26);
+    --sao-rim: rgba(255, 255, 255, 0.6);
+    --sao-danger: #a12f26;
+    --sao-danger-ink: #a12f26;
+    --sao-wash: color-mix(in srgb, var(--sao-amber) 14%, transparent);
+    --sao-wash-strong: color-mix(in srgb, var(--sao-amber) 24%, transparent);
+    --sao-drop: drop-shadow(0 1px 2px rgba(16, 42, 46, 0.12)) drop-shadow(0 10px 24px rgba(16, 42, 46, 0.16));
+    color-scheme: light;
+    --scroll-thumb: color-mix(in srgb, var(--sao-amber-ink) 36%, transparent);
+    --scroll-thumb-hover: color-mix(in srgb, var(--sao-amber-ink) 58%, transparent);
+  }
+}
+
+/* ── Plate ───────────────────────────────────────────────────────────────── */
+:root[data-theme="sao"] body {
+  padding: 10px;
+  font-family: var(--ui-font);
+}
+
+:root[data-theme="sao"] .card {
+  gap: 0;
+  padding: 0 0 10px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--sao-amber) 4%, transparent), transparent 46%),
+    var(--sao-paper);
+  color: var(--sao-text);
+  box-shadow:
+    inset 0 0 0 1px var(--sao-line),
+    inset 0 1px 0 var(--sao-rim),
+    inset 0 -1px 0 var(--sao-rim);
+  filter: var(--sao-drop);
+  overflow: visible;
+  clip-path: polygon(
+    0 10px, 10px 0,
+    calc(100% - 12px) 0, 100% 12px,
+    100% calc(100% - 8px), calc(100% - 8px) 100%,
+    8px 100%, 0 calc(100% - 8px)
+  );
+  transition: opacity 0.28s var(--ease-spring), transform 0.34s var(--ease-spring);
+}
+
+:root[data-theme="sao"] .card.expanded {
+  height: 100%;
+  max-height: 100%;
+}
+
+/* Measurement must see the whole natural card, not the pinned viewport. */
+:root[data-theme="sao"] .card.expanded.measuring {
+  height: auto;
+  max-height: none;
+}
+
+:root[data-theme="sao"] .card.codex-user-input-focus-card:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--sao-amber-ink),
+    inset 0 1px 0 var(--sao-rim),
+    inset 0 -1px 0 var(--sao-rim);
+}
+
+:root[data-theme="sao"] .card.codex-user-input-focus-card:focus-visible {
+  outline: 1px solid var(--sao-amber-ink);
+  outline-offset: 3px;
+}
+
+/* ── Title band ──────────────────────────────────────────────────────────── */
+:root[data-theme="sao"] .header {
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--sao-line-soft);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--sao-amber) 6%, transparent), transparent 78%),
+    var(--sao-paper-lift);
+}
+
+:root[data-theme="sao"] .header-copy {
+  flex: 1 1 auto;
+  gap: 5px;
+}
+
+:root[data-theme="sao"] .header-title {
+  max-width: 100%;
+  color: var(--sao-amber-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 0.6px currentColor;
+}
+
+:root[data-theme="sao"] .collapse-button {
+  flex: 0 0 auto;
+  display: none;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--sao-muted);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 20px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 180ms var(--ease-spring), border-color 180ms var(--ease-spring);
+}
+:root[data-theme="sao"] .card.expanded .collapse-button { display: block; }
+:root[data-theme="sao"] .collapse-button:hover,
+:root[data-theme="sao"] .collapse-button:focus-visible {
+  color: var(--sao-amber-ink);
+  border-color: var(--sao-amber-ink);
+}
+:root[data-theme="sao"] .collapse-button:focus-visible {
+  outline: 1px solid var(--sao-amber-ink);
+  outline-offset: 1px;
+}
+
+/* ── Tool pill: a hairline tag, never a filled badge ─────────────────────── */
+:root[data-theme="sao"] .tool-pill,
+:root[data-theme="sao"] .tool-pill[data-tool] {
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--sao-amber) 7%, transparent);
+  color: var(--sao-amber-ink);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  overflow: visible;
+  cursor: default;
+}
+:root[data-theme="sao"] .tool-pill-text {
+  max-width: 100%;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  will-change: auto;
+}
+/* Wrapped tags never overflow, so the marquee has nothing to reveal. */
+:root[data-theme="sao"] .tool-pill.is-marquee:hover > .tool-pill-text { animation: none; }
+
+/* ── Session tag ─────────────────────────────────────────────────────────── */
+:root[data-theme="sao"] .session-tag {
+  margin: 0;
+  padding: 6px 12px 0;
+  color: var(--sao-muted);
+  opacity: 1;
+  font-family: var(--ui-font);
+  font-size: 8px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+/* ── Warning badge ───────────────────────────────────────────────────────── */
+:root[data-theme="sao"] .irreversible-badge {
+  margin: 8px 12px 0;
+  padding: 5px 8px;
+  border: 1px solid var(--irreversible-border);
+  border-radius: 0;
+  background: var(--irreversible-bg);
+  color: var(--irreversible-color);
+  font-size: 9px;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* ── Data wells ──────────────────────────────────────────────────────────── */
+:root[data-theme="sao"] .compact-block {
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: var(--sao-well);
+  color: var(--sao-text);
+  font-family: var(--ui-font);
+  font-size: 10px;
+  line-height: 1.55;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+:root[data-theme="sao"] .card.kiro-desktop-reminder .compact-block {
+  display: block;
+  white-space: pre-wrap;
+  -webkit-line-clamp: unset;
+}
+
+:root[data-theme="sao"] .native-question-options {
+  margin: 6px 12px 0;
+  color: var(--sao-muted);
+  font-size: 9px;
+  line-height: 1.5;
+  opacity: 1;
+}
+
+:root[data-theme="sao"] .detail-truncation {
+  margin: 6px 12px 0;
+  color: var(--sao-amber-ink);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+:root[data-theme="sao"] .detail-scroll {
+  margin: 8px 12px 0;
+  padding-right: 2px;
+}
+:root[data-theme="sao"] .detail-scroll::-webkit-scrollbar { width: 6px; }
+:root[data-theme="sao"] .detail-scroll::-webkit-scrollbar-track { background: transparent; }
+:root[data-theme="sao"] .detail-scroll::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--scroll-thumb);
+}
+:root[data-theme="sao"] .detail-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+
+:root[data-theme="sao"] .command-block {
+  padding: 8px 10px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: var(--sao-well);
+  color: var(--sao-text);
+  font-family: var(--ui-font);
+  font-size: 10px;
+  line-height: 1.55;
+  box-shadow: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── Expand control ──────────────────────────────────────────────────────── */
+:root[data-theme="sao"] .btn-expand {
+  width: auto;
+  align-self: stretch;
+  margin: 8px 12px 0;
+  padding: 7px 10px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: transparent;
+  color: var(--sao-amber-ink);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  transition: color 180ms var(--ease-spring), border-color 180ms var(--ease-spring),
+    background 180ms var(--ease-spring);
+}
+:root[data-theme="sao"] .btn-expand:hover:not(:disabled),
+:root[data-theme="sao"] .btn-expand:focus-visible {
+  border-color: var(--sao-amber-ink);
+  background: var(--sao-wash);
+}
+:root[data-theme="sao"] .btn-expand:focus-visible {
+  outline: 1px solid var(--sao-amber-ink);
+  outline-offset: 1px;
+}
+:root[data-theme="sao"] .btn-expand:disabled { opacity: 0.42; cursor: default; }
+
+/* ── Elicitation form ────────────────────────────────────────────────────── */
+:root[data-theme="sao"] .elicitation-form { gap: 8px; }
+:root[data-theme="sao"] .card.elicitation-scrollable .elicitation-form::-webkit-scrollbar {
+  width: 6px;
+}
+:root[data-theme="sao"] .card.elicitation-scrollable .elicitation-form::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--scroll-thumb);
+}
+:root[data-theme="sao"] .elicitation-progress {
+  color: var(--sao-muted);
+  opacity: 1;
+  font-family: var(--ui-font);
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+:root[data-theme="sao"] .question-card {
+  padding: 9px 10px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: var(--sao-paper-lift);
+  box-shadow: none;
+}
+
+:root[data-theme="sao"] .question-header {
+  color: var(--sao-amber-ink);
+  opacity: 1;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+:root[data-theme="sao"] .question-text {
+  margin-top: 5px;
+  color: var(--sao-text);
+  font-size: 10px;
+  line-height: 1.5;
+}
+:root[data-theme="sao"] .question-hint {
+  margin-top: 4px;
+  color: var(--sao-muted);
+  opacity: 1;
+  font-size: 8.5px;
+  line-height: 1.45;
+}
+
+:root[data-theme="sao"] .option-list { gap: 4px; margin-top: 8px; }
+:root[data-theme="sao"] .option-item {
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: var(--sao-control);
+  cursor: pointer;
+  transition: border-color 180ms var(--ease-spring), background 180ms var(--ease-spring);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="sao"] .option-item { background: var(--sao-control); }
+}
+:root[data-theme="sao"] .option-item:not(.option-item-readonly):hover,
+:root[data-theme="sao"] .option-item:not(.option-item-readonly):focus-within {
+  border-color: var(--sao-amber-ink);
+  background: var(--sao-wash);
+}
+:root[data-theme="sao"] .option-item-readonly { cursor: default; }
+:root[data-theme="sao"] .option-item input { margin-top: 2px; accent-color: var(--sao-amber); }
+:root[data-theme="sao"] .option-item-label {
+  color: var(--sao-text);
+  font-size: 9.5px;
+  line-height: 1.45;
+}
+:root[data-theme="sao"] .option-item-description {
+  color: var(--sao-muted);
+  font-size: 8.5px;
+  line-height: 1.4;
+}
+
+:root[data-theme="sao"] .option-item-textarea,
+:root[data-theme="sao"] .plan-feedback-textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: var(--sao-control);
+  color: var(--sao-text);
+  font-family: var(--ui-font);
+  font-size: 9.5px;
+  line-height: 1.5;
+  outline: none;
+}
+:root[data-theme="sao"] .option-item-textarea:focus,
+:root[data-theme="sao"] .plan-feedback-textarea:focus {
+  border-color: var(--sao-amber-ink);
+  outline: 1px solid var(--sao-amber-ink);
+  outline-offset: -1px;
+}
+:root[data-theme="sao"] ::placeholder { color: var(--sao-faint); opacity: 1; }
+
+:root[data-theme="sao"] .question-summary {
+  padding: 7px 9px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: var(--sao-control);
+  color: var(--sao-text);
+  outline: none;
+}
+:root[data-theme="sao"] .question-summary:hover,
+:root[data-theme="sao"] .question-summary:focus-visible {
+  border-color: var(--sao-amber-ink);
+  background: var(--sao-wash);
+}
+:root[data-theme="sao"] .question-summary:focus-visible {
+  outline: 1px solid var(--sao-amber-ink);
+  outline-offset: 1px;
+}
+:root[data-theme="sao"] .question-summary-title {
+  color: var(--sao-amber-ink);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+}
+:root[data-theme="sao"] .question-summary-answer {
+  color: var(--sao-text);
+  font-size: 9.5px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+/* ── Action band ─────────────────────────────────────────────────────────── */
+:root[data-theme="sao"] .actions {
+  gap: 8px;
+  margin: 8px 12px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--sao-line-soft);
+}
+
+:root[data-theme="sao"] .btn {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--sao-muted) 60%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--sao-muted);
+  font-family: var(--ui-font);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+  transition: color 180ms var(--ease-spring), border-color 180ms var(--ease-spring),
+    background 180ms var(--ease-spring), filter 180ms var(--ease-spring);
+}
+:root[data-theme="sao"] .btn:hover:not(:disabled),
+:root[data-theme="sao"] .btn:focus-visible {
+  color: var(--sao-amber-ink);
+  border-color: var(--sao-amber-ink);
+}
+:root[data-theme="sao"] .btn:focus-visible {
+  outline: 1px solid var(--sao-amber-ink);
+  outline-offset: 1px;
+}
+:root[data-theme="sao"] .btn:active:not(:disabled) {
+  transform: none;
+  filter: brightness(0.94);
+}
+:root[data-theme="sao"] .btn:disabled { opacity: 0.42; cursor: default; }
+
+:root[data-theme="sao"] .btn-allow {
+  border-color: var(--sao-fill);
+  background: var(--sao-fill);
+  color: var(--sao-ink);
+}
+:root[data-theme="sao"] .btn-allow:hover:not(:disabled),
+:root[data-theme="sao"] .btn-allow:focus-visible {
+  color: var(--sao-ink);
+  border-color: var(--sao-fill);
+  filter: brightness(1.08);
+}
+:root[data-theme="sao"] .btn-deny {
+  border-color: color-mix(in srgb, var(--sao-danger) 48%, transparent);
+  background: transparent;
+  color: var(--sao-danger-ink);
+}
+:root[data-theme="sao"] .btn-deny:hover:not(:disabled),
+:root[data-theme="sao"] .btn-deny:focus-visible {
+  color: #fff;
+  border-color: var(--sao-danger);
+  background: var(--sao-danger);
+}
+:root[data-theme="sao"] .btn-deny:disabled:hover {
+  background: transparent;
+  color: var(--sao-danger-ink);
+  border-color: color-mix(in srgb, var(--sao-danger) 48%, transparent);
+}
+
+/* ── Secondary actions (suggestions + footer links) ──────────────────────── */
+:root[data-theme="sao"] .suggestions {
+  gap: 5px;
+  margin-top: 6px;
+  padding: 0 12px;
+}
+
+:root[data-theme="sao"] .btn-suggestion {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--sao-line-soft);
+  border-radius: 0;
+  background: var(--sao-control);
+  color: var(--sao-text);
+  font-family: var(--ui-font);
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  transition: color 180ms var(--ease-spring), border-color 180ms var(--ease-spring),
+    background 180ms var(--ease-spring);
+}
+:root[data-theme="sao"] .btn-suggestion::after {
+  content: "›";
+  right: 10px;
+  color: var(--sug-arrow);
+  font-weight: 700;
+}
+:root[data-theme="sao"] .btn-suggestion:hover:not(:disabled),
+:root[data-theme="sao"] .btn-suggestion:focus-visible {
+  padding-right: 22px;
+  border-color: var(--sao-amber-ink);
+  background: var(--sao-wash);
+  color: var(--sao-amber-ink);
+}
+:root[data-theme="sao"] .btn-suggestion:focus-visible {
+  outline: 1px solid var(--sao-amber-ink);
+  outline-offset: 1px;
+}
+:root[data-theme="sao"] .btn-suggestion:active:not(:disabled) {
+  transform: none;
+  background: var(--sao-wash-strong);
+}
+:root[data-theme="sao"] .btn-suggestion:disabled { opacity: 0.42; cursor: default; }
+
+:root[data-theme="sao"] .footer-secondary {
+  gap: 5px;
+  margin-top: 6px;
+  padding: 0 12px;
+}
+:root[data-theme="sao"] .session-trust-error {
+  padding: 2px 0;
+  color: var(--sao-danger-ink);
+  font-size: 8.5px;
+  line-height: 1.45;
+}
+
+/* ── Plan feedback ───────────────────────────────────────────────────────── */
+:root[data-theme="sao"] .plan-feedback-form {
+  gap: 8px;
+  margin: 8px 12px 0;
+}
+:root[data-theme="sao"] .plan-feedback-actions { gap: 8px; }
+
+/* The plate sets overflow: visible for its clip-path; a capped compact card
+   still owns the scroll when the work area cannot fit it. */
+:root[data-theme="sao"] .card.capped-compact:not(.measuring) {
+  max-height: 100%;
+  overflow-y: auto;
+}
+:root[data-theme="sao"] .card.capped-compact:not(.measuring)::-webkit-scrollbar {
+  width: 6px;
+}
+:root[data-theme="sao"] .card.capped-compact:not(.measuring)::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--scroll-thumb);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="sao"] .card,
+  :root[data-theme="sao"] .btn,
+  :root[data-theme="sao"] .btn-suggestion,
+  :root[data-theme="sao"] .btn-expand,
+  :root[data-theme="sao"] .option-item,
+  :root[data-theme="sao"] .collapse-button {
+    transition: none;
+  }
+}
+
+/* Global motion floor (both skins). */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
