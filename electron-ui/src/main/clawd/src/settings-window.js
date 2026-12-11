@@ -545,7 +545,10 @@ function normalizeRequestedTab(value) {
       minWidth: Math.min(scaleWidth(MIN_WIDTH, createScale), bounds.width),
       minHeight: Math.min(scaleHeight(MIN_HEIGHT, createScale), bounds.height),
       show: false,
-      frame: true,
+      // Frameless, like every pet surface: the page draws the same quiet
+      // surface row (mark, name, close) the 550px panels wear, so the window
+      // reads as one family instead of an OS title bar around a themed page.
+      frame: false,
       transparent: false,
       resizable: true,
       minimizable: true,

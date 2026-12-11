@@ -212,6 +212,18 @@ if (globalThis.ClawdSettingsTabRecap) globalThis.ClawdSettingsTabRecap.init(core
 if (globalThis.ClawdSettingsTabRemoteSsh) globalThis.ClawdSettingsTabRemoteSsh.init(core);
 if (globalThis.ClawdSettingsTabMobile) globalThis.ClawdSettingsTabMobile.init(core);
 
+// The window's title strip (frameless — see settings-window.js). The name is
+// the window title in the current language; the close is the same quiet ✕ the
+// 550px pet surfaces carry, and it is the window's only chrome control.
+(function initSurfaceRow() {
+  const nameEl = document.getElementById("settingsSurfaceName");
+  const closeEl = document.getElementById("settingsSurfaceClose");
+  if (nameEl) nameEl.textContent = core.helpers.t("settingsWindowTitle");
+  if (closeEl) {
+    closeEl.addEventListener("click", () => { window.close(); });
+  }
+})();
+
 core.ops.restoreNavigationState();
 const KNOWN_TAB_IDS = new Set(SIDEBAR_TABS.map((tab) => tab.id));
 function selectRequestedTab(tab) {

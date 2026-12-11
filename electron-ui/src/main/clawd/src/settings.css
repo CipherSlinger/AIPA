@@ -123,11 +123,89 @@ html, body {
   overflow: hidden;
 }
 
+/* The window's title strip: the same row every 550px pet surface wears —
+   ring glyph, uppercase name, and the one quiet close. It is the drag region,
+   which is why the window is frameless: an OS title bar would put a second,
+   differently-styled bar above this one. */
+.surface-row {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 15px;
+  background: var(--head-bg);
+  border-bottom: 1px solid var(--border);
+  -webkit-app-region: drag;
+}
+.surface-mark {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  pointer-events: none;
+}
+.surface-mark svg { display: block; width: 100%; height: 100%; }
+.surface-name {
+  flex: none;
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  pointer-events: none;
+}
+.surface-spacer { flex: 1 1 auto; min-width: 0; }
+.surface-close {
+  appearance: none;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  -webkit-app-region: no-drag;
+  transition: color 120ms linear, background 120ms linear, border-color 120ms linear;
+}
+.surface-close svg { display: block; width: 12px; height: 12px; }
+.surface-close:hover,
+.surface-close:focus-visible {
+  color: var(--accent);
+  background: var(--sidebar-hover);
+  border-color: var(--border);
+}
+.surface-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The row sits above the app, so the body is the flex column and the app
+   takes the rest of the height. */
+body { display: flex; flex-direction: column; }
 .app {
   display: flex;
   /* 100% (zoom-aware), NOT viewport units: those resolve against the
      unzoomed window and render too tall under the injected text zoom,
      pushing the content scroller's bottom out of reach. */
+  flex: 1 1 auto;
+  min-height: 0;
   height: 100%;
   width: 100%;
 }
