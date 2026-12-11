@@ -3600,6 +3600,10 @@ module.exports = function createClawdIntegration(aipaContext) {
     if (hwndRecoveryTimer) { clearTimeout(hwndRecoveryTimer); hwndRecoveryTimer = null; }
     _focus.cleanup();
     if (hitWin && !hitWin.isDestroyed()) hitWin.destroy();
+    if (_clawdSettingsBridge && typeof _clawdSettingsBridge.dispose === "function") {
+      _clawdSettingsBridge.dispose();
+    }
+    if (_clawdQuota && typeof _clawdQuota.dispose === "function") _clawdQuota.dispose();
   });
 
   // Embedded mode: never initialise the pet's updater. The updater object was
@@ -3970,6 +3974,123 @@ function autoInstallTerminalFocusExtension() {
     console.warn("Clawd: terminal-focus extension auto-install failed:", err.message);
   }
 }
+
+// ── Settings bridge (channels the factory does not own) ──
+// The merged Settings page is the upstream pet's window; its preload asks for
+// ~90 `settings:*` channels while this factory registers 15. The rest used to
+// come from the standalone runtime, which AIPA does not construct. This bridge
+// serves them from the embedded pet: upstream subsystems built against what
+// the factory already has, AIPA-native answers where that is the honest
+// source, and shaped `unavailable` results where the standalone runtime is
+// required. It registers at module load (after the factory handlers above, so
+// the factory wins any overlap) and is released on shutdown.
+//
+// `settingsWindow` is a `let` declared in the Settings-window section below;
+// text scale and size context can be asked for before it exists, so every read
+// here tolerates a missing window.
+const { registerClawdSettingsBridge } = require("./clawd-settings-bridge");
+const { createEmbeddedQuotaRuntimes } = require("./clawd-quota-embedded");
+const { applyZoomToWindow, resolveTextScaleForKey } = require("./text-scale");
+const { resolveSizeSliderContext } = require("./size-utils");
+
+// Kimi / DeepSeek quota: the upstream runtimes against AIPA's userData. Both
+// are opt-in (`*CollectionEnabled` defaults false), so constructing them boots
+// no network traffic until the user connects a key.
+let _clawdSafeStorage = null;
+try { _clawdSafeStorage = require("electron").safeStorage || null; } catch { _clawdSafeStorage = null; }
+const _clawdQuota = createEmbeddedQuotaRuntimes({
+  app,
+  safeStorage: _clawdSafeStorage,
+  settingsController: _settingsController,
+  logWarn: (...args) => console.warn(...args),
+});
+if (_clawdQuota.kimiQuotaRuntime) {
+  _settingsController.subscribeKey("kimiQuotaCollectionEnabled", (enabled) => {
+    void _clawdQuota.kimiQuotaRuntime.onCollectionPreferenceChanged(enabled)
+      .catch((err) => console.warn("Clawd: Kimi quota preference reconciliation failed:", err && err.message));
+  });
+}
+if (_clawdQuota.deepseekBalanceRuntime) {
+  _settingsController.subscribeKey("deepseekBalanceCollectionEnabled", () => {
+    try { _clawdQuota.deepseekBalanceRuntime.onSettingsChanged(); } catch { /* runtime gone */ }
+  });
+  _settingsController.subscribeKey("agents", () => {
+    try { _clawdQuota.deepseekBalanceRuntime.onSettingsChanged(); } catch { /* runtime gone */ }
+  });
+}
+
+// Text scale reaches every resizable pet window. The standalone build threads
+// this through a settings-window runtime; here the factory owns the windows,
+// so the bridge receives the same "apply now" closure the pet uses.
+function applyTextScaleForSettings() {
+  try {
+    if (!settingsWindow || settingsWindow.isDestroyed()) return;
+    applyZoomToWindow(settingsWindow, resolveSettingsTextScale());
+  } catch { /* window gone */ }
+}
+
+function resolveSettingsTextScale() {
+  const bounds = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow.getBounds() : null;
+  let key = null;
+  try {
+    const display = bounds ? screen.getDisplayMatching(bounds) : null;
+    key = display && display.id != null ? String(display.id) : null;
+  } catch { key = null; }
+  if (!key) return 1;
+  return resolveTextScaleForKey(_settingsController.get("textScaleByDisplay") || {}, 1, key);
+}
+
+function getSettingsSizeContext() {
+  let wa = null;
+  try {
+    const bounds = win && !win.isDestroyed() ? win.getBounds() : null;
+    if (bounds) wa = getNearestWorkArea(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  } catch { wa = null; }
+  if (!wa) wa = getPrimaryWorkAreaSafe() || SYNTHETIC_WORK_AREA;
+  return resolveSizeSliderContext(
+    currentSize, getEffectiveCurrentPixelSize(), wa,
+    keepSizeAcrossDisplaysCached && isProportionalMode(),
+  );
+}
+
+// The Settings bridge. Quota numbers come from the embedded runtimes above
+// (AIPA userData); Claude/Codex bucket sinks stay absent, so those provider
+// rows hide themselves rather than claiming connectivity.
+const _clawdSettingsBridge = registerClawdSettingsBridge({
+  ipcMain, app, dialog, shell, BrowserWindow,
+  // The hook server exists in the embedded build, which is all doctor-ipc
+  // needs for its local-server and agent-integration checks.
+  server: _server,
+  settingsController: _settingsController,
+  themeLoader,
+  getSettingsWindow: () => settingsWindow,
+  getActiveTheme: () => activeTheme,
+  getLang: () => lang,
+  getPetWindowBounds,
+  sendToRenderer,
+  screen,
+  previewSize: (sizeKey) => {
+    // Live drag preview: resize the pet now, leave the commit to end-preview.
+    if (!isProportionalMode(sizeKey)) return;
+    const ratio = parseFloat(sizeKey.slice(2));
+    if (!Number.isFinite(ratio) || ratio <= 0) return;
+    const wa = getPrimaryWorkAreaSafe() || SYNTHETIC_WORK_AREA;
+    const { width, height } = getProportionalPixelSize(ratio, wa);
+    applyPetWindowBounds({ width, height });
+    syncHitWin();
+  },
+  getSizeContext: getSettingsSizeContext,
+  applyTextScale: applyTextScaleForSettings,
+  // The same commit the menu's own size rows use: physical resize, hit box,
+  // bubble reposition and the prefs flush.
+  resizePet: (sizeKey) => _menu.resizeWindow(sizeKey),
+  getQuotaSourceCount: () => (_clawdQuota.deps ? _clawdQuota.deps.getQuotaSourceCount() : 0),
+  getQuotaRingProviders: () => (_clawdQuota.deps ? _clawdQuota.deps.getQuotaRingProviders() : []),
+  getAccountQuotaSnapshot: () => (_clawdQuota.deps ? _clawdQuota.deps.getAccountQuotaSnapshot() : []),
+  kimiQuotaRuntime: _clawdQuota.kimiQuotaRuntime,
+  deepseekBalanceRuntime: _clawdQuota.deepseekBalanceRuntime,
+  testQuotaNotification: () => ({ ok: false, code: "NOTIFICATIONS_UNAVAILABLE" }),
+});
 
 // Pure helper exposed for the theme-mapping harness; the factory itself is
 // still the single export AIPA calls.
