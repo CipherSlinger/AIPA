@@ -954,9 +954,12 @@ body { position: relative; }
       dismiss(null);
       return;
     }
-    // SETTINGS and TASKS own surface windows. A failed open falls through to
-    // the main-process action, so the row is never dead.
-    if (btn.dataset.action === "settings" || btn.dataset.action === "tasks") {
+    // TASKS owns a pet surface. SETTINGS does not go through the surface
+    // router any more: that id still paints the old 550px panel, while the
+    // merged Settings window is the product surface now. Dismissing with the
+    // action lets the main process open the window on the page it means, and
+    // a failed open still lands on the same action rather than a dead row.
+    if (btn.dataset.action === "tasks") {
       if (requestSurface(btn.dataset.action)) return;
     }
     dismiss(btn.dataset.action);
