@@ -2745,7 +2745,10 @@ function openSettingsWindow(tab) {
   settingsWindowMode = resolveSettingsWindowMode();
   const opts = {
     width: 860, height: 640, minWidth: 640, minHeight: 480, show: false,
-    frame: true, transparent: false, resizable: true, minimizable: true,
+    // Frameless: the page draws the same 32px surface row every pet surface
+    // wears (glyph, uppercase title, quiet close). A native title bar above it
+    // would be the second bar the user sees.
+    frame: false, transparent: false, resizable: true, minimizable: true,
     maximizable: true, skipTaskbar: false, alwaysOnTop: false, title: "Clawd Settings",
     // The near-opaque plate (pet-surface.css) behind the first paint.
     backgroundColor: settingsWindowMode === "light" ? "#f6f8f7" : "#0c181c",
