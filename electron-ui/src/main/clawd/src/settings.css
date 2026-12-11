@@ -6465,3 +6465,887 @@ html[data-mode] input[type="range"] { accent-color: var(--accent); }
 .sidebar-item.disabled:focus-visible { outline: none; }
 .sidebar-item-icon { align-self: center; }
 .sidebar-item-label { line-height: 16px; }
+
+/* ══ One system: quiet, dense, the ring's instrument grammar ══════════════
+   AIPA's panel is the product's own grammar, so it is the base this pass
+   raises: one type scale, hairline rows instead of cards, square hairline
+   controls, and a rail that stays quieter than the page. The rules below are
+   the last layer, so they win over each fork page's legacy material without
+   !important. None of them change markup, copy or behaviour. */
+
+/* ── Page frame and type scale ──────────────────────────────────────────────
+   12 title / 11.5 body / 9.5 section title / 11.5 row label / 10.5 hint.
+   The page's own title is uppercase; everything else is sentence case. */
+.content {
+  padding: 22px 30px;
+}
+.content h1,
+.content .recap-page-header > h1,
+.content .theme-detail-heading > h1 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+.content .subtitle,
+.content .theme-detail-current,
+.content .anim-override-section-subtitle {
+  margin: 0 0 20px;
+  max-width: 62ch;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.content .subtitle { margin-bottom: 20px; }
+
+/* Section titles carry the pet panel's small amber diamond. */
+.section-title,
+.theme-section-title,
+.theme-action-label,
+.remote-ssh-section-header h2,
+.remote-ssh-edit h2,
+.anim-override-meta-label,
+.settings-fused-divider {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  margin: 0 0 7px;
+  padding: 0 2px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.content .agent-detected-title { justify-content: flex-start; }
+.content .agent-detected-title > .agent-install-all { margin-left: auto; }
+/* Later, more specific: the fork page's own 8px label rule must not win. */
+.content .section-title,
+.content .theme-section-title,
+.content .theme-action-label,
+.content .remote-ssh-section-header h2,
+.content .remote-ssh-edit h2,
+.content .anim-override-meta-label,
+.content .settings-fused-divider { font-size: 9.5px; }
+.section-title::before,
+.theme-section-title::before,
+.theme-action-label::before,
+.remote-ssh-section-header h2::before,
+.remote-ssh-edit h2::before,
+.anim-override-meta-label::before,
+.settings-fused-divider::before {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: var(--accent);
+}
+.agent-section .section-title { min-height: 0; color: var(--text-secondary); }
+.agent-section-recommended .section-title { color: var(--text-secondary); }
+.section { margin-bottom: 20px; }
+.theme-section + .theme-section { margin-top: 18px; }
+.settings-fused-divider {
+  margin: 22px 0 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+/* ── Rows, not cards ─────────────────────────────────────────────────────────
+   A group is a section title followed by hairline-separated rows. The row
+   itself is the only separator: no filled box, no rounded card, no margin. */
+.section-rows,
+.anim-idle-visual-row,
+.settings-option-list {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+html[data-mode="dark"] .section-rows,
+html[data-mode="dark"] .anim-idle-visual-row { background: transparent; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 36px;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.row:first-child,
+.row:last-child { border-radius: 0; }
+.row:last-child { border-bottom: 1px solid var(--hairline); }
+/* The label column starts at the 38% guide, but it may grow into unused
+   control space so a long hint wraps once rather than four times. The control
+   stays pinned to the right edge. */
+.row-text {
+  flex: 1 1 38%;
+  min-width: 180px;
+  max-width: 66%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.row-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+.row-desc {
+  margin-top: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.row-sub { padding-left: 18px; }
+.row-sub .row-label { font-size: 11.5px; color: var(--text-secondary); }
+.row-control {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+.row-note,
+.row-desc-collapsed { font-size: 10.5px; line-height: 1.45; }
+.settings-option-list { display: flex; flex-direction: column; gap: 0; }
+.settings-option-list .settings-option-item,
+html[data-mode="dark"] .settings-option-list .settings-option-item {
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.settings-option-list .settings-option-item:first-child,
+.settings-option-list .settings-option-item:last-child {
+  border-radius: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.idle-behavior-group .row { gap: 8px; }
+
+/* ── Buttons: the .action material ──────────────────────────────────────────
+   Square, one hairline, uppercase 9px label, transparent fill. The accent
+   variant is the one filled action (amber with fixed ink). */
+.content .soft-btn,
+.content .settings-button,
+.content .theme-customize-btn,
+.content .theme-delete-btn,
+.content .theme-uninstall-btn,
+.content .anim-map-reset-btn,
+.content .theme-official-offline-retry,
+.content .theme-official-download-btn,
+.content .theme-official-showcase-btn,
+.content .theme-official-cancel-btn,
+.content .theme-official-retry-btn,
+.content .about-check-update-btn,
+.content .asset-picker-preview-btn,
+.content .asset-picker-use-btn,
+#modalRoot .soft-btn,
+#modalRoot .settings-button,
+#modalRoot .doctor-close,
+#modalRoot .doctor-fix-button {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 26px;
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: none;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.content .soft-btn:hover:not(:disabled),
+.content .settings-button:hover:not(:disabled),
+.content .theme-customize-btn:hover,
+.content .theme-delete-btn:hover,
+.content .theme-uninstall-btn:hover:not(:disabled),
+.content .anim-map-reset-btn:hover:not(:disabled),
+.content .theme-official-offline-retry:hover,
+.content .theme-official-download-btn:hover,
+.content .theme-official-cancel-btn:hover,
+.content .theme-official-retry-btn:hover,
+.content .asset-picker-preview-btn:hover,
+.content .asset-picker-use-btn:hover,
+#modalRoot .soft-btn:hover:not(:disabled),
+#modalRoot .settings-button:hover:not(:disabled),
+#modalRoot .doctor-close:hover,
+#modalRoot .doctor-fix-button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.content .soft-btn:focus-visible,
+.content .settings-button:focus-visible,
+.content .theme-customize-btn:focus-visible,
+.content .theme-delete-btn:focus-visible,
+.content .theme-uninstall-btn:focus-visible,
+.content .anim-map-reset-btn:focus-visible,
+.content .about-check-update-btn:focus-visible,
+#modalRoot .soft-btn:focus-visible,
+#modalRoot .settings-button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.content .soft-btn.accent,
+.content .soft-btn.accent:hover:not(:disabled),
+.content .about-check-update-btn,
+.content .about-check-update-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink-on-fill);
+}
+.content .soft-btn.accent:hover:not(:disabled),
+.content .about-check-update-btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.content .soft-btn.danger,
+.content .theme-delete-btn,
+.content .theme-uninstall-btn,
+#modalRoot .settings-confirm-danger {
+  color: var(--danger-action);
+  border-color: color-mix(in srgb, var(--danger-action) 48%, var(--control-border));
+  background: transparent;
+}
+.content .soft-btn.danger:hover:not(:disabled),
+.content .theme-delete-btn:hover,
+.content .theme-uninstall-btn:hover:not(:disabled) {
+  color: var(--danger-action-hover);
+  border-color: var(--danger-action-hover);
+  background: color-mix(in srgb, var(--danger-action) 8%, transparent);
+}
+.content :is(.soft-btn, .settings-button):disabled,
+.content .soft-btn.pending {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── Segmented pickers ───────────────────────────────────────────────────────
+   One hairline on the group; the active segment is amber ink, an amber
+   hairline and an 8% wash — never a solid fill. */
+.content .segmented,
+.content .recap-period-tabs,
+.content .permission-automation-segmented {
+  display: inline-flex;
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: transparent;
+}
+.content .segmented button,
+.content .recap-period-button {
+  min-height: 24px;
+  margin: 0;
+  padding: 4px 9px;
+  border: 0;
+  border-left: 1px solid var(--control-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: none;
+}
+.content .segmented button:first-child,
+.content .recap-period-button:first-child { border-left: 0; }
+.content .segmented button:hover,
+.content .recap-period-button:hover { color: var(--text-primary); }
+.content .segmented button.active,
+.content .recap-period-button.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 68%, transparent);
+}
+.content .agents-subtabs { margin-bottom: 14px; }
+.content .agents-subtabs .segmented { flex: none; }
+.content .settings-segmented-radio { border-radius: 0; }
+.content .settings-segmented-radio button { border-radius: 0; }
+.content .settings-segmented-radio-description { font-size: 9.5px; line-height: 1.4; }
+
+/* ── Switches ────────────────────────────────────────────────────────────────
+   The pill stays a pill because the shape carries "on / off"; it is only
+   smaller, so it does not raise the row above 36px. */
+.content .switch {
+  width: 32px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--switch-off);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+.content .switch::after {
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  box-shadow: none;
+}
+.content .switch.on {
+  background: color-mix(in srgb, var(--switch-on) 22%, transparent);
+  box-shadow: inset 0 0 0 1px var(--switch-on);
+}
+.content .switch.on::after { transform: translateX(16px); background: var(--switch-on); }
+.content .switch:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+/* ── Inputs, selects and language pickers ────────────────────────────────────
+   Square hairline boxes; the only chrome on focus is the amber ring. */
+.content .settings-text-input,
+.content .settings-text-input-regular,
+.content .settings-text-input-compact,
+.content .language-picker-trigger,
+.content select,
+.content input[type="number"]:not(.settings-text-input),
+.content input[type="text"]:not(.settings-text-input),
+.content input[type="search"]:not(.settings-text-input),
+.content input[type="password"]:not(.settings-text-input),
+.content textarea,
+#modalRoot .settings-text-input {
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: var(--control-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1.35;
+  box-shadow: none;
+}
+.content .language-picker-trigger { height: 26px; }
+.content .settings-select .language-picker-trigger { height: 26px; }
+.content .settings-select { width: 190px; max-width: 220px; }
+.content .settings-text-input:focus,
+.content .language-picker-trigger:focus-visible,
+.content select:focus-visible,
+.content input:focus-visible,
+.content textarea:focus-visible,
+#modalRoot .settings-text-input:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+  box-shadow: none;
+}
+.content .language-picker-menu,
+#modalRoot .language-picker-menu {
+  border-radius: 0;
+  border-color: var(--control-border);
+  background: var(--panel-bg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+}
+.content .language-picker-option { border-radius: 0; font-size: 10.5px; }
+.content .language-picker-option:hover,
+.content .language-picker-option.selected {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* ── Sliders: 2px amber track, 12px square thumb ───────────────────────────── */
+.content .volume-control { min-width: 150px; max-width: 300px; }
+.content .volume-slider {
+  --volume-track-height: 2px;
+  --volume-thumb-diameter: 12px;
+  height: 20px;
+}
+.content .volume-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 0;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    var(--accent) var(--volume-fill),
+    color-mix(in srgb, var(--text-secondary) 24%, transparent) var(--volume-fill),
+    color-mix(in srgb, var(--text-secondary) 24%, transparent) 100%
+  );
+}
+.content .volume-slider::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: none;
+}
+.content .volume-slider:hover::-webkit-slider-thumb { transform: none; box-shadow: none; }
+.content .volume-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.content .volume-readout,
+.content .size-readout,
+.content .text-scale-readout,
+.content .shortcut-value,
+.content .anim-override-slider-unit,
+.content .about-info-value {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+:where(.content) :where(input[type="range"])::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 0;
+}
+:where(.content) :where(input[type="range"])::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border-radius: 1px;
+}
+
+/* Empty answers are a quiet line on the row grid, not a centred card. */
+.content .placeholder,
+.content .agent-detected-empty {
+  display: block;
+  height: auto;
+  min-height: 0;
+  padding: 8px 2px;
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+/* Shortcuts: value + actions stay on one 36px line at either width. */
+.content .shortcut-row .row-text {
+  flex: 0 1 38%;
+  min-width: 180px;
+}
+.content .shortcut-row-control {
+  flex: 0 1 auto;
+  max-width: none;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.content .shortcut-value {
+  flex: 1 1 auto;
+  min-width: 110px;
+  max-width: none;
+}
+.content .shortcut-row-control .soft-btn { min-height: 26px; padding: 4px 7px; }
+
+/* Stacked rows (container under 400px) keep their label flush left. */
+@container (max-width: 400px) {
+  .content .volume-slider-row,
+  .content .quota-ring-display-mode-row,
+  .content .quota-alert-thresholds-row {
+    align-items: stretch;
+  }
+  .content .volume-slider-row .volume-control {
+    width: 100%;
+    max-width: none;
+    margin-left: 0;
+  }
+  .content .volume-slider-row .row-text,
+  .content .quota-alert-thresholds-row .row-text {
+    width: auto;
+    min-width: 0;
+  }
+}
+
+/* ── Small page furniture follows the same floor ────────────────────────────
+   Nothing visible is under 9.5px. */
+.surface-name,
+.sidebar-item-soon { font-size: 9.5px; }
+.theme-card-badge,
+.agent-section-count,
+.agents-subtab-count,
+.custom-tool-result-status,
+.remote-ssh-status-badge,
+.kimi-quota-badge,
+.collapsible-summary-chip,
+.anim-override-fallback-chip,
+.anim-override-reset-chip,
+.agent-instance-deployed,
+.tg-approval-token-masked,
+.pool-status { font-size: 9.5px; }
+.recap-row-label,
+.recap-hour-labels,
+.recap-month-weekdays,
+.recap-visual-heading span { font-size: 9.5px; }
+.content .placeholder-desc,
+.content .recap-empty,
+.content .remote-ssh-empty,
+.content .doctor-empty,
+.content .mobile-info-loading,
+.content .mobile-info-error,
+.content .agent-scan-status { font-size: 11.5px; line-height: 1.55; }
+.content .placeholder-title { font-size: 12px; letter-spacing: 0.08em; }
+
+/* ── Sidebar: 36px rows, 15px icons, amber rule on the active page ────────── */
+.sidebar {
+  width: 200px;
+  padding: 12px 10px 16px;
+}
+.sidebar-item {
+  position: relative;
+  min-height: 36px;
+  gap: 12px;
+  padding: 0 10px 0 12px;
+  margin: 1px 0;
+  border-radius: 0;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.sidebar-item-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--text-tertiary);
+}
+.sidebar-item-label {
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-item:hover:not(.disabled) {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  color: var(--text-primary);
+}
+.sidebar-item.active {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  color: var(--sidebar-active-text);
+  box-shadow: none;
+}
+.sidebar-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: none;
+}
+.sidebar-item.active .sidebar-item-icon { color: var(--accent); }
+.sidebar-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+/* Doctor is a quiet status row, not a grey button above the rail. */
+.doctor-indicator,
+.doctor-indicator.sidebar-item {
+  min-height: 34px;
+  margin: 0 0 8px;
+  padding: 0 10px 0 12px;
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.doctor-indicator:hover { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.doctor-indicator-dot { width: 7px; height: 7px; }
+.doctor-indicator-status {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.doctor-indicator .sidebar-item-label { font-size: 11.5px; color: var(--text-primary); }
+
+/* ── Fork-page cards become hairline blocks ───────────────────────────────────
+   Theme tiles keep their preview but lose the filled card; agents, sessions,
+   remote channels and animation lists become the same row grammar. */
+.content .theme-grid { gap: 10px; }
+.content .theme-card {
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.content .theme-card:hover { border-color: var(--accent); }
+.content .theme-card.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  box-shadow: none;
+}
+.content .theme-card-name { font-size: 11.5px; font-weight: 600; }
+.content .theme-card-author,
+.content .theme-card-description { font-size: 10.5px; line-height: 1.45; }
+.content .theme-actions { margin: 0 0 16px; }
+.content .theme-action-group { gap: 5px; }
+.content .theme-action-buttons { gap: 6px; }
+.content .theme-detail-section { margin-bottom: 18px; }
+.content .theme-customization-row { min-height: 36px; padding: 6px 2px; }
+.content .theme-customize-btn,
+.content .theme-delete-btn,
+.content .theme-uninstall-btn { min-height: 24px; padding: 4px 8px; }
+
+/* Agent / discover / hook notices: hairline rows, not tinted cards. */
+.content .agent-hint-banner {
+  margin: 0 0 14px;
+  padding: 8px 2px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.content .agent-hint-title { font-size: 11.5px; font-weight: 600; }
+.content .agent-hint-desc { font-size: 10.5px; line-height: 1.45; }
+.content .agent-custom-tools-section .custom-tool-discovery-row {
+  padding: 8px 2px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.content .agent-custom-tools-section .row-label { font-size: 11.5px; font-weight: 500; }
+.content .agent-custom-tools-section .row-desc { font-size: 10.5px; line-height: 1.45; }
+.content .agent-custom-tools-section,
+.content .agent-custom-tools-section + .agent-section,
+.content .agent-section + .agent-section { margin-top: 18px; }
+.content .agent-detected-empty { margin: 0; }
+.content .agent-dsh-notices { gap: 0; }
+.content .agent-dsh-notice {
+  margin: 0;
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.content .agent-dsh-notice-line { font-size: 10.5px; line-height: 1.45; }
+.content .agent-dsh-notice-commands { border-radius: 0; font-size: 10.5px; }
+.content .agent-detail-group { border: 0; border-radius: 0; background: transparent; padding: 0; }
+.content .agent-detail-group-label { font-size: 9.5px; letter-spacing: 0.16em; color: var(--text-secondary); }
+.content .agent-detail-group-rows .row { padding: 6px 2px; }
+.content .agent-instance-row { border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0; background: transparent; }
+.content .agent-instance-deployed { border-radius: 0; }
+
+/* Collapsible groups (channel cards, catalog) are rows with a disclosure. */
+.content .collapsible-group,
+.content .remote-approval-channel-card.collapsible-group,
+.content .discord-appid-card.collapsible-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.content .collapsible-group-header { padding: 7px 2px; border-radius: 0; }
+.content .collapsible-group-disclosure { padding: 7px 0 7px 2px; }
+.content .collapsible-group-header-action { padding: 7px 2px 7px 8px; }
+.content .collapsible-group-header:hover { background: color-mix(in srgb, var(--text-primary) 4%, transparent); }
+.content .collapsible-group-text .row-label,
+.content .collapsible-group-header-content .row-label { font-size: 11.5px; }
+.content .collapsible-group-text .row-desc { font-size: 10.5px; }
+.content .collapsible-group-body-inner { padding: 0 0 8px; }
+.content .agent-subgroup .collapsible-group-body-inner { padding: 0; }
+.content .collapsible-summary-chip { border-radius: 0; }
+.content .channel-name { font-size: 11.5px; font-weight: 500; }
+.content .channel-beta-tag { font-size: 9.5px; }
+.content .channel-setup {
+  margin: 8px 2px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.content .channel-setup-step { padding: 8px 0; border-top: 1px solid var(--hairline); }
+.content .channel-setup-foot {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  font-size: 10.5px;
+}
+.content .channel-foot { padding: 8px 2px; }
+.content .channel-foot-link { font-size: 10.5px; }
+.content .channel-setup-title { font-size: 11.5px; padding-bottom: 4px; }
+.content .channel-setup-num { width: 16px; height: 16px; margin-top: 18px; font-size: 9.5px; border-width: 1px; }
+
+/* Remote SSH: profiles and status lines on the same hairlines. */
+.content .remote-ssh-section-header { margin: 0 0 7px; }
+.content .remote-ssh-card {
+  min-height: 36px;
+  margin: 0;
+  padding: 7px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.content .remote-ssh-card:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.content .remote-ssh-card.selected {
+  border-color: var(--hairline);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.content .remote-ssh-card-label { font-size: 11.5px; font-weight: 500; }
+.content .remote-ssh-card-host { font-size: 10.5px; }
+.content .remote-ssh-status-row,
+.content .remote-ssh-progress-log,
+.content .remote-ssh-option-card,
+.content .remote-ssh-hooks-row {
+  margin: 0 0 8px;
+  padding: 8px 2px;
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.content .remote-ssh-status-row { border-left: 0; border-right: 0; }
+.content .remote-ssh-status-message { font-size: 10.5px; }
+.content .remote-ssh-status-badge { border-radius: 0; padding: 2px 7px; }
+.content .remote-ssh-empty {
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  text-align: left;
+}
+
+/* Animation & sound list: rows, not a filled card. */
+.content .anim-override-list {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.content .anim-override-row { border-bottom: 1px solid var(--hairline); }
+.content .anim-override-row > .anim-override-summary { min-height: 36px; padding: 6px 2px; }
+.content .anim-override-section { margin-bottom: 18px; gap: 7px; }
+.content .anim-override-section-head { gap: 2px; }
+.content .anim-override-summary-text { gap: 2px; }
+.content .anim-override-trigger { font-size: 11.5px; }
+.content .anim-override-file { font-size: 10.5px; }
+.content .anim-override-toggle-row {
+  padding: 8px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+}
+.content .anim-override-toggle-title { font-size: 11.5px; }
+.content .anim-override-toggle-desc { font-size: 10.5px; line-height: 1.45; }
+.content .anim-override-toggle-label { font-size: 11px; }
+.content .anim-override-warning { font-size: 10.5px; }
+.content .anim-override-drawer { border-top: 1px solid var(--hairline); background: transparent; }
+.content .anim-override-drawer-info { font-size: 10.5px; }
+.content .anim-override-binding { font-size: 10.5px; }
+.content .anim-override-slider-label { font-size: 10.5px; }
+.content .anim-override-body-inner { padding: 0 2px 10px 22px; }
+
+/* Shortcuts: the value field is a control; the row keeps its actions inline. */
+.content .shortcut-value {
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 1px solid var(--control-border);
+  border-radius: 0;
+  background: var(--control-bg);
+}
+.content .shortcut-row-control { gap: 6px; }
+
+/* About: quiet info rows and a single amber action. */
+.content .about-info-row { min-height: 36px; padding: 6px 2px; border-bottom: 1px solid var(--hairline); }
+.content .about-info-label { font-size: 11.5px; color: var(--text-primary); }
+.content .about-info-value { font-size: 11.5px; color: var(--text-secondary); }
+.content .about-update-error-card {
+  border-radius: 0;
+  border: 1px solid color-mix(in srgb, var(--toast-error) 50%, var(--hairline));
+  background: transparent;
+  box-shadow: none;
+}
+.content .about-update-error-card h3 { font-size: 11.5px; }
+.content .about-update-error-details pre { font-size: 10.5px; }
+
+/* Footprints: period picker and state cards follow the same grammar. */
+.content .recap-state-card,
+.content .recap-state-card.recap-error,
+.content .recap-card {
+  padding: 10px 2px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.content .recap-card h2 { font-size: 11.5px; }
+.content .recap-card-heading p,
+.content .recap-lede,
+.content .recap-empty { font-size: 10.5px; line-height: 1.5; }
+.content .recap-period-tabs { border-radius: 0; }
+.content .recap-agent-list { border: 0; border-radius: 0; background: transparent; }
+.content .recap-agent-row { min-height: 36px; border-radius: 0; border-bottom: 1px solid var(--hairline); }
+.content .recap-agent-row.active { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.content .recap-agent-identity strong { font-size: 11.5px; }
+.content .recap-agent-metrics dt { font-size: 9.5px; }
+.content .recap-agent-metrics dd { font-size: 11.5px; }
+.content .recap-visual-heading strong { font-size: 9.5px; }
+
+/* The pane's single scrollbar is thin and amber only on hover. */
+.content::-webkit-scrollbar { width: 6px; }
+.content::-webkit-scrollbar-thumb { border-radius: 0; }
+
+/* ── Page head ─────────────────────────────────────────────────────────────
+   Every page is named once by the window: the sidebar's own label, as an
+   uppercase amber-marked title, over a hairline. The pages' own h1 and
+   subtitle are hidden so a fused page cannot print its name twice (or not at
+   all, as the AIPA pages did once their panel header was removed). */
+.page-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+.page-head-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+.page-head-title::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: var(--accent);
+}
+/* The pages draw their own title/subtitle; the window's head replaces them. */
+.content h1:not(.page-head-title),
+.content .subtitle { display: none !important; }

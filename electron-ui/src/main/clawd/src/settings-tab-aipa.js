@@ -168,7 +168,7 @@
     // window, so it is hidden rather than left as a duplicate door.
     style.textContent = [
       ".head, .tabs { display: none; }",
-      ".panel { padding-top: 0; }",
+      ".panel { padding: 0; }",
       ".field:has(#pet-settings-open) { display: none; }",
       // The panel's row grammar is a fixed label column and a value column;
       // a short status ("Configured") must wrap as one word, not break mid-
@@ -177,6 +177,63 @@
       ".seg:focus-visible, .action:focus-visible, .switch:focus-visible {",
       "  outline-color: var(--accent-ink);",
       "}",
+      // ── One type scale with the fork pages ──────────────────────────────────
+      // The window supplies the page frame; the panel supplies the rows. In an
+      // unfused AIPA page the content pane has no padding, so the panel's body
+      // carries the page inset. In a fused page the content pane already owns
+      // that inset and the block must sit flush inside it.
+      ".panel { display: flex; flex-direction: column; height: 100%; }",
+      ".body { padding: 0; background: transparent; }",
+      ":host-context(.aipa-page:not(.aipa-page-fused)) .body { padding: 22px 30px 16px; }",
+      ".foot { padding: 8px 0 2px; border-top: 1px solid var(--hairline); background: transparent; }",
+      ":host-context(.aipa-page:not(.aipa-page-fused)) .foot { padding: 8px 30px 4px; }",
+      ".sections { gap: 0; }",
+      ".section { margin-top: 18px; }",
+      ".section:first-child { margin-top: 0; }",
+      ".section-title { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; font-size: 9.5px; font-weight: 700; line-height: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); text-shadow: none; }",
+      ".section-title::before { content: ''; flex: none; width: 5px; height: 5px; transform: rotate(45deg); background: var(--accent); }",
+      ".fields { border-top: 1px solid var(--hairline); }",
+      ".field { align-items: center; gap: 12px; min-height: 36px; padding: 6px 2px; border-bottom: 1px solid var(--hairline); }",
+      ".field:hover { background: color-mix(in srgb, var(--text) 2.5%, transparent); }",
+      ".fields .field:last-child { border-bottom: 1px solid var(--hairline); }",
+      ".field-label { flex: 0 1 38%; width: auto; min-width: 180px; padding-top: 0; font-size: 11.5px; font-weight: 500; line-height: 1.35; letter-spacing: 0; text-transform: none; color: var(--text); }",
+      ".field-control { flex: 1 1 auto; gap: 4px; }",
+      ".field-value { padding-top: 0; font-size: 11.5px; line-height: 1.45; letter-spacing: 0; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }",
+      ".field-value.is-missing, .field-value.is-ok { color: var(--muted); }",
+      ".field-value.is-ok { color: var(--ok); }",
+      ".note { font-size: 10.5px; line-height: 1.45; text-align: left; }",
+      ".key-entry { flex-wrap: wrap; }",
+      ".key-status { white-space: nowrap; flex: none; }",
+      ".control { padding: 4px 8px; border-radius: 0; font-size: 10.5px; line-height: 1.35; }",
+      ".action { padding: 4px 9px; border-radius: 0; font-size: 9.5px; line-height: 1.2; }",
+      // Segmented pickers: one hairline on the group, amber state on the
+      // segment. The panel renders a group of individually bordered buttons,
+      // so the shared edge replaces the per-button box.
+      // A hairline grid: the group's background shows through the 1px gaps, so
+      // a six-option picker wraps to two tidy rows at 640px instead of
+      // squeezing every label into a 30px cell.
+      ".seg-group { display: flex; flex-wrap: wrap; gap: 0; padding: 0; border: 1px solid var(--control-border); background: transparent; }",
+      ".seg { flex: 1 1 auto; min-width: 54px; padding: 5px 8px; border: 0; border-left: 1px solid var(--control-border); border-radius: 0; background: transparent; font-size: 9.5px; font-weight: 700; line-height: 1.2; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }",
+      ".seg:first-child { border-left: 0; }",
+      ".seg:hover, .seg:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); }",
+      ".seg[aria-pressed='true'] { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px var(--accent-ink); }",
+      ".switch { align-self: flex-end; font-size: 10.5px; }",
+      ".switch-track { width: 32px; height: 16px; border-radius: 8px; }",
+      ".switch-knob { top: 2px; left: 2px; width: 12px; height: 12px; }",
+      ".switch[aria-checked='true'] .switch-knob { left: 18px; }",
+      ".field-control > .action { align-self: flex-end; }",
+      ".stepper { align-self: flex-end; border-radius: 0; }",
+      ".step { width: 22px; font-size: 12px; line-height: 22px; }",
+      ".step-value { min-width: 46px; font-size: 11px; line-height: 22px; }",
+      // Every remaining micro label is raised to the 9.5px floor.
+      ".scope, .count, .pool-key, .pool-baseurl, .pool-status, .chip-action, .form-caption, .item-version, .item-meta, .tag, .dialog-title, .dialog-error, .foot-note, .ghost { font-size: 9.5px; }",
+      ".pool-name, .item-name { font-size: 10.5px; }",
+      ".rule-text { font-size: 10.5px; line-height: 1.45; }",
+      ".dialog-body { font-size: 10.5px; line-height: 1.45; }",
+      ".pool-status { border-radius: 0; }",
+      ".pool-actions { gap: 4px; }",
+      ".item-row, .pool-row { border-radius: 0; }",
+      ".dialog { border-radius: 0; }",
     ].join("\n");
     sh.appendChild(style);
   }

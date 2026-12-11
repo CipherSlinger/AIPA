@@ -170,6 +170,25 @@ function renderContent() {
     content.appendChild(panel);
   }
   const panel = sidebarTabs.panels.get(core.state.activeTab);
+  // One page head for every page. The AIPA pages hid the panel's own header
+  // when the window took over its chrome, and the fork pages each drew their
+  // own h1 — so a fused page could start with a bare row and no name at all.
+  // The window names the page once, here; the pages' own headings are hidden.
+  const tabEntry = SIDEBAR_TABS.find((t) => t.id === core.state.activeTab);
+  if (tabEntry && panel) {
+    const head = document.createElement("header");
+    head.className = "page-head";
+    const title = document.createElement("h1");
+    title.className = "page-head-title";
+    const aipaApi = globalThis.ClawdSettingsTabAipa;
+    const isAipa = aipaApi && typeof aipaApi.isAipaTab === "function"
+      ? aipaApi.isAipaTab(tabEntry.id)
+      : tabEntry.group === "aipa";
+    title.textContent = (isAipa ? aipaTabLabel(tabEntry.id) : core.helpers.t(tabEntry.labelKey))
+      || tabEntry.id;
+    head.appendChild(title);
+    panel.prepend(head);
+  }
   const tab = core.tabs[core.state.activeTab];
   if (tab && typeof tab.render === "function") {
     tab.render(panel, core);
