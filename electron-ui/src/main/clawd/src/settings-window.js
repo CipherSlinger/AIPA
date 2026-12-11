@@ -113,8 +113,9 @@ function createSettingsWindowRuntime(options = {}) {
   let pendingRequestedTab = null;
   let settingsRendererLoaded = false;
 
-  // AIPA's four pages live beside the fork's thirteen. A route may name either
-// vocabulary: the adapter's id, the panel's page name, or the fork tab.
+  // AIPA's four pages live beside the fork's twelve (its About tab was retired
+// in favour of AIPA's own). A route may name either vocabulary: the adapter's
+// id, the panel's page name, or the fork tab.
 const ALLOWED_TABS = new Set([
   "aipa-general",
   "aipa-appearance",
@@ -132,18 +133,19 @@ const ALLOWED_TABS = new Set([
   "discord-presence",
   "remote-ssh",
   "recap",
-  "about",
 ]);
 
 // Route aliases: AIPA code that used to open the 550px surface names a page
 // (`ai`, `permissions`, `appearance`, `extensions`, `about`); the panel's own
-// section keys land on their page too.
+// section keys land on their page too. The fork's old About tab names all
+// resolve to AIPA's About page, which carries the version.
 const TAB_ALIASES = {
   "ai": "aipa-general",
   "ai-permissions": "aipa-general",
   "appearance": "aipa-appearance",
   "behavior": "aipa-appearance",
   "extensions": "aipa-extensions",
+  "about": "aipa-about",
   "about-aipa": "aipa-about",
   "version": "aipa-about",
 };

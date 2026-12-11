@@ -31,7 +31,6 @@ const FORK_TABS = [
   { id: "animOverrides", labelKey: "sidebarAnimOverrides", available: true, group: "pet" },
   { id: "shortcuts", labelKey: "sidebarShortcuts", available: true, group: "pet" },
   { id: "recap", labelKey: "sidebarRecap", available: true, group: "pet" },
-  { id: "about", labelKey: "sidebarAbout", available: true, group: "pet" },
 ];
 
 const SIDEBAR_TABS = [...AIPA_TABS, ...FORK_TABS];
@@ -44,7 +43,11 @@ const AIPA_TAB_IDS = {
   "ai-permissions": "aipa-general",
   "appearance": "aipa-appearance",
   "extensions": "aipa-extensions",
+  // The fork's About page is gone; every old name for it lands on AIPA's own
+  // About page (version, backup, diagnostics, runtime).
+  "about": "aipa-about",
   "about-aipa": "aipa-about",
+  "version": "aipa-about",
 };
 
 // AIPA's four page labels live with the adapter (the panel's own table), so the
@@ -204,7 +207,8 @@ globalThis.ClawdSettingsTabShortcuts.init(core);
 if (globalThis.ClawdSettingsTabTelegramApproval) globalThis.ClawdSettingsTabTelegramApproval.init(core);
 if (globalThis.ClawdSettingsTabDiscordPresence) globalThis.ClawdSettingsTabDiscordPresence.init(core);
 if (globalThis.ClawdSettingsTabRecap) globalThis.ClawdSettingsTabRecap.init(core);
-globalThis.ClawdSettingsTabAbout.init(core);
+// The fork's About tab is no longer mounted: AIPA's own About page (aipa-about)
+// is the only one, and every old route resolves there.
 if (globalThis.ClawdSettingsTabRemoteSsh) globalThis.ClawdSettingsTabRemoteSsh.init(core);
 if (globalThis.ClawdSettingsTabMobile) globalThis.ClawdSettingsTabMobile.init(core);
 
@@ -288,10 +292,14 @@ if (window.settingsAPI && typeof window.settingsAPI.onRemoteApprovalStatusChange
 
 if (window.settingsAPI && typeof window.settingsAPI.onUpdateCheckStatus === "function") {
   window.settingsAPI.onUpdateCheckStatus((snapshot) => {
-    core.runtime.about.updateCheckSnapshot = snapshot || { state: "idle" };
-    const tab = core.tabs.about;
+    // AIPA's About page does not consume the fork's update snapshot; keep the
+    // value for anyone that reads it, but never require a `core.tabs.about`.
+    if (core.runtime && core.runtime.about) {
+      core.runtime.about.updateCheckSnapshot = snapshot || { state: "idle" };
+    }
+    const tab = core.tabs && core.tabs.about;
     if (tab && typeof tab.applyUpdateCheckStatus === "function") {
-      tab.applyUpdateCheckStatus(core.runtime.about.updateCheckSnapshot);
+      tab.applyUpdateCheckStatus(snapshot || { state: "idle" });
     }
   });
 }

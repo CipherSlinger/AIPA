@@ -2412,6 +2412,11 @@
         state.activeTab = "permissions";
         runtime.persistedSettingsTab = "permissions";
         runtime.permissionsSubtab = "channels";
+      } else if (parsed.activeTab === "about") {
+        // The fork's About tab was retired; its saved state belongs to AIPA's
+        // own About page now.
+        state.activeTab = "aipa-about";
+        runtime.persistedSettingsTab = "aipa-about";
       } else if (typeof parsed.activeTab === "string" && tabs[parsed.activeTab]) {
         state.activeTab = parsed.activeTab;
         runtime.persistedSettingsTab = parsed.activeTab;
