@@ -2749,7 +2749,7 @@ function openSettingsWindow(tab) {
     // wears (glyph, uppercase title, quiet close). A native title bar above it
     // would be the second bar the user sees.
     frame: false, transparent: false, resizable: true, minimizable: true,
-    maximizable: true, skipTaskbar: false, alwaysOnTop: false, title: "Clawd Settings",
+    maximizable: true, skipTaskbar: false, alwaysOnTop: false, title: "AIPA Settings",
     // The near-opaque plate (pet-surface.css) behind the first paint.
     backgroundColor: settingsWindowMode === "light" ? "#f6f8f7" : "#0c181c",
     webPreferences: {
