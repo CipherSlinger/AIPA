@@ -31,39 +31,83 @@
     "aipa-about": "about",
   };
 
-  // The panel's own strings live with the panel; the sidebar needs its labels
-  // in the window chrome, so they are repeated here for the three languages
-  // the pet speaks. The fork's other languages fall back to English, which is
-  // the same fallback the panel uses.
+  // The sidebar's labels live here, next to the adapter, so the window never
+  // duplicates them. The ten entries are AIPA's own pages, the fork pages that
+  // kept their own page, and the fused pages that carry both sides; the
+  // `section*` keys are the micro-titles used between a fused page's parts.
+  // The fork's other languages fall back to English, which is the same
+  // fallback the panel uses.
   const LABELS = {
     en: {
       "aipa-general": "AI & permissions",
       "aipa-appearance": "Appearance & behavior",
       "aipa-extensions": "Extensions",
+      notifications: "Notifications",
+      agents: "AI agents",
+      theme: "Theme & animation",
+      shortcuts: "Shortcuts",
+      sessions: "Sessions & footprints",
+      "remote-ssh": "Remote & connections",
       "aipa-about": "About",
-      groupAipa: "AIPA",
-      groupPet: "Pet (advanced)",
+      sectionPermissions: "Permissions",
+      sectionGeneral: "General",
+      sectionPet: "Pet",
+      sectionAnimations: "Animation & sound",
+      sectionRecap: "Footprints data",
+      sectionDiscord: "Discord presence",
+      sectionMobile: "Phone pairing",
     },
     zh: {
       "aipa-general": "AI 与权限",
       "aipa-appearance": "外观与行为",
       "aipa-extensions": "扩展",
+      notifications: "通知",
+      agents: "智能代理",
+      theme: "主题与动画",
+      shortcuts: "快捷键",
+      sessions: "会话与足迹",
+      "remote-ssh": "远程与联动",
       "aipa-about": "关于",
-      groupAipa: "AIPA",
-      groupPet: "桌宠（高级）",
+      sectionPermissions: "权限",
+      sectionGeneral: "通用",
+      sectionPet: "桌宠",
+      sectionAnimations: "动画与声音",
+      sectionRecap: "足迹数据",
+      sectionDiscord: "Discord 状态",
+      sectionMobile: "手机配对",
     },
     ko: {
       "aipa-general": "AI 및 권한",
       "aipa-appearance": "모양 및 동작",
       "aipa-extensions": "확장",
+      notifications: "알림",
+      agents: "AI 에이전트",
+      theme: "테마 및 애니메이션",
+      shortcuts: "단축키",
+      sessions: "세션 및 발자취",
+      "remote-ssh": "원격 및 연결",
       "aipa-about": "정보",
-      groupAipa: "AIPA",
-      groupPet: "펫 (고급)",
+      sectionPermissions: "권한",
+      sectionGeneral: "일반",
+      sectionPet: "펫",
+      sectionAnimations: "애니메이션 및 소리",
+      sectionRecap: "발자취 데이터",
+      sectionDiscord: "Discord 상태",
+      sectionMobile: "휴대폰 페어링",
     },
   };
 
+  // The sidebar labels follow the snapshot's language, the same value the
+  // fork's own `core.helpers.t` reads. `document.documentElement.lang` only
+  // mirrors it for the panel's shadow tree, and it is set when a panel page
+  // renders — too late for a window that opens on a fork-only page.
   function languageCode() {
-    const lang = String((document.documentElement && document.documentElement.lang) || "en").toLowerCase();
+    const snapshotLang = coreRef && coreRef.state && coreRef.state.snapshot
+      ? coreRef.state.snapshot.lang
+      : "";
+    const lang = String(snapshotLang
+      || (document.documentElement && document.documentElement.lang)
+      || "en").toLowerCase();
     if (lang.indexOf("zh") === 0) return "zh";
     if (lang.indexOf("ko") === 0) return "ko";
     return "en";
@@ -72,11 +116,6 @@
   function label(tabId) {
     const dict = LABELS[languageCode()] || LABELS.en;
     return dict[tabId] || LABELS.en[tabId] || tabId;
-  }
-
-  function groupLabel(id) {
-    const dict = LABELS[languageCode()] || LABELS.en;
-    return id === "pet" ? dict.groupPet : dict.groupAipa;
   }
 
   let mounted = null;
@@ -258,7 +297,6 @@
   root.ClawdSettingsTabAipa = {
     init,
     label,
-    groupLabel,
     applyMode,
     isAipaTab: (tabId) => Object.prototype.hasOwnProperty.call(PAGES, tabId),
   };

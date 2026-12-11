@@ -251,7 +251,7 @@
       ? `ssh -p ${profile.port} ${profile.host}`
       : `ssh ${profile.host}`;
     const lines = [
-      `Clawd Remote SSH diagnostics`,
+      `AIPA Remote SSH diagnostics`,
       `profile: ${profile.label || profile.id}`,
       `host: ${profile.host}`,
       `sshPort: ${profile.port || 22}`,

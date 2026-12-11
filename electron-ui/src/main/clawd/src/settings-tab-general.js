@@ -60,7 +60,7 @@
     window.settingsAPI.getStartupRenderState()
       .then((result) => {
         hardwareAccelerationDisabledAtStartup = !!(result && result.hardwareAccelerationDisabled === true);
-        if (state.activeTab === "general") ops.requestRender({ content: true });
+        if (state.activeTab === "aipa-appearance") ops.requestRender({ content: true });
       })
       .catch(() => {});
   }

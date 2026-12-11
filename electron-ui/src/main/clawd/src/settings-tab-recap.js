@@ -231,7 +231,7 @@
       if (result && result.status === "ready") {
         view.status = "ready";
         view.data = result;
-        if (coreState.activeTab === "recap") {
+        if (coreState.activeTab === "sessions") {
           if (mountedInteraction && mountedInteraction.patchDataInPlace(result)) {
             syncRecordingDescription();
           } else {
@@ -329,7 +329,7 @@
     view.data = null;
     view.refreshQueued = false;
     resetInteraction();
-    if (coreState.activeTab === "recap") {
+    if (coreState.activeTab === "sessions") {
       requestData();
       refreshBody({ retainContent });
     }
@@ -1515,7 +1515,7 @@
         reload();
       }).catch(() => ops.showToast(t("recapToggleFailed"), { error: true })).finally(() => {
         view.togglePending = false;
-        if (coreState.activeTab === "recap") ops.requestRender({ content: true, preserveScroll: true });
+        if (coreState.activeTab === "sessions") ops.requestRender({ content: true, preserveScroll: true });
       });
     };
     const switchControl = helpers.buildSwitch({
@@ -1575,7 +1575,7 @@
         ops.showToast(t("recapClearFailed"), { error: true });
       } finally {
         view.clearPending = false;
-        if (coreState.activeTab === "recap") ops.requestRender({ content: true, preserveScroll: true });
+        if (coreState.activeTab === "sessions") ops.requestRender({ content: true, preserveScroll: true });
       }
     });
     clearControl.appendChild(clearButton);

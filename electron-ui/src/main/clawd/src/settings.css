@@ -5731,17 +5731,39 @@ html[data-mode="dark"] .settings-status.warn .settings-status-dot {
 }
 
 /* The fork's tab pages already carry their own title + subtitle; the AIPA
-   pages lead with the panel's header, so the page needs no extra top inset. */
-.content:has(> .aipa-page) { padding: 0; overflow: hidden; }
+   pages lead with the panel's header, so the page needs no extra top inset.
+   Only the *visible* AIPA page may claim the pane: every tab panel stays in
+   the DOM (hidden), so an unqualified :has() would keep the pane padding-less
+   after the first AIPA visit and on every fused page. */
+.content:has(> .aipa-page:not([hidden])) { padding: 0; overflow: hidden; }
 
-/* ── AIPA group in the sidebar ─────────────────────────────────────────────
-   The side rail reads as two bands: AIPA's everyday pages and the pet's
-   advanced ones. The heading is a quiet uppercase micro-label on the plate,
-   and a hairline separates the two bands (the first fork tab's own
-   group-start marker is not needed once the heading exists). */
-.sidebar-group-heading {
-  margin: 14px 12px 6px;
-  padding-top: 12px;
+/* ── Fused pages ────────────────────────────────────────────────────────────
+   A fused page is a column of auto-height blocks inside the `.content`
+   scroller. The AIPA part is mounted through the same adapter as an unfused
+   AIPA page, but its wrapper is no longer the content pane: it must size to
+   its rows (so the fork sections below it stay reachable) and leave scrolling
+   to the pane. */
+.settings-fused-part { display: block; }
+.aipa-page.aipa-page-fused {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+.aipa-page.aipa-page-fused > .aipa-panel-host {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
+}
+.aipa-page.aipa-page-fused .aipa-panel-host > * {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+/* The hairline + uppercase micro-title that opens each part after the first.
+   It replaces the part's own <h1>, so the page reads as sections of one page
+   rather than two pages stapled together. */
+.settings-fused-divider {
+  margin: 26px 0 16px;
+  padding-top: 16px;
   border-top: 1px solid var(--border);
   font-size: 9px;
   font-weight: 700;
@@ -5751,15 +5773,12 @@ html[data-mode="dark"] .settings-status.warn .settings-status-dot {
   color: var(--text-tertiary);
   user-select: none;
 }
-.sidebar-group-heading-first {
-  margin-top: 4px;
-  padding-top: 0;
-  border-top: 0;
+.settings-fused-part.is-continued > h1,
+.settings-fused-part.is-continued .recap-page-header > h1 {
+  display: none;
 }
-/* The AIPA band is the everyday one; its entries carry the amber ink that
-   marks the instrument's own pages. */
-.sidebar-item-aipa .sidebar-item-label { letter-spacing: 0.01em; }
-.sidebar-item-aipa.active .sidebar-item-icon { color: var(--accent); }
+/* The flat sidebar keeps the group-start marker rule for future band
+   boundaries; with no headings there is no separator before the first entry. */
 .sidebar-item.sidebar-item-group-start { margin-top: 0; }
 .sidebar-item.sidebar-item-group-start::before { content: none; }
 
@@ -5850,12 +5869,6 @@ html, body {
   border-radius: 1px;
   font-size: 9px;
 }
-.sidebar-group-heading {
-  border-top-color: var(--border);
-  color: var(--text-tertiary);
-  font-size: 9px;
-}
-
 /* ── Content ─────────────────────────────────────────────────────────────── */
 .content {
   background: var(--bg);

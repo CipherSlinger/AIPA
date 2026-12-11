@@ -2490,10 +2490,10 @@
 
   function applyAgentMetadata(list) {
     runtime.agentMetadata = Array.isArray(list) ? list : [];
-    if (state.activeTab === "agents" || state.activeTab === "recap") {
+    if (state.activeTab === "agents" || state.activeTab === "sessions") {
       requestRender({
         content: true,
-        preserveScroll: state.activeTab === "recap",
+        preserveScroll: state.activeTab === "sessions",
       });
     }
   }
@@ -2731,7 +2731,7 @@
     });
     if (!result || !result.valid || !result.applied) return;
     requestAnimationPosterRender({
-      content: state.activeTab === "animOverrides" && runtime.animOverridesSubtab === "animations",
+      content: state.activeTab === "theme" && runtime.animOverridesSubtab === "animations",
       modal: !!runtime.assetPicker.state,
     });
   }
@@ -3011,7 +3011,7 @@
     }
     const shouldPreserveAnimOverridesData = !!(
       needsAnimOverridesRefresh
-      && (state.activeTab === "animOverrides" || runtime.assetPicker.state)
+      && (state.activeTab === "theme" || runtime.assetPicker.state)
     );
     if (needsAnimOverridesRefresh && !shouldPreserveAnimOverridesData) {
       runtime.animationOverridesData = null;
@@ -3029,19 +3029,19 @@
           requestRender({
             sidebar: true,
             content: true,
-            preserveScroll: state.activeTab === "recap",
+            preserveScroll: state.activeTab === "sessions",
           });
         });
         return;
       }
-      if (state.activeTab === "animOverrides" || runtime.assetPicker.state) {
+      if (state.activeTab === "theme" || runtime.assetPicker.state) {
         Promise.all([fetchAnimationOverridesData(), fetchThemes()]).then(() => {
           normalizeAssetPickerSelection();
           requestRender({
             sidebar: true,
             content: true,
             modal: true,
-            preserveScroll: state.activeTab === "recap",
+            preserveScroll: state.activeTab === "sessions",
           });
         });
         return;
@@ -3050,19 +3050,19 @@
       requestRender({
         sidebar: true,
         content: true,
-        preserveScroll: state.activeTab === "recap",
+        preserveScroll: state.activeTab === "sessions",
       });
       return;
     }
 
-    if (needsAnimOverridesRefresh && (state.activeTab === "animOverrides" || runtime.assetPicker.state)) {
+    if (needsAnimOverridesRefresh && (state.activeTab === "theme" || runtime.assetPicker.state)) {
       fetchAnimationOverridesData().then(() => {
         normalizeAssetPickerSelection();
         requestRender({
           sidebar: true,
           content: true,
           modal: true,
-          preserveScroll: state.activeTab === "recap",
+          preserveScroll: state.activeTab === "sessions",
         });
       });
       return;
@@ -3078,7 +3078,7 @@
     requestRender({
       sidebar: true,
       content: true,
-      preserveScroll: state.activeTab === "recap",
+      preserveScroll: state.activeTab === "sessions",
     });
   }
 

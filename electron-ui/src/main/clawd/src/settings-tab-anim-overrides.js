@@ -721,11 +721,11 @@
         reconcilePendingAnimationOverrideEdits();
         reconcilePendingWideHitboxOverrideEdits();
         ops.normalizeAssetPickerSelection();
-        if (timingOnly && state.activeTab === "animOverrides") {
+        if (timingOnly && state.activeTab === "theme") {
           syncMountedTimingSliders();
           syncMountedWideHitboxToggles();
           syncMountedOverrideStatusControls();
-        } else if (state.activeTab === "animOverrides") {
+        } else if (state.activeTab === "theme") {
           refreshMountedSubtabBody();
         }
         ops.requestRender({ modal: true });
@@ -1677,7 +1677,7 @@
         if (options.clearPendingOnSuccess) clearPendingWideHitboxOverrideEdit(pendingToken);
         reconcilePendingWideHitboxOverrideEdits();
         ops.normalizeAssetPickerSelection();
-        if (state.activeTab === "animOverrides") {
+        if (state.activeTab === "theme") {
           syncMountedTimingSliders();
           syncMountedWideHitboxToggles();
           syncMountedOverrideStatusControls();

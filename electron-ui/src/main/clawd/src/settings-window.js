@@ -113,38 +113,43 @@ function createSettingsWindowRuntime(options = {}) {
   let pendingRequestedTab = null;
   let settingsRendererLoaded = false;
 
-  // AIPA's four pages live beside the fork's twelve (its About tab was retired
-// in favour of AIPA's own). A route may name either vocabulary: the adapter's
-// id, the panel's page name, or the fork tab.
+  // The merged window is one flat list of ten pages: AIPA's pages and the fork
+  // pages that covered the same subject are fused, and the fork's other pages
+  // keep their own page. A route may name a fused id, a retired fork tab, or an
+  // AIPA page name.
 const ALLOWED_TABS = new Set([
   "aipa-general",
   "aipa-appearance",
   "aipa-extensions",
-  "aipa-about",
-  "general",
-  "pet",
   "notifications",
-  "sessions",
-  "permissions",
   "agents",
   "theme",
-  "animOverrides",
   "shortcuts",
-  "discord-presence",
+  "sessions",
   "remote-ssh",
-  "recap",
+  "aipa-about",
 ]);
 
 // Route aliases: AIPA code that used to open the 550px surface names a page
 // (`ai`, `permissions`, `appearance`, `extensions`, `about`); the panel's own
-// section keys land on their page too. The fork's old About tab names all
-// resolve to AIPA's About page, which carries the version.
+// section keys land on their page too. Retired fork tabs resolve to the fused
+// page that now carries their content, so a saved state or old caller still
+// opens something sensible.
 const TAB_ALIASES = {
+  "aipa": "aipa-general",
   "ai": "aipa-general",
   "ai-permissions": "aipa-general",
+  "permissions": "aipa-general",
   "appearance": "aipa-appearance",
   "behavior": "aipa-appearance",
+  "general": "aipa-appearance",
+  "pet": "aipa-appearance",
   "extensions": "aipa-extensions",
+  "animOverrides": "theme",
+  "recap": "sessions",
+  "discord-presence": "remote-ssh",
+  "mobile": "remote-ssh",
+  "connectivity": "remote-ssh",
   "about": "aipa-about",
   "about-aipa": "aipa-about",
   "version": "aipa-about",

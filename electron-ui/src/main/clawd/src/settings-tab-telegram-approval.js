@@ -483,7 +483,7 @@
   // Status refreshes only repaint when their cards are on screen: the
   // Permissions tab is active and the user is on the IM channels or LAN sub-page.
   function isRemoteBodyVisible() {
-    return state.activeTab === "permissions" && coreRef.runtime.permissionsSubtab !== "local";
+    return state.activeTab === "aipa-general" && coreRef.runtime.permissionsSubtab !== "local";
   }
 
   // Repaint of the mounted remote body. Every repaint from this module has to

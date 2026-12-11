@@ -6,74 +6,101 @@ const core = globalThis.ClawdSettingsCore;
 // not as emoji/unicode glyphs \u2014 those rendered inconsistently across
 // system fonts and didn't dark-mode well.
 //
-// The first four are AIPA's own pages (settings-tab-aipa.js): the pet surface's
-// Settings panel mounted whole, with the sidebar replacing its rail. The rest
-// are the fork's original tabs, kept under a "Pet (advanced)" heading \u2014 this is
-// the "\u5168\u91cf\u642c" the merged window is for: every page still renders, and the
-// everyday ones are first.
-const AIPA_TABS = [
-  { id: "aipa-general", iconId: "permissions", available: true, group: "aipa", sectionStart: true },
-  { id: "aipa-appearance", iconId: "theme", available: true, group: "aipa" },
-  { id: "aipa-extensions", iconId: "remote-ssh", available: true, group: "aipa" },
-  { id: "aipa-about", iconId: "about", available: true, group: "aipa" },
+// One flat list, no group headings. Where AIPA's own pages and the fork's
+// pages covered the same subject they are now one page: the page whose id is
+// the entry renders first, and each `parts` entry after it is appended below a
+// hairline divider. Pages that only existed on one side keep their single
+// page. Every fork module is still initialised below \u2014 a module that is not
+// initialised cannot render the part it contributes.
+const SIDEBAR_TABS = [
+  {
+    id: "aipa-general",
+    iconId: "permissions",
+    sectionStart: true,
+    parts: [
+      { kind: "aipa", tab: "aipa-general" },
+      { kind: "fork", tab: "permissions", sectionLabel: "sectionPermissions" },
+    ],
+  },
+  {
+    id: "aipa-appearance",
+    iconId: "pet",
+    parts: [
+      { kind: "aipa", tab: "aipa-appearance" },
+      { kind: "fork", tab: "general", sectionLabel: "sectionGeneral" },
+      { kind: "fork", tab: "pet", sectionLabel: "sectionPet" },
+    ],
+  },
+  { id: "aipa-extensions", iconId: "extensions" },
+  { id: "notifications", iconId: "notifications" },
+  { id: "agents", iconId: "agents" },
+  {
+    id: "theme",
+    iconId: "theme",
+    parts: [
+      { kind: "fork", tab: "theme" },
+      { kind: "fork", tab: "animOverrides", sectionLabel: "sectionAnimations" },
+    ],
+  },
+  { id: "shortcuts", iconId: "shortcuts" },
+  {
+    id: "sessions",
+    iconId: "sessions",
+    parts: [
+      { kind: "fork", tab: "sessions" },
+      { kind: "fork", tab: "recap", sectionLabel: "sectionRecap" },
+    ],
+  },
+  {
+    id: "remote-ssh",
+    iconId: "remote-ssh",
+    parts: [
+      { kind: "fork", tab: "remote-ssh" },
+      { kind: "fork", tab: "discord-presence", sectionLabel: "sectionDiscord" },
+      { kind: "mobile", sectionLabel: "sectionMobile" },
+    ],
+  },
+  { id: "aipa-about", iconId: "about" },
 ];
 
-const FORK_TABS = [
-  { id: "general", labelKey: "sidebarGeneral", available: true, group: "pet", sectionStart: true },
-  { id: "pet", labelKey: "sidebarPet", available: true, group: "pet" },
-  { id: "notifications", labelKey: "sidebarNotifications", available: true, group: "pet" },
-  { id: "sessions", labelKey: "sidebarSessions", available: true, group: "pet" },
-  { id: "permissions", labelKey: "sidebarPermissions", available: true, group: "pet" },
-  { id: "agents", labelKey: "sidebarAgents", available: true, group: "pet" },
-  { id: "remote-ssh", labelKey: "sidebarRemoteSsh", available: true, group: "pet" },
-  { id: "discord-presence", labelKey: "sidebarDiscordPresence", available: true, group: "pet" },
-  { id: "theme", labelKey: "sidebarTheme", available: true, group: "pet" },
-  { id: "animOverrides", labelKey: "sidebarAnimOverrides", available: true, group: "pet" },
-  { id: "shortcuts", labelKey: "sidebarShortcuts", available: true, group: "pet" },
-  { id: "recap", labelKey: "sidebarRecap", available: true, group: "pet" },
-];
-
-const SIDEBAR_TABS = [...AIPA_TABS, ...FORK_TABS];
-
-// Route vocabulary: AIPA's own ids and the panel's four page names both resolve
-// to the adapter tab that hosts them, so `open({ tab: "pet" })` and an old
-// saved "aipa-appearance" land on the same page.
-const AIPA_TAB_IDS = {
-  "aipa": "aipa-general",
+// Route vocabulary: the ten page ids above are the only destinations. Every
+// retired fork tab and every AIPA page name resolves to the fused page that now
+// carries it, so a saved window state or an old `{ tab: "\u2026" }` route still
+// opens something sensible.
+const TAB_ALIASES = {
+  aipa: "aipa-general",
+  ai: "aipa-general",
   "ai-permissions": "aipa-general",
-  "appearance": "aipa-appearance",
-  "extensions": "aipa-extensions",
-  // The fork's About page is gone; every old name for it lands on AIPA's own
-  // About page (version, backup, diagnostics, runtime).
-  "about": "aipa-about",
+  permissions: "aipa-general",
+  appearance: "aipa-appearance",
+  behavior: "aipa-appearance",
+  general: "aipa-appearance",
+  pet: "aipa-appearance",
+  extensions: "aipa-extensions",
+  animOverrides: "theme",
+  recap: "sessions",
+  "discord-presence": "remote-ssh",
+  mobile: "remote-ssh",
+  connectivity: "remote-ssh",
+  about: "aipa-about",
   "about-aipa": "aipa-about",
-  "version": "aipa-about",
+  version: "aipa-about",
 };
 
-// AIPA's four page labels live with the adapter (the panel's own table), so the
-// sidebar and the panel never disagree about what a page is called.
-function aipaTabLabel(tab) {
-  const api = globalThis.ClawdSettingsTabAipa;
-  if (api && typeof api.label === "function") return api.label(tab.id);
-  return tab.id;
+const KNOWN_TAB_IDS = new Set(SIDEBAR_TABS.map((tab) => tab.id));
+
+function resolveTabId(tabId) {
+  if (typeof tabId !== "string" || !tabId) return null;
+  const resolved = TAB_ALIASES[tabId] || tabId;
+  return KNOWN_TAB_IDS.has(resolved) ? resolved : null;
 }
 
-// A group heading is drawn as a non-interactive row before the first tab of
-// its group. The group itself is a property of the tab list, not a control.
-const GROUP_HEADINGS = { aipa: "groupAipa", pet: "groupPet" };
-const GROUP_TABLES = {
-  en: { groupAipa: "AIPA", groupPet: "Pet (advanced)" },
-  zh: { groupAipa: "AIPA", groupPet: "\u684c\u5ba0\uff08\u9ad8\u7ea7\uff09" },
-  ko: { groupAipa: "AIPA", groupPet: "\ud3ab (\uace0\uae09)" },
-  ja: { groupAipa: "AIPA", groupPet: "\u30da\u30c3\u30c8\uff08\u8a73\u7d30\uff09" },
-  "pt-BR": { groupAipa: "AIPA", groupPet: "Pet (avan\u00e7ado)" },
-  es: { groupAipa: "AIPA", groupPet: "Mascota (avanzado)" },
-};
-
-function groupHeadingText(groupId) {
-  const lang = String((core.state && core.state.snapshot && core.state.snapshot.lang) || "en");
-  const table = GROUP_TABLES[lang] || GROUP_TABLES[lang.split("-")[0]] || GROUP_TABLES.en;
-  return table[GROUP_HEADINGS[groupId]] || "";
+// AIPA's labels live with the adapter (the panel's own table), so the sidebar
+// and the panel never disagree about what a page is called.
+function aipaTabLabel(tabId) {
+  const api = globalThis.ClawdSettingsTabAipa;
+  if (api && typeof api.label === "function") return api.label(tabId);
+  return tabId;
 }
 
 function getTabIcon(tabId) {
@@ -105,35 +132,19 @@ function renderSidebar() {
     buttonClassName: "sidebar-item",
     value: core.state.activeTab,
     panels,
-    options: SIDEBAR_TABS.map((tab) => ({ ...tab, value: tab.id, disabled: !tab.available })),
+    options: SIDEBAR_TABS.map((tab) => ({ ...tab, value: tab.id, disabled: tab.available === false })),
     onChange: (value) => core.ops.selectTab(value),
     renderLabel(item, tab) {
+      // The group-start rule survives the flat list: it is still a property of
+      // an entry, so a future band boundary can be expressed without headings.
       item.classList.toggle("sidebar-item-group-start", tab.sectionStart === true);
-      item.classList.toggle("sidebar-item-aipa", tab.group === "aipa");
       // Icons come from the bundled settings-icons.js, never user input.
-      const text = tab.group === "aipa" ? aipaTabLabel(tab) : core.helpers.t(tab.labelKey);
+      const text = aipaTabLabel(tab.id);
       item.innerHTML =
         `<span class="sidebar-item-icon" aria-hidden="true">${getTabIcon(tab.iconId || tab.id)}</span>` +
-        `<span class="sidebar-item-label">${core.helpers.escapeHtml(text)}</span>` +
-        (tab.available ? "" : `<span class="sidebar-item-soon">${core.helpers.escapeHtml(core.helpers.t("sidebarSoon"))}</span>`);
+        `<span class="sidebar-item-label">${core.helpers.escapeHtml(text)}</span>`;
     },
   });
-  // Group headings sit between the two bands. They are decoration for the
-  // list, not controls: each one is a plain row, `aria-hidden` because the tab
-  // list already names every page.
-  const heading = document.createElement("div");
-  heading.className = "sidebar-group-heading";
-  heading.setAttribute("aria-hidden", "true");
-  heading.textContent = groupHeadingText("pet");
-  const firstFork = sidebarTabs.element.querySelector('[data-value="general"]');
-  if (firstFork) sidebarTabs.element.insertBefore(heading, firstFork);
-
-  const aipaHeading = document.createElement("div");
-  aipaHeading.className = "sidebar-group-heading sidebar-group-heading-first";
-  aipaHeading.setAttribute("aria-hidden", "true");
-  aipaHeading.textContent = groupHeadingText("aipa");
-  sidebarTabs.element.insertBefore(aipaHeading, sidebarTabs.element.firstChild);
-
   sidebar.appendChild(sidebarTabs.element);
 }
 
@@ -212,6 +223,72 @@ if (globalThis.ClawdSettingsTabRecap) globalThis.ClawdSettingsTabRecap.init(core
 if (globalThis.ClawdSettingsTabRemoteSsh) globalThis.ClawdSettingsTabRemoteSsh.init(core);
 if (globalThis.ClawdSettingsTabMobile) globalThis.ClawdSettingsTabMobile.init(core);
 
+// ── Fused pages ────────────────────────────────────────────────────────────
+// A fused page is not a rewrite of either side: each part renders into its own
+// block inside the page, in order, separated by a hairline and the part's
+// micro-title. The blocks are auto-height columns inside the `.content`
+// scroller, so the AIPA panel's rows and the fork's sections both paint and the
+// pane scrolls the whole page exactly once.
+function fusedPartSource(part) {
+  if (part.kind === "mobile") {
+    // The mobile pairing body has no standalone tab; it is exported by
+    // settings-tab-mobile.js as a card body.
+    const mobile = globalThis.ClawdSettingsTabMobile;
+    if (!mobile || typeof mobile.renderChannelBody !== "function") return null;
+    return {
+      render(parent) { mobile.renderChannelBody(parent); },
+    };
+  }
+  const tab = core.tabs[part.tab];
+  return tab && typeof tab.render === "function" ? tab : null;
+}
+
+function installFusedTabs() {
+  for (const tab of SIDEBAR_TABS) {
+    if (!Array.isArray(tab.parts) || tab.parts.length < 2) continue;
+    const sources = tab.parts.map(fusedPartSource);
+    if (sources.some((source) => !source)) continue;
+    const fused = {};
+    // Keep tab-level hooks (patchInPlace, refreshRuntimeStatus, …); the first
+    // part that exposes one owns it. Hooks the fused page does not provide fall
+    // through to a full content render, which re-renders every part.
+    for (const source of sources) {
+      for (const key of Object.keys(source)) {
+        if (key === "render" || key === "onExit" || key in fused) continue;
+        fused[key] = source[key];
+      }
+    }
+    fused.render = function renderFused(parent) {
+      for (let i = 0; i < tab.parts.length; i += 1) {
+        const part = tab.parts[i];
+        if (i > 0) {
+          const divider = document.createElement("div");
+          divider.className = "settings-fused-divider";
+          // The part's own <h1> is hidden by CSS; the divider keeps the
+          // section in the document outline for screen readers.
+          divider.setAttribute("role", "heading");
+          divider.setAttribute("aria-level", "2");
+          divider.textContent = aipaTabLabel(part.sectionLabel);
+          parent.appendChild(divider);
+        }
+        const body = document.createElement("div");
+        body.className = "settings-fused-part" + (i > 0 ? " is-continued" : "");
+        if (part.kind === "aipa") body.classList.add("aipa-page-fused");
+        parent.appendChild(body);
+        sources[i].render(body, core);
+      }
+    };
+    fused.onExit = function onFusedExit(coreApi) {
+      for (const source of sources) {
+        if (typeof source.onExit === "function") source.onExit(coreApi);
+      }
+    };
+    core.tabs[tab.id] = fused;
+  }
+}
+
+installFusedTabs();
+
 // The window's title strip (frameless — see settings-window.js). The name is
 // the window title in the current language; the close is the same quiet ✕ the
 // 550px pet surfaces carry, and it is the window's only chrome control.
@@ -225,16 +302,20 @@ if (globalThis.ClawdSettingsTabMobile) globalThis.ClawdSettingsTabMobile.init(co
 })();
 
 core.ops.restoreNavigationState();
-const KNOWN_TAB_IDS = new Set(SIDEBAR_TABS.map((tab) => tab.id));
+// A saved state may name a retired fork tab (the old `general`, `permissions`,
+// `recap`, …) or the untouched initial id. Normalize it to the fused page that
+// now carries that content; an unknown id falls back to the first page.
+(function normalizeRestoredTab() {
+  const resolved = resolveTabId(core.state.activeTab) || "aipa-general";
+  core.state.activeTab = resolved;
+  if (core.runtime) core.runtime.persistedSettingsTab = resolved;
+})();
+
 function selectRequestedTab(tab) {
-  // AIPA routes name either vocabulary: one of the adapter's four ids, a fork
-  // tab (`sessions`, `recap`), or an alias (`ai`, `appearance`, `about-aipa`).
-  // An unknown id is ignored and the restored tab stays.
-  if (typeof tab !== "string" || !tab) return;
-  const resolved = AIPA_TAB_IDS[tab] || tab;
-  if (KNOWN_TAB_IDS.has(resolved)) {
-    core.ops.selectTab(resolved, { persist: false });
-  }
+  // Routes name the fused id, the retired fork tab, or an AIPA page name. An
+  // unknown id is ignored and the restored tab stays.
+  const resolved = resolveTabId(tab);
+  if (resolved) core.ops.selectTab(resolved, { persist: false });
 }
 if (window.settingsAPI && typeof window.settingsAPI.onRequestedTab === "function") {
   window.settingsAPI.onRequestedTab(selectRequestedTab);

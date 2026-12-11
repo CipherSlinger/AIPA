@@ -47,7 +47,7 @@
       .then((result) => {
         const v = result && result.petAlwaysOnTop;
         petAlwaysOnTopAtStartup = typeof v === "boolean" ? v : null;
-        if (state.activeTab === "pet") ops.requestRender({ content: true });
+        if (state.activeTab === "aipa-appearance") ops.requestRender({ content: true });
       })
       .catch(() => {});
   }
