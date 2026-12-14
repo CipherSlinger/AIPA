@@ -128,12 +128,39 @@ const SIZES = {
 // ── Settings (prefs.js + settings-controller.js) ──
 const prefsModule = require("./prefs");
 const { createSettingsController } = require("./settings-controller");
+const { setClaudeCollectionWithConsent } = require("./claude-statusline-consent");
 const loginItemHelpers = require("./login-item");
 const { createTranslator } = require("./i18n");
 
 // In embedded mode, use AIPA's userData path for clawd prefs
 const PREFS_PATH = path.join(app.getPath("userData"), "clawd-prefs.json");
 const _initialPrefsLoad = prefsModule.load(PREFS_PATH);
+
+// Codex cold-launch gate. The retained official Codex hook reads this durable
+// file while Clawd is offline, so a toggle must publish a fail-closed value
+// first and the effective value only after prefs persistence succeeds. The
+// startup-authority inputs mirror the standalone pet's main.js: a locked,
+// recovered or backup-failed prefs load must not be able to open the gate for
+// the rest of this process.
+const { createCodexAutoStartGateEvaluator } = require("./agent-gate");
+const { effectiveClaudeConfigDirs, claudeConfigDirKey } = require("../hooks/claude-config-dirs");
+const _codexAutoStartAuthorityLost = (
+  _initialPrefsLoad.locked === true
+  || _initialPrefsLoad.recovered === true
+  || _initialPrefsLoad.recoveryBackupFailed === true
+  || _initialPrefsLoad.codexAutoStartAuthoritative === false
+);
+const _evaluateCodexAutoStartGate = createCodexAutoStartGateEvaluator({
+  authorityLost: _codexAutoStartAuthorityLost,
+});
+function _persistCodexAutoStartGate(enabled) {
+  return require("../hooks/server-config").writeCodexAutoStartGate(enabled === true);
+}
+function _syncCodexAutoStartGate(snapshot, source) {
+  if (_persistCodexAutoStartGate(_evaluateCodexAutoStartGate(snapshot))) return true;
+  console.warn(`Clawd: failed to sync Codex auto-start gate (${source})`);
+  return false;
+}
 
 function _installAutoStartHook() {
   const { registerHooks } = require("../hooks/install.js");
@@ -197,19 +224,89 @@ const _settingsController = createSettingsController({
     installAutoStart: _installAutoStartHook,
     uninstallAutoStart: _uninstallAutoStartHook,
     syncClaudeHooksNow: () => _server.syncClawdHooks(),
-    syncOtherAgentHooks: (options) => _server.syncOtherAgentHooks(options),
+    // Agent integration lifecycle. These close over `_server`, which is
+    // created later in this file, exactly like `syncClaudeHooksNow` above:
+    // every dep here is only called from a settings action, long after the
+    // server object exists.
+    syncIntegrationForAgent: (id, options) => _server.syncIntegrationForAgent(id, options),
+    repairIntegrationForAgent: (id, options) => _server.repairIntegrationForAgent(id, options),
+    uninstallIntegrationForAgent: (id) => _server.uninstallIntegrationForAgent(id),
+    stopIntegrationForAgent: (id) => _server.stopIntegrationForAgent(id),
     uninstallClaudeHooksNow: _uninstallClaudeHooksNow,
+    installClaudeConfigDir: (dir) => _server.installClaudeConfigDir(dir),
+    uninstallClaudeConfigDir: (dir) => _server.uninstallClaudeConfigDir(dir),
+    setClaudeQuotaCollectionEnabled: (enabled) => setClaudeCollectionWithConsent(enabled, {
+      setEnabled: (options) => _server.setClaudeQuotaCollectionEnabled({
+        ...options, source: "settings-quota-collection",
+      }),
+      confirm: async () => {
+        const t = createTranslator(() => lang);
+        const parent = (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow)
+          || (win && !win.isDestroyed() ? win : null);
+        const options = {
+          type: "question", noLink: true, defaultId: 1, cancelId: 1,
+          buttons: [t("confirm"), t("cancel")],
+          message: t("claudeStatuslineCoexistTitle"),
+          detail: t("claudeStatuslineCoexistDetail"),
+        };
+        const { response } = parent
+          ? await dialog.showMessageBox(parent, options)
+          : await dialog.showMessageBox(options);
+        return response === 0;
+      },
+    }),
     startClaudeSettingsWatcher: () => _server.startClaudeSettingsWatcher(),
     stopClaudeSettingsWatcher: () => _server.stopClaudeSettingsWatcher(),
     setOpenAtLogin: _writeSystemOpenAtLogin,
     startMonitorForAgent: _deferredStartMonitorForAgent,
     stopMonitorForAgent: _deferredStopMonitorForAgent,
+    writeCodexAutoStartGate: _persistCodexAutoStartGate,
+    // WSL pairing. Deferred requires keep wsl-deploy (and its child_process
+    // use of wsl.exe) out of the host's startup path.
+    deployHooksToWsl: async (distro, agentId) => {
+      const { deployToWsl } = require("./wsl-deploy");
+      return deployToWsl(distro, { agentId, isPackaged: app.isPackaged, resourcesPath: process.resourcesPath,
+        localServerPort: _server.getRuntimeStatus().port });
+    },
+    removeHooksFromWsl: async (distro, agentId) => {
+      const { removeFromWsl } = require("./wsl-deploy");
+      return removeFromWsl(distro, { agentId, isPackaged: app.isPackaged, resourcesPath: process.resourcesPath });
+    },
     clearSessionsByAgent: _deferredClearSessionsByAgent,
     dismissPermissionsByAgent: _deferredDismissPermissionsByAgent,
     activateTheme: (id, variantId, overrideMap) => _deferredActivateTheme(id, variantId, overrideMap),
     getThemeInfo: (id) => _deferredGetThemeInfo(id),
     removeThemeDir: (id) => _deferredRemoveThemeDir(id),
   },
+});
+
+// Post-commit Codex gate sync, mirroring main.js: publish the effective value
+// only after the prefs commit that changed `agents` or `autoStartWithCodex`.
+_settingsController.subscribeKey("agents", (_agents, snapshot) => {
+  if (_settingsController.isLocked()) return;
+  _syncCodexAutoStartGate(snapshot, "settings");
+});
+_settingsController.subscribeKey("autoStartWithCodex", (_enabled, snapshot) => {
+  if (_settingsController.isLocked()) return;
+  _syncCodexAutoStartGate(snapshot, "settings");
+});
+
+// Claude config folders: a change to the effective dir list must start or stop
+// the settings watcher for the affected folder, or sessions written there never
+// reach the pet. Mirrors main.js: keyed on the effective dirs, skipped while
+// prefs are locked, and the baseline advances only after the sync call.
+function _claudeConfigDirWatcherKey(agents) {
+  const entries = agents && agents["claude-code"] && agents["claude-code"].configDirs;
+  const dirs = effectiveClaudeConfigDirs(entries).map(({ dir }) => claudeConfigDirKey(dir));
+  return JSON.stringify(dirs.sort());
+}
+let _lastClaudeConfigDirWatcherKey = _claudeConfigDirWatcherKey(_settingsController.get("agents"));
+_settingsController.subscribeKey("agents", (agents) => {
+  if (_settingsController.isLocked()) return;
+  const key = _claudeConfigDirWatcherKey(agents);
+  if (key === _lastClaudeConfigDirWatcherKey) return;
+  _server.syncClaudeConfigDirWatchers();
+  _lastClaudeConfigDirWatcherKey = key;
 });
 
 let lang = _settingsController.get("lang");
@@ -4117,3 +4214,13 @@ const _clawdSettingsBridge = registerClawdSettingsBridge({
 // Pure helper exposed for the theme-mapping harness; the factory itself is
 // still the single export AIPA calls.
 module.exports.resolvePetMenuMode = resolvePetMenuMode;
+
+// Test-only hook: lets an isolated harness drive the real settings controller
+// (and therefore the real settings:command actions) without starting the pet
+// windows. Never populated in a normal launch.
+if (process.env.CLAWD_TEST === "1") {
+  module.exports.__test = {
+    settingsController: _settingsController,
+    server: _server,
+  };
+}
