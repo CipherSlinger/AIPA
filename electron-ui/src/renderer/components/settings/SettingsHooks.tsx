@@ -11,6 +11,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Webhook, AlertCircle, Info, RefreshCw } from 'lucide-react'
 import { usePrefsStore } from '../../store'
 import { useT } from '../../i18n'
+import type { EngineIdData } from '../../../preload'
 import {
   groupHooksByEvent,
   hookCommandLabel,
@@ -172,7 +173,7 @@ export default function SettingsHooks() {
   const t = useT()
   const workingDir = usePrefsStore(s => s.prefs.workingDir)
   const [engineKind, setEngineKind] =
-    useState<'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none' | null>(null)
+    useState<EngineIdData | 'none' | null>(null)
   const [outcome, setOutcome] = useState<HookListOutcome>({ ok: true, groups: [], error: null })
   const [homeDir, setHomeDir] = useState('')
   const [loading, setLoading] = useState(true)

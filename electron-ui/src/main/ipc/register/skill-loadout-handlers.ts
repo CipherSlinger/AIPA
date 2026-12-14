@@ -75,6 +75,7 @@ import {
 } from '../../skills/loadout-catalogues'
 import { safeHandle } from './safe-handle'
 import {
+  engineUsesBaseUrl,
   getEngineBaseUrl,
   getEngineKey,
   getEngineModel,
@@ -406,7 +407,8 @@ function keyCard(entry: RawPoolEntry): SkillLoadoutKey {
 /**
  * Per-engine credentials and endpoint as the equipment screen paints them.
  * Presence only for the key; the base URL and model are the values a turn
- * would send. Gemini has no base-URL field (its CLI owns the endpoint).
+ * would send. An engine with no base-URL field (its CLI owns the endpoint)
+ * reports '' — `engineUsesBaseUrl` is the one source of that rule.
  */
 function engineConfigView(): Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }> {
   const out = {} as Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }>
@@ -415,7 +417,7 @@ function engineConfigView(): Record<KeyedEngineId, { keyConfigured: boolean; bas
     let baseUrl = ''
     let model = ''
     try { keyConfigured = Boolean(getEngineKey(id)) } catch { keyConfigured = false }
-    try { baseUrl = id === 'gemini' ? '' : getEngineBaseUrl(id) } catch { baseUrl = '' }
+    try { baseUrl = engineUsesBaseUrl(id) ? getEngineBaseUrl(id) : '' } catch { baseUrl = '' }
     try { model = getEngineModel(id) } catch { model = '' }
     out[id] = { keyConfigured, baseUrl, model }
   }
@@ -477,9 +479,9 @@ export function applySkillEngineConfig(raw: SkillEngineConfigArgs): SkillEngineC
   if (payload.baseUrl !== undefined) {
     const baseUrl = validBaseUrl(payload.baseUrl)
     if (baseUrl === null) return { ok: false, code: 'invalid_base_url' }
-    // Gemini's endpoint belongs to its CLI; a URL here would be silently
-    // ignored, so it is refused rather than stored.
-    if (engine === 'gemini' && baseUrl) return { ok: false, code: 'invalid_base_url' }
+    // An engine whose CLI owns its endpoint has no base-URL field; a URL here
+    // would be silently ignored, so it is refused rather than stored.
+    if (!engineUsesBaseUrl(engine) && baseUrl) return { ok: false, code: 'invalid_base_url' }
     try { setEngineBaseUrl(engine, baseUrl) } catch { return { ok: false, code: 'write_failed' } }
   }
 

@@ -22,6 +22,7 @@ import {
   engineCapabilities,
   getSelectedEngineId,
 } from '../../../engines/registry'
+import type { EngineId } from '../../../engines/types'
 import { getPref, getRawPref } from '../../../config/config-manager'
 import { activeApiKeyEntry } from '../../../config/api-key-pool'
 import { getActiveSessionId } from '../../../active-session'
@@ -245,7 +246,7 @@ function petChatEnv(key: PetChatKey): Record<string, string> {
  */
 function petChatEngineStatus(): {
   available: boolean
-  kind: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none'
+  kind: EngineId | 'none'
   reason?: string
   capabilities?: ReturnType<typeof engineCapabilities>
   notice?: string
@@ -519,6 +520,7 @@ export function registerCliHandlers(send: SendFn): void {
         hasKey: status.hasKey,
         capabilities: status.capabilities,
         degradedNotice: status.degradedNotice,
+        experimental: status.experimental,
       }
     } catch (err) {
       log.warn('engine:getActive error:', String(err))

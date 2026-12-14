@@ -10,10 +10,16 @@
  *   gemini* -> gemini
  *   qwen*   -> qwen
  *   deepseek* -> deepseek
+ *   kimi- / k2 / moonshot prefixes -> kimi
+ *   grok prefix -> grok
+ *   minimax- / abab prefixes -> minimax
+ *   glm- / zai prefixes -> zcode
  *   anything else -> codex
  *
  * The family is an engine id, so a model of another family names the engine
- * that must run it and the equipment screen can switch to it.
+ * that must run it and the equipment screen can switch to it. Only families
+ * whose prefix is unambiguous are listed; a new engine not listed here keeps
+ * the codex default as before.
  */
 import type { EngineId } from './types'
 
@@ -24,6 +30,14 @@ const FAMILY_PREFIXES: ReadonlyArray<readonly [string, ModelFamily]> = [
   ['gemini', 'gemini'],
   ['qwen', 'qwen'],
   ['deepseek', 'deepseek'],
+  ['kimi', 'kimi'],
+  ['k2', 'kimi'],
+  ['moonshot', 'kimi'],
+  ['grok', 'grok'],
+  ['minimax', 'minimax'],
+  ['abab', 'minimax'],
+  ['glm', 'zcode'],
+  ['zai', 'zcode'],
 ]
 
 export function modelFamilyOf(model: unknown): ModelFamily {

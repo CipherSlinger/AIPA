@@ -128,9 +128,13 @@ interface StoreSchema {
    * routed to a different engine, even when the selected one is unavailable.
    */
   engine: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
+    | 'cursor' | 'copilot' | 'opencode' | 'mimo' | 'codebuddy' | 'qoder'
+    | 'minimax' | 'codewhale'
+    | 'kimi' | 'grok' | 'kiro' | 'antigravity' | 'traecode' | 'zcode'
   // Per-engine credentials for the engines that do not use Codex's key pool.
   // Each is safeStorage-encrypted exactly like `apiKeyEncrypted`; only a
-  // presence boolean ever crosses the renderer boundary.
+  // presence boolean ever crosses the renderer boundary. Base URL is present
+  // only for the engines whose env table consumes one.
   engineDeepseekKeyEncrypted: string
   engineDeepseekBaseUrl: string
   engineDeepseekModel: string
@@ -139,6 +143,38 @@ interface StoreSchema {
   engineQwenKeyEncrypted: string
   engineQwenBaseUrl: string
   engineQwenModel: string
+  engineCursorKeyEncrypted: string
+  engineCursorModel: string
+  engineCopilotKeyEncrypted: string
+  engineCopilotModel: string
+  engineOpencodeKeyEncrypted: string
+  engineOpencodeBaseUrl: string
+  engineOpencodeModel: string
+  engineMimoKeyEncrypted: string
+  engineMimoBaseUrl: string
+  engineMimoModel: string
+  engineCodebuddyKeyEncrypted: string
+  engineCodebuddyBaseUrl: string
+  engineCodebuddyModel: string
+  engineQoderKeyEncrypted: string
+  engineQoderModel: string
+  engineMinimaxKeyEncrypted: string
+  engineMinimaxModel: string
+  engineCodewhaleKeyEncrypted: string
+  engineCodewhaleBaseUrl: string
+  engineCodewhaleModel: string
+  engineKimiKeyEncrypted: string
+  engineKimiModel: string
+  engineGrokKeyEncrypted: string
+  engineGrokModel: string
+  engineKiroKeyEncrypted: string
+  engineKiroModel: string
+  engineAntigravityKeyEncrypted: string
+  engineAntigravityModel: string
+  engineTraecodeKeyEncrypted: string
+  engineTraecodeModel: string
+  engineZcodeKeyEncrypted: string
+  engineZcodeModel: string
 }
 
 const store = new Store<StoreSchema>({
@@ -185,6 +221,38 @@ const store = new Store<StoreSchema>({
     engineQwenKeyEncrypted: '',
     engineQwenBaseUrl: '',
     engineQwenModel: '',
+    engineCursorKeyEncrypted: '',
+    engineCursorModel: '',
+    engineCopilotKeyEncrypted: '',
+    engineCopilotModel: '',
+    engineOpencodeKeyEncrypted: '',
+    engineOpencodeBaseUrl: '',
+    engineOpencodeModel: '',
+    engineMimoKeyEncrypted: '',
+    engineMimoBaseUrl: '',
+    engineMimoModel: '',
+    engineCodebuddyKeyEncrypted: '',
+    engineCodebuddyBaseUrl: '',
+    engineCodebuddyModel: '',
+    engineQoderKeyEncrypted: '',
+    engineQoderModel: '',
+    engineMinimaxKeyEncrypted: '',
+    engineMinimaxModel: '',
+    engineCodewhaleKeyEncrypted: '',
+    engineCodewhaleBaseUrl: '',
+    engineCodewhaleModel: '',
+    engineKimiKeyEncrypted: '',
+    engineKimiModel: '',
+    engineGrokKeyEncrypted: '',
+    engineGrokModel: '',
+    engineKiroKeyEncrypted: '',
+    engineKiroModel: '',
+    engineAntigravityKeyEncrypted: '',
+    engineAntigravityModel: '',
+    engineTraecodeKeyEncrypted: '',
+    engineTraecodeModel: '',
+    engineZcodeKeyEncrypted: '',
+    engineZcodeModel: '',
   },
   // Removed hardcoded encryptionKey — API key is now encrypted via safeStorage
 })
