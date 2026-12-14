@@ -1578,3 +1578,18 @@
   }
   .panel { transition: none; }
 }
+
+/* The agent mark on an engine card. The integration's switches live behind
+   the gear; this makes that visible on the card itself. */
+.card-agent {
+  flex: none;
+  margin-left: auto;
+  padding: 0 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  font-size: 6px;
+  line-height: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--accent) 78%, var(--muted));
+}

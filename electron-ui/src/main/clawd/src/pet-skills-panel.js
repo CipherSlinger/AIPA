@@ -404,6 +404,9 @@
       configAgentBody: "This engine participates in AIPA as a coding agent. The switches below control that integration.",
       configClose: "Close",
       agentSection: "AGENT",
+      agentChip: "AGENT",
+      agentChipTitle: "This engine is also an agent integration; its switches are behind the gear.",
+      configOpen: "Engine and agent settings",
       agentLoading: "Checking this engine's AIPA integration…",
       agentUnavailable: "Agent settings are unavailable in this build.",
       agentConnected: "Integration connected",
@@ -645,6 +648,9 @@
       configAgentBody: "此引擎作为编程代理接入 AIPA，下面的开关控制这项集成。",
       configClose: "关闭",
       agentSection: "代理",
+      agentChip: "代理",
+      agentChipTitle: "这个引擎同时是一个代理集成，开关在齿轮里。",
+      configOpen: "引擎与代理设置",
       agentLoading: "正在检查此引擎的 AIPA 集成…",
       agentUnavailable: "此版本暂不可用代理设置。",
       agentConnected: "集成已连接",
@@ -886,6 +892,9 @@
       configAgentBody: "이 엔진은 코딩 에이전트로 AIPA에 연결됩니다. 아래 스위치가 그 통합을 제어합니다.",
       configClose: "닫기",
       agentSection: "에이전트",
+      agentChip: "에이전트",
+      agentChipTitle: "이 엔진은 에이전트 통합이기도 합니다. 설정은 톱니바퀴 안에 있습니다.",
+      configOpen: "엔진 및 에이전트 설정",
       agentLoading: "이 엔진의 AIPA 통합을 확인하는 중…",
       agentUnavailable: "이 빌드에서는 에이전트 설정을 사용할 수 없습니다.",
       agentConnected: "통합 연결됨",
@@ -2777,6 +2786,16 @@
               ? familyLabel(card.family)
               : (t()[card.kind] || card.kind);
       titleLine.appendChild(tag);
+      // An engine that is also a coding-agent integration says so on the card.
+      // Its switches live behind the gear, and without a mark the card looked
+      // exactly as it did before they existed.
+      if (card.kind === "engine" && agentIntegrationId(card.id)) {
+        var agentChip = document.createElement("span");
+        agentChip.className = "card-agent";
+        agentChip.textContent = t().agentChip;
+        agentChip.title = t().agentChipTitle;
+        titleLine.appendChild(agentChip);
+      }
       // Keyed engines (DeepSeek / Gemini / Qwen) carry their configuration
       // here: this button opens the key/base-URL/default-model dialog. The
       // card body still selects and equips; the click is stopped before it.
@@ -2787,7 +2806,7 @@
         // The square cell has no room for the word; the gear keeps the action
         // and the localized label stays on the title/aria-label.
         configBtn.textContent = "⚙";
-        configBtn.title = t().openSettings;
+        configBtn.title = t().configOpen;
         configBtn.setAttribute("aria-label", fmt(t().configTitle, { name: card.name }));
         configBtn.addEventListener("click", function (event) {
           event.preventDefault();
