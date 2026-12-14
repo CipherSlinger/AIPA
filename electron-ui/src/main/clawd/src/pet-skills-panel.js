@@ -517,6 +517,61 @@
       agentDiscoverAddPath: "Add folder",
       agentDiscoverRemovePath: "Remove",
       agentDiscoverPathsEmpty: "No custom discovery paths.",
+      // Provider usage (the old Agents page's Kimi / DeepSeek cards). One
+      // status read when this view opens; every network request after that
+      // starts from a click.
+      agentUsageTitle: "USAGE PROVIDERS",
+      agentUsageDesc: "Optional. Connect your own provider key to read that account's usage. The key is used only for this card.",
+      agentUsageUnavailable: "Usage provider settings are unavailable in this build.",
+      agentUsageLoading: "Checking local connection…",
+      agentUsageError: "Status unavailable: {reason}",
+      agentUsageFailed: "Could not reach the provider runtime.",
+      agentUsageKeyRequired: "Paste an API key first.",
+      agentUsageConnectFailed: "Could not connect this key.",
+      agentUsageLinkFailed: "Could not open the link in your browser.",
+      agentUsageAgentDisabledNote: "Enable the agent first; collection stays off until then.",
+      agentUsageSecurity: "The key is stored encrypted by the OS and never leaves this machine except to the provider.",
+      agentUsageConnect: "Connect",
+      agentUsageReplace: "Replace key",
+      agentUsageReconnect: "Reconnect",
+      agentUsageDisconnect: "Disconnect",
+      agentUsageForget: "Forget credential",
+      agentUsageForgetConfirm: "Forget the local encrypted copy? This does not revoke the key at the provider.",
+      kimiUsageTitle: "Kimi subscription quota",
+      kimiUsageDesc: "A dedicated Kimi Code key; shows that account's 5-hour and weekly usage.",
+      kimiUsageAgent: "Kimi Code",
+      kimiUsagePlaceholder: "Paste a dedicated Kimi Code API key",
+      kimiUsageConsole: "Open Kimi console",
+      kimiUsageUnconfigured: "Not connected.",
+      kimiUsageConfiguredDisabled: "Key saved; quota connection is off.",
+      kimiUsageAgentDisabled: "Key saved; quota collection needs Kimi Code enabled.",
+      kimiUsageStorageUnavailable: "The system credential vault is unavailable or the key cannot be read.",
+      kimiUsageRefreshing: "Checking Kimi quota…",
+      kimiUsageReady: "Connected.",
+      kimiUsageFresh: "Quota updated {time}.",
+      kimiUsageError: "Kimi quota: {reason}",
+      deepseekUsageTitle: "DeepSeek prepaid balance",
+      deepseekUsageDesc: "Your own DeepSeek key; checks that account's prepaid balance.",
+      deepseekUsageAgent: "DeepSeek Harness",
+      deepseekUsagePlaceholder: "Paste your DeepSeek API key",
+      deepseekUsageConsole: "Open DeepSeek API keys",
+      deepseekUsageUnconfigured: "Not connected.",
+      deepseekUsageConfiguredDisabled: "Disconnected; key kept locally.",
+      deepseekUsageAgentDisabled: "Key saved; balance checks need DeepSeek Harness enabled.",
+      deepseekUsageRejected: "Key rejected. Replace the key or reconnect.",
+      deepseekUsageStorageUnavailable: "The system credential vault is unavailable or the key cannot be read.",
+      deepseekUsageRefreshing: "Checking balance…",
+      deepseekUsageReady: "Ready to check balance.",
+      deepseekUsageFresh: "Balance updated {time}. Checks every 5 minutes.",
+      deepseekUsagePaused: "Balance checks paused during sleep.",
+      deepseekUsageRateLimited: "Too many requests; AIPA retries at the next check.",
+      deepseekUsagePaymentRequired: "The balance service requires payment; AIPA retries at the next check.",
+      deepseekUsageTimeout: "The balance check timed out; AIPA retries at the next check.",
+      deepseekUsageNetworkError: "Could not connect to DeepSeek; AIPA retries at the next check.",
+      deepseekUsageServerError: "DeepSeek is temporarily unavailable; AIPA retries at the next check.",
+      deepseekUsageMalformed: "DeepSeek returned an invalid balance response; AIPA retries at the next check.",
+      deepseekUsageHttpError: "DeepSeek could not complete the balance check; AIPA retries at the next check.",
+      deepseekUsageError: "Balance check failed: {reason}",
     },
     zh: {
       eyebrow: "技能",
@@ -836,6 +891,60 @@
       agentDiscoverAddPath: "添加文件夹",
       agentDiscoverRemovePath: "移除",
       agentDiscoverPathsEmpty: "没有自定义发现路径。",
+      // 服务商用量（原设置代理页的 Kimi / DeepSeek 卡片）。打开此视图时只读取
+      // 一次状态，其余网络请求都由点击发起。
+      agentUsageTitle: "服务商用量",
+      agentUsageDesc: "可选。连接自己的服务商 key 读取该账户的用量。key 只用于这张卡片。",
+      agentUsageUnavailable: "此版本暂不可用服务商用量设置。",
+      agentUsageLoading: "正在检查本机连接…",
+      agentUsageError: "状态不可用：{reason}",
+      agentUsageFailed: "无法连接服务商运行时。",
+      agentUsageKeyRequired: "请先粘贴 API key。",
+      agentUsageConnectFailed: "无法连接此 key。",
+      agentUsageLinkFailed: "无法在浏览器中打开链接。",
+      agentUsageAgentDisabledNote: "请先启用对应的代理，启用前不会收集。",
+      agentUsageSecurity: "key 由系统凭据库加密保存，除服务商外不会离开本机。",
+      agentUsageConnect: "连接",
+      agentUsageReplace: "更换 key",
+      agentUsageReconnect: "重新连接",
+      agentUsageDisconnect: "断开",
+      agentUsageForget: "忘记本机 key",
+      agentUsageForgetConfirm: "忘记本机加密副本？这不会撤销服务商处的 key。",
+      kimiUsageTitle: "Kimi 订阅额度",
+      kimiUsageDesc: "专用的 Kimi Code key，显示该账户的 5 小时与每周用量。",
+      kimiUsageAgent: "Kimi Code",
+      kimiUsagePlaceholder: "粘贴专用的 Kimi Code API key",
+      kimiUsageConsole: "打开 Kimi 控制台",
+      kimiUsageUnconfigured: "尚未连接。",
+      kimiUsageConfiguredDisabled: "key 已保存，额度连接已关闭。",
+      kimiUsageAgentDisabled: "key 已保存；需要启用 Kimi Code 才能收集额度。",
+      kimiUsageStorageUnavailable: "系统凭据库不可用，或 key 无法读取。",
+      kimiUsageRefreshing: "正在查询 Kimi 额度…",
+      kimiUsageReady: "已连接。",
+      kimiUsageFresh: "额度已更新（{time}）。",
+      kimiUsageError: "Kimi 额度：{reason}",
+      deepseekUsageTitle: "DeepSeek 预付余额",
+      deepseekUsageDesc: "自己的 DeepSeek key，查询该账户的预付余额。",
+      deepseekUsageAgent: "DeepSeek Harness",
+      deepseekUsagePlaceholder: "粘贴自己的 DeepSeek API key",
+      deepseekUsageConsole: "打开 DeepSeek API keys",
+      deepseekUsageUnconfigured: "尚未连接。",
+      deepseekUsageConfiguredDisabled: "已断开，key 保留在本机。",
+      deepseekUsageAgentDisabled: "key 已保存；需要启用 DeepSeek Harness 才能查询余额。",
+      deepseekUsageRejected: "key 被拒。请更换 key 或重新连接。",
+      deepseekUsageStorageUnavailable: "系统凭据库不可用，或 key 无法读取。",
+      deepseekUsageRefreshing: "正在查询余额…",
+      deepseekUsageReady: "可以查询余额。",
+      deepseekUsageFresh: "余额已更新（{time}），每 5 分钟查询一次。",
+      deepseekUsagePaused: "休眠期间暂停余额查询。",
+      deepseekUsageRateLimited: "请求过于频繁，将在下次查询时自动重试。",
+      deepseekUsagePaymentRequired: "余额服务要求付款，将在下次查询时自动重试。",
+      deepseekUsageTimeout: "余额查询超时，将在下次查询时自动重试。",
+      deepseekUsageNetworkError: "暂时无法连接 DeepSeek，将在下次查询时自动重试。",
+      deepseekUsageServerError: "DeepSeek 服务暂时不可用，将在下次查询时自动重试。",
+      deepseekUsageMalformed: "DeepSeek 返回的余额数据无效，将在下次查询时自动重试。",
+      deepseekUsageHttpError: "DeepSeek 暂时未能完成余额查询，将在下次查询时自动重试。",
+      deepseekUsageError: "余额查询失败：{reason}",
     },
     ko: {
       eyebrow: "스킬",
@@ -1155,6 +1264,61 @@
       agentDiscoverAddPath: "폴더 추가",
       agentDiscoverRemovePath: "제거",
       agentDiscoverPathsEmpty: "사용자 검색 경로가 없습니다.",
+      // 공급자 사용량(예전 설정 에이전트 페이지의 Kimi / DeepSeek 카드).
+      // 이 보기를 열 때 상태를 한 번만 읽고, 나머지 네트워크 요청은 클릭으로
+      // 시작합니다.
+      agentUsageTitle: "공급자 사용량",
+      agentUsageDesc: "선택 사항입니다. 자신의 공급자 키를 연결해 해당 계정의 사용량을 읽습니다. 키는 이 카드에만 쓰입니다.",
+      agentUsageUnavailable: "이 빌드에서는 공급자 사용량 설정을 사용할 수 없습니다.",
+      agentUsageLoading: "로컬 연결을 확인하는 중…",
+      agentUsageError: "상태를 사용할 수 없음: {reason}",
+      agentUsageFailed: "공급자 런타임에 연결하지 못했습니다.",
+      agentUsageKeyRequired: "API 키를 먼저 붙여 넣으세요.",
+      agentUsageConnectFailed: "이 키를 연결하지 못했습니다.",
+      agentUsageLinkFailed: "브라우저에서 링크를 열지 못했습니다.",
+      agentUsageAgentDisabledNote: "해당 에이전트를 먼저 켜세요. 켜기 전까지는 수집하지 않습니다.",
+      agentUsageSecurity: "키는 OS 자격 증명 저장소로 암호화되며 공급자 외에는 이 컴퓨터를 떠나지 않습니다.",
+      agentUsageConnect: "연결",
+      agentUsageReplace: "키 교체",
+      agentUsageReconnect: "다시 연결",
+      agentUsageDisconnect: "연결 끊기",
+      agentUsageForget: "자격 증명 삭제",
+      agentUsageForgetConfirm: "로컬 암호화 사본을 삭제할까요? 공급자 쪽 키는 폐기되지 않습니다.",
+      kimiUsageTitle: "Kimi 구독 할당량",
+      kimiUsageDesc: "전용 Kimi Code 키로 해당 계정의 5시간 및 주간 사용량을 표시합니다.",
+      kimiUsageAgent: "Kimi Code",
+      kimiUsagePlaceholder: "전용 Kimi Code API 키 붙여넣기",
+      kimiUsageConsole: "Kimi 콘솔 열기",
+      kimiUsageUnconfigured: "연결되지 않았습니다.",
+      kimiUsageConfiguredDisabled: "키는 저장됨, 할당량 연결은 꺼져 있습니다.",
+      kimiUsageAgentDisabled: "키는 저장됨, 할당량 수집에는 Kimi Code 활성화가 필요합니다.",
+      kimiUsageStorageUnavailable: "시스템 자격 증명 저장소를 사용할 수 없거나 키를 읽을 수 없습니다.",
+      kimiUsageRefreshing: "Kimi 할당량 확인 중…",
+      kimiUsageReady: "연결됨.",
+      kimiUsageFresh: "할당량이 업데이트되었습니다({time}).",
+      kimiUsageError: "Kimi 할당량: {reason}",
+      deepseekUsageTitle: "DeepSeek 선불 잔액",
+      deepseekUsageDesc: "자신의 DeepSeek 키로 해당 계정의 선불 잔액을 확인합니다.",
+      deepseekUsageAgent: "DeepSeek Harness",
+      deepseekUsagePlaceholder: "DeepSeek API 키 붙여넣기",
+      deepseekUsageConsole: "DeepSeek API 키 열기",
+      deepseekUsageUnconfigured: "연결되지 않았습니다.",
+      deepseekUsageConfiguredDisabled: "연결 끊김, 키는 로컬에 보관됩니다.",
+      deepseekUsageAgentDisabled: "키는 저장됨, 잔액 확인에는 DeepSeek Harness 활성화가 필요합니다.",
+      deepseekUsageRejected: "키가 거부되었습니다. 키를 교체하거나 다시 연결하세요.",
+      deepseekUsageStorageUnavailable: "시스템 자격 증명 저장소를 사용할 수 없거나 키를 읽을 수 없습니다.",
+      deepseekUsageRefreshing: "잔액 확인 중…",
+      deepseekUsageReady: "잔액을 확인할 준비가 되었습니다.",
+      deepseekUsageFresh: "잔액이 업데이트되었습니다({time}). 5분마다 확인합니다.",
+      deepseekUsagePaused: "절전 중에는 잔액 확인이 일시 중지됩니다.",
+      deepseekUsageRateLimited: "요청이 너무 많습니다. 다음 확인 때 자동으로 재시도합니다.",
+      deepseekUsagePaymentRequired: "잔액 서비스에 결제가 필요합니다. 다음 확인 때 자동으로 재시도합니다.",
+      deepseekUsageTimeout: "잔액 확인 시간이 초과되었습니다. 다음 확인 때 자동으로 재시도합니다.",
+      deepseekUsageNetworkError: "DeepSeek에 연결할 수 없습니다. 다음 확인 때 자동으로 재시도합니다.",
+      deepseekUsageServerError: "DeepSeek을 일시적으로 사용할 수 없습니다. 다음 확인 때 자동으로 재시도합니다.",
+      deepseekUsageMalformed: "DeepSeek이 잘못된 잔액 응답을 반환했습니다. 다음 확인 때 자동으로 재시도합니다.",
+      deepseekUsageHttpError: "DeepSeek이 잔액 확인을 완료하지 못했습니다. 다음 확인 때 자동으로 재시도합니다.",
+      deepseekUsageError: "잔액 확인 실패: {reason}",
     },
   };
 
@@ -4636,6 +4800,394 @@
       ctx.rowsEl.appendChild(hint);
     }
 
+    // ── Provider usage (old Agents page's Kimi / DeepSeek cards) ────────────
+    // Both cards gate collection on their own agent entry, so they are shown
+    // beside the integrations rather than pretending to be one. A status read
+    // happens when the Discover view paints; every other request starts from a
+    // click. Keys are write-only: nothing here ever renders one back.
+    var USAGE_PROVIDERS = [
+      {
+        key: "kimi",
+        title: "kimiUsageTitle",
+        desc: "kimiUsageDesc",
+        placeholder: "kimiUsagePlaceholder",
+        consoleLabel: "kimiUsageConsole",
+        consoleUrl: "https://www.kimi.com/code/console",
+        agentLabel: "kimiUsageAgent",
+        refreshing: "kimiUsageRefreshing",
+        statusMethod: "getKimiQuotaStatus",
+        connectMethod: "connectKimiQuota",
+        reconnectMethod: "reconnectKimiQuota",
+        disconnectMethod: "disconnectKimiQuota",
+        forgetMethod: "forgetKimiQuotaCredential",
+        text: kimiUsageStatusText,
+      },
+      {
+        key: "deepseek",
+        title: "deepseekUsageTitle",
+        desc: "deepseekUsageDesc",
+        placeholder: "deepseekUsagePlaceholder",
+        consoleLabel: "deepseekUsageConsole",
+        consoleUrl: "https://platform.deepseek.com/api_keys",
+        agentLabel: "deepseekUsageAgent",
+        refreshing: "deepseekUsageRefreshing",
+        statusMethod: "getDeepseekBalanceStatus",
+        connectMethod: "connectDeepseekBalance",
+        reconnectMethod: "reconnectDeepseekBalance",
+        disconnectMethod: "disconnectDeepseekBalance",
+        forgetMethod: "forgetDeepseekBalanceCredential",
+        text: deepseekUsageStatusText,
+      },
+    ];
+
+    function isFiniteNumber(value) {
+      return typeof value === "number" && isFinite(value);
+    }
+
+    // The old page's state-name map, provider by provider. An unknown state
+    // and a bridge-level failure both land on the same "Status unavailable:
+    // {reason}" line, so a runtime that is not there never looks connected.
+    // Nothing here reads a key: the status answers carry presence booleans only.
+    function kimiUsageStatusText(copy, status) {
+      if (!status || typeof status !== "object") return copy.agentUsageLoading;
+      var state = typeof status.state === "string" ? status.state : "";
+      if (state === "unconfigured") return copy.kimiUsageUnconfigured;
+      if (state === "configured-disabled") return copy.kimiUsageConfiguredDisabled;
+      if (state === "agent-disabled") return copy.kimiUsageAgentDisabled;
+      if (state === "secure-storage-unavailable" || state === "credential-unreadable") {
+        return copy.kimiUsageStorageUnavailable;
+      }
+      if (state === "refreshing") return copy.kimiUsageRefreshing;
+      if (state === "fresh") {
+        return isFiniteNumber(status.lastQuotaCapturedAt)
+          ? fmt(copy.kimiUsageFresh, { time: new Date(status.lastQuotaCapturedAt).toLocaleString() })
+          : copy.kimiUsageReady;
+      }
+      if (state === "ready") return copy.kimiUsageReady;
+      var reason = typeof status.reason === "string" && status.reason ? status.reason : state;
+      return fmt(copy.kimiUsageError, { reason: reason || "runtime-unavailable" });
+    }
+
+    function deepseekUsageStatusText(copy, status) {
+      if (!status || typeof status !== "object") return copy.agentUsageLoading;
+      var state = typeof status.state === "string" ? status.state : "";
+      if (state === "unconfigured") return copy.deepseekUsageUnconfigured;
+      if (state === "configured-disabled") return copy.deepseekUsageConfiguredDisabled;
+      if (state === "agent-disabled") return copy.deepseekUsageAgentDisabled;
+      if (state === "credential-rejected") return copy.deepseekUsageRejected;
+      if (state === "secure-storage-unavailable" || state === "credential-unreadable") {
+        return copy.deepseekUsageStorageUnavailable;
+      }
+      if (state === "rate-limited") return copy.deepseekUsageRateLimited;
+      if (state === "payment-required") return copy.deepseekUsagePaymentRequired;
+      if (state === "timeout") return copy.deepseekUsageTimeout;
+      if (state === "network-error") return copy.deepseekUsageNetworkError;
+      if (state === "server-error") return copy.deepseekUsageServerError;
+      if (state === "malformed-response" || state === "response-too-large") {
+        return copy.deepseekUsageMalformed;
+      }
+      if (state === "http-error") return copy.deepseekUsageHttpError;
+      if (state === "refreshing") return copy.deepseekUsageRefreshing;
+      if (state === "fresh") {
+        return isFiniteNumber(status.lastQuotaCapturedAt)
+          ? fmt(copy.deepseekUsageFresh, { time: new Date(status.lastQuotaCapturedAt).toLocaleString() })
+          : copy.deepseekUsageReady;
+      }
+      if (state === "ready") return copy.deepseekUsageReady;
+      if (state === "paused") return copy.deepseekUsagePaused;
+      var reason = typeof status.reason === "string" && status.reason ? status.reason : state;
+      return fmt(copy.deepseekUsageError, { reason: reason || "runtime-unavailable" });
+    }
+
+    function usageBridge(api) {
+      for (var i = 0; i < USAGE_PROVIDERS.length; i += 1) {
+        var spec = USAGE_PROVIDERS[i];
+        var methods = [spec.statusMethod, spec.connectMethod, spec.reconnectMethod,
+          spec.disconnectMethod, spec.forgetMethod];
+        for (var j = 0; j < methods.length; j += 1) {
+          if (!api || typeof api[methods[j]] !== "function") return false;
+        }
+      }
+      return true;
+    }
+
+    function usageEntry(ctx, key) {
+      if (!ctx.usage || typeof ctx.usage !== "object") ctx.usage = {};
+      if (!ctx.usage[key]) {
+        ctx.usage[key] = {
+          status: null,
+          loaded: false,
+          loading: false,
+          busy: false,
+          feedback: "",
+          revision: 0,
+        };
+      }
+      return ctx.usage[key];
+    }
+
+    // One status read per plate, and one more after an action. A read that
+    // lands after a newer one (or after the dialog closed) is dropped, so a
+    // stale answer can never repaint a newer state.
+    function loadUsageStatus(ctx, spec, entry) {
+      if (entry.loading || entry.loaded) return;
+      var revision = entry.revision + 1;
+      entry.revision = revision;
+      entry.loading = true;
+      Promise.resolve().then(function () {
+        return ctx.api[spec.statusMethod]();
+      }).catch(function () {
+        return { status: "error", reason: "runtime-unavailable" };
+      }).then(function (answer) {
+        if (revision !== entry.revision || !ctx.section || !ctx.section.isConnected) return;
+        entry.loading = false;
+        entry.loaded = true;
+        entry.status = answer && typeof answer === "object" ? answer
+          : { status: "error", reason: "runtime-unavailable" };
+        ctx.render();
+      });
+    }
+
+    // An action is user-initiated only. Busy repaints the plate with its
+    // controls disabled; the reload afterwards is the one status read that
+    // belongs to this click. The key itself is never put into `feedback`.
+    function runUsageAction(ctx, spec, entry, invoke, onSuccess) {
+      if (entry.busy) return;
+      entry.busy = true;
+      entry.feedback = "";
+      ctx.render();
+      Promise.resolve().then(invoke).catch(function () {
+        return { status: "error", reason: "runtime-unavailable" };
+      }).then(function (result) {
+        if (!ctx.section || !ctx.section.isConnected) return;
+        entry.busy = false;
+        if (result && result.status === "ok") {
+          entry.feedback = "";
+          // Clearing the live field before the repaint means the submitted
+          // key is out of the DOM even if the runtime's answer is slow to be
+          // followed by this card's own status read.
+          if (typeof onSuccess === "function") onSuccess(result);
+        } else {
+          var reason = result && (result.reason || result.message)
+            ? String(result.reason || result.message) : "runtime-unavailable";
+          entry.feedback = spec.text(ctx.copy, { state: result && result.reason, reason: reason }) ||
+            fmt(ctx.copy.agentUsageError, { reason: reason });
+        }
+        entry.loaded = false;
+        ctx.render();
+      });
+    }
+
+    function renderUsageProvider(ctx, rowsEl, spec) {
+      var copy = ctx.copy;
+      var entry = usageEntry(ctx, spec.key);
+      var status = entry.status && typeof entry.status === "object" ? entry.status : null;
+      var configured = !!(status && status.configured === true);
+      var decryptable = !!(status && status.decryptable === true);
+      var collectionEnabled = !!(status && status.collectionEnabled === true);
+      var busy = entry.busy === true;
+
+      // Header: provider name and its one-line description.
+      var header = agentTextRow(copy[spec.title], copy[spec.desc]).row;
+      header.classList.add("agent-usage-header");
+      rowsEl.appendChild(header);
+
+      // Status line. A bridge answer with no mapped state still says why,
+      // rather than showing the last happy state.
+      var statusRow = makeEl("div", "agent-row agent-usage-status-row");
+      var statusText = makeEl("div", "agent-row-text");
+      var statusLine = makeEl("span", "agent-row-desc agent-usage-status" +
+        (entry.feedback ? " is-warn" : ""));
+      statusLine.textContent = entry.feedback || (busy
+        ? copy[spec.refreshing]
+        : spec.text(copy, status));
+      statusText.appendChild(statusLine);
+      if (status && status.state === "agent-disabled") {
+        var agentNote = makeEl("span", "agent-row-desc agent-usage-agent-note");
+        agentNote.textContent = copy.agentUsageAgentDisabledNote + " · " + copy[spec.agentLabel];
+        statusText.appendChild(agentNote);
+      }
+      statusRow.appendChild(statusText);
+      rowsEl.appendChild(statusRow);
+
+      // Key input + Connect / Replace. A validation miss never reaches the
+      // bridge; once sent, the key is cleared immediately (see submitKey).
+      var keyRow = makeEl("div", "agent-row agent-usage-key-row");
+      var keyActions = makeEl("div", "agent-actions");
+      var input = makeEl("input", "agent-input agent-usage-key-input");
+      input.type = "password";
+      input.autocomplete = "new-password";
+      input.spellcheck = false;
+      input.maxLength = 512;
+      input.placeholder = copy[spec.placeholder];
+      input.setAttribute("aria-label", copy[spec.placeholder]);
+      input.disabled = busy || !status;
+      var connect = makeEl("button", "agent-action agent-usage-connect");
+      connect.type = "button";
+      connect.textContent = configured ? copy.agentUsageReplace : copy.agentUsageConnect;
+      connect.disabled = busy || !status;
+      function submitKey() {
+        if (busy || !status) return;
+        var key = input.value.trim();
+        if (!key) {
+          entry.feedback = copy.agentUsageKeyRequired;
+          statusLine.textContent = entry.feedback;
+          statusLine.classList.add("is-warn");
+          try { input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+          return;
+        }
+        // Validated first, then cleared the moment the key is handed to the
+        // bridge: a submitted key is never left sitting in the DOM, and the
+        // repaint afterwards starts from an empty field. This clears even when
+        // the connect fails — the old page did the same.
+        input.value = "";
+        runUsageAction(ctx, spec, entry, function () {
+          return ctx.api[spec.connectMethod](key);
+        });
+      }
+      connect.addEventListener("click", function (event) {
+        event.preventDefault();
+        submitKey();
+      });
+      input.addEventListener("keydown", function (event) {
+        if (event.key !== "Enter" || event.repeat || event.isComposing) return;
+        event.preventDefault();
+        submitKey();
+      });
+      keyActions.appendChild(input);
+      keyActions.appendChild(connect);
+      keyRow.appendChild(keyActions);
+      rowsEl.appendChild(keyRow);
+
+      // Reconnect / Disconnect / Forget. Visibility follows the old card:
+      // Reconnect once configured (disabled when the key cannot be read),
+      // Disconnect while collection runs, Forget once configured but disabled
+      // until disconnected.
+      if (configured) {
+        var actionRow = makeEl("div", "agent-row agent-usage-actions-row");
+        var buttons = makeEl("div", "agent-actions");
+        var reconnect = makeEl("button", "agent-action agent-usage-reconnect");
+        reconnect.type = "button";
+        reconnect.textContent = copy.agentUsageReconnect;
+        reconnect.disabled = busy || !decryptable;
+        reconnect.addEventListener("click", function (event) {
+          event.preventDefault();
+          runUsageAction(ctx, spec, entry, function () {
+            return ctx.api[spec.reconnectMethod]();
+          });
+        });
+        buttons.appendChild(reconnect);
+        // Both old cards offered Disconnect only while collection was running;
+        // it is hidden, not merely greyed, outside that state.
+        if (collectionEnabled) {
+          var disconnect = makeEl("button", "agent-action agent-usage-disconnect");
+          disconnect.type = "button";
+          disconnect.textContent = copy.agentUsageDisconnect;
+          disconnect.disabled = busy;
+          disconnect.addEventListener("click", function (event) {
+            event.preventDefault();
+            runUsageAction(ctx, spec, entry, function () {
+              return ctx.api[spec.disconnectMethod]();
+            });
+          });
+          buttons.appendChild(disconnect);
+        }
+        var forget = makeEl("button", "agent-action is-danger agent-usage-forget");
+        forget.type = "button";
+        forget.textContent = copy.agentUsageForget;
+        forget.disabled = busy || collectionEnabled;
+        forget.addEventListener("click", function (event) {
+          event.preventDefault();
+          if (forget.disabled || rowsEl.querySelector(".agent-usage-forget-confirm")) return;
+          // Two-step confirmation inside the plate, never window.confirm.
+          var confirmRow = makeEl("div", "agent-row agent-confirm-row agent-usage-forget-confirm");
+          var confirmText = makeEl("div", "agent-row-text");
+          var confirmLabel = makeEl("span", "agent-row-label");
+          confirmLabel.textContent = copy.agentUsageForget;
+          var confirmDesc = makeEl("span", "agent-row-desc");
+          confirmDesc.textContent = copy.agentUsageForgetConfirm;
+          confirmText.appendChild(confirmLabel);
+          confirmText.appendChild(confirmDesc);
+          confirmRow.appendChild(confirmText);
+          var confirmActions = makeEl("div", "agent-actions");
+          var yes = makeEl("button", "agent-action is-danger");
+          yes.type = "button";
+          yes.textContent = copy.agentUsageForget;
+          var no = makeEl("button", "agent-action");
+          no.type = "button";
+          no.textContent = copy.configCancel;
+          yes.addEventListener("click", function (yesEvent) {
+            yesEvent.preventDefault();
+            yes.disabled = true;
+            no.disabled = true;
+            runUsageAction(ctx, spec, entry, function () {
+              return ctx.api[spec.forgetMethod]();
+            });
+          });
+          no.addEventListener("click", function (noEvent) {
+            noEvent.preventDefault();
+            confirmRow.parentNode && confirmRow.parentNode.removeChild(confirmRow);
+          });
+          confirmActions.appendChild(yes);
+          confirmActions.appendChild(no);
+          confirmRow.appendChild(confirmActions);
+          actionRow.parentNode.insertBefore(confirmRow, actionRow.nextSibling);
+        });
+        buttons.appendChild(forget);
+        actionRow.appendChild(buttons);
+        rowsEl.appendChild(actionRow);
+      }
+
+      // Security note and the provider console link, in one quiet row.
+      var noteRow = makeEl("div", "agent-row agent-usage-note-row");
+      var noteText = makeEl("div", "agent-row-text");
+      var note = makeEl("span", "agent-row-desc agent-usage-security");
+      note.textContent = copy.agentUsageSecurity;
+      noteText.appendChild(note);
+      noteRow.appendChild(noteText);
+      if (typeof ctx.api.openExternal === "function") {
+        var noteActions = makeEl("div", "agent-actions");
+        var link = makeEl("button", "agent-link agent-usage-console");
+        link.type = "button";
+        link.textContent = copy[spec.consoleLabel];
+        link.addEventListener("click", function (event) {
+          event.preventDefault();
+          Promise.resolve(ctx.api.openExternal(spec.consoleUrl)).then(function (answer) {
+            if (answer && answer.ok === true) return;
+            entry.feedback = copy.agentUsageLinkFailed;
+            statusLine.textContent = entry.feedback;
+            statusLine.classList.add("is-warn");
+          }, function () {
+            entry.feedback = copy.agentUsageLinkFailed;
+            statusLine.textContent = entry.feedback;
+            statusLine.classList.add("is-warn");
+          });
+        });
+        noteActions.appendChild(link);
+        noteRow.appendChild(noteActions);
+      }
+      rowsEl.appendChild(noteRow);
+
+      // A busy repaint is not a reason to read status: the action's own
+      // follow-up read is the one that belongs to that click.
+      if (!entry.loaded && !entry.loading && !entry.busy) loadUsageStatus(ctx, spec, entry);
+    }
+
+    function renderAgentUsage(ctx, rowsEl) {
+      var copy = ctx.copy;
+      var group = agentGroup(rowsEl, copy.agentUsageTitle);
+      // The whole group is one quiet line when the preload predates these
+      // methods; there is nothing honest to offer until it is rebuilt.
+      if (!usageBridge(ctx.api)) {
+        agentQuiet(group, copy.agentUsageUnavailable);
+        return;
+      }
+      agentQuiet(group, copy.agentUsageDesc);
+      for (var i = 0; i < USAGE_PROVIDERS.length; i += 1) {
+        renderUsageProvider(ctx, group, USAGE_PROVIDERS[i]);
+      }
+    }
+
     // The Discover half of the old page, compact: the four supported
     // integrations with their install action, plus the custom discovery-path
     // list. No searchable 30-agent catalogue — the Skills screen equips four.
@@ -4715,6 +5267,10 @@
           },
         });
       }
+
+      // Provider usage follows the integration list (and its bulk install):
+      // these two cards are optional usage readers, not integrations.
+      renderAgentUsage(ctx, rowsEl);
 
       // Custom discovery paths: the old page's manual fallback for a tool the
       // built-in scan cannot see. The path is picked by the OS dialog and the
@@ -4842,6 +5398,9 @@
         configDirs: [],
         configDirsPending: false,
         discoveryPaths: [],
+        // Per-provider usage state (Kimi / DeepSeek), keyed by provider. The
+        // status read is per painting of the Discover view; see renderAgentUsage.
+        usage: {},
         view: "settings",
         hooksOffPending: false,
       };

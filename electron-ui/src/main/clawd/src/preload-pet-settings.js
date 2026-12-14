@@ -2065,6 +2065,23 @@ const { contextBridge, ipcRenderer } = require("electron");
     });
   }
 
+  // The provider console links on the usage cards. This is the existing
+  // `settings:open-external` channel the Settings pages use — not a new URL
+  // route — and it re-checks the scheme here as well, so a page can only hand
+  // over a web link. The answer is a plain boolean; nothing is navigated in
+  // the surface itself.
+  function settingsOpenExternal(url) {
+    var target = typeof url === "string" ? url.trim() : "";
+    if (!target || target.length > 2048 || !/^https?:\/\//i.test(target)) {
+      return Promise.resolve({ ok: false });
+    }
+    return ipcRenderer.invoke("settings:open-external", target).then(function (raw) {
+      return { ok: !!raw && raw.status === "ok" };
+    }).catch(function () {
+      return { ok: false };
+    });
+  }
+
   function settingsAgentHealth(kind) {
     var channel = kind === "claude" ? "doctor:claude-hook-health" : "doctor:codex-hook-health";
     return ipcRenderer.invoke(channel).then(function (raw) {
@@ -2162,6 +2179,9 @@ const { contextBridge, ipcRenderer } = require("electron");
     reconnectDeepseekBalance: () => settingsQuotaAction("settings:deepseek-balance-reconnect"),
     disconnectDeepseekBalance: () => settingsQuotaAction("settings:deepseek-balance-disconnect"),
     forgetDeepseekBalanceCredential: () => settingsQuotaAction("settings:deepseek-balance-forget"),
+    // The two usage cards' "open console" links. Same existing channel the
+    // Settings pages use; the URL is fixed by the panel, never user input.
+    openExternal: (url) => settingsOpenExternal(url),
   });
 
 })();
