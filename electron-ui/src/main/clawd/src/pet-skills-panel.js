@@ -516,12 +516,43 @@
       keyDisabled: "Disabled",
       keyExhausted: "Exhausted",
       keyNoSecret: "No key value stored",
-      keyLockedDisabled: "This key is disabled. Enable it in Settings → Keys.",
-      keyLockedExhausted: "This key is out of quota. Reset it in Settings → Keys.",
-      keyLockedNoKey: "This key has no value. Add one in Settings → Keys.",
+      keyLockedDisabled: "This key is disabled. Enable it from the key card's gear.",
+      keyLockedExhausted: "This key is out of quota. Delete or replace it from the key card's gear.",
+      keyLockedNoKey: "This key has no value. Replace it from the key card's gear.",
       keyHint: "Equipping a key makes it the active key for the next turn.",
       keySlotHint: "Only enabled, in-quota keys can be equipped.",
       noKeys: "No API keys in the pool yet.",
+      addKeyCell: "Add API key",
+      keyPoolAddTitle: "Add API key",
+      keyPoolEditTitle: "Edit {name}",
+      keyPoolAddBody: "The pool holds the keys this app can run. The key is stored and never shown again; only its label and masked preview stay on the card.",
+      keyPoolEditBody: "Change the label, endpoint or key. Leave the key empty to keep the stored one.",
+      keyPoolLabel: "Label",
+      keyPoolLabelPlaceholder: "Optional name",
+      keyPoolKey: "API key",
+      keyPoolKeyPlaceholder: "Paste the key",
+      keyPoolKeyStored: "Stored key: {masked}",
+      keyPoolKeyKeep: "Leave empty to keep the stored key.",
+      keyPoolBaseUrl: "Base URL",
+      keyPoolBaseUrlPlaceholder: "Optional, https://…",
+      keyPoolBaseUrlHint: "Leave empty for the official endpoint.",
+      keyPoolEnabled: "Enabled",
+      keyPoolOn: "On",
+      keyPoolOff: "Off",
+      keyPoolSave: "Save",
+      keyPoolCancel: "Cancel",
+      keyPoolDelete: "Delete",
+      keyPoolDeleteConfirm: "Confirm delete",
+      keyPoolDeleteHint: "Click Delete again to remove this key from the pool.",
+      keyPoolAdded: "Key added.",
+      keyPoolUpdated: "Key updated.",
+      keyPoolDeleted: "Key deleted.",
+      keyPoolErrorEmpty: "Enter an API key.",
+      keyPoolErrorInvalid: "That key or base URL is not valid.",
+      keyPoolErrorLimit: "The pool is full. Delete a key before adding another.",
+      keyPoolErrorFailed: "Could not save the key.",
+      keyPoolErrorMissing: "That key is no longer in the pool.",
+      keyPoolEditAria: "Edit {name}",
       // MCP
       mcp: "MCP",
       mcps: "MCP SERVERS",
@@ -961,12 +992,43 @@
       keyDisabled: "已停用",
       keyExhausted: "额度耗尽",
       keyNoSecret: "未存储密钥值",
-      keyLockedDisabled: "该密钥已停用。请在 设置 → 密钥 中启用。",
-      keyLockedExhausted: "该密钥额度已耗尽。请在 设置 → 密钥 中重置。",
-      keyLockedNoKey: "该密钥没有值。请在 设置 → 密钥 中添加。",
+      keyLockedDisabled: "该密钥已停用。请在密钥卡片的齿轮中启用。",
+      keyLockedExhausted: "该密钥额度已耗尽。请在密钥卡片的齿轮中删除或替换。",
+      keyLockedNoKey: "该密钥没有值。请在密钥卡片的齿轮中替换。",
       keyHint: "装备密钥后，下一轮将使用它。",
       keySlotHint: "只有已启用且未耗尽的密钥才能装备。",
       noKeys: "密钥池中还没有密钥。",
+      addKeyCell: "添加 API 密钥",
+      keyPoolAddTitle: "添加 API 密钥",
+      keyPoolEditTitle: "编辑 {name}",
+      keyPoolAddBody: "密钥池保存此应用可以使用的密钥。密钥会被存储且不再显示；卡片上只保留标签和掩码预览。",
+      keyPoolEditBody: "修改标签、端点或密钥。留空密钥则保留已存储的密钥。",
+      keyPoolLabel: "标签",
+      keyPoolLabelPlaceholder: "可选名称",
+      keyPoolKey: "API 密钥",
+      keyPoolKeyPlaceholder: "粘贴密钥",
+      keyPoolKeyStored: "已存储密钥：{masked}",
+      keyPoolKeyKeep: "留空以保留已存储的密钥。",
+      keyPoolBaseUrl: "基础 URL",
+      keyPoolBaseUrlPlaceholder: "可选，https://…",
+      keyPoolBaseUrlHint: "留空则使用官方端点。",
+      keyPoolEnabled: "启用",
+      keyPoolOn: "开",
+      keyPoolOff: "关",
+      keyPoolSave: "保存",
+      keyPoolCancel: "取消",
+      keyPoolDelete: "删除",
+      keyPoolDeleteConfirm: "确认删除",
+      keyPoolDeleteHint: "再次点击“删除”即可从密钥池中移除此密钥。",
+      keyPoolAdded: "已添加密钥。",
+      keyPoolUpdated: "已更新密钥。",
+      keyPoolDeleted: "已删除密钥。",
+      keyPoolErrorEmpty: "请输入 API 密钥。",
+      keyPoolErrorInvalid: "该密钥或基础 URL 无效。",
+      keyPoolErrorLimit: "密钥池已满。请先删除一个密钥。",
+      keyPoolErrorFailed: "无法保存密钥。",
+      keyPoolErrorMissing: "该密钥已不在密钥池中。",
+      keyPoolEditAria: "编辑 {name}",
       // MCP
       mcp: "MCP",
       mcps: "MCP 服务器",
@@ -1405,12 +1467,43 @@
       keyDisabled: "사용 안 함",
       keyExhausted: "할당량 소진",
       keyNoSecret: "저장된 키 값 없음",
-      keyLockedDisabled: "이 키는 사용 안 함 상태입니다. 설정 → 키에서 켜세요.",
-      keyLockedExhausted: "이 키는 할당량이 소진되었습니다. 설정 → 키에서 초기화하세요.",
-      keyLockedNoKey: "이 키에 값이 없습니다. 설정 → 키에서 추가하세요.",
+      keyLockedDisabled: "이 키는 사용 안 함 상태입니다. 키 카드의 톱니에서 켜세요.",
+      keyLockedExhausted: "이 키는 할당량이 소진되었습니다. 키 카드의 톱니에서 삭제하거나 교체하세요.",
+      keyLockedNoKey: "이 키에 값이 없습니다. 키 카드의 톱니에서 교체하세요.",
       keyHint: "키를 장착하면 다음 턴부터 그 키를 사용합니다.",
       keySlotHint: "사용 중이며 할당량이 남은 키만 장착할 수 있습니다.",
       noKeys: "키 풀에 아직 키가 없습니다.",
+      addKeyCell: "API 키 추가",
+      keyPoolAddTitle: "API 키 추가",
+      keyPoolEditTitle: "{name} 편집",
+      keyPoolAddBody: "키 풀은 이 앱이 실행할 수 있는 키를 보관합니다. 키는 저장되며 다시 표시되지 않고, 카드에는 이름과 가림 처리된 미리보기만 남습니다.",
+      keyPoolEditBody: "이름, 엔드포인트 또는 키를 바꿉니다. 키를 비워 두면 저장된 키를 유지합니다.",
+      keyPoolLabel: "이름",
+      keyPoolLabelPlaceholder: "선택 이름",
+      keyPoolKey: "API 키",
+      keyPoolKeyPlaceholder: "키를 붙여넣으세요",
+      keyPoolKeyStored: "저장된 키: {masked}",
+      keyPoolKeyKeep: "비워 두면 저장된 키를 유지합니다.",
+      keyPoolBaseUrl: "기본 URL",
+      keyPoolBaseUrlPlaceholder: "선택, https://…",
+      keyPoolBaseUrlHint: "비워 두면 공식 엔드포인트를 사용합니다.",
+      keyPoolEnabled: "사용",
+      keyPoolOn: "켜짐",
+      keyPoolOff: "꺼짐",
+      keyPoolSave: "저장",
+      keyPoolCancel: "취소",
+      keyPoolDelete: "삭제",
+      keyPoolDeleteConfirm: "삭제 확인",
+      keyPoolDeleteHint: "삭제를 한 번 더 누르면 이 키를 키 풀에서 제거합니다.",
+      keyPoolAdded: "키를 추가했습니다.",
+      keyPoolUpdated: "키를 업데이트했습니다.",
+      keyPoolDeleted: "키를 삭제했습니다.",
+      keyPoolErrorEmpty: "API 키를 입력하세요.",
+      keyPoolErrorInvalid: "키 또는 기본 URL이 올바르지 않습니다.",
+      keyPoolErrorLimit: "키 풀이 가득 찼습니다. 먼저 키를 삭제하세요.",
+      keyPoolErrorFailed: "키를 저장하지 못했습니다.",
+      keyPoolErrorMissing: "해당 키가 더 이상 키 풀에 없습니다.",
+      keyPoolEditAria: "{name} 편집",
       // MCP
       mcp: "MCP",
       mcps: "MCP 서버",
@@ -3607,6 +3700,23 @@
         // is the containing block the stylesheet's top-left corner means.
         el.appendChild(configBtn);
       }
+      // A key card's gear opens the same edit/delete dialog the Settings pool
+      // used to own. The card body stays the equip target; the gear's click is
+      // stopped before the card's handler.
+      if (card.kind === "key") {
+        var keyConfigBtn = document.createElement("button");
+        keyConfigBtn.type = "button";
+        keyConfigBtn.className = "card-config";
+        keyConfigBtn.textContent = "⚙";
+        keyConfigBtn.title = fmt(t().keyPoolEditAria, { name: card.name });
+        keyConfigBtn.setAttribute("aria-label", fmt(t().keyPoolEditAria, { name: card.name }));
+        keyConfigBtn.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          openEditKeyDialog(card);
+        });
+        el.appendChild(keyConfigBtn);
+      }
       var desc = document.createElement("span");
       desc.className = "card-desc";
       if (card.kind === "key") {
@@ -3767,6 +3877,9 @@
     // and experts have no lane of their own: they are equipped skills now, so
     // they share the Skill lane and keep only their card badge and row badge.
     var INVENTORY_TABS = ["engine", "model", "skill", "key", "mcp"];
+    // Must match the pool bound in the surface preload; the local check only
+    // saves a round trip and the bridge still enforces it.
+    var KEY_POOL_MAX = 50;
     // Kinds that live in the merged Skill lane. A card of any of these kinds is
     // reached through the one Skill tab.
     var SKILL_LANE_KINDS = { skill: true, workflow: true, expert: true };
@@ -3825,7 +3938,35 @@
       }
     }
 
-    function paintTabPanel(cards, emptyText, otherMatches) {
+    /**
+     * The Key tab's trailing cell. It is a real button in the card grid but
+     * not a pool entry: it has no kind/id, so cardByKey never finds it, the
+     * equip and drag paths never see it, and it cannot be dropped on a slot.
+     * Enter and Space activate it the way any native button does.
+     */
+    function makeAddKeyCell() {
+      var add = document.createElement("button");
+      add.type = "button";
+      add.className = "card card-add";
+      add.dataset.focusKey = "card-add:key";
+      add.dataset.add = "true";
+      add.draggable = false;
+      add.setAttribute("aria-label", t().addKeyCell);
+      add.title = t().addKeyCell;
+      var glyph = document.createElement("span");
+      glyph.className = "card-add-glyph";
+      glyph.setAttribute("aria-hidden", "true");
+      glyph.textContent = "+";
+      add.appendChild(glyph);
+      add.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        openAddKeyDialog();
+      });
+      return add;
+    }
+
+    function paintTabPanel(cards, emptyText, otherMatches, kind) {
       invPanelEl.textContent = "";
       invPanelEl.setAttribute("aria-label", t()[state.invTab]);
       if (!cards.length) {
@@ -3839,11 +3980,14 @@
           other.textContent = otherMatches;
           invPanelEl.appendChild(other);
         }
-        return;
+        // The Key tab is never a dead end: its add cell is the only way to
+        // create the first key, so it stays beside the empty line.
+        if (kind !== "key") return;
       }
       var grid = document.createElement("div");
       grid.className = "cards";
       for (var i = 0; i < cards.length; i += 1) grid.appendChild(makeCardElement(cards[i]));
+      if (kind === "key") grid.appendChild(makeAddKeyCell());
       invPanelEl.appendChild(grid);
     }
 
@@ -3879,7 +4023,7 @@
       var otherMatches = state.query && !cards.length && others.length
         ? fmt(t().matchesInTabs, { tabs: others.join(" · ") })
         : "";
-      paintTabPanel(cards, tabEmptyText(state.invTab), otherMatches);
+      paintTabPanel(cards, tabEmptyText(state.invTab), otherMatches, state.invTab);
       invCountEl.textContent = String(total);
       inventoryEl.classList.toggle("has-no-matches", total === 0);
     }
@@ -3946,6 +4090,7 @@
         adoptEquipment(answer);
         paintSlots();
         paintInventory();
+        applyPendingFocus();
         refreshTooltip();
         reportHeight();
       }).catch(function () { /* the last painted cards stand */ });
@@ -6227,6 +6372,397 @@
       }
     }
 
+    // ── API key pool: add / edit dialogs ──────────────────────────────────
+    // The Settings pool is gone; the Key inventory owns the same actions. The
+    // dialogs reuse the SAO plate and the engine-config field grammar, and the
+    // key is write-only: it is read from a password input, sent once, and the
+    // layer is emptied on close so no value survives in the DOM.
+    // Provider-agnostic, mirroring the bridge: only whitespace/control
+    // characters and overlong values are refused, so a relay or a gateway key
+    // without an `sk-` prefix is still a valid pool entry.
+    var KEY_POOL_KEY_RE = /^[^\s\u0000-\u001F\u007F]{1,512}$/;
+    var KEY_POOL_URL_RE = /^https?:\/\/\S+$/i;
+
+    function keyPoolErrorFor(result) {
+      var code = result && result.code;
+      if (code === "empty") return t().keyPoolErrorEmpty;
+      if (code === "limit") return t().keyPoolErrorLimit;
+      if (code === "missing") return t().keyPoolErrorMissing;
+      if (code === "invalid") return t().keyPoolErrorInvalid;
+      return t().keyPoolErrorFailed;
+    }
+
+    /** The three SAO bands plus the field host, shared by both key dialogs. */
+    function keyDialogFrame(titleText, bodyText) {
+      var layer = sh.getElementById("dialogLayer");
+      var opener = sh.activeElement || null;
+      var dialog = makeEl("div", "dialog sao-dialog is-engine-config is-key-dialog");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-labelledby", "skillKeyDialogTitle");
+
+      var titleBand = makeEl("div", "sao-band sao-band-title");
+      var title = makeEl("h2", "dialog-title sao-title");
+      title.id = "skillKeyDialogTitle";
+      title.textContent = titleText;
+      titleBand.appendChild(title);
+      dialog.appendChild(titleBand);
+
+      var bodyBand = makeEl("div", "sao-band sao-band-body");
+      var body = makeEl("p", "dialog-body");
+      body.textContent = bodyText;
+      bodyBand.appendChild(body);
+      var fieldsHost = makeEl("div", "config-fields");
+      bodyBand.appendChild(fieldsHost);
+      var note = makeEl("p", "dialog-note");
+      note.id = "skillKeyDialogNote";
+      note.setAttribute("role", "status");
+      bodyBand.appendChild(note);
+      dialog.appendChild(bodyBand);
+
+      var actions = makeEl("div", "sao-band sao-band-actions dialog-actions");
+      dialog.appendChild(actions);
+
+      function addButton(id, label, className, onClick) {
+        var btn = makeEl("button", "btn" + (className ? " " + className : ""));
+        btn.type = "button";
+        btn.id = id;
+        btn.textContent = label;
+        btn.addEventListener("click", function (event) {
+          event.preventDefault();
+          onClick();
+        });
+        actions.appendChild(btn);
+        return btn;
+      }
+
+      function close(restoreFocus) {
+        layer.hidden = true;
+        layer.textContent = "";
+        layer.classList.remove("is-closing");
+        if (!restoreFocus) return;
+        if (opener && opener.isConnected && typeof opener.focus === "function") {
+          try { opener.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+        } else {
+          focusPanel();
+        }
+      }
+
+      function setNote(text, isError) {
+        note.textContent = text || "";
+        note.classList.toggle("is-error", isError === true);
+      }
+
+      function dialogFocusables() {
+        var nodes = dialog.querySelectorAll("input, button");
+        return Array.prototype.slice.call(nodes).filter(function (node) {
+          return !node.disabled && node.getClientRects().length > 0;
+        });
+      }
+
+      dialog.addEventListener("keydown", function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close(true);
+          return;
+        }
+        if (event.key === "Tab") {
+          var nodes = dialogFocusables();
+          if (!nodes.length) return;
+          var current = sh.activeElement;
+          var index = nodes.indexOf(current);
+          var next = event.shiftKey
+            ? (index <= 0 ? nodes.length - 1 : index - 1)
+            : (index < 0 || index === nodes.length - 1 ? 0 : index + 1);
+          event.preventDefault();
+          event.stopPropagation();
+          try { nodes[next].focus({ preventScroll: true }); } catch (err) { /* gone */ }
+          return;
+        }
+        // Enter from a text field submits, matching the panel's other forms.
+        // A button keeps its native Enter activation.
+        if (event.key === "Enter" && event.target && event.target.tagName === "INPUT") {
+          var primary = dialog.querySelector(".btn.primary");
+          if (primary && !primary.disabled) {
+            event.preventDefault();
+            event.stopPropagation();
+            primary.click();
+          }
+        }
+      });
+
+      layer.textContent = "";
+      layer.hidden = false;
+      layer.classList.remove("is-closing");
+      layer.appendChild(dialog);
+      return {
+        dialog: dialog,
+        fieldsHost: fieldsHost,
+        setNote: setNote,
+        addButton: addButton,
+        close: close,
+      };
+    }
+
+    function keyDialogField(host, labelText, id, type, value, placeholder) {
+      var row = makeEl("label", "config-field");
+      var label = makeEl("span", "config-label");
+      label.textContent = labelText;
+      var input = makeEl("input", "config-input");
+      input.id = id;
+      input.type = type;
+      input.autocomplete = "off";
+      input.autocapitalize = "off";
+      input.autocorrect = "off";
+      input.spellcheck = false;
+      input.value = value || "";
+      input.placeholder = placeholder || "";
+      row.appendChild(label);
+      row.appendChild(input);
+      host.appendChild(row);
+      return { row: row, input: input };
+    }
+
+    function keyDialogSwitch(host, labelText, checked) {
+      var row = makeEl("div", "config-field key-toggle-row");
+      var label = makeEl("span", "config-label");
+      label.textContent = labelText;
+      var button = makeEl("button", "switch");
+      button.type = "button";
+      button.setAttribute("role", "switch");
+      var track = makeEl("span", "switch-track");
+      track.setAttribute("aria-hidden", "true");
+      track.appendChild(makeEl("span", "switch-knob"));
+      var word = makeEl("span", "switch-text");
+      word.setAttribute("aria-hidden", "true");
+      button.appendChild(track);
+      button.appendChild(word);
+      var state = checked === true;
+      function sync() {
+        button.setAttribute("aria-checked", state ? "true" : "false");
+        word.textContent = state ? t().keyPoolOn : t().keyPoolOff;
+      }
+      sync();
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+        state = !state;
+        sync();
+      });
+      row.appendChild(label);
+      row.appendChild(button);
+      host.appendChild(row);
+      return {
+        button: button,
+        get: function () { return state; },
+      };
+    }
+
+    function openAddKeyDialog() {
+      var copy = t();
+      var frame = keyDialogFrame(copy.keyPoolAddTitle, copy.keyPoolAddBody);
+      var labelField = keyDialogField(frame.fieldsHost, copy.keyPoolLabel,
+        "skillKeyPoolLabel", "text", "", copy.keyPoolLabelPlaceholder);
+      var keyField = keyDialogField(frame.fieldsHost, copy.keyPoolKey,
+        "skillKeyPoolKey", "password", "", copy.keyPoolKeyPlaceholder);
+      var urlField = keyDialogField(frame.fieldsHost, copy.keyPoolBaseUrl,
+        "skillKeyPoolUrl", "text", "", copy.keyPoolBaseUrlPlaceholder);
+      var hint = makeEl("span", "config-status");
+      hint.textContent = copy.keyPoolBaseUrlHint;
+      urlField.row.appendChild(hint);
+
+      var saving = false;
+      var save = frame.addButton("skillKeyDialogSave", copy.keyPoolSave, "primary", submit);
+      frame.addButton("skillKeyDialogCancel", copy.keyPoolCancel, "", function () {
+        frame.close(true);
+      });
+
+      function fail(message, target) {
+        frame.setNote(message, true);
+        if (target) {
+          try { target.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+        }
+      }
+
+      function submit() {
+        if (saving) return;
+        var api = window.skillsPanelAPI || null;
+        var apiKey = keyField.input.value.trim();
+        var baseUrl = urlField.input.value.trim();
+        var label = labelField.input.value.trim();
+        if (!apiKey) { fail(copy.keyPoolErrorEmpty, keyField.input); return; }
+        if (!KEY_POOL_KEY_RE.test(apiKey)) { fail(copy.keyPoolErrorInvalid, keyField.input); return; }
+        if (baseUrl && !KEY_POOL_URL_RE.test(baseUrl)) { fail(copy.keyPoolErrorInvalid, urlField.input); return; }
+        if (state.keys.length >= KEY_POOL_MAX) { fail(copy.keyPoolErrorLimit); return; }
+        if (!api || typeof api.addApiKey !== "function") { fail(copy.keyPoolErrorFailed); return; }
+        saving = true;
+        save.disabled = true;
+        var payload = { apiKey: apiKey };
+        if (label) payload.label = label;
+        if (baseUrl) payload.baseUrl = baseUrl;
+        Promise.resolve(api.addApiKey(payload)).then(function (result) {
+          if (state.closing) return;
+          saving = false;
+          save.disabled = false;
+          if (!result || result.ok !== true) { fail(keyPoolErrorFor(result), keyField.input); return; }
+          // The layer is emptied before the reload, so the secret never stays
+          // in a detached input. The reload paints the new card and the pending
+          // focus lands on it.
+          frame.close(true);
+          state.pendingFocus = typeof result.addedId === "string" && result.addedId
+            ? "card:key:" + result.addedId
+            : "card-add:key";
+          refreshEquipment();
+          showStatus(copy.keyPoolAdded, false);
+        }, function () {
+          if (state.closing) return;
+          saving = false;
+          save.disabled = false;
+          fail(copy.keyPoolErrorFailed, keyField.input);
+        });
+      }
+
+      try { keyField.input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+    }
+
+    function openEditKeyDialog(card) {
+      if (!card || card.kind !== "key") return;
+      var copy = t();
+      var frame = keyDialogFrame(fmt(copy.keyPoolEditTitle, { name: card.name }), copy.keyPoolEditBody);
+      var labelField = keyDialogField(frame.fieldsHost, copy.keyPoolLabel,
+        "skillKeyPoolEditLabel", "text", card.name, copy.keyPoolLabelPlaceholder);
+      var keyField = keyDialogField(frame.fieldsHost, copy.keyPoolKey,
+        "skillKeyPoolEditKey", "password", "", copy.keyPoolKeyPlaceholder);
+      var keyStatus = makeEl("span", "config-status" + (card.hasKey ? " is-ok" : ""));
+      keyStatus.textContent = fmt(copy.keyPoolKeyStored, {
+        masked: card.masked || copy.keyNoSecret,
+      });
+      keyField.row.insertBefore(keyStatus, keyField.input);
+      var keyHint = makeEl("span", "config-status");
+      keyHint.textContent = copy.keyPoolKeyKeep;
+      keyField.row.appendChild(keyHint);
+      var urlField = keyDialogField(frame.fieldsHost, copy.keyPoolBaseUrl,
+        "skillKeyPoolEditUrl", "text", card.baseUrl || "", copy.keyPoolBaseUrlPlaceholder);
+      var urlHint = makeEl("span", "config-status");
+      urlHint.textContent = copy.keyPoolBaseUrlHint;
+      urlField.row.appendChild(urlHint);
+      var enabled = keyDialogSwitch(frame.fieldsHost, copy.keyPoolEnabled, card.enabled);
+
+      var busy = false;
+      var deleteArmed = false;
+      var del = frame.addButton("skillKeyDialogDelete", copy.keyPoolDelete, "danger", onDelete);
+      var save = frame.addButton("skillKeyDialogSave", copy.keyPoolSave, "primary", submit);
+      frame.addButton("skillKeyDialogCancel", copy.keyPoolCancel, "", function () {
+        frame.close(true);
+      });
+
+      function fail(message, target) {
+        frame.setNote(message, true);
+        if (target) {
+          try { target.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+        }
+      }
+
+      function onDelete() {
+        if (busy) return;
+        // Two steps, inline: the first click only arms the action so a stray
+        // click cannot erase a credential.
+        if (!deleteArmed) {
+          deleteArmed = true;
+          del.textContent = copy.keyPoolDeleteConfirm;
+          frame.setNote(copy.keyPoolDeleteHint, true);
+          return;
+        }
+        var api = window.skillsPanelAPI || null;
+        if (!api || typeof api.deleteApiKey !== "function") { fail(copy.keyPoolErrorFailed); return; }
+        busy = true;
+        del.disabled = true;
+        save.disabled = true;
+        Promise.resolve(api.deleteApiKey({ id: card.id })).then(function (result) {
+          if (state.closing) return;
+          if (!result || result.ok !== true) {
+            busy = false;
+            deleteArmed = false;
+            del.disabled = false;
+            del.textContent = copy.keyPoolDelete;
+            save.disabled = false;
+            fail(keyPoolErrorFor(result), del);
+            return;
+          }
+          frame.close(true);
+          state.pendingFocus = "card-add:key";
+          refreshEquipment();
+          showStatus(copy.keyPoolDeleted, false);
+        }, function () {
+          if (state.closing) return;
+          busy = false;
+          deleteArmed = false;
+          del.disabled = false;
+          del.textContent = copy.keyPoolDelete;
+          save.disabled = false;
+          fail(copy.keyPoolErrorFailed, del);
+        });
+      }
+
+      function submit() {
+        if (busy) return;
+        var api = window.skillsPanelAPI || null;
+        var label = labelField.input.value.trim();
+        var apiKey = keyField.input.value.trim();
+        var baseUrl = urlField.input.value.trim();
+        if (apiKey && !KEY_POOL_KEY_RE.test(apiKey)) { fail(copy.keyPoolErrorInvalid, keyField.input); return; }
+        if (baseUrl && !KEY_POOL_URL_RE.test(baseUrl)) { fail(copy.keyPoolErrorInvalid, urlField.input); return; }
+        // Only changed fields travel: an unchanged label/endpoint is not sent,
+        // and an empty key field means "keep the stored key".
+        var patch = { id: card.id };
+        var changed = false;
+        if (label && label !== card.name) { patch.label = label; changed = true; }
+        if (baseUrl !== (card.baseUrl || "")) { patch.baseUrl = baseUrl; changed = true; }
+        if (apiKey) { patch.apiKey = apiKey; changed = true; }
+        var enabledChanged = enabled.get() !== card.enabled;
+        if (!changed && !enabledChanged) {
+          frame.close(true);
+          return;
+        }
+        if (!api ||
+            (changed && typeof api.updateApiKey !== "function") ||
+            (enabledChanged && typeof api.setApiKeyEnabled !== "function")) {
+          fail(copy.keyPoolErrorFailed);
+          return;
+        }
+        busy = true;
+        save.disabled = true;
+        var chain = Promise.resolve({ ok: true });
+        if (changed) {
+          chain = chain.then(function () { return api.updateApiKey(patch); });
+        }
+        if (enabledChanged) {
+          chain = chain.then(function (result) {
+            if (!result || result.ok !== true) return result;
+            return api.setApiKeyEnabled({ id: card.id, enabled: enabled.get() });
+          });
+        }
+        chain.then(function (result) {
+          if (state.closing) return;
+          busy = false;
+          save.disabled = false;
+          if (!result || result.ok !== true) { fail(keyPoolErrorFor(result)); return; }
+          frame.close(true);
+          state.pendingFocus = "card:key:" + card.id;
+          refreshEquipment();
+          showStatus(copy.keyPoolUpdated, false);
+        }, function () {
+          if (state.closing) return;
+          busy = false;
+          save.disabled = false;
+          fail(copy.keyPoolErrorFailed);
+        });
+      }
+
+      try { labelField.input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+    }
+
     function installErrorMessage(result, name) {
       if (result && result.code === "npm_missing") return t().npmMissing;
       if (result && result.code === "not_detected") {
@@ -6587,6 +7123,11 @@
       var cardEl = activeCard(focusNode);
       var slotEl = activeSlot(focusNode);
       var rowEl = activeRow(focusNode);
+      // The Key tab's add cell is a card-shaped button, not a pool entry. It
+      // has no kind/id for the equip paths, but arrow navigation must still
+      // work from it (Tab and Enter/Space are the native button's).
+      var addEl = focusNode && focusNode.classList &&
+        focusNode.classList.contains("card-add") ? focusNode : null;
 
       if (event.key === "Enter" || event.key === " ") {
         if (rowEl) {
@@ -6645,7 +7186,7 @@
 
       if (event.key === "ArrowUp" || event.key === "ArrowDown" ||
           event.key === "ArrowLeft" || event.key === "ArrowRight") {
-        if (cardEl || slotEl || rowEl) {
+        if (cardEl || slotEl || rowEl || addEl) {
           event.preventDefault();
           event.stopPropagation();
           navigateSpatial(focusNode, event.key);

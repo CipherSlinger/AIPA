@@ -801,6 +801,29 @@
   gap: 6px;
 }
 
+/* The Key tab's trailing cell: a real button in the same square grammar as a
+   key card, drawn as an empty slot rather than a pool entry. */
+.card-add {
+  border-style: dashed;
+  border-color: var(--key-border);
+  background: transparent;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+.card-add::before { display: none; }
+.card-add:hover,
+.card-add:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.card-add:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: -1px; }
+.card-add-glyph {
+  font-size: 30px;
+  font-weight: 300;
+  line-height: 1;
+  color: inherit;
+}
+
 /* ── Cards ────────────────────────────────────────────────────────────────── */
 .card {
   appearance: none;
@@ -1143,6 +1166,15 @@
   margin-top: 10px;
 }
 .config-fields .config-field:first-child { margin-top: 0; }
+/* The key edit dialog's enabled switch sits beside its label, unlike the
+   stacked text fields. */
+.key-toggle-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.key-toggle-row .switch { flex: none; }
 
 /* ── Agent section in the engine dialog ──────────────────────────────────── */
 /* The coding-agent switchboard that used to be Settings → Agents. It reuses

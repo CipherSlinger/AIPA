@@ -1326,6 +1326,226 @@ function skillEngineConfigAnswer(result) {
   };
 }
 
+// ── API key pool writes ─────────────────────────────────────────────────────
+// The pool lives in prefs (`apiKeyPool`, active id in `activeApiKeyId`). The
+// Key inventory is where a pool entry is added, edited and removed now, so the
+// same read-modify-write validation the Settings preload used lives here too.
+// Every entry keeps its `apiKey` in the store; nothing below returns one.
+// Answers are `{ ok, code?, addedId? }` only.
+//
+// The whole array is validated before any write: bounded length, unique ids,
+// known fields only, no prototype keys, bounded strings with no control
+// characters. A failed pool read aborts instead of defaulting to an empty
+// array, which would erase every stored key on the next write. Writes are
+// serialised so two quick clicks cannot start from the same snapshot.
+var SKILL_POOL_MAX = 50;
+var SKILL_POOL_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+var SKILL_POOL_ENTRY_FIELDS = [
+  "id", "label", "apiKey", "baseUrl", "enabled", "exhausted", "addedAt", "models",
+];
+// A pool key is provider-agnostic: OpenAI, Anthropic, a relay, DeepSeek,
+// Gemini and third-party gateways all have different shapes. Reject only what
+// a header/JSON body cannot carry — whitespace and control characters — and
+// bound the length, the same rule main's engine-key writer uses.
+var SKILL_POOL_KEY_RE = /^[^\s\u0000-\u001F\u007F]{1,512}$/;
+var SKILL_POOL_BASE_URL_RE = /^https?:\/\/[^\s]+$/i;
+var SKILL_POOL_ID_SEQ = 0;
+var skillPoolChain = Promise.resolve();
+
+function skillPoolText(value, max) {
+  if (typeof value !== "string") return "";
+  var text = value.trim();
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+function skillPoolCleanLabel(value) {
+  return skillPoolText(value, 80).replace(/[\u0000-\u001F\u007F]/g, "").trim();
+}
+
+/** One stored entry, copied field by field into a fresh object. Unknown keys
+ *  never travel into the copy, so no value can reach a prototype slot; the
+ *  fields this bridge does not edit (`models`, `exhausted`, `addedAt`) survive
+ *  the read-modify-write intact. */
+function skillPoolStored(raw) {
+  if (raw === undefined) return { ok: true, entries: [] };
+  if (!Array.isArray(raw) || raw.length > SKILL_POOL_MAX) return { ok: false };
+  var entries = [];
+  var seen = Object.create(null);
+  for (var i = 0; i < raw.length; i++) {
+    var row = raw[i];
+    if (!row || typeof row !== "object" || Array.isArray(row)) return { ok: false };
+    var names = Object.keys(row);
+    for (var k = 0; k < names.length; k++) {
+      var name = names[k];
+      if (name === "__proto__" || name === "constructor" || name === "prototype") {
+        return { ok: false };
+      }
+      if (SKILL_POOL_ENTRY_FIELDS.indexOf(name) === -1) return { ok: false };
+    }
+    var id = typeof row.id === "string" ? row.id.trim() : "";
+    if (!SKILL_POOL_ID_RE.test(id) || seen[id]) return { ok: false };
+    seen[id] = true;
+    var entry = {
+      id: id,
+      label: skillPoolCleanLabel(row.label) || id,
+      enabled: row.enabled === true,
+      exhausted: row.exhausted === true,
+      addedAt: typeof row.addedAt === "number" && Number.isFinite(row.addedAt)
+        ? row.addedAt : Date.now(),
+    };
+    if (typeof row.apiKey === "string" && row.apiKey) entry.apiKey = row.apiKey;
+    var baseUrl = skillPoolText(row.baseUrl, 300);
+    if (baseUrl) entry.baseUrl = baseUrl;
+    if (Array.isArray(row.models)) {
+      var models = [];
+      for (var m = 0; m < row.models.length && models.length < 200; m++) {
+        var item = row.models[m];
+        if (!item || typeof item !== "object") continue;
+        var modelId = skillPoolText(item.id, 120);
+        if (!modelId) continue;
+        models.push({ id: modelId, name: skillPoolText(item.name, 160) || modelId });
+      }
+      if (models.length) entry.models = models;
+    }
+    entries.push(entry);
+  }
+  return { ok: true, entries: entries };
+}
+
+function skillPoolReadAndActive() {
+  return Promise.all([
+    // No catch: a failed pool read must abort the operation. Defaulting it to
+    // an empty array and then writing would erase every stored key.
+    ipcRenderer.invoke("prefs:get", "apiKeyPool"),
+    ipcRenderer.invoke("prefs:get", "activeApiKeyId").catch(function () { return null; }),
+  ]);
+}
+
+/**
+ * Read-modify-write the pool. `mutator(entries, activeId)` returns either a
+ * refusal `{ ok:false, code }` (nothing is written) or
+ * `{ entries, setActive?, clearActive? }`.
+ */
+function skillPoolWrite(mutator) {
+  var task = function () {
+    return skillPoolReadAndActive().then(function (pair) {
+      var parsed = skillPoolStored(pair[0]);
+      if (!parsed.ok) return { ok: false, code: "invalid" };
+      var activeId = typeof pair[1] === "string" ? pair[1] : "";
+      var changed = mutator(parsed.entries, activeId);
+      if (!changed || !Array.isArray(changed.entries)) {
+        return changed || { ok: false, code: "failed" };
+      }
+      return ipcRenderer.invoke("prefs:set", "apiKeyPool", changed.entries)
+        .then(function () {
+          if (changed.clearActive) return ipcRenderer.invoke("prefs:set", "activeApiKeyId", null);
+          if (typeof changed.setActive === "string") {
+            return ipcRenderer.invoke("prefs:set", "activeApiKeyId", changed.setActive);
+          }
+          return null;
+        })
+        .then(function () { return { ok: true }; })
+        .catch(function () { return { ok: false, code: "failed" }; });
+    }).catch(function () { return { ok: false, code: "failed" }; });
+  };
+  skillPoolChain = skillPoolChain.then(task, task);
+  return skillPoolChain;
+}
+
+function skillPoolAddApiKey(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var apiKey = skillPoolText(record.apiKey, 512);
+  if (!apiKey) return Promise.resolve({ ok: false, code: "empty" });
+  if (!SKILL_POOL_KEY_RE.test(apiKey)) return Promise.resolve({ ok: false, code: "invalid" });
+  var baseUrl = skillPoolText(record.baseUrl, 300);
+  if (baseUrl && !SKILL_POOL_BASE_URL_RE.test(baseUrl)) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  var label = skillPoolCleanLabel(record.label);
+  var addedId = "";
+  return skillPoolWrite(function (entries) {
+    if (entries.length >= SKILL_POOL_MAX) return { ok: false, code: "limit" };
+    SKILL_POOL_ID_SEQ += 1;
+    var id = "key-" + Date.now() + "-" + SKILL_POOL_ID_SEQ;
+    var entry = {
+      id: id,
+      label: label || "Key " + (entries.length + 1),
+      apiKey: apiKey,
+      enabled: true,
+      exhausted: false,
+      addedAt: Date.now(),
+    };
+    if (baseUrl) entry.baseUrl = baseUrl;
+    entries.push(entry);
+    addedId = id;
+    return { entries: entries };
+  }).then(function (answer) {
+    if (answer && answer.ok === true) answer.addedId = addedId;
+    return answer;
+  });
+}
+
+function skillPoolUpdateApiKey(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var id = typeof record.id === "string" ? record.id.trim() : "";
+  if (!SKILL_POOL_ID_RE.test(id)) return Promise.resolve({ ok: false, code: "invalid" });
+  var baseUrl = record.baseUrl === undefined ? undefined : skillPoolText(record.baseUrl, 300);
+  if (baseUrl && !SKILL_POOL_BASE_URL_RE.test(baseUrl)) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  // An empty key field means "keep the stored key": the edit form never shows
+  // the saved secret, so an empty box is the ordinary case, not a deletion.
+  var apiKey = skillPoolText(record.apiKey, 512);
+  if (apiKey && !SKILL_POOL_KEY_RE.test(apiKey)) {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  var label = record.label === undefined ? undefined : skillPoolCleanLabel(record.label);
+  return skillPoolWrite(function (entries) {
+    var target = null;
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].id === id) { target = entries[i]; break; }
+    }
+    if (!target) return { ok: false, code: "missing" };
+    if (label) target.label = label;
+    if (baseUrl !== undefined) {
+      if (baseUrl) target.baseUrl = baseUrl;
+      else delete target.baseUrl;
+    }
+    if (apiKey) target.apiKey = apiKey;
+    return { entries: entries };
+  });
+}
+
+function skillPoolSetApiKeyEnabled(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var id = typeof record.id === "string" ? record.id.trim() : "";
+  if (!SKILL_POOL_ID_RE.test(id) || typeof record.enabled !== "boolean") {
+    return Promise.resolve({ ok: false, code: "invalid" });
+  }
+  return skillPoolWrite(function (entries) {
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].id !== id) continue;
+      entries[i].enabled = record.enabled;
+      return { entries: entries };
+    }
+    return { ok: false, code: "missing" };
+  });
+}
+
+function skillPoolDeleteApiKey(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var id = typeof record.id === "string" ? record.id.trim() : "";
+  if (!SKILL_POOL_ID_RE.test(id)) return Promise.resolve({ ok: false, code: "invalid" });
+  return skillPoolWrite(function (entries, activeId) {
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].id !== id) continue;
+      entries.splice(i, 1);
+      return { entries: entries, clearActive: activeId === id };
+    }
+    return { ok: false, code: "missing" };
+  });
+}
+
 contextBridge.exposeInMainWorld("skillsPanelAPI", {
   list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
     return Array.isArray(rows) ? rows : [];
@@ -1399,6 +1619,14 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
       .then(skillEngineConfigAnswer)
       .catch(function () { return { ok: false, code: "write_failed", engineConfig: emptySkillEngineConfig() }; });
   },
+  // The Key inventory's add / edit / enable / delete actions. Each is a
+  // read-modify-write of the pool through the existing prefs channels; the
+  // answer never contains a key. `addApiKey` names the new entry so the panel
+  // can focus the card its reload paints.
+  addApiKey: (args) => skillPoolAddApiKey(args),
+  updateApiKey: (args) => skillPoolUpdateApiKey(args),
+  setApiKeyEnabled: (args) => skillPoolSetApiKeyEnabled(args),
+  deleteApiKey: (args) => skillPoolDeleteApiKey(args),
   read: (dirPath) => {
     var target = typeof dirPath === "string" ? dirPath : "";
     if (!target) return Promise.resolve({ ok: false, error: "no_path" });

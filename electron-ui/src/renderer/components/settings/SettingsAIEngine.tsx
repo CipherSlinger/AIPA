@@ -15,7 +15,6 @@ import { useI18n } from '../../i18n'
 import { usePrefsStore } from '../../store'
 import { buildModelCatalogue, catalogueModelLabel, INPUT_STYLE } from './settingsConstants'
 import SettingsGroup from './SettingsGroup'
-import SettingsApiKeyPool from './SettingsApiKeyPool'
 
 interface SettingsAIEngineProps {
   local: any
@@ -91,8 +90,6 @@ export default function SettingsAIEngine({
             </button>
           </div>
         )}
-
-        <SettingsApiKeyPool field={field} />
 
         {field(t('settings.model'), (
           <select value={local.model} onChange={(e) => updateLocal({ model: e.target.value })} style={{ ...INPUT_STYLE }}>
