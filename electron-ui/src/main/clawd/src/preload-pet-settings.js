@@ -1553,6 +1553,13 @@ const { contextBridge, ipcRenderer } = require("electron");
   // pairing, and install/uninstall can reach main. The agent id, flag, key and
   // value are checked here before `settings:command` exists.
   var SETTINGS_AGENT_IDS = ["codex", "claude-code", "gemini-cli", "qwen-code"];
+  // The full registry, as `settings:list-agents` reports it. Populated by
+  // `settingsAllAgentList` and by the install validator below, so an id outside
+  // this set is refused before the install command reaches main. The four-id
+  // vocabulary above stays the allowlist for every other agent action; this
+  // set widens only the install path.
+  var settingsKnownRegistryIds = null;
+  var SETTINGS_MAX_DETECTED_AGENTS = 64;
   var SETTINGS_AGENT_FLAGS = [
     "enabled",
     "permissionsEnabled",
@@ -1590,6 +1597,43 @@ const { contextBridge, ipcRenderer } = require("electron");
   function settingsAgentId(value) {
     var id = typeof value === "string" ? value : "";
     return SETTINGS_AGENT_IDS.indexOf(id) !== -1 ? id : "";
+  }
+
+  // The registry's own identifier shape (`claude-code`, `kimi-cli`, …). This is
+  // only a syntax gate; the install path additionally requires the id to be in
+  // the list `settings:list-agents` returned, so an invented id is still
+  // refused before any IPC.
+  var SETTINGS_REGISTRY_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+  function settingsRegistryId(value) {
+    var id = typeof value === "string" ? value : "";
+    return SETTINGS_REGISTRY_ID_RE.test(id) ? id : "";
+  }
+
+  /** The ids `settings:list-agents` reported, cached for the install check.
+   *  `null` means "not read yet"; a failed read leaves it null and the caller
+   *  fails closed. */
+  function settingsRegistryIdsFrom(rows) {
+    var ids = [];
+    if (!Array.isArray(rows)) return ids;
+    for (var i = 0; i < rows.length && ids.length < 200; i++) {
+      var row = rows[i];
+      if (!row || typeof row !== "object") continue;
+      var id = settingsRegistryId(row.id);
+      if (id && ids.indexOf(id) === -1) ids.push(id);
+    }
+    return ids;
+  }
+
+  function settingsEnsureRegistryIds() {
+    if (settingsKnownRegistryIds) return Promise.resolve(settingsKnownRegistryIds);
+    return Promise.resolve(ipcRenderer.invoke("settings:list-agents")).then(function (rows) {
+      var ids = settingsRegistryIdsFrom(rows);
+      settingsKnownRegistryIds = ids;
+      return ids;
+    }).catch(function () {
+      return null;
+    });
   }
 
   // An absolute folder path, or "" when the value is not one. Mirrors the
@@ -1675,7 +1719,29 @@ const { contextBridge, ipcRenderer } = require("electron");
     }
 
     var agentId = settingsAgentId(record.agentId);
-    if (!agentId) return Promise.resolve({ status: "error", message: "unsupported agent" });
+    // Install/uninstall are registry-wide (the Discover view lists all of
+    // them); every other agent-scoped write below stays on the four engines
+    // this dialog equips. The id must parse as a registry id here, and the
+    // install path then checks it against the list `settings:list-agents`
+    // returned — an unknown id never reaches `settings:command`.
+    if (!agentId) {
+      if (name !== "installAgentIntegration" && name !== "uninstallAgentIntegration") {
+        return Promise.resolve({ status: "error", message: "unsupported agent" });
+      }
+      var registryId = settingsRegistryId(record.agentId);
+      if (!registryId) return Promise.resolve({ status: "error", message: "unsupported agent" });
+      return settingsEnsureRegistryIds().then(function (ids) {
+        if (!ids || ids.indexOf(registryId) === -1) {
+          return { status: "error", message: "unsupported agent" };
+        }
+        return ipcRenderer.invoke("settings:command", {
+          action: name,
+          payload: { agentId: registryId },
+        }).then(settingsAgentResult).catch(function (err) {
+          return { status: "error", message: settingsError(err) };
+        });
+      });
+    }
 
     if (name === "uninstallClaudeHooks") {
       // `uninstallHooks` is a global Claude action in the controller; refuse it
@@ -1778,9 +1844,13 @@ const { contextBridge, ipcRenderer } = require("electron");
     });
   }
 
-  function settingsAgentEntry(row, snapshot) {
+  /** One row of `settings:list-agents`, merged with the snapshot. `registryWide`
+   *  admits every registry id (the Discover view); the default keeps the four
+   *  engines this dialog equips. The shape is identical either way, and an
+   *  engine outside the four just reads generic flags from an empty entry. */
+  function settingsAgentEntry(row, snapshot, registryWide) {
     if (!row || typeof row !== "object" || typeof row.id !== "string") return null;
-    var id = settingsAgentId(row.id);
+    var id = registryWide ? settingsRegistryId(row.id) : settingsAgentId(row.id);
     if (!id) return null;
     var agents = snapshot && snapshot.agents && typeof snapshot.agents === "object"
       ? snapshot.agents : {};
@@ -1839,22 +1909,88 @@ const { contextBridge, ipcRenderer } = require("electron");
     // Metadata (id/name/capabilities) comes from `settings:list-agents`; the
     // per-agent flags live in the settings snapshot, so both are read here and
     // merged in the preload. The renderer only ever sees the merged view.
+    return settingsAgentListWith(false);
+  }
+
+  /** Every registry agent, in the order `settings:list-agents` returned. This
+   *  is the Discover view's catalogue; `listAgents` above stays the four
+   *  engines the Configure dialog equips. Same entry shape, same caps. */
+  function settingsAllAgentList() {
+    return settingsAgentListWith(true);
+  }
+
+  function settingsAgentListWith(registryWide) {
     var metadata = Promise.resolve(ipcRenderer.invoke("settings:list-agents"))
       .catch(function () { return []; });
     var snapshot = Promise.resolve(ipcRenderer.invoke("settings:get-snapshot"))
       .catch(function () { return null; });
     return Promise.all([metadata, snapshot]).then(function (pair) {
       var rows = Array.isArray(pair[0]) ? pair[0] : [];
+      // A full read doubles as the install validators' allowlist.
+      if (registryWide) settingsKnownRegistryIds = settingsRegistryIdsFrom(rows);
       var out = [];
-      for (var i = 0; i < rows.length && out.length < SETTINGS_AGENT_IDS.length; i++) {
-        var clean = settingsAgentEntry(rows[i], pair[1]);
+      var limit = registryWide ? 200 : SETTINGS_AGENT_IDS.length;
+      for (var i = 0; i < rows.length && out.length < limit; i++) {
+        var clean = settingsAgentEntry(rows[i], pair[1], registryWide);
         if (clean) out.push(clean);
       }
       return out;
     });
   }
 
+  function settingsDetectionEntry(row) {
+    var integration = row.clawdIntegration && typeof row.clawdIntegration === "object"
+      ? row.clawdIntegration : {};
+    var paths = row.paths && typeof row.paths === "object" ? row.paths : {};
+    var commandPaths = Array.isArray(paths.commandPaths) ? paths.commandPaths : [];
+    var executables = [];
+    for (var j = 0; j < commandPaths.length && executables.length < 4; j++) {
+      var executable = settingsText(commandPaths[j], 2048);
+      if (executable) executables.push(executable);
+    }
+    return {
+      agentId: settingsRegistryId(row.agentId),
+      detectedInstalled: typeof row.detectedInstalled === "boolean"
+        ? row.detectedInstalled : null,
+      reason: settingsText(row.reason, 80),
+      detail: settingsText(row.detail, 240),
+      version: settingsText(row.version, 60),
+      configPath: settingsText(paths.configPath, 2048),
+      parentDir: settingsText(paths.parentDir, 2048),
+      executablePaths: executables,
+      clawdIntegration: {
+        detected: integration.detected === true,
+        reason: settingsText(integration.reason, 80),
+      },
+    };
+  }
+
+  function settingsDetectionWslEntry(wsl) {
+    return {
+      agentId: settingsRegistryId(wsl.agentId),
+      distro: settingsWslDistro(wsl.distro),
+      detectedInstalled: wsl.detectedInstalled === true,
+      parentDir: settingsText(wsl.wslParentDir, 2048),
+      integrationFilesPresent: typeof wsl.integrationFilesPresent === "boolean"
+        ? wsl.integrationFilesPresent : null,
+      hooksFilesPresent: typeof wsl.hooksFilesPresent === "boolean"
+        ? wsl.hooksFilesPresent : null,
+      hooksDeployed: wsl.hooksDeployed === true,
+    };
+  }
+
   function settingsAgentDetection(options) {
+    return settingsAgentDetectionWith(options, false);
+  }
+
+  /** The same detection answer, unfiltered: every registry agent plus its WSL
+   *  rows. The four-engine view above keeps its filter; this is what the
+   *  Discover catalogue reads. */
+  function settingsAllAgentDetection(options) {
+    return settingsAgentDetectionWith(options, true);
+  }
+
+  function settingsAgentDetectionWith(options, registryWide) {
     var refreshWsl = !!(options && options.refreshWsl === true);
     // A refresh goes through the main-side scan first; the detection channel
     // itself only returns the detector's cache. On a non-Windows host the scan
@@ -1869,56 +2005,23 @@ const { contextBridge, ipcRenderer } = require("electron");
       var source = raw && typeof raw === "object" ? raw : {};
       var rows = Array.isArray(source.agents) ? source.agents : [];
       var agents = [];
-      for (var i = 0; i < rows.length && agents.length < SETTINGS_AGENT_IDS.length; i++) {
+      var limit = registryWide ? SETTINGS_MAX_DETECTED_AGENTS : SETTINGS_AGENT_IDS.length;
+      for (var i = 0; i < rows.length && agents.length < limit; i++) {
         var row = rows[i];
         if (!row || typeof row !== "object") continue;
-        var id = settingsAgentId(row.agentId);
+        var id = registryWide ? settingsRegistryId(row.agentId) : settingsAgentId(row.agentId);
         if (!id) continue;
-        var integration = row.clawdIntegration && typeof row.clawdIntegration === "object"
-          ? row.clawdIntegration : {};
-        var paths = row.paths && typeof row.paths === "object" ? row.paths : {};
-        var commandPaths = Array.isArray(paths.commandPaths) ? paths.commandPaths : [];
-        var executables = [];
-        for (var j = 0; j < commandPaths.length && executables.length < 4; j++) {
-          var executable = settingsText(commandPaths[j], 2048);
-          if (executable) executables.push(executable);
-        }
-        agents.push({
-          agentId: id,
-          detectedInstalled: typeof row.detectedInstalled === "boolean"
-            ? row.detectedInstalled : null,
-          reason: settingsText(row.reason, 80),
-          detail: settingsText(row.detail, 240),
-          version: settingsText(row.version, 60),
-          configPath: settingsText(paths.configPath, 2048),
-          parentDir: settingsText(paths.parentDir, 2048),
-          executablePaths: executables,
-          clawdIntegration: {
-            detected: integration.detected === true,
-            reason: settingsText(integration.reason, 80),
-          },
-        });
+        agents.push(settingsDetectionEntry(row));
       }
       var wslRows = Array.isArray(source.wslAgents) ? source.wslAgents : [];
       var wslAgents = [];
       for (var k = 0; k < wslRows.length && wslAgents.length < 64; k++) {
         var wsl = wslRows[k];
         if (!wsl || typeof wsl !== "object") continue;
-        var wslAgentId = settingsAgentId(wsl.agentId);
-        if (!wslAgentId) continue;
-        var distro = settingsWslDistro(wsl.distro);
-        if (!distro) continue;
-        wslAgents.push({
-          agentId: wslAgentId,
-          distro: distro,
-          detectedInstalled: wsl.detectedInstalled === true,
-          parentDir: settingsText(wsl.wslParentDir, 2048),
-          integrationFilesPresent: typeof wsl.integrationFilesPresent === "boolean"
-            ? wsl.integrationFilesPresent : null,
-          hooksFilesPresent: typeof wsl.hooksFilesPresent === "boolean"
-            ? wsl.hooksFilesPresent : null,
-          hooksDeployed: wsl.hooksDeployed === true,
-        });
+        var entry = settingsDetectionWslEntry(wsl);
+        if (!entry.agentId || !entry.distro) continue;
+        if (!registryWide && SETTINGS_AGENT_IDS.indexOf(entry.agentId) === -1) continue;
+        wslAgents.push(entry);
       }
       var distros = [];
       if (Array.isArray(source.wslDistros)) {
@@ -2150,8 +2253,12 @@ const { contextBridge, ipcRenderer } = require("electron");
     // Coding-agent integration, shown inside the Skills engine Configure
     // dialog. `command` is allowlisted above (see settingsAgentCommand).
     listAgents: () => settingsAgentList(),
+    // The Discover view's full registry (every agent, same entry shape).
+    // `listAgents` above stays the four engines the Configure dialog equips.
+    listAllAgents: () => settingsAllAgentList(),
     command: (action, payload) => settingsAgentCommand(action, payload),
     detectAgentInstallations: (opts) => settingsAgentDetection(opts),
+    detectAllAgentInstallations: (opts) => settingsAllAgentDetection(opts),
     scanWsl: () => ipcRenderer.invoke("pet-settings:scan-wsl").then(function (raw) {
       return { ok: !!raw && raw.ok === true, error: raw && settingsText(raw.error, 300) };
     }).catch(function (err) {

@@ -1311,6 +1311,38 @@
   color: var(--accent-ink);
 }
 .agent-group-rows .agent-row:first-child { border-top: 0; }
+.agent-group-rows .agent-row[hidden] { display: none; }
+/* The Discover catalogue is the whole registry, so it carries a filter and
+   two labelled sections (installed/detected, then the rest). */
+.agent-filter-row {
+  display: flex;
+  margin: 6px 0 2px;
+}
+/* Beats the base `.agent-input` rule below on specificity: the filter takes
+   the whole row width, not the 108px config-field measure. */
+.agent-filter-row .agent-discover-filter {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.agent-group-subtitle {
+  margin-top: 9px;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.agent-group-subtitle[hidden] { display: none; }
+.agent-group-subtitle .agent-row { border-top: 0; }
+.agent-discover-note { opacity: 0.85; }
+.agent-quiet[hidden] { display: none; }
+.agent-discover-filter-empty,
+.agent-discover-count {
+  margin-top: 6px;
+  font-size: 7.5px;
+  letter-spacing: 0.04em;
+}
 .agent-quiet {
   margin: 5px 0 0;
   font-size: 8px;

@@ -502,8 +502,20 @@
       agentInfoHookHealth: "Hook health",
       agentDiscover: "Install / discover",
       agentDiscoverBack: "Back to settings",
-      agentDiscoverDesc: "The four coding-agent integrations this screen supports. Install one here; its switches then appear in the engine card.",
-      agentDiscoverTitle: "SUPPORTED INTEGRATIONS",
+      agentDiscoverDesc: "Every coding-agent integration AIPA knows. Install one here; the four engines this screen equips also gain their switches in the engine card.",
+      agentDiscoverTitle: "AGENT INTEGRATIONS",
+      agentDiscoverActiveTitle: "Installed or detected",
+      agentDiscoverMoreTitle: "Other integrations",
+      agentDiscoverFilterPlaceholder: "Filter by name or id",
+      agentDiscoverFilterEmpty: "No integration matches that filter.",
+      agentDiscoverStatusOnlyHook: "Status only — installs its hook so the pet can show activity.",
+      agentDiscoverStatusOnlyPlugin: "Status only — installs its plugin so the pet can show activity.",
+      agentDiscoverStatusOnlyExtension: "Status only — installs its extension so the pet can show activity.",
+      agentDiscoverStatusOnlyLogPoll: "Status only — reads its logs so the pet can show activity.",
+      agentDiscoverApprovalsHook: "Status and approvals — installs its hook so the pet can show activity and approval prompts.",
+      agentDiscoverApprovalsPlugin: "Status and approvals — installs its plugin so the pet can show activity and approval prompts.",
+      agentDiscoverApprovalsExtension: "Status and approvals — installs its extension so the pet can show activity and approval prompts.",
+      agentDiscoverApprovalsLogPoll: "Status and approvals — reads its logs so the pet can show activity and approval prompts.",
       agentDiscoverInstalled: "Installed",
       agentDiscoverDetected: "Detected locally",
       agentDiscoverNotDetected: "Not found",
@@ -876,8 +888,20 @@
       agentInfoHookHealth: "Hook 状态",
       agentDiscover: "安装 / 发现",
       agentDiscoverBack: "返回设置",
-      agentDiscoverDesc: "此界面支持四个编程代理集成。在这里安装后，开关会出现在引擎卡片里。",
-      agentDiscoverTitle: "支持的集成",
+      agentDiscoverDesc: "AIPA 已知的全部编程代理集成。在这里安装后，本界面装备的四个引擎还会在引擎卡片里显示开关。",
+      agentDiscoverTitle: "代理集成",
+      agentDiscoverActiveTitle: "已安装或已检测",
+      agentDiscoverMoreTitle: "其他集成",
+      agentDiscoverFilterPlaceholder: "按名称或 ID 筛选",
+      agentDiscoverFilterEmpty: "没有符合筛选条件的集成。",
+      agentDiscoverStatusOnlyHook: "仅状态——安装它的 hook，让桌宠显示活动。",
+      agentDiscoverStatusOnlyPlugin: "仅状态——安装它的插件，让桌宠显示活动。",
+      agentDiscoverStatusOnlyExtension: "仅状态——安装它的扩展，让桌宠显示活动。",
+      agentDiscoverStatusOnlyLogPoll: "仅状态——读取它的日志，让桌宠显示活动。",
+      agentDiscoverApprovalsHook: "状态与审批——安装它的 hook，让桌宠显示活动并弹出审批。",
+      agentDiscoverApprovalsPlugin: "状态与审批——安装它的插件，让桌宠显示活动并弹出审批。",
+      agentDiscoverApprovalsExtension: "状态与审批——安装它的扩展，让桌宠显示活动并弹出审批。",
+      agentDiscoverApprovalsLogPoll: "状态与审批——读取它的日志，让桌宠显示活动并弹出审批。",
       agentDiscoverInstalled: "已安装",
       agentDiscoverDetected: "本机已检测到",
       agentDiscoverNotDetected: "未找到",
@@ -1249,8 +1273,20 @@
       agentInfoHookHealth: "Hook 상태",
       agentDiscover: "설치 / 찾기",
       agentDiscoverBack: "설정으로 돌아가기",
-      agentDiscoverDesc: "이 화면이 지원하는 네 가지 코딩 에이전트 통합입니다. 여기서 설치하면 엔진 카드에 스위치가 나타납니다.",
-      agentDiscoverTitle: "지원하는 통합",
+      agentDiscoverDesc: "AIPA가 아는 모든 코딩 에이전트 통합입니다. 여기서 설치하면 이 화면이 장착하는 네 엔진은 엔진 카드에도 스위치가 나타납니다.",
+      agentDiscoverTitle: "에이전트 통합",
+      agentDiscoverActiveTitle: "설치됨 또는 감지됨",
+      agentDiscoverMoreTitle: "기타 통합",
+      agentDiscoverFilterPlaceholder: "이름 또는 ID로 필터",
+      agentDiscoverFilterEmpty: "필터와 일치하는 통합이 없습니다.",
+      agentDiscoverStatusOnlyHook: "상태 전용 — hook을 설치해 펫이 활동을 표시합니다.",
+      agentDiscoverStatusOnlyPlugin: "상태 전용 — 플러그인을 설치해 펫이 활동을 표시합니다.",
+      agentDiscoverStatusOnlyExtension: "상태 전용 — 확장을 설치해 펫이 활동을 표시합니다.",
+      agentDiscoverStatusOnlyLogPoll: "상태 전용 — 로그를 읽어 펫이 활동을 표시합니다.",
+      agentDiscoverApprovalsHook: "상태 및 승인 — hook을 설치해 펫이 활동과 승인 요청을 표시합니다.",
+      agentDiscoverApprovalsPlugin: "상태 및 승인 — 플러그인을 설치해 펫이 활동과 승인 요청을 표시합니다.",
+      agentDiscoverApprovalsExtension: "상태 및 승인 — 확장을 설치해 펫이 활동과 승인 요청을 표시합니다.",
+      agentDiscoverApprovalsLogPoll: "상태 및 승인 — 로그를 읽어 펫이 활동과 승인 요청을 표시합니다.",
       agentDiscoverInstalled: "설치됨",
       agentDiscoverDetected: "로컬에서 감지됨",
       agentDiscoverNotDetected: "찾지 못함",
@@ -1665,7 +1701,7 @@
       // a click selects (and explains) a card, and only a click on the already
       // selected engine card equips it.
       selectedEngineCard: "",
-      // Per-engine credentials and endpoint (presence only for the key). These
+            // Per-engine credentials and endpoint (presence only for the key). These
       // are the fields the Settings engine section used to own; the engine
       // card's "Configure" action edits them here.
       engineConfig: {
@@ -3985,6 +4021,17 @@
         ? AGENT_ENGINE_IDS[engineId] : "";
     }
 
+    /** True when `agentId` is one of the four registry agents the Skills
+     *  screen equips as an engine. Those rows have their switches in the
+     *  settings view; every other row is status-only for this screen. */
+    function isEquippedEngineAgent(agentId) {
+      for (var engineId in AGENT_ENGINE_IDS) {
+        if (Object.prototype.hasOwnProperty.call(AGENT_ENGINE_IDS, engineId) &&
+          AGENT_ENGINE_IDS[engineId] === agentId) return true;
+      }
+      return false;
+    }
+
     function engineConfigFor(id) {
       var row = state.engineConfig && state.engineConfig[id];
       return row && typeof row === "object"
@@ -4215,7 +4262,8 @@
     // painted for every engine; a group with no control for this engine says
     // so in one quiet line rather than disappearing, so the dialog never looks
     // like a setting was dropped.
-    var AGENT_DISCOVERY_ORDER = ["codex", "claude-code", "gemini-cli", "qwen-code"];
+    // The Discover view lists the whole registry via `listAllAgents`; the four
+    // ids `AGENT_ENGINE_IDS` above still decide which cards the screen equips.
 
     function agentGroup(rowsEl, title) {
       var group = makeEl("div", "agent-group");
@@ -5188,9 +5236,13 @@
       }
     }
 
-    // The Discover half of the old page, compact: the four supported
-    // integrations with their install action, plus the custom discovery-path
-    // list. No searchable 30-agent catalogue — the Skills screen equips four.
+    // The Discover half of the old page: the whole registry, grouped the way
+    // the old Agents page grouped it (installed/detected first, the rest
+    // below), with a small filter because the registry is too long to scan by eye.
+    // Every row the Skills screen does not equip as an engine says what it is
+    // (a hook / plugin / extension integration, status-only or with approvals)
+    // via the `capabilities` and `eventSource` the bridge sends. The custom
+    // discovery-path list and the usage providers follow, unchanged.
     function renderAgentDiscover(ctx) {
       var copy = ctx.copy;
       var api = ctx.api;
@@ -5198,23 +5250,58 @@
       rowsEl.textContent = "";
       agentQuiet(rowsEl, copy.agentDiscoverDesc);
 
-      var supported = agentGroup(rowsEl, copy.agentDiscoverTitle);
+      var group = agentGroup(rowsEl, copy.agentDiscoverTitle);
       var all = Array.isArray(ctx.allAgents) ? ctx.allAgents : [];
+      // Every row comes from this list; the bridge also refuses an unknown id
+      // before IPC, so a stale id cannot be sent.
+      var active = [];
+      var rest = [];
       var detectedIds = [];
-      function supportedRow(id) {
-        var meta = agentRowById(all, id);
+      var total = all.length;
+      function rowState(meta) {
+        var id = meta.id;
         var entry = agentDetectionById(ctx.detection, id);
         var installed = agentInstalled(meta, entry) === true;
         var found = !!(entry && entry.detectedInstalled === true);
         if (!installed && found) detectedIds.push(id);
+        return { id: id, entry: entry, installed: installed, found: found };
+      }
+      // What a row is, for the agents this screen does not equip as an engine
+      // (the four above keep their switches in the settings view). The note
+      // names the integration's mechanism — hook, plugin, extension, log poll —
+      // and whether it also carries approval prompts. Engine rows get no note;
+      // the headings above the list already scope them.
+      function integrationNote(meta) {
+        var caps = meta && meta.capabilities && typeof meta.capabilities === "object"
+          ? meta.capabilities : {};
+        var approvals = !!(caps.permissionApproval || caps.interactiveBubble || caps.approvalReminder);
+        var source = typeof meta.eventSource === "string" ? meta.eventSource : "";
+        var kind = source === "plugin-event" ? "Plugin"
+          : source === "extension" ? "Extension"
+            : source === "log-poll" || source === "hook+log-poll" ? "LogPoll"
+              : "Hook";
+        return copy[(approvals ? "agentDiscoverApprovals" : "agentDiscoverStatusOnly") + kind];
+      }
+      function buildRow(meta) {
+        var state = rowState(meta);
         var notes = [];
-        notes.push(installed ? copy.agentDiscoverInstalled
-          : found ? copy.agentDiscoverDetected : copy.agentDiscoverNotDetected);
-        var version = (meta && meta.version) || (entry && entry.version) || "";
+        notes.push(state.installed ? copy.agentDiscoverInstalled
+          : state.found ? copy.agentDiscoverDetected : copy.agentDiscoverNotDetected);
+        var version = (meta && meta.version) || (state.entry && state.entry.version) || "";
         if (version) notes.push("v" + version);
-        var row = agentTextRow((meta && meta.name) || id, notes.join(" · ")).row;
+        var note = isEquippedEngineAgent(meta.id) ? "" : integrationNote(meta);
+        var made = agentTextRow((meta && meta.name) || state.id, notes.join(" · "));
+        if (note) {
+          var extra = makeEl("span", "agent-row-desc agent-discover-note");
+          extra.textContent = note;
+          made.text.appendChild(extra);
+        }
+        var row = made.row;
+        row.dataset.agentId = state.id;
+        row.dataset.agentSearch = String((meta && meta.name) || "") + " " + state.id;
+        row.dataset.agentActive = (state.installed || state.found) ? "true" : "false";
         var actions = makeEl("div", "agent-actions");
-        if (installed) {
+        if (state.installed) {
           var tag = makeEl("span", "agent-status-tag");
           tag.textContent = copy.agentDiscoverInstalled;
           actions.appendChild(tag);
@@ -5226,7 +5313,7 @@
             event.preventDefault();
             if (install.disabled) return;
             install.disabled = true;
-            runAgentWrite(api, "installAgentIntegration", { agentId: id },
+            runAgentWrite(api, "installAgentIntegration", { agentId: state.id },
               copy, ctx.statusEl).then(function (ok) {
               if (!ok) { install.disabled = false; return; }
               showStatus(copy.agentInstalled, false);
@@ -5236,15 +5323,19 @@
           actions.appendChild(install);
         }
         row.appendChild(actions);
-        supported.appendChild(row);
+        if (state.installed || state.found) active.push(row);
+        else rest.push(row);
       }
-      for (var i = 0; i < AGENT_DISCOVERY_ORDER.length; i += 1) {
-        supportedRow(AGENT_DISCOVERY_ORDER[i]);
+      // The list is painted once; the filter only toggles `hidden`, so typing
+      // never rebuilds the rows or loses an in-flight install's state.
+      for (var i = 0; i < all.length; i += 1) {
+        if (!all[i] || typeof all[i].id !== "string") continue;
+        buildRow(all[i]);
       }
 
       if (detectedIds.length >= 2) {
         var bulkLabel = copy.agentDiscoverInstallAll.replace("{n}", String(detectedIds.length));
-        agentActionRow(supported, {
+        agentActionRow(group, {
           label: copy.agentDiscoverDetectedTitle,
           desc: copy.agentDiscoverDetectedDesc,
           action: bulkLabel,
@@ -5267,6 +5358,74 @@
           },
         });
       }
+
+      // Installed/detected first, then the rest — the old page's split, kept
+      // as section labels rather than two more clickable panels.
+      function sectionLabel(text) {
+        var label = makeEl("div", "agent-group-subtitle");
+        label.textContent = text;
+        group.appendChild(label);
+        return label;
+      }
+      var activeLabel = sectionLabel(copy.agentDiscoverActiveTitle);
+      for (var a = 0; a < active.length; a += 1) group.appendChild(active[a]);
+      var restLabel = sectionLabel(copy.agentDiscoverMoreTitle);
+      for (var r = 0; r < rest.length; r += 1) group.appendChild(rest[r]);
+      // With nothing installed or detected the "installed or detected" heading
+      // would label an empty space; drop it instead of showing a dead header.
+      if (!active.length) activeLabel.hidden = true;
+
+      // The filter sits above every row (inserted into the group's top) and
+      // only toggles `hidden` — typing never rebuilds the list or loses an
+      // in-flight install's button state.
+      var filterRow = makeEl("div", "agent-filter-row");
+      var filterInput = makeEl("input", "agent-input agent-discover-filter");
+      filterInput.type = "search";
+      filterInput.placeholder = copy.agentDiscoverFilterPlaceholder;
+      filterInput.setAttribute("aria-label", copy.agentDiscoverFilterPlaceholder);
+      filterInput.value = ctx.discoverFilter || "";
+      filterInput.addEventListener("click", function (event) { event.stopPropagation(); });
+      filterInput.addEventListener("input", function () {
+        ctx.discoverFilter = filterInput.value;
+        applyFilter();
+      });
+      filterRow.appendChild(filterInput);
+      group.insertBefore(filterRow, group.children[0] || null);
+      // The count sits under the filter; the empty line replaces the rows
+      // when the filter matches nothing. Both are hidden until relevant.
+      var countLine = agentQuiet(group, "");
+      countLine.classList.add("agent-discover-count");
+      countLine.hidden = total === 0;
+      group.insertBefore(countLine, filterRow.nextSibling);
+      var emptyLine = agentQuiet(group, copy.agentDiscoverFilterEmpty);
+      emptyLine.classList.add("agent-discover-filter-empty");
+      emptyLine.hidden = true;
+      group.insertBefore(emptyLine, countLine.nextSibling);
+
+      function applyRowFilter(row, needle) {
+        row.hidden = !!needle && String(row.dataset.agentSearch || "").toLowerCase().indexOf(needle) === -1;
+      }
+      function countShown(list) {
+        var shown = 0;
+        for (var s = 0; s < list.length; s += 1) if (!list[s].hidden) shown += 1;
+        return shown;
+      }
+      function applyFilter() {
+        var needle = String(ctx.discoverFilter || "").trim().toLowerCase();
+        for (var k = 0; k < active.length; k += 1) applyRowFilter(active[k], needle);
+        for (var n = 0; n < rest.length; n += 1) applyRowFilter(rest[n], needle);
+        var activeShown = countShown(active);
+        var restShown = countShown(rest);
+        // A heading over an empty section reads as a bug; hide it instead.
+        activeLabel.hidden = activeShown === 0;
+        restLabel.hidden = restShown === 0;
+        emptyLine.hidden = !(needle && activeShown + restShown === 0);
+        var shown = activeShown + restShown;
+        countLine.textContent = shown === total
+          ? copy.agentDiscoverTitle + " · " + String(total)
+          : String(shown) + " / " + String(total);
+      }
+      applyFilter();
 
       // Provider usage follows the integration list (and its bulk install):
       // these two cards are optional usage readers, not integrations.
@@ -5401,6 +5560,8 @@
         // Per-provider usage state (Kimi / DeepSeek), keyed by provider. The
         // status read is per painting of the Discover view; see renderAgentUsage.
         usage: {},
+        // The Discover catalogue's filter text; survives a reload repaint.
+        discoverFilter: "",
         view: "settings",
         hooksOffPending: false,
       };
@@ -5421,11 +5582,20 @@
           : agentId === "claude-code" && typeof api.claudeHookHealth === "function"
             ? Promise.resolve(api.claudeHookHealth()).catch(function () { return null; })
             : Promise.resolve(null);
-        var metadata = Promise.resolve(api.listAgents()).catch(function () { return []; });
-        var detection = typeof api.detectAgentInstallations === "function"
-          ? Promise.resolve(api.detectAgentInstallations({ refreshWsl: false }))
+        // The Configure dialog's own card body reads the four engines; the
+        // Discover view reads the whole registry. A stale preload without the
+        // full-registry methods falls back to the four-id answer, so the view
+        // paints something rather than emptying.
+        var metadata = Promise.resolve(
+          typeof api.listAllAgents === "function" ? api.listAllAgents() : api.listAgents()
+        ).catch(function () { return []; });
+        var detection = typeof api.detectAllAgentInstallations === "function"
+          ? Promise.resolve(api.detectAllAgentInstallations({ refreshWsl: false }))
             .catch(function () { return null; })
-          : Promise.resolve(null);
+          : typeof api.detectAgentInstallations === "function"
+            ? Promise.resolve(api.detectAgentInstallations({ refreshWsl: false }))
+              .catch(function () { return null; })
+            : Promise.resolve(null);
         ctx.configDirsPending = agentId === "claude-code" && typeof api.claudeConfigDirs === "function";
         var configDirs = ctx.configDirsPending
           ? Promise.resolve(api.claudeConfigDirs()).catch(function () { return null; })
