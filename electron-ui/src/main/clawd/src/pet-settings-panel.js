@@ -4151,16 +4151,9 @@
       var copy = t();
       if (tab === "general") {
         return [
-          // The model picker and the generic key row are gone: the model is
-          // equipped in the Skills paper-doll, and keys are edited through the
-          // pool's own Edit action. The single-key row survives only for a
-          // profile that has a saved key but no pool entry to edit.
-          {
-            key: "pool", title: copy.keyPool,
-            rows: state.poolLoaded && !state.pool.length && configured(state.summary)
-              ? [singleKeyRow(), poolListRow(), poolAddRow()]
-              : [poolListRow(), poolAddRow()],
-          },
+          // The key pool moved to the Skills Key inventory (the + cell adds a
+          // key, each card's gear edits it). Nothing about credentials is
+          // edited here any more; the page starts at where work happens.
           { key: "folder", title: copy.workingDir, rows: [dirRow()] },
           {
             // Keys, working folder, permission mode and the allow/deny lists
