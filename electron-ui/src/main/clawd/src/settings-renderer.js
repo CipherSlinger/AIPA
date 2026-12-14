@@ -33,7 +33,6 @@ const SIDEBAR_TABS = [
   },
   { id: "aipa-extensions", iconId: "extensions" },
   { id: "notifications", iconId: "notifications" },
-  { id: "agents", iconId: "agents" },
   {
     id: "theme",
     iconId: "theme",
@@ -63,12 +62,15 @@ const SIDEBAR_TABS = [
   { id: "aipa-about", iconId: "about" },
 ];
 
-// Route vocabulary: the ten page ids above are the only destinations. Every
+// Route vocabulary: the nine page ids above are the only destinations. Every
 // retired fork tab and every AIPA page name resolves to the fused page that now
 // carries it, so a saved window state or an old `{ tab: "\u2026" }` route still
 // opens something sensible.
 const TAB_ALIASES = {
   aipa: "aipa-general",
+  // The coding-agent switchboard moved to Skills \u2192 engine Configure; the old
+  // tab id lands on the page that now owns local permissions and automation.
+  agents: "aipa-general",
   ai: "aipa-general",
   "ai-permissions": "aipa-general",
   permissions: "aipa-general",
@@ -202,6 +204,11 @@ core.ops.installRenderHooks({
   content: renderContent,
 });
 
+// In-page links may still name a retired tab (the permissions page links to
+// "agents"). Give the core the same alias table the window routes use, so an
+// in-app call lands on the page that now carries the content.
+if (core.runtime) core.runtime.resolveTabId = resolveTabId;
+
 // ── Skin ──────────────────────────────────────────────────────────────────
 // The window is created in the ring's two-value mode and the whole page keys
 // its palette on `<html data-mode>`. main re-sends the mode when AIPA's theme
@@ -227,7 +234,8 @@ globalThis.ClawdSettingsTabPet.init(core);
 globalThis.ClawdSettingsTabNotifications.init(core);
 globalThis.ClawdSettingsTabSessions.init(core);
 globalThis.ClawdSettingsTabPermissions.init(core);
-globalThis.ClawdSettingsTabAgents.init(core);
+// ClawdSettingsTabAgents is deliberately not initialised: its controls now live
+// in Skills → engine Configure. The file stays on disk for reference.
 globalThis.ClawdSettingsTabTheme.init(core);
 // Not a top-level tab anymore — it provides the "on / off" subtab that
 // ClawdSettingsTabAnimOverrides renders. init() just wires up the core refs.
@@ -357,20 +365,6 @@ if (window.settingsAPI && typeof window.settingsAPI.onQuotaRingProvidersChanged 
   window.settingsAPI.onQuotaRingProvidersChanged((providers) => {
     const tab = core.tabs.sessions;
     if (tab && typeof tab.applyQuotaRingProviders === "function") tab.applyQuotaRingProviders(providers);
-  });
-}
-
-if (window.settingsAPI && typeof window.settingsAPI.onDeepseekBalanceStatusChanged === "function") {
-  window.settingsAPI.onDeepseekBalanceStatusChanged((status) => {
-    const tab = core.tabs.agents;
-    if (tab && typeof tab.applyDeepseekBalanceStatus === "function") tab.applyDeepseekBalanceStatus(status);
-  });
-}
-
-if (window.settingsAPI && typeof window.settingsAPI.onAgentActivity === "function") {
-  window.settingsAPI.onAgentActivity((payload) => {
-    const tab = core.tabs.agents;
-    if (tab && typeof tab.applyAgentActivity === "function") tab.applyAgentActivity(payload);
   });
 }
 

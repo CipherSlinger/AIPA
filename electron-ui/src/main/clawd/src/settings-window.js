@@ -113,7 +113,7 @@ function createSettingsWindowRuntime(options = {}) {
   let pendingRequestedTab = null;
   let settingsRendererLoaded = false;
 
-  // The merged window is one flat list of ten pages: AIPA's pages and the fork
+  // The merged window is one flat list of nine pages: AIPA's pages and the fork
   // pages that covered the same subject are fused, and the fork's other pages
   // keep their own page. A route may name a fused id, a retired fork tab, or an
   // AIPA page name.
@@ -122,7 +122,6 @@ const ALLOWED_TABS = new Set([
   "aipa-appearance",
   "aipa-extensions",
   "notifications",
-  "agents",
   "theme",
   "shortcuts",
   "sessions",
@@ -137,6 +136,8 @@ const ALLOWED_TABS = new Set([
 // opens something sensible.
 const TAB_ALIASES = {
   "aipa": "aipa-general",
+  // The coding-agent switchboard moved to Skills → engine Configure.
+  "agents": "aipa-general",
   "ai": "aipa-general",
   "ai-permissions": "aipa-general",
   "permissions": "aipa-general",

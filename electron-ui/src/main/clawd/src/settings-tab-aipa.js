@@ -32,7 +32,7 @@
   };
 
   // The sidebar's labels live here, next to the adapter, so the window never
-  // duplicates them. The ten entries are AIPA's own pages, the fork pages that
+  // duplicates them. The nine entries are AIPA's own pages, the fork pages that
   // kept their own page, and the fused pages that carry both sides; the
   // `section*` keys are the micro-titles used between a fused page's parts.
   // The fork's other languages fall back to English, which is the same
@@ -43,7 +43,6 @@
       "aipa-appearance": "Appearance & behavior",
       "aipa-extensions": "Extensions",
       notifications: "Notifications",
-      agents: "AI agents",
       theme: "Theme & animation",
       shortcuts: "Shortcuts",
       sessions: "Sessions & footprints",
@@ -62,7 +61,6 @@
       "aipa-appearance": "外观与行为",
       "aipa-extensions": "扩展",
       notifications: "通知",
-      agents: "智能代理",
       theme: "主题与动画",
       shortcuts: "快捷键",
       sessions: "会话与足迹",
@@ -81,7 +79,6 @@
       "aipa-appearance": "모양 및 동작",
       "aipa-extensions": "확장",
       notifications: "알림",
-      agents: "AI 에이전트",
       theme: "테마 및 애니메이션",
       shortcuts: "단축키",
       sessions: "세션 및 발자취",

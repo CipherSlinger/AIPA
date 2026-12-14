@@ -400,6 +400,45 @@
       noMcp: "No MCP servers configured.",
       engineReadsMcp: "reads MCP",
       engineIgnoresMcp: "does not read MCP",
+      // Agent integration (moved from the Settings Agents page)
+      configAgentBody: "This engine participates in AIPA as a coding agent. The switches below control that integration.",
+      configClose: "Close",
+      agentSection: "AGENT",
+      agentLoading: "Checking this engine's AIPA integration…",
+      agentUnavailable: "Agent settings are unavailable in this build.",
+      agentConnected: "Integration connected",
+      agentNotConnected: "Integration not installed",
+      agentUnknown: "Integration status unknown",
+      agentCliFound: "CLI found",
+      agentCliMissing: "CLI not found",
+      agentHooksHealthy: "Hooks healthy",
+      agentHooksAttention: "Hooks need attention",
+      agentHooksUnknown: "Hook health unreported",
+      agentRecheck: "Recheck",
+      agentEnable: "Enable this integration",
+      agentEnableDesc: "Off: AIPA stops reacting to this engine's sessions.",
+      agentPermissions: "Permission prompts as AIPA bubbles",
+      agentPermissionsDesc: "Off: approve in the engine's own terminal instead.",
+      agentSubagentPermissions: "Bubbles for subagent requests too",
+      agentSubagentPermissionsDesc: "Off: only the main thread's requests bubble.",
+      agentHooksManaged: "Manage hooks automatically",
+      agentHooksManagedDesc: "Checks at launch and restores the hooks if another tool overwrote them. Installed hooks stay until you uninstall.",
+      agentApprovalRouting: "Codex approval routing",
+      agentApprovalRoutingDesc: "Intercept: AIPA answers every approval first. Auto: Codex keeps what it can handle.",
+      agentRoutingAuto: "Auto",
+      agentRoutingIntercept: "Intercept",
+      agentInstall: "Install integration",
+      agentInstallDesc: "AIPA installs its managed hooks or plugins into this engine.",
+      agentUninstall: "Uninstall integration",
+      agentUninstallDesc: "Removes only the hooks, plugins or extensions AIPA manages.",
+      agentUninstallConfirm: "Uninstall this AIPA-managed integration? Only AIPA-managed hooks, plugins, or extensions will be removed.",
+      agentWorking: "Working…",
+      agentInstalled: "Integration installed.",
+      agentUninstalled: "Integration uninstalled.",
+      agentWriteFailed: "Could not save this change.",
+      agentOn: "On",
+      agentOff: "Off",
+      agentMoreHint: "WSL pairing, quota connections and the full agent list live in the engine's own CLI.",
     },
     zh: {
       eyebrow: "技能",
@@ -602,6 +641,45 @@
       noMcp: "还没有配置 MCP 服务器。",
       engineReadsMcp: "读取 MCP",
       engineIgnoresMcp: "不读取 MCP",
+      // Agent integration (moved from the Settings Agents page)
+      configAgentBody: "此引擎作为编程代理接入 AIPA，下面的开关控制这项集成。",
+      configClose: "关闭",
+      agentSection: "代理",
+      agentLoading: "正在检查此引擎的 AIPA 集成…",
+      agentUnavailable: "此版本暂不可用代理设置。",
+      agentConnected: "集成已连接",
+      agentNotConnected: "集成未安装",
+      agentUnknown: "集成状态未知",
+      agentCliFound: "已找到 CLI",
+      agentCliMissing: "未找到 CLI",
+      agentHooksHealthy: "Hooks 正常",
+      agentHooksAttention: "Hooks 需要处理",
+      agentHooksUnknown: "未报告 Hook 状态",
+      agentRecheck: "重新检测",
+      agentEnable: "启用此集成",
+      agentEnableDesc: "关闭后，AIPA 不再响应该引擎的会话。",
+      agentPermissions: "权限请求弹 AIPA 气泡",
+      agentPermissionsDesc: "关了就回它自己的终端里批。",
+      agentSubagentPermissions: "子 agent 的请求也弹气泡",
+      agentSubagentPermissionsDesc: "关了就只弹主线程的。",
+      agentHooksManaged: "自动管理 hooks",
+      agentHooksManagedDesc: "启动时检查，settings 被别的工具覆盖了就自动补回。已装的 hooks 留着，除非你卸载。",
+      agentApprovalRouting: "Codex 审批路由",
+      agentApprovalRoutingDesc: "拦截：所有审批先交给 AIPA。自动：Codex 能自己处理的留给 Codex。",
+      agentRoutingAuto: "自动",
+      agentRoutingIntercept: "拦截",
+      agentInstall: "安装集成",
+      agentInstallDesc: "AIPA 会把它管理的 hooks 或插件安装到这个引擎。",
+      agentUninstall: "卸载集成",
+      agentUninstallDesc: "只移除 AIPA 管理的 hooks、插件或扩展。",
+      agentUninstallConfirm: "要卸载这个由 AIPA 管理的集成吗？只会移除 AIPA 管理的 hooks、插件或扩展。",
+      agentWorking: "处理中…",
+      agentInstalled: "集成已安装。",
+      agentUninstalled: "集成已卸载。",
+      agentWriteFailed: "无法保存此更改。",
+      agentOn: "开",
+      agentOff: "关",
+      agentMoreHint: "WSL 配对、额度连接和完整代理列表请在引擎自己的 CLI 中查看。",
     },
     ko: {
       eyebrow: "스킬",
@@ -804,6 +882,45 @@
       noMcp: "구성된 MCP 서버가 없습니다.",
       engineReadsMcp: "MCP 사용",
       engineIgnoresMcp: "MCP 미사용",
+      // Agent integration (moved from the Settings Agents page)
+      configAgentBody: "이 엔진은 코딩 에이전트로 AIPA에 연결됩니다. 아래 스위치가 그 통합을 제어합니다.",
+      configClose: "닫기",
+      agentSection: "에이전트",
+      agentLoading: "이 엔진의 AIPA 통합을 확인하는 중…",
+      agentUnavailable: "이 빌드에서는 에이전트 설정을 사용할 수 없습니다.",
+      agentConnected: "통합 연결됨",
+      agentNotConnected: "통합 미설치",
+      agentUnknown: "통합 상태 알 수 없음",
+      agentCliFound: "CLI 찾음",
+      agentCliMissing: "CLI 없음",
+      agentHooksHealthy: "Hooks 정상",
+      agentHooksAttention: "Hooks 확인 필요",
+      agentHooksUnknown: "Hook 상태 보고 없음",
+      agentRecheck: "다시 확인",
+      agentEnable: "이 통합 사용",
+      agentEnableDesc: "끄면 AIPA가 이 엔진의 세션에 반응하지 않습니다.",
+      agentPermissions: "권한 요청을 AIPA 말풍선으로 표시",
+      agentPermissionsDesc: "끄면 해당 엔진의 터미널에서 직접 승인합니다.",
+      agentSubagentPermissions: "하위 에이전트 요청도 말풍선으로 표시",
+      agentSubagentPermissionsDesc: "끄면 메인 스레드 요청만 말풍선으로 표시합니다.",
+      agentHooksManaged: "hooks 자동 관리",
+      agentHooksManagedDesc: "시작할 때 확인하고 다른 도구가 settings를 덮어쓰면 복원합니다. 설치된 hooks는 제거할 때까지 유지됩니다.",
+      agentApprovalRouting: "Codex 승인 라우팅",
+      agentApprovalRoutingDesc: "가로채기: 모든 승인을 AIPA가 먼저 처리합니다. 자동: Codex가 처리할 수 있는 것은 Codex에 맡깁니다.",
+      agentRoutingAuto: "자동",
+      agentRoutingIntercept: "가로채기",
+      agentInstall: "통합 설치",
+      agentInstallDesc: "AIPA가 관리하는 hooks 또는 플러그인을 이 엔진에 설치합니다.",
+      agentUninstall: "통합 제거",
+      agentUninstallDesc: "AIPA가 관리하는 hooks, 플러그인 또는 확장만 제거합니다.",
+      agentUninstallConfirm: "이 AIPA 관리 통합을 제거할까요? AIPA가 관리하는 hooks, 플러그인 또는 확장만 제거됩니다.",
+      agentWorking: "처리 중…",
+      agentInstalled: "통합을 설치했습니다.",
+      agentUninstalled: "통합을 제거했습니다.",
+      agentWriteFailed: "변경 사항을 저장하지 못했습니다.",
+      agentOn: "켜짐",
+      agentOff: "꺼짐",
+      agentMoreHint: "WSL 페어링, 할당량 연결 및 전체 에이전트 목록은 엔진 자체 CLI에서 관리합니다.",
     },
   };
 
@@ -1362,13 +1479,17 @@
     function engineCard(status) {
       var copy = t();
       var id = status.id;
-      var config = isKeyedEngine(id) ? engineConfigFor(id) : null;
+      var keyed = isKeyedEngine(id);
+      var config = keyed ? engineConfigFor(id) : null;
       // A keyed engine (DeepSeek / Gemini / Qwen) is configured here, beside
-      // the card: its key, base URL and default model. `hasKey` is the
-      // registry's presence boolean; the config view is the same truth and is
-      // available before the registry probe finishes.
-      var configurable = !!config;
-      var configured = configurable ? config.keyConfigured : status.hasKey === true;
+      // the card: its key, base URL and default model. The four coding-agent
+      // engines (Codex / Claude / Gemini / Qwen) also carry their AIPA agent
+      // integration here, so they get the same Configure action even when they
+      // have no key of their own. `hasKey` is the registry's presence boolean;
+      // the config view is the same truth and is available before the registry
+      // probe finishes.
+      var configurable = keyed || !!agentIntegrationId(id);
+      var configured = keyed ? config.keyConfigured : status.hasKey === true;
       var available = status.available === true;
       var pkg = state.installPackages[id] || "";
       var action = "";
@@ -3438,9 +3559,22 @@
     // and default model live in a dialog opened from the same card. This is
     // the Settings → Engine section moved here; the key stays write-only.
     var KEYED_ENGINE_IDS = ["deepseek", "gemini", "qwen"];
+    // The Skills engine ids and the coding-agent registry ids are not the same
+    // vocabulary: the CLI integrations are named after the tool, not the card.
+    var AGENT_ENGINE_IDS = {
+      codex: "codex",
+      claude: "claude-code",
+      gemini: "gemini-cli",
+      qwen: "qwen-code",
+    };
 
     function isKeyedEngine(id) {
       return KEYED_ENGINE_IDS.indexOf(id) !== -1;
+    }
+
+    function agentIntegrationId(engineId) {
+      return Object.prototype.hasOwnProperty.call(AGENT_ENGINE_IDS, engineId)
+        ? AGENT_ENGINE_IDS[engineId] : "";
     }
 
     function engineConfigFor(id) {
@@ -3464,14 +3598,443 @@
     }
 
     function wantsEngineConfig(card) {
-      return !!card && card.kind === "engine" && isKeyedEngine(card.id);
+      return !!card && card.kind === "engine" &&
+        (isKeyedEngine(card.id) || !!agentIntegrationId(card.id));
+    }
+
+    // ── AIPA agent integration in the engine dialog ────────────────────────
+    // The Settings window's Agents page is gone. The same switches now live
+    // here, scoped to one engine, and write through the settingsPanelAPI
+    // bridge (preload-pet-settings.js). A stale preload without that bridge
+    // paints one quiet line instead of throwing.
+    function agentBridge() {
+      var bridge = typeof window !== "undefined" ? window.settingsPanelAPI : null;
+      if (!bridge || typeof bridge.listAgents !== "function" ||
+        typeof bridge.command !== "function") {
+        return null;
+      }
+      return bridge;
+    }
+
+    function agentRowById(list, id) {
+      if (!Array.isArray(list)) return null;
+      for (var i = 0; i < list.length; i += 1) {
+        if (list[i] && list[i].id === id) return list[i];
+      }
+      return null;
+    }
+
+    function agentDetectionById(result, id) {
+      if (!result || !Array.isArray(result.agents)) return null;
+      for (var i = 0; i < result.agents.length; i += 1) {
+        if (result.agents[i] && result.agents[i].agentId === id) return result.agents[i];
+      }
+      return null;
+    }
+
+    function agentInstalled(meta, detection) {
+      if (meta && typeof meta.integrationInstalled === "boolean") {
+        return meta.integrationInstalled;
+      }
+      if (detection && detection.clawdIntegration &&
+        typeof detection.clawdIntegration.detected === "boolean") {
+        return detection.clawdIntegration.detected;
+      }
+      return null;
+    }
+
+    function agentStatusText(meta, detection, health, copy) {
+      var installed = agentInstalled(meta, detection);
+      var parts = [
+        installed === true ? copy.agentConnected
+          : installed === false ? copy.agentNotConnected : copy.agentUnknown,
+      ];
+      if (detection && detection.detectedInstalled === true) parts.push(copy.agentCliFound);
+      else if (detection && detection.detectedInstalled === false) parts.push(copy.agentCliMissing);
+      var version = (meta && meta.version) || (detection && detection.version) || "";
+      if (version) parts.push("v" + version);
+      if (health) {
+        parts.push(health.available === true && health.healthy === true
+          ? copy.agentHooksHealthy
+          : health.available === true && health.healthy === false
+            ? copy.agentHooksAttention
+            : copy.agentHooksUnknown);
+      }
+      return parts.join(" · ");
+    }
+
+    function setAgentStatus(statusEl, text, kind) {
+      statusEl.textContent = "";
+      statusEl.classList.remove("is-warn", "is-quiet");
+      if (kind) statusEl.classList.add(kind);
+      var span = makeEl("span", "agent-status-text");
+      span.textContent = text;
+      statusEl.appendChild(span);
+    }
+
+    function paintAgentStatus(statusEl, copy, meta, detection, health, onRecheck) {
+      statusEl.textContent = "";
+      statusEl.classList.remove("is-warn", "is-quiet");
+      var text = makeEl("span", "agent-status-text");
+      text.textContent = agentStatusText(meta, detection, health, copy);
+      statusEl.appendChild(text);
+      if (health && health.available === true && health.healthy === false) {
+        statusEl.classList.add("is-warn");
+      }
+      var recheck = makeEl("button", "agent-link");
+      recheck.type = "button";
+      recheck.textContent = copy.agentRecheck;
+      recheck.addEventListener("click", function (event) {
+        event.preventDefault();
+        onRecheck();
+      });
+      statusEl.appendChild(recheck);
+    }
+
+    function agentTextRow(labelText, descText) {
+      var row = makeEl("div", "agent-row");
+      var text = makeEl("div", "agent-row-text");
+      var label = makeEl("span", "agent-row-label");
+      label.textContent = labelText;
+      text.appendChild(label);
+      if (descText) {
+        var desc = makeEl("span", "agent-row-desc");
+        desc.textContent = descText;
+        text.appendChild(desc);
+      }
+      row.appendChild(text);
+      return { row: row, text: text };
+    }
+
+    function agentSwitchRow(rowsEl, copy, options) {
+      var made = agentTextRow(options.label, options.desc);
+      var button = makeEl("button", "switch");
+      button.type = "button";
+      button.setAttribute("role", "switch");
+      var checked = options.checked === true;
+      var track = makeEl("span", "switch-track");
+      track.setAttribute("aria-hidden", "true");
+      track.appendChild(makeEl("span", "switch-knob"));
+      var word = makeEl("span", "switch-text");
+      word.setAttribute("aria-hidden", "true");
+      button.appendChild(track);
+      button.appendChild(word);
+      function sync() {
+        button.setAttribute("aria-checked", checked ? "true" : "false");
+        word.textContent = checked ? copy.agentOn : copy.agentOff;
+        button.disabled = options.disabled === true;
+      }
+      sync();
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+        if (button.disabled) return;
+        var next = !checked;
+        button.disabled = true;
+        Promise.resolve(options.onToggle(next)).then(function (ok) {
+          if (!ok) sync();
+        });
+      });
+      made.row.appendChild(button);
+      rowsEl.appendChild(made.row);
+      return made;
+    }
+
+    function agentSegmentedRow(rowsEl, options) {
+      var made = agentTextRow(options.label, options.desc);
+      var group = makeEl("div", "segmented agent-seg");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", options.label);
+      var buttons = [];
+      for (var i = 0; i < options.options.length; i += 1) {
+        (function (option) {
+          var active = options.value === option.id;
+          var button = makeEl("button", "seg" + (active ? " is-active" : ""));
+          button.type = "button";
+          button.textContent = option.label;
+          button.setAttribute("aria-pressed", active ? "true" : "false");
+          button.addEventListener("click", function (event) {
+            event.preventDefault();
+            if (button.disabled || options.value === option.id) return;
+            for (var j = 0; j < buttons.length; j += 1) buttons[j].disabled = true;
+            Promise.resolve(options.onPick(option.id)).then(function (ok) {
+              if (ok) return;
+              for (var k = 0; k < buttons.length; k += 1) buttons[k].disabled = false;
+            });
+          });
+          buttons.push(button);
+          group.appendChild(button);
+        })(options.options[i]);
+      }
+      made.row.appendChild(group);
+      rowsEl.appendChild(made.row);
+      return made;
+    }
+
+    function agentActionRow(rowsEl, options) {
+      var made = agentTextRow(options.label, options.desc);
+      var actions = makeEl("div", "agent-actions");
+      var button = makeEl("button", "agent-action" + (options.danger ? " is-danger" : ""));
+      button.type = "button";
+      button.textContent = options.action;
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+        if (button.disabled) return;
+        options.onRun(button, made, actions);
+      });
+      actions.appendChild(button);
+      made.row.appendChild(actions);
+      rowsEl.appendChild(made.row);
+      return { row: made.row, actions: actions, button: button };
+    }
+
+    function runAgentWrite(api, action, payload, copy, statusEl) {
+      return Promise.resolve().then(function () {
+        return api.command(action, payload);
+      }).then(function (result) {
+        if (result && result.status === "ok") return true;
+        setAgentStatus(statusEl, copy.agentWriteFailed +
+          (result && result.message ? " · " + result.message : ""), "is-warn");
+        return false;
+      }, function (err) {
+        setAgentStatus(statusEl, copy.agentWriteFailed +
+          (err && err.message ? " · " + err.message : ""), "is-warn");
+        return false;
+      });
+    }
+
+    function renderAgentRows(api, engineId, copy, rowsEl, statusEl, meta, detection, health, reload) {
+      rowsEl.textContent = "";
+      // The metadata row is mutated locally after a successful write so the
+      // dialog repaints the control the store now holds without another read.
+      if (!meta || typeof meta !== "object") meta = { id: agentIntegrationId(engineId), capabilities: {} };
+      var caps = meta.capabilities && typeof meta.capabilities === "object" ? meta.capabilities : {};
+      var agentId = agentIntegrationId(engineId);
+      var installed = agentInstalled(meta, detection);
+      var rerender = function () {
+        renderAgentRows(api, engineId, copy, rowsEl, statusEl, meta, detection, health, reload);
+      };
+      var enabled = meta.enabled !== false;
+
+      agentSwitchRow(rowsEl, copy, {
+        label: copy.agentEnable,
+        desc: copy.agentEnableDesc,
+        checked: enabled,
+        onToggle: function (next) {
+          return runAgentWrite(api, "setAgentFlag",
+            { agentId: agentId, flag: "enabled", value: next }, copy, statusEl
+          ).then(function (ok) {
+            if (ok) { meta.enabled = next; rerender(); }
+            return ok;
+          });
+        },
+      });
+
+      if (caps.permissionApproval || caps.interactiveBubble || caps.approvalReminder) {
+        agentSwitchRow(rowsEl, copy, {
+          label: copy.agentPermissions,
+          desc: copy.agentPermissionsDesc,
+          checked: meta.permissionsEnabled !== false,
+          disabled: !enabled,
+          onToggle: function (next) {
+            return runAgentWrite(api, "setAgentFlag",
+              { agentId: agentId, flag: "permissionsEnabled", value: next }, copy, statusEl
+            ).then(function (ok) {
+              if (ok) { meta.permissionsEnabled = next; rerender(); }
+              return ok;
+            });
+          },
+        });
+        if (agentId === "claude-code") {
+          agentSwitchRow(rowsEl, copy, {
+            label: copy.agentSubagentPermissions,
+            desc: copy.agentSubagentPermissionsDesc,
+            checked: meta.subagentPermissionsEnabled !== false,
+            disabled: !enabled || meta.permissionsEnabled === false,
+            onToggle: function (next) {
+              return runAgentWrite(api, "setAgentFlag",
+                { agentId: agentId, flag: "subagentPermissionsEnabled", value: next }, copy, statusEl
+              ).then(function (ok) {
+                if (ok) { meta.subagentPermissionsEnabled = next; rerender(); }
+                return ok;
+              });
+            },
+          });
+        }
+      }
+
+      if (agentId === "claude-code") {
+        agentSwitchRow(rowsEl, copy, {
+          label: copy.agentHooksManaged,
+          desc: copy.agentHooksManagedDesc,
+          checked: meta.hooksManagedAutomatically !== false,
+          onToggle: function (next) {
+            return runAgentWrite(api, "manageClaudeHooksAutomatically",
+              { agentId: agentId, value: next }, copy, statusEl
+            ).then(function (ok) {
+              if (ok) { meta.hooksManagedAutomatically = next; rerender(); }
+              return ok;
+            });
+          },
+        });
+      }
+
+      if (agentId === "codex") {
+        agentSegmentedRow(rowsEl, {
+          label: copy.agentApprovalRouting,
+          desc: copy.agentApprovalRoutingDesc,
+          value: meta.permissionMode === "intercept" ? "intercept" : "auto",
+          options: [
+            { id: "auto", label: copy.agentRoutingAuto },
+            { id: "intercept", label: copy.agentRoutingIntercept },
+          ],
+          onPick: function (mode) {
+            return runAgentWrite(api, "setAgentPermissionMode",
+              { agentId: agentId, mode: mode }, copy, statusEl
+            ).then(function (ok) {
+              if (ok) { meta.permissionMode = mode; rerender(); }
+              return ok;
+            });
+          },
+        });
+      }
+
+      if (installed === true) {
+        agentActionRow(rowsEl, {
+          label: copy.agentUninstall,
+          desc: copy.agentUninstallDesc,
+          action: copy.agentUninstall,
+          danger: true,
+          onRun: function (button, made, actions) {
+            // The same two-step confirmation the old tab used. It stays inside
+            // the plate instead of replacing it with a second dialog.
+            button.disabled = true;
+            var confirmText = makeEl("span", "agent-confirm-text");
+            confirmText.textContent = copy.agentUninstallConfirm;
+            made.text.appendChild(confirmText);
+            actions.textContent = "";
+            var yes = makeEl("button", "agent-action is-danger");
+            yes.type = "button";
+            yes.textContent = copy.agentUninstall;
+            var no = makeEl("button", "agent-action");
+            no.type = "button";
+            no.textContent = copy.configCancel;
+            yes.addEventListener("click", function (event) {
+              event.preventDefault();
+              yes.disabled = true;
+              no.disabled = true;
+              runAgentWrite(api, "uninstallAgentIntegration",
+                { agentId: agentId }, copy, statusEl
+              ).then(function (ok) {
+                if (!ok) { yes.disabled = false; no.disabled = false; return; }
+                showStatus(copy.agentUninstalled, false);
+                reload();
+              });
+            });
+            no.addEventListener("click", function (event) {
+              event.preventDefault();
+              reload();
+            });
+            actions.appendChild(yes);
+            actions.appendChild(no);
+          },
+        });
+      } else if (installed === false) {
+        agentActionRow(rowsEl, {
+          label: copy.agentInstall,
+          desc: copy.agentInstallDesc,
+          action: copy.agentInstall,
+          onRun: function (button) {
+            button.disabled = true;
+            runAgentWrite(api, "installAgentIntegration", { agentId: agentId }, copy, statusEl)
+              .then(function (ok) {
+                if (!ok) { button.disabled = false; return; }
+                showStatus(copy.agentInstalled, false);
+                reload();
+              });
+          },
+        });
+      }
+    }
+
+    /** Append the agent block to the engine dialog's scrolling body band. */
+    function appendAgentSection(host, card, copy) {
+      var agentId = agentIntegrationId(card.id);
+      if (!agentId) return null;
+      var section = makeEl("div", "agent-section");
+      section.id = "skillEngineAgent";
+      var head = makeEl("div", "agent-head");
+      var title = makeEl("span", "agent-title");
+      title.textContent = copy.agentSection;
+      var idEl = makeEl("span", "agent-id");
+      idEl.textContent = agentId;
+      head.appendChild(title);
+      head.appendChild(idEl);
+      section.appendChild(head);
+
+      var statusEl = makeEl("div", "agent-status");
+      statusEl.id = "skillEngineAgentStatus";
+      statusEl.setAttribute("role", "status");
+      setAgentStatus(statusEl, copy.agentLoading);
+      section.appendChild(statusEl);
+
+      var rowsEl = makeEl("div", "agent-rows");
+      section.appendChild(rowsEl);
+      host.appendChild(section);
+
+      var api = agentBridge();
+      if (!api) {
+        // A stale preload is a quiet, non-throwing state: the key fields (if
+        // any) keep working and the agent block says why it is empty.
+        setAgentStatus(statusEl, copy.agentUnavailable, "is-quiet");
+        return section;
+      }
+
+      var hint = makeEl("p", "agent-hint");
+      hint.textContent = copy.agentMoreHint;
+      section.appendChild(hint);
+
+      function reload() {
+        if (!section.isConnected) return;
+        setAgentStatus(statusEl, copy.agentLoading);
+        rowsEl.textContent = "";
+        var healthPromise = agentId === "codex" && typeof api.codexHookHealth === "function"
+          ? Promise.resolve(api.codexHookHealth()).catch(function () { return null; })
+          : agentId === "claude-code" && typeof api.claudeHookHealth === "function"
+            ? Promise.resolve(api.claudeHookHealth()).catch(function () { return null; })
+            : Promise.resolve(null);
+        var metadata = Promise.resolve(api.listAgents()).catch(function () { return []; });
+        var detection = typeof api.detectAgentInstallations === "function"
+          ? Promise.resolve(api.detectAgentInstallations({ refreshWsl: false }))
+            .catch(function () { return null; })
+          : Promise.resolve(null);
+        Promise.all([metadata, detection, healthPromise]).then(function (results) {
+          if (!section.isConnected) return;
+          var meta = agentRowById(results[0], agentId);
+          var detected = agentDetectionById(results[1], agentId);
+          var health = results[2];
+          paintAgentStatus(statusEl, copy, meta, detected, health, reload);
+          renderAgentRows(api, card.id, copy, rowsEl, statusEl, meta, detected, health, reload);
+        }, function () {
+          if (!section.isConnected) return;
+          setAgentStatus(statusEl, copy.agentUnavailable, "is-quiet");
+        });
+      }
+
+      // The dialog is attached to the layer after this returns; start the
+      // first read on the next microtask so the section is connected and a
+      // closed-while-loading dialog can still be detected.
+      Promise.resolve().then(reload);
+      return section;
     }
 
     /** The configure dialog. Write-only key; base URL hidden for Gemini. */
     function openEngineConfig(card) {
       if (!wantsEngineConfig(card)) return;
       var copy = t();
-      var config = engineConfigFor(card.id);
+      var keyed = isKeyedEngine(card.id);
+      // Agent-only engines (Codex / Claude) have no key or model fields of
+      // their own; the dialog is then just the AIPA integration section.
+      var config = keyed ? engineConfigFor(card.id) : { keyConfigured: false, baseUrl: "", model: "" };
       var layer = sh.getElementById("dialogLayer");
       var opener = sh.activeElement || null;
       var dialog = makeEl("div", "dialog sao-dialog is-engine-config");
@@ -3491,12 +4054,15 @@
 
       var bodyBand = makeEl("div", "sao-band sao-band-body");
       var body = makeEl("p", "dialog-body");
-      body.textContent = copy.configBody;
+      body.textContent = keyed ? copy.configBody : copy.configAgentBody;
       bodyBand.appendChild(body);
       var note = makeEl("p", "dialog-note");
       note.id = "skillEngineConfigNote";
       note.setAttribute("role", "status");
       bodyBand.appendChild(note);
+      // The agent block lives in the scrolling band so a tall integration
+      // section can never push the action band off a short window.
+      if (agentIntegrationId(card.id)) appendAgentSection(bodyBand, card, copy);
       dialog.appendChild(bodyBand);
 
       function fieldRow(labelText, id, type, value, placeholder) {
@@ -3515,26 +4081,32 @@
         return { row: row, input: input };
       }
 
-      var keyStatus = makeEl("span", "config-status" + (config.keyConfigured ? " is-ok" : ""));
-      keyStatus.textContent = config.keyConfigured ? copy.configKeyStatus : copy.configKeyMissing;
-      var keyField = fieldRow(copy.configKey, "skillEngineConfigKey", "password", "", copy.configKeyPlaceholder);
-      keyField.row.insertBefore(keyStatus, keyField.input);
+      var keyStatus = null;
+      var keyField = null;
+      var urlField = null;
+      var modelField = null;
+      if (keyed) {
+        keyStatus = makeEl("span", "config-status" + (config.keyConfigured ? " is-ok" : ""));
+        keyStatus.textContent = config.keyConfigured ? copy.configKeyStatus : copy.configKeyMissing;
+        keyField = fieldRow(copy.configKey, "skillEngineConfigKey", "password", "", copy.configKeyPlaceholder);
+        keyField.row.insertBefore(keyStatus, keyField.input);
 
-      var urlField = card.id === "gemini"
-        ? null
-        : fieldRow(copy.configBaseUrl, "skillEngineConfigUrl", "text", config.baseUrl,
-          card.id === "deepseek" ? "https://api.deepseek.com" : "");
-      var modelField = fieldRow(copy.configModel, "skillEngineConfigModel", "text", config.model,
-        card.id === "deepseek" ? "deepseek-chat" : (card.id === "gemini" ? "gemini-2.5-pro" : "qwen3-coder-plus"));
+        urlField = card.id === "gemini"
+          ? null
+          : fieldRow(copy.configBaseUrl, "skillEngineConfigUrl", "text", config.baseUrl,
+            card.id === "deepseek" ? "https://api.deepseek.com" : "");
+        modelField = fieldRow(copy.configModel, "skillEngineConfigModel", "text", config.model,
+          card.id === "deepseek" ? "deepseek-chat" : (card.id === "gemini" ? "gemini-2.5-pro" : "qwen3-coder-plus"));
 
-      dialog.appendChild(keyField.row);
-      if (urlField) dialog.appendChild(urlField.row);
-      else {
-        var noUrl = makeEl("p", "config-note");
-        noUrl.textContent = copy.configGeminiUrl;
-        dialog.appendChild(noUrl);
+        dialog.appendChild(keyField.row);
+        if (urlField) dialog.appendChild(urlField.row);
+        else {
+          var noUrl = makeEl("p", "config-note");
+          noUrl.textContent = copy.configGeminiUrl;
+          dialog.appendChild(noUrl);
+        }
+        dialog.appendChild(modelField.row);
       }
-      dialog.appendChild(modelField.row);
 
       var actions = makeEl("div", "sao-band sao-band-actions dialog-actions");
       function actionButton(id, label, className, onClick) {
@@ -3560,61 +4132,69 @@
         note.textContent = message;
         note.classList.add("is-error");
       }
-      actionButton("skillEngineConfigClear", copy.configClearKey, "", function () {
-        if (!api || typeof api.saveEngineConfig !== "function") return;
-        api.saveEngineConfig(card.id, { key: "" }).then(function (result) {
-          if (!result || result.ok !== true) { showError(copy.configSaveFailed); return; }
-          if (result.engineConfig) adoptEngineConfig(result.engineConfig);
-          if (result.engines) adoptEngineStatuses(result.engines);
-          keyStatus.classList.remove("is-ok");
-          keyStatus.textContent = copy.configKeyMissing;
-          render();
-          showStatus(copy.configKeyCleared, false);
-        }).catch(function () { showError(copy.configSaveFailed); });
-      });
-      actionButton("skillEngineConfigCancel", copy.configCancel, "", function () { close(true); });
-      actionButton("skillEngineConfigSave", copy.configSave, "primary", function () {
-        if (!api || typeof api.saveEngineConfig !== "function") {
-          showError(copy.configSaveFailed);
-          return;
-        }
-        var values = { model: modelField.input.value.trim() };
-        if (urlField) values.baseUrl = urlField.input.value.trim();
-        var key = keyField.input.value.trim();
-        if (key) values.key = key;
-        // Local shape checks first: the dialog can say what is wrong without a
-        // round trip, and main still validates every field.
-        if (!key && !config.keyConfigured) { showError(copy.configKeyRequired); return; }
-        if (values.baseUrl && !/^https?:\/\/\S+$/.test(values.baseUrl)) {
-          showError(copy.configUrlInvalid);
-          return;
-        }
-        if (values.model && !/^[A-Za-z0-9._:/+-]{1,120}$/.test(values.model)) {
-          showError(copy.configModelInvalid);
-          return;
-        }
-        api.saveEngineConfig(card.id, values).then(function (result) {
-          if (!result || result.ok !== true) {
-            var code = result && result.code;
-            showError(code === "invalid_key" ? copy.configKeyInvalid
-              : code === "invalid_base_url" ? copy.configUrlInvalid
-                : code === "invalid_model" ? copy.configModelInvalid
-                  : copy.configSaveFailed);
+      if (keyed) {
+        actionButton("skillEngineConfigClear", copy.configClearKey, "", function () {
+          if (!api || typeof api.saveEngineConfig !== "function") return;
+          api.saveEngineConfig(card.id, { key: "" }).then(function (result) {
+            if (!result || result.ok !== true) { showError(copy.configSaveFailed); return; }
+            if (result.engineConfig) adoptEngineConfig(result.engineConfig);
+            if (result.engines) adoptEngineStatuses(result.engines);
+            keyStatus.classList.remove("is-ok");
+            keyStatus.textContent = copy.configKeyMissing;
+            render();
+            showStatus(copy.configKeyCleared, false);
+          }).catch(function () { showError(copy.configSaveFailed); });
+        });
+        actionButton("skillEngineConfigCancel", copy.configCancel, "", function () { close(true); });
+        actionButton("skillEngineConfigSave", copy.configSave, "primary", function () {
+          if (!api || typeof api.saveEngineConfig !== "function") {
+            showError(copy.configSaveFailed);
             return;
           }
-          if (result.engineConfig) adoptEngineConfig(result.engineConfig);
-          if (result.engines) adoptEngineStatuses(result.engines);
-          render();
-          close(true);
-          showStatus(copy.configSaved, false);
-        }).catch(function () { showError(copy.configSaveFailed); });
-      });
+          var values = { model: modelField.input.value.trim() };
+          if (urlField) values.baseUrl = urlField.input.value.trim();
+          var key = keyField.input.value.trim();
+          if (key) values.key = key;
+          // Local shape checks first: the dialog can say what is wrong without a
+          // round trip, and main still validates every field.
+          if (!key && !config.keyConfigured) { showError(copy.configKeyRequired); return; }
+          if (values.baseUrl && !/^https?:\/\/\S+$/.test(values.baseUrl)) {
+            showError(copy.configUrlInvalid);
+            return;
+          }
+          if (values.model && !/^[A-Za-z0-9._:/+-]{1,120}$/.test(values.model)) {
+            showError(copy.configModelInvalid);
+            return;
+          }
+          api.saveEngineConfig(card.id, values).then(function (result) {
+            if (!result || result.ok !== true) {
+              var code = result && result.code;
+              showError(code === "invalid_key" ? copy.configKeyInvalid
+                : code === "invalid_base_url" ? copy.configUrlInvalid
+                  : code === "invalid_model" ? copy.configModelInvalid
+                    : copy.configSaveFailed);
+              return;
+            }
+            if (result.engineConfig) adoptEngineConfig(result.engineConfig);
+            if (result.engines) adoptEngineStatuses(result.engines);
+            render();
+            close(true);
+            showStatus(copy.configSaved, false);
+          }).catch(function () { showError(copy.configSaveFailed); });
+        });
+      } else {
+        // Agent-only dialog: every switch writes immediately, so there is
+        // nothing to save and only one way out.
+        actionButton("skillEngineConfigCancel", copy.configClose, "", function () { close(true); });
+      }
       dialog.appendChild(actions);
 
       layer.textContent = "";
       layer.hidden = false;
       layer.appendChild(dialog);
-      try { keyField.input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      if (keyed && keyField) {
+        try { keyField.input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      }
     }
 
     function installErrorMessage(result, name) {

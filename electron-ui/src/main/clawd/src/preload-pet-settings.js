@@ -1543,6 +1543,207 @@ const { contextBridge, ipcRenderer } = require("electron");
     });
   }
 
+  // ── Coding-agent integrations ─────────────────────────────────────────────
+  // The Settings window's Agents page is gone; the Skills engine card's
+  // Configure dialog owns these switches now. This is an allowlist, not a
+  // pass-through: only the four engines the Skills screen equips, the three
+  // flags its dialog renders, Codex's two approval modes, install/uninstall,
+  // and the one hook-management preference can reach main. The agent id, flag
+  // and value are checked here before `settings:command` exists.
+  var SETTINGS_AGENT_IDS = ["codex", "claude-code", "gemini-cli", "qwen-code"];
+  var SETTINGS_AGENT_FLAGS = ["enabled", "permissionsEnabled", "subagentPermissionsEnabled"];
+  var SETTINGS_AGENT_ACTIONS = [
+    "setAgentFlag",
+    "setAgentPermissionMode",
+    "installAgentIntegration",
+    "uninstallAgentIntegration",
+    "manageClaudeHooksAutomatically",
+  ];
+  var SETTINGS_CODEX_PERMISSION_MODES = ["auto", "intercept"];
+
+  function settingsAgentId(value) {
+    var id = typeof value === "string" ? value : "";
+    return SETTINGS_AGENT_IDS.indexOf(id) !== -1 ? id : "";
+  }
+
+  function settingsAgentResult(result) {
+    if (!result || typeof result !== "object") return { status: "error" };
+    var out = { status: result.status === "ok" ? "ok" : "error" };
+    if (typeof result.message === "string" && result.message) {
+      out.message = settingsText(result.message, 300);
+    }
+    if (result.noop === true) out.noop = true;
+    return out;
+  }
+
+  function settingsAgentCommand(action, payload) {
+    var name = typeof action === "string" ? action : "";
+    if (SETTINGS_AGENT_ACTIONS.indexOf(name) === -1) {
+      return Promise.resolve({ status: "error", message: "unsupported agent action" });
+    }
+    var record = payload && typeof payload === "object" ? payload : {};
+    var agentId = settingsAgentId(record.agentId);
+    if (!agentId) return Promise.resolve({ status: "error", message: "unsupported agent" });
+
+    if (name === "setAgentFlag") {
+      var flag = typeof record.flag === "string" ? record.flag : "";
+      if (SETTINGS_AGENT_FLAGS.indexOf(flag) === -1) {
+        return Promise.resolve({ status: "error", message: "invalid agent flag" });
+      }
+      if (flag === "subagentPermissionsEnabled" && agentId !== "claude-code") {
+        return Promise.resolve({ status: "error", message: "invalid agent flag" });
+      }
+      if (typeof record.value !== "boolean") {
+        return Promise.resolve({ status: "error", message: "invalid agent flag value" });
+      }
+      return ipcRenderer.invoke("settings:command", {
+        action: "setAgentFlag",
+        payload: { agentId: agentId, flag: flag, value: record.value },
+      }).then(settingsAgentResult).catch(function (err) {
+        return { status: "error", message: settingsError(err) };
+      });
+    }
+
+    if (name === "setAgentPermissionMode") {
+      if (agentId !== "codex" || SETTINGS_CODEX_PERMISSION_MODES.indexOf(record.mode) === -1) {
+        return Promise.resolve({ status: "error", message: "invalid approval routing" });
+      }
+      return ipcRenderer.invoke("settings:command", {
+        action: "setAgentPermissionMode",
+        payload: { agentId: agentId, mode: record.mode },
+      }).then(settingsAgentResult).catch(function (err) {
+        return { status: "error", message: settingsError(err) };
+      });
+    }
+
+    if (name === "manageClaudeHooksAutomatically") {
+      // There is no command-registry entry for this field. The old tab wrote it
+      // through the system-backed `settings:update`; the key is fixed here so
+      // the dialog can never choose another preference.
+      if (agentId !== "claude-code" || typeof record.value !== "boolean") {
+        return Promise.resolve({ status: "error", message: "invalid hook preference" });
+      }
+      return ipcRenderer.invoke("settings:update", {
+        key: "manageClaudeHooksAutomatically",
+        value: record.value,
+      }).then(settingsAgentResult).catch(function (err) {
+        return { status: "error", message: settingsError(err) };
+      });
+    }
+
+    // installAgentIntegration / uninstallAgentIntegration
+    return ipcRenderer.invoke("settings:command", {
+      action: name,
+      payload: { agentId: agentId },
+    }).then(settingsAgentResult).catch(function (err) {
+      return { status: "error", message: settingsError(err) };
+    });
+  }
+
+  function settingsAgentEntry(row, snapshot) {
+    if (!row || typeof row !== "object" || typeof row.id !== "string") return null;
+    var id = settingsAgentId(row.id);
+    if (!id) return null;
+    var agents = snapshot && snapshot.agents && typeof snapshot.agents === "object"
+      ? snapshot.agents : {};
+    var entry = agents[id] && typeof agents[id] === "object" ? agents[id] : {};
+    var caps = row.capabilities && typeof row.capabilities === "object" ? row.capabilities : {};
+    function flag(name, fallback) {
+      return typeof entry[name] === "boolean" ? entry[name] : fallback;
+    }
+    return {
+      id: id,
+      name: settingsText(row.name, 120) || id,
+      eventSource: settingsText(row.eventSource, 60),
+      // Only some engines report a CLI version; omitting it lets the dialog
+      // leave the field out rather than paint an empty "v".
+      version: settingsText(row.version, 60),
+      integrationInstalled: typeof entry.integrationInstalled === "boolean"
+        ? entry.integrationInstalled : null,
+      enabled: flag("enabled", true),
+      permissionsEnabled: flag("permissionsEnabled", true),
+      subagentPermissionsEnabled: flag("subagentPermissionsEnabled", true),
+      permissionMode: entry.permissionMode === "intercept" ? "intercept" : "auto",
+      hooksManagedAutomatically: !snapshot || snapshot.manageClaudeHooksAutomatically !== false,
+      capabilities: {
+        permissionApproval: caps.permissionApproval === true,
+        interactiveBubble: caps.interactiveBubble === true,
+        approvalReminder: caps.approvalReminder === true,
+        subagent: caps.subagent === true,
+      },
+    };
+  }
+
+  function settingsAgentList() {
+    // Metadata (id/name/capabilities) comes from `settings:list-agents`; the
+    // per-agent flags live in the settings snapshot, so both are read here and
+    // merged in the preload. The renderer only ever sees the merged view.
+    var metadata = Promise.resolve(ipcRenderer.invoke("settings:list-agents"))
+      .catch(function () { return []; });
+    var snapshot = Promise.resolve(ipcRenderer.invoke("settings:get-snapshot"))
+      .catch(function () { return null; });
+    return Promise.all([metadata, snapshot]).then(function (pair) {
+      var rows = Array.isArray(pair[0]) ? pair[0] : [];
+      var out = [];
+      for (var i = 0; i < rows.length && out.length < SETTINGS_AGENT_IDS.length; i++) {
+        var clean = settingsAgentEntry(rows[i], pair[1]);
+        if (clean) out.push(clean);
+      }
+      return out;
+    });
+  }
+
+  function settingsAgentDetection(options) {
+    var refreshWsl = !!(options && options.refreshWsl === true);
+    return ipcRenderer.invoke("settings:detect-agent-installations", { refreshWsl: refreshWsl })
+      .then(function (raw) {
+        var source = raw && typeof raw === "object" ? raw : {};
+        var rows = Array.isArray(source.agents) ? source.agents : [];
+        var agents = [];
+        for (var i = 0; i < rows.length && agents.length < SETTINGS_AGENT_IDS.length; i++) {
+          var row = rows[i];
+          if (!row || typeof row !== "object") continue;
+          var id = settingsAgentId(row.agentId);
+          if (!id) continue;
+          var integration = row.clawdIntegration && typeof row.clawdIntegration === "object"
+            ? row.clawdIntegration : {};
+          agents.push({
+            agentId: id,
+            detectedInstalled: typeof row.detectedInstalled === "boolean"
+              ? row.detectedInstalled : null,
+            reason: settingsText(row.reason, 80),
+            version: settingsText(row.version, 60),
+            clawdIntegration: {
+              detected: integration.detected === true,
+              reason: settingsText(integration.reason, 80),
+            },
+          });
+        }
+        return {
+          ok: true,
+          checkedAt: typeof source.checkedAt === "number" ? source.checkedAt : null,
+          agents: agents,
+        };
+      }).catch(function (err) {
+        return { ok: false, agents: [], error: settingsError(err) };
+      });
+  }
+
+  function settingsAgentHealth(kind) {
+    var channel = kind === "claude" ? "doctor:claude-hook-health" : "doctor:codex-hook-health";
+    return ipcRenderer.invoke(channel).then(function (raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      return {
+        available: source.available === true,
+        healthy: typeof source.healthy === "boolean" ? source.healthy : null,
+        status: settingsText(source.status, 40),
+      };
+    }).catch(function () {
+      // A missing doctor handler is "not reported", never a health alarm.
+      return { available: false, healthy: null, status: "unknown" };
+    });
+  }
+
   contextBridge.exposeInMainWorld("settingsPanelAPI", {
     load: () => ipcRenderer.invoke("pet-settings:summary").then(function (summary) {
       return summary && typeof summary === "object" ? summary : {};
@@ -1593,6 +1794,13 @@ const { contextBridge, ipcRenderer } = require("electron");
     mcpAdd: (name, type, config) => settingsMcpAdd(name, type, config),
     mcpRemove: (name) => settingsMcpRemove(name),
     mcpReload: () => settingsMcpReload(),
+    // Coding-agent integration, shown inside the Skills engine Configure
+    // dialog. `command` is allowlisted above (see settingsAgentCommand).
+    listAgents: () => settingsAgentList(),
+    command: (action, payload) => settingsAgentCommand(action, payload),
+    detectAgentInstallations: (opts) => settingsAgentDetection(opts),
+    codexHookHealth: () => settingsAgentHealth("codex"),
+    claudeHookHealth: () => settingsAgentHealth("claude"),
   });
 
 })();

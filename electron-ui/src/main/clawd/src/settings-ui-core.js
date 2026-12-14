@@ -2417,7 +2417,9 @@
         // own About page now.
         state.activeTab = "aipa-about";
         runtime.persistedSettingsTab = "aipa-about";
-      } else if (typeof parsed.activeTab === "string" && tabs[parsed.activeTab]) {
+      } else if (typeof parsed.activeTab === "string" && parsed.activeTab) {
+        // Keep retired ids too: the window's normalizeRestoredTab() resolves
+        // them (e.g. a saved "agents" opens the page that now carries it).
         state.activeTab = parsed.activeTab;
         runtime.persistedSettingsTab = parsed.activeTab;
       }
@@ -2450,6 +2452,14 @@
   }
 
   function selectTab(nextTab, options = {}) {
+    // The window registers its alias table on the runtime: a caller may still
+    // name a retired tab (e.g. "agents"). Resolve it before the existence
+    // check so an old in-page link opens its successor instead of doing
+    // nothing.
+    if (typeof runtime.resolveTabId === "function") {
+      const resolved = runtime.resolveTabId(nextTab);
+      if (resolved) nextTab = resolved;
+    }
     if (!tabs[nextTab]) return false;
     const prevTabId = state.activeTab;
     const shouldPersist = options.persist !== false;

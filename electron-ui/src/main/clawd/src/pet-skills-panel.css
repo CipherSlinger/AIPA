@@ -1135,6 +1135,216 @@
 }
 .is-engine-config .dialog-actions { margin-top: 13px; }
 
+/* ── Agent section in the engine dialog ──────────────────────────────────── */
+/* The coding-agent switchboard that used to be Settings → Agents. It reuses
+   the backpack's `.segmented` grammar and the pet Settings panel's switch, so
+   the plate never borrows the Settings window's row classes. */
+.agent-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--key-border);
+}
+.agent-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agent-title {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.agent-id {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  color: var(--muted);
+}
+.agent-status {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  margin-top: 6px;
+  font-size: 8.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.agent-status.is-warn { color: var(--error); }
+.agent-status.is-quiet { opacity: 0.85; }
+.agent-link {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  outline: none;
+}
+.agent-link:hover,
+.agent-link:focus-visible { color: var(--text); }
+.agent-link:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 2px; }
+.agent-rows { margin-top: 4px; }
+.agent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+}
+.agent-rows .agent-row:first-child { border-top: 0; }
+.agent-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.agent-row-label {
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--text);
+}
+.agent-row-desc {
+  font-size: 8px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.agent-confirm-text {
+  margin-top: 3px;
+  font-size: 8px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.agent-row .segmented { flex: none; }
+.agent-seg { height: 22px; }
+.agent-seg .seg { padding: 0 6px; font-size: 7.5px; }
+.agent-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.agent-action {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--key-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+.agent-action:hover,
+.agent-action:focus-visible {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.agent-action:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.agent-action.is-danger {
+  color: var(--error);
+  border-color: color-mix(in srgb, var(--error) 58%, transparent);
+}
+.agent-action.is-danger:hover,
+.agent-action.is-danger:focus-visible {
+  background: var(--error);
+  border-color: var(--error);
+  color: #241a05;
+}
+.agent-action:disabled { opacity: 0.5; cursor: default; }
+.agent-hint {
+  margin-top: 8px;
+  font-size: 8px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* The boolean control, the same track-and-knob the pet Settings panel uses.
+   Its stylesheet is not loaded in this shadow root, so the grammar is kept
+   here rather than duplicated as a second visual language. */
+.switch {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  min-height: 20px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 9px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  outline: none;
+}
+.switch-track {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 14px;
+  border: 1px solid var(--key-border);
+  border-radius: 7px;
+  background: transparent;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+.switch-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: left 140ms ease, background 140ms ease;
+}
+.switch[aria-checked="true"] { color: var(--accent-ink); }
+.switch[aria-checked="true"] .switch-track {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.switch[aria-checked="true"] .switch-knob {
+  left: 15px;
+  background: var(--accent-ink);
+}
+.switch:hover .switch-track,
+.switch:focus-visible .switch-track {
+  border-color: color-mix(in srgb, var(--muted) 92%, transparent);
+}
+.switch[aria-checked="true"]:hover .switch-track,
+.switch[aria-checked="true"]:focus-visible .switch-track {
+  border-color: var(--accent-ink);
+}
+.switch:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 2px; }
+.switch:disabled { opacity: 0.55; cursor: default; }
+
 /* The card's Configure action. A square cell has no room for the word, so it
    becomes a small gear pinned to the top-left corner (the equipped diamond
    owns the top-right); the card body stays the select/equip target. It is a
