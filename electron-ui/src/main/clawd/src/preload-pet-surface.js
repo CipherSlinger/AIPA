@@ -1205,7 +1205,20 @@ var SKILL_POOL_ID_MAX = 200;
 var SKILL_ITEM_MAX = 200;
 // The engine vocabulary the equipment slot may send. Main validates it again
 // against the registry; this copy only keeps an arbitrary string off the IPC.
-var SKILL_ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
+// It must match `ENGINE_IDS` in `src/main/engines/types.ts` in roster order.
+var SKILL_ENGINE_IDS = [
+  "codex", "claude", "gemini", "qwen", "deepseek",
+  "cursor", "copilot", "opencode", "mimo", "codebuddy", "qoder", "minimax", "codewhale",
+  "kimi", "grok", "kiro", "antigravity", "traecode", "zcode",
+];
+// The engines with their own credential slot (all except Codex and Claude).
+// Kept here so a config write for an unknown id is refused before main.
+var SKILL_KEYED_ENGINE_IDS = [
+  "gemini", "qwen", "deepseek", "cursor", "copilot", "opencode", "mimo", "codebuddy",
+  "qoder", "minimax", "codewhale", "kimi", "grok", "kiro", "antigravity", "traecode", "zcode",
+];
+// Only these five CLIs consume a user-set endpoint.
+var SKILL_BASE_URL_ENGINE_IDS = ["qwen", "deepseek", "opencode", "mimo", "codewhale"];
 function skillLoadoutId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= SKILL_LOADOUT_MAX_ID
     ? value
@@ -1273,11 +1286,17 @@ function skillLoadoutPayload(raw) {
  * (an older main process, or a refused load) is empty, never guessed.
  */
 function emptySkillEngineConfig() {
-  return {
-    deepseek: { keyConfigured: false, baseUrl: "", model: "" },
-    gemini: { keyConfigured: false, baseUrl: "", model: "" },
-    qwen: { keyConfigured: false, baseUrl: "", model: "" },
-  };
+  var out = {};
+  for (var i = 0; i < SKILL_KEYED_ENGINE_IDS.length; i += 1) {
+    var id = SKILL_KEYED_ENGINE_IDS[i];
+    out[id] = {
+      keyConfigured: false,
+      baseUrl: "",
+      model: "",
+      baseUrlSupported: SKILL_BASE_URL_ENGINE_IDS.indexOf(id) !== -1,
+    };
+  }
+  return out;
 }
 
 function skillEngineConfigAnswer(result) {
@@ -1285,14 +1304,18 @@ function skillEngineConfigAnswer(result) {
   var config = result.engineConfig && typeof result.engineConfig === "object"
     ? result.engineConfig
     : emptySkillEngineConfig();
+  var empty = emptySkillEngineConfig();
   var out = {};
-  for (var id in emptySkillEngineConfig()) {
-    if (!Object.prototype.hasOwnProperty.call(emptySkillEngineConfig(), id)) continue;
+  for (var id in empty) {
+    if (!Object.prototype.hasOwnProperty.call(empty, id)) continue;
     var row = config[id] && typeof config[id] === "object" ? config[id] : {};
     out[id] = {
       keyConfigured: row.keyConfigured === true,
       baseUrl: typeof row.baseUrl === "string" ? row.baseUrl.slice(0, 300) : "",
       model: typeof row.model === "string" ? row.model.slice(0, 120) : "",
+      baseUrlSupported: typeof row.baseUrlSupported === "boolean"
+        ? row.baseUrlSupported
+        : empty[id].baseUrlSupported,
     };
   }
   return {
@@ -1352,7 +1375,7 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
   // edited there. The key is write-only and only its presence comes back.
   saveEngineConfig: (engine, values) => {
     var id = skillEngineId(engine);
-    if (id !== "deepseek" && id !== "gemini" && id !== "qwen") {
+    if (!id || SKILL_KEYED_ENGINE_IDS.indexOf(id) === -1) {
       return Promise.resolve({ ok: false, code: "invalid_engine", engineConfig: emptySkillEngineConfig() });
     }
     var source = values && typeof values === "object" ? values : {};

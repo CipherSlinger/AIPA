@@ -92,10 +92,32 @@
   // Safety ceiling per equipped list, mirroring main. Capacity is otherwise
   // unlimited; this only stops a malformed payload growing without bound.
   var MAX_EQUIPPED_ITEMS = 200;
-  var ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
-  // Engines whose turn adapter reads MCP configuration. The others (Gemini,
-  // Qwen, DeepSeek) do not, so the MCP slot says so instead of pretending the
-  // equipment changes anything.
+  // The main roster order (`src/main/engines/types.ts` `ENGINE_IDS`). This is
+  // the card order and the filter: an id the registry reports but this list
+  // does not know is dropped.
+  var ENGINE_IDS = [
+    "codex", "claude", "gemini", "qwen", "deepseek",
+    "cursor", "copilot", "opencode", "mimo", "codebuddy",
+    "qoder", "minimax", "codewhale",
+    "kimi", "grok", "kiro", "antigravity", "traecode", "zcode",
+  ];
+  // Every engine with its own credential slot (all but Codex and Claude).
+  // The backend's engineConfig map is the source of truth at paint time; this
+  // list seeds the empty map and lets an older backend still light the card.
+  var KEYED_ENGINE_IDS = [
+    "gemini", "qwen", "deepseek", "cursor", "copilot", "opencode", "mimo", "codebuddy",
+    "qoder", "minimax", "codewhale", "kimi", "grok", "kiro", "antigravity", "traecode", "zcode",
+  ];
+  // Only these engines' CLIs consume a user-set endpoint.
+  var BASE_URL_ENGINE_IDS = {
+    qwen: true,
+    deepseek: true,
+    opencode: true,
+    mimo: true,
+    codewhale: true,
+  };
+  // Engines whose turn adapter reads MCP configuration. The others do not, so
+  // the MCP slot says so instead of pretending the equipment changes anything.
   var MCP_ENGINES = { codex: true, claude: true };
   var ENGINE_NAME_KEY = {
     codex: "engineCodex",
@@ -103,6 +125,20 @@
     gemini: "engineGemini",
     qwen: "engineQwen",
     deepseek: "engineDeepseek",
+    cursor: "engineCursor",
+    copilot: "engineCopilot",
+    opencode: "engineOpencode",
+    mimo: "engineMimo",
+    codebuddy: "engineCodebuddy",
+    qoder: "engineQoder",
+    minimax: "engineMinimax",
+    codewhale: "engineCodewhale",
+    kimi: "engineKimi",
+    grok: "engineGrok",
+    kiro: "engineKiro",
+    antigravity: "engineAntigravity",
+    traecode: "engineTraecode",
+    zcode: "engineZcode",
   };
   var ENGINE_DESC_KEY = {
     codex: "engineCodexDesc",
@@ -110,6 +146,20 @@
     gemini: "engineGeminiDesc",
     qwen: "engineQwenDesc",
     deepseek: "engineDeepseekDesc",
+    cursor: "engineCursorDesc",
+    copilot: "engineCopilotDesc",
+    opencode: "engineOpencodeDesc",
+    mimo: "engineMimoDesc",
+    codebuddy: "engineCodebuddyDesc",
+    qoder: "engineQoderDesc",
+    minimax: "engineMinimaxDesc",
+    codewhale: "engineCodewhaleDesc",
+    kimi: "engineKimiDesc",
+    grok: "engineGrokDesc",
+    kiro: "engineKiroDesc",
+    antigravity: "engineAntigravityDesc",
+    traecode: "engineTraecodeDesc",
+    zcode: "engineZcodeDesc",
   };
   // The engine tooltip explains an engine: what it is best at, and the one
   // thing it does not do. Both are per-engine copy, not registry fields.
@@ -119,6 +169,20 @@
     gemini: "engineGeminiStrengths",
     qwen: "engineQwenStrengths",
     deepseek: "engineDeepseekStrengths",
+    cursor: "engineCursorStrengths",
+    copilot: "engineCopilotStrengths",
+    opencode: "engineOpencodeStrengths",
+    mimo: "engineMimoStrengths",
+    codebuddy: "engineCodebuddyStrengths",
+    qoder: "engineQoderStrengths",
+    minimax: "engineMinimaxStrengths",
+    codewhale: "engineCodewhaleStrengths",
+    kimi: "engineKimiStrengths",
+    grok: "engineGrokStrengths",
+    kiro: "engineKiroStrengths",
+    antigravity: "engineAntigravityStrengths",
+    traecode: "engineTraecodeStrengths",
+    zcode: "engineZcodeStrengths",
   };
   var ENGINE_LACKS_KEY = {
     codex: "engineCodexLacks",
@@ -126,6 +190,20 @@
     gemini: "engineGeminiLacks",
     qwen: "engineQwenLacks",
     deepseek: "engineDeepseekLacks",
+    cursor: "engineCursorLacks",
+    copilot: "engineCopilotLacks",
+    opencode: "engineOpencodeLacks",
+    mimo: "engineMimoLacks",
+    codebuddy: "engineCodebuddyLacks",
+    qoder: "engineQoderLacks",
+    minimax: "engineMinimaxLacks",
+    codewhale: "engineCodewhaleLacks",
+    kimi: "engineKimiLacks",
+    grok: "engineGrokLacks",
+    kiro: "engineKiroLacks",
+    antigravity: "engineAntigravityLacks",
+    traecode: "engineTraecodeLacks",
+    zcode: "engineZcodeLacks",
   };
   // Fixed grades: an engine's identity should not change its border between
   // launches. Skills keep the deterministic hash.
@@ -135,6 +213,20 @@
     gemini: "rare",
     qwen: "uncommon",
     deepseek: "rare",
+    cursor: "epic",
+    copilot: "rare",
+    opencode: "rare",
+    mimo: "uncommon",
+    codebuddy: "uncommon",
+    qoder: "rare",
+    minimax: "uncommon",
+    codewhale: "uncommon",
+    kimi: "uncommon",
+    grok: "epic",
+    kiro: "rare",
+    antigravity: "rare",
+    traecode: "uncommon",
+    zcode: "common",
   };
 
   var TEMPLATE = `
@@ -237,6 +329,64 @@
       engineQwenLacks: "Needs the Qwen Code CLI installed; smaller tool ecosystem.",
       engineDeepseekStrengths: "Cheapest per token; good Chinese reasoning; text turns over an OpenAI-compatible endpoint.",
       engineDeepseekLacks: "Text only: no local file tools or approvals in this build.",
+      engineCursor: "Cursor",
+      engineCursorDesc: "Cursor Agent CLI. Runs one headless turn at a time on a Cursor API key or its own sign-in.",
+      engineCursorStrengths: "Fast edits in a Cursor index; strong multi-file refactors and its own model family.",
+      engineCursorLacks: "One headless turn per process; no per-request approval card, native resume or image input here.",
+      engineCopilot: "Copilot",
+      engineCopilotDesc: "GitHub Copilot CLI. Signs in with a GitHub token or `copilot login` and streams text and tools.",
+      engineCopilotStrengths: "GitHub-native: good at repo tasks, tests and `gh` workflows; runs on a Copilot subscription.",
+      engineCopilotLacks: "Its own `--allow-all-tools` flag decides tool use; no approval channel, steering or native resume.",
+      engineOpencode: "OpenCode",
+      engineOpencodeDesc: "OpenCode CLI. Provider-agnostic; authenticates with provider keys or `opencode auth login`.",
+      engineOpencodeStrengths: "Many providers behind one CLI; fast step output and a clean JSON stream.",
+      engineOpencodeLacks: "No final result event, so a turn ends on process exit; no approvals, steering or native resume.",
+      engineMimo: "MiMo",
+      engineMimoDesc: "MiMo Code CLI. OpenCode-style runner that takes a MiMo key and streams step events.",
+      engineMimoStrengths: "Cheap MiMo models; a familiar OpenCode workflow and step output.",
+      engineMimoLacks: "A turn ends on process exit; approvals are its own flags; no steering, native resume or images.",
+      engineCodebuddy: "CodeBuddy",
+      engineCodebuddyDesc: "CodeBuddy CLI. Claude-style stream over its own key, aimed at Chinese coding workflows.",
+      engineCodebuddyStrengths: "Strong Chinese code and docs; a familiar Claude-style tool stream.",
+      engineCodebuddyLacks: "No approval channel into AIPA; no steering, plan card, native resume or image input.",
+      engineQoder: "Qoder",
+      engineQoderDesc: "Qoder CLI. Signs in with a Qoder personal access token and runs in its own permission mode.",
+      engineQoderStrengths: "Large-repo understanding and its own agent mode; strong Chinese support.",
+      engineQoderLacks: "Permission mode is the CLI's, not a request channel; no steering, skill roots, resume or images.",
+      engineMinimax: "MiniMax",
+      engineMinimaxDesc: "MiniMax Code. Runs on a MiniMax key and streams turn items while reporting completion.",
+      engineMinimaxStrengths: "Long-context MiniMax models; useful for bulk edits and Chinese text.",
+      engineMinimaxLacks: "Tool cards are best-effort because completion can precede items; no approvals, steering or resume.",
+      engineCodewhale: "CodeWhale",
+      engineCodewhaleDesc: "CodeWhale CLI. DeepSeek-backed runner with content and tool events.",
+      engineCodewhaleStrengths: "Cheap DeepSeek reasoning behind a CLI that streams tools.",
+      engineCodewhaleLacks: "AIPA cannot answer its approvals or steer the turn; no native resume, plan card or images.",
+      engineKimi: "Kimi",
+      engineKimiDesc: "Kimi Code CLI. Provisionally supported; may read its key only from its own config.",
+      engineKimiStrengths: "Long-context Kimi models; good Chinese reasoning and cheap coding turns.",
+      engineKimiLacks: "Provisional protocol from one source; its key may not be readable here; no approvals, steering or resume.",
+      engineGrok: "Grok",
+      engineGrokDesc: "Grok Build CLI. xAI's coding CLI, run with `--always-approve`.",
+      engineGrokStrengths: "Grok models with fast, direct edits and a simple JSON stream.",
+      engineGrokLacks: "Always approves tools; AIPA cannot answer approvals, steer, resume or attach images.",
+      engineKiro: "Kiro",
+      engineKiroDesc: "Kiro CLI. Provisionally supported; runs with `--trust-all-tools`.",
+      engineKiroStrengths: "Spec-driven Kiro workflow with a bundled agent loop.",
+      engineKiroLacks: "Trusts all tools by default; no approval channel, steering, plan card, resume or images.",
+      engineAntigravity: "Antigravity",
+      engineAntigravityDesc: "Antigravity CLI. Provisionally supported; needs its own Gemini provider setting.",
+      engineAntigravityStrengths: "Gemini-backed agent with Antigravity's own tool loop and statusline.",
+      engineAntigravityLacks: "Needs a separate provider setting; no approval channel, steering, resume or images.",
+      engineTraecode: "TraeCode",
+      engineTraecodeDesc: "TraeCode CLI. Provisionally supported; signs in with a Trae personal access token.",
+      engineTraecodeStrengths: "Trae's coding agent and repo context behind a CLI.",
+      engineTraecodeLacks: "Its JSON is parsed defensively and a turn ends on exit; no approvals, steering, resume or images.",
+      engineZcode: "ZCode",
+      engineZcodeDesc: "ZCode CLI. Community-built and provisional; runs on a Z.AI key.",
+      engineZcodeStrengths: "Z.AI models with a lightweight CLI and simple text/tool events.",
+      engineZcodeLacks: "Provisional community protocol; a turn ends on exit; no approvals, steering, resume or images.",
+      experimentalTag: "EXPERIMENTAL",
+      experimentalNote: "Experimental: this CLI's protocol comes from a single source and may change between releases.",
       strengthsLabel: "STRENGTHS",
       lacksLabel: "LACKS",
       equipLabel: "EQUIP",
@@ -262,6 +412,7 @@
       // Engine configuration (moved from Settings → Engine)
       configTitle: "Configure {name}",
       configBody: "The key is stored encrypted and never shown again. Base URL and the default model are what the engine runs when the chat has no model of its own.",
+      configBodyNoUrl: "The key is stored encrypted and never shown again. The default model is what the engine runs when the chat has no model of its own.",
       configKey: "API key",
       configKeyPlaceholder: "Paste the key",
       configKeyStatus: "Key saved",
@@ -502,7 +653,7 @@
       agentInfoHookHealth: "Hook health",
       agentDiscover: "Install / discover",
       agentDiscoverBack: "Back to settings",
-      agentDiscoverDesc: "Every coding-agent integration AIPA knows. Install one here; the four engines this screen equips also gain their switches in the engine card.",
+      agentDiscoverDesc: "Every coding-agent integration AIPA knows. Install one here; every engine this screen equips also gains its switches in the engine card.",
       agentDiscoverTitle: "AGENT INTEGRATIONS",
       agentDiscoverActiveTitle: "Installed or detected",
       agentDiscoverMoreTitle: "Other integrations",
@@ -625,6 +776,64 @@
       engineQwenLacks: "需要安装 Qwen Code CLI；工具生态较小。",
       engineDeepseekStrengths: "每 token 最便宜；中文推理好；通过 OpenAI 兼容端点进行纯文本回合。",
       engineDeepseekLacks: "纯文本：此版本没有本地文件工具与审批。",
+      engineCursor: "Cursor",
+      engineCursorDesc: "Cursor Agent CLI。一次只运行一个无头回合，使用 Cursor API 密钥或它自己的登录。",
+      engineCursorStrengths: "在 Cursor 索引中改代码快；擅长多文件重构和自有模型系列。",
+      engineCursorLacks: "每个进程只跑一个无头回合；这里没有逐请求审批卡、原生恢复和图片输入。",
+      engineCopilot: "Copilot",
+      engineCopilotDesc: "GitHub Copilot CLI。用 GitHub token 或 `copilot login` 登录，输出文本与工具调用。",
+      engineCopilotStrengths: "GitHub 原生：擅长仓库任务、测试和 `gh` 工作流；使用 Copilot 订阅。",
+      engineCopilotLacks: "工具使用由它自己的 `--allow-all-tools` 决定；AIPA 没有审批通道、转向或原生恢复。",
+      engineOpencode: "OpenCode",
+      engineOpencodeDesc: "OpenCode CLI。不绑定服务商；用各家密钥或 `opencode auth login` 认证。",
+      engineOpencodeStrengths: "一个 CLI 接入多家服务商；步骤输出快，JSON 流干净。",
+      engineOpencodeLacks: "没有最终结果事件，进程退出即回合结束；没有审批、转向或原生恢复。",
+      engineMimo: "MiMo",
+      engineMimoDesc: "MiMo Code CLI。OpenCode 风格运行器，使用 MiMo 密钥并输出步骤事件。",
+      engineMimoStrengths: "MiMo 模型便宜；沿用 OpenCode 的工作流与步骤输出。",
+      engineMimoLacks: "进程退出即回合结束；审批靠它自己的参数；没有转向、原生恢复和图片。",
+      engineCodebuddy: "CodeBuddy",
+      engineCodebuddyDesc: "CodeBuddy CLI。走自己的密钥，输出 Claude 风格流，面向中文编程工作流。",
+      engineCodebuddyStrengths: "中文代码和文档强；工具流与 Claude 类似。",
+      engineCodebuddyLacks: "没有接入 AIPA 的审批通道；没有转向、计划卡、原生恢复和图片输入。",
+      engineQoder: "Qoder",
+      engineQoderDesc: "Qoder CLI。用 Qoder 个人访问令牌登录，并按自己的权限模式运行。",
+      engineQoderStrengths: "擅长理解大型仓库和自有 agent 模式；中文支持好。",
+      engineQoderLacks: "权限模式由 CLI 决定，不是请求通道；没有转向、技能根、恢复和图片。",
+      engineMinimax: "MiniMax",
+      engineMinimaxDesc: "MiniMax Code。使用 MiniMax 密钥，边输出回合事件边报告完成。",
+      engineMinimaxStrengths: "MiniMax 长上下文模型；适合批量修改和中文文本。",
+      engineMinimaxLacks: "完成可能早于条目，工具卡只能尽力而为；没有审批、转向和恢复。",
+      engineCodewhale: "CodeWhale",
+      engineCodewhaleDesc: "CodeWhale CLI。基于 DeepSeek 的运行器，输出内容和工具事件。",
+      engineCodewhaleStrengths: "便宜的 DeepSeek 推理，CLI 会输出工具调用。",
+      engineCodewhaleLacks: "AIPA 无法应答它的审批或转向；没有原生恢复、计划卡和图片。",
+      engineKimi: "Kimi",
+      engineKimiDesc: "Kimi Code CLI。实验性支持；密钥可能只能从它自己的配置读取。",
+      engineKimiStrengths: "Kimi 长上下文模型；中文推理好，编程回合便宜。",
+      engineKimiLacks: "协议仅有单一来源；AIPA 可能读不到它的密钥；没有审批、转向和恢复。",
+      engineGrok: "Grok",
+      engineGrokDesc: "Grok Build CLI。xAI 的编程 CLI，始终带 `--always-approve` 运行。",
+      engineGrokStrengths: "Grok 模型改代码直接、快速，JSON 流简单。",
+      engineGrokLacks: "总是自动批准工具；AIPA 无法应答审批、转向、恢复或附加图片。",
+      engineKiro: "Kiro",
+      engineKiroDesc: "Kiro CLI。实验性支持；以 `--trust-all-tools` 运行。",
+      engineKiroStrengths: "规格驱动的 Kiro 工作流，自带 agent 循环。",
+      engineKiroLacks: "默认信任所有工具；没有审批通道、转向、计划卡、恢复和图片。",
+      engineAntigravity: "Antigravity",
+      engineAntigravityDesc: "Antigravity CLI。实验性支持；需要单独设置 Gemini 服务商。",
+      engineAntigravityStrengths: "基于 Gemini 的 agent，带 Antigravity 自己的工具循环和状态栏。",
+      engineAntigravityLacks: "需要单独的服务商设置；没有审批通道、转向、恢复和图片。",
+      engineTraecode: "TraeCode",
+      engineTraecodeDesc: "TraeCode CLI。实验性支持；用 Trae 个人访问令牌登录。",
+      engineTraecodeStrengths: "把 Trae 的编程 agent 和仓库上下文带进 CLI。",
+      engineTraecodeLacks: "JSON 防御式解析，进程退出即回合结束；没有审批、转向、恢复和图片。",
+      engineZcode: "ZCode",
+      engineZcodeDesc: "ZCode CLI。社区构建的实验性支持；使用 Z.AI 密钥。",
+      engineZcodeStrengths: "Z.AI 模型加轻量 CLI，文本与工具事件简单。",
+      engineZcodeLacks: "社区协议仍属实验性；退出即结束；没有审批、转向、恢复和图片。",
+      experimentalTag: "实验性",
+      experimentalNote: "实验性：此 CLI 的协议仅有单一来源，版本之间可能变化。",
       strengthsLabel: "优势",
       lacksLabel: "短板",
       equipLabel: "装备",
@@ -649,6 +858,7 @@
       openSettings: "配置",
       configTitle: "配置 {name}",
       configBody: "密钥加密保存，之后不会再显示。基础 URL 和默认模型用于对话没有指定模型时该引擎实际运行的内容。",
+      configBodyNoUrl: "密钥加密保存，之后不会再显示。默认模型用于对话没有指定模型时该引擎实际运行的内容。",
       configKey: "API 密钥",
       configKeyPlaceholder: "粘贴密钥",
       configKeyStatus: "密钥已保存",
@@ -888,7 +1098,7 @@
       agentInfoHookHealth: "Hook 状态",
       agentDiscover: "安装 / 发现",
       agentDiscoverBack: "返回设置",
-      agentDiscoverDesc: "AIPA 已知的全部编程代理集成。在这里安装后，本界面装备的四个引擎还会在引擎卡片里显示开关。",
+      agentDiscoverDesc: "AIPA 已知的全部编程代理集成。在这里安装后，本界面装备的引擎还会在引擎卡片里显示开关。",
       agentDiscoverTitle: "代理集成",
       agentDiscoverActiveTitle: "已安装或已检测",
       agentDiscoverMoreTitle: "其他集成",
@@ -1010,6 +1220,64 @@
       engineQwenLacks: "Qwen Code CLI 설치 필요, 도구 생태계가 작습니다.",
       engineDeepseekStrengths: "토큰당 가장 저렴하고 중국어 추론이 좋으며, OpenAI 호환 엔드포인트로 텍스트 턴을 실행합니다.",
       engineDeepseekLacks: "텍스트 전용: 이 빌드에는 로컬 파일 도구와 승인이 없습니다.",
+      engineCursor: "Cursor",
+      engineCursorDesc: "Cursor Agent CLI입니다. Cursor API 키나 자체 로그인으로 한 번에 하나의 헤드리스 턴을 실행합니다.",
+      engineCursorStrengths: "Cursor 인덱스에서 편집이 빠르고, 다중 파일 리팩터링과 자체 모델 계열에 강합니다.",
+      engineCursorLacks: "프로세스당 헤드리스 턴 하나뿐이라 요청별 승인 카드, 네이티브 재개, 이미지 입력이 없습니다.",
+      engineCopilot: "Copilot",
+      engineCopilotDesc: "GitHub Copilot CLI입니다. GitHub 토큰이나 `copilot login`으로 인증하고 텍스트와 도구 호출을 출력합니다.",
+      engineCopilotStrengths: "GitHub 네이티브로 저장소 작업, 테스트, `gh` 워크플로에 강하고 Copilot 구독으로 실행됩니다.",
+      engineCopilotLacks: "도구 사용은 자체 `--allow-all-tools` 플래그가 정하며, 승인 채널·스티어링·네이티브 재개가 없습니다.",
+      engineOpencode: "OpenCode",
+      engineOpencodeDesc: "OpenCode CLI입니다. 특정 제공자에 묶이지 않고 제공자 키나 `opencode auth login`으로 인증합니다.",
+      engineOpencodeStrengths: "하나의 CLI로 여러 제공자를 쓰며 단계 출력과 JSON 스트림이 깔끔합니다.",
+      engineOpencodeLacks: "최종 결과 이벤트가 없어 프로세스 종료 시 턴이 끝나고, 승인·스티어링·재개가 없습니다.",
+      engineMimo: "MiMo",
+      engineMimoDesc: "MiMo Code CLI입니다. MiMo 키를 사용하는 OpenCode 스타일 러너로 단계 이벤트를 출력합니다.",
+      engineMimoStrengths: "저렴한 MiMo 모델과 익숙한 OpenCode 워크플로·단계 출력이 장점입니다.",
+      engineMimoLacks: "프로세스 종료 시 턴이 끝나고 승인은 자체 플래그가 정하며, 스티어링·재개·이미지가 없습니다.",
+      engineCodebuddy: "CodeBuddy",
+      engineCodebuddyDesc: "CodeBuddy CLI입니다. 자체 키로 Claude 스타일 스트림을 출력하며 중국어 코딩 워크플로에 맞춰져 있습니다.",
+      engineCodebuddyStrengths: "중국어 코드와 문서에 강하고 도구 스트림이 Claude와 비슷합니다.",
+      engineCodebuddyLacks: "AIPA로 들어오는 승인 채널이 없고 스티어링·계획 카드·재개·이미지 입력이 없습니다.",
+      engineQoder: "Qoder",
+      engineQoderDesc: "Qoder CLI입니다. Qoder 개인 액세스 토큰으로 로그인하고 자체 권한 모드로 실행합니다.",
+      engineQoderStrengths: "대형 저장소 이해와 자체 에이전트 모드가 강하며 중국어 지원이 좋습니다.",
+      engineQoderLacks: "권한 모드는 CLI가 정하며 요청 채널이 아니고, 스티어링·스킬 루트·재개·이미지가 없습니다.",
+      engineMinimax: "MiniMax",
+      engineMinimaxDesc: "MiniMax Code입니다. MiniMax 키로 실행하며 턴 항목을 출력하면서 완료를 보고합니다.",
+      engineMinimaxStrengths: "MiniMax 장문 컨텍스트 모델로 대량 수정과 중국어 텍스트에 유용합니다.",
+      engineMinimaxLacks: "완료가 항목보다 먼저 올 수 있어 도구 카드는 최선 노력이고, 승인·스티어링·재개가 없습니다.",
+      engineCodewhale: "CodeWhale",
+      engineCodewhaleDesc: "CodeWhale CLI입니다. DeepSeek 기반 러너로 콘텐츠와 도구 이벤트를 출력합니다.",
+      engineCodewhaleStrengths: "저렴한 DeepSeek 추론을 도구를 출력하는 CLI로 사용할 수 있습니다.",
+      engineCodewhaleLacks: "AIPA가 승인에 응답하거나 턴을 조종할 수 없고, 네이티브 재개·계획 카드·이미지가 없습니다.",
+      engineKimi: "Kimi",
+      engineKimiDesc: "Kimi Code CLI입니다. 실험적 지원이며 키를 자체 설정에서만 읽을 수 있습니다.",
+      engineKimiStrengths: "Kimi 장문 컨텍스트 모델로 중국어 추론과 저렴한 코딩 턴에 좋습니다.",
+      engineKimiLacks: "프로토콜 출처가 하나뿐이고 AIPA가 키를 못 읽을 수 있으며, 승인·스티어링·재개가 없습니다.",
+      engineGrok: "Grok",
+      engineGrokDesc: "Grok Build CLI입니다. xAI의 코딩 CLI로 항상 `--always-approve`로 실행됩니다.",
+      engineGrokStrengths: "Grok 모델로 직접적이고 빠른 편집과 단순한 JSON 스트림을 제공합니다.",
+      engineGrokLacks: "도구를 항상 자동 승인하며 AIPA는 승인·스티어링·재개·이미지 첨부를 할 수 없습니다.",
+      engineKiro: "Kiro",
+      engineKiroDesc: "Kiro CLI입니다. 실험적 지원이며 `--trust-all-tools`로 실행됩니다.",
+      engineKiroStrengths: "스펙 기반 Kiro 워크플로와 내장 에이전트 루프가 있습니다.",
+      engineKiroLacks: "기본적으로 모든 도구를 신뢰하고 승인 채널·스티어링·계획 카드·재개·이미지가 없습니다.",
+      engineAntigravity: "Antigravity",
+      engineAntigravityDesc: "Antigravity CLI입니다. 실험적 지원이며 자체 Gemini 제공자 설정이 필요합니다.",
+      engineAntigravityStrengths: "Gemini 기반 에이전트로 Antigravity 자체 도구 루프와 상태 표시줄을 씁니다.",
+      engineAntigravityLacks: "별도 제공자 설정이 필요하고 승인 채널·스티어링·재개·이미지가 없습니다.",
+      engineTraecode: "TraeCode",
+      engineTraecodeDesc: "TraeCode CLI입니다. 실험적 지원이며 Trae 개인 액세스 토큰으로 로그인합니다.",
+      engineTraecodeStrengths: "Trae의 코딩 에이전트와 저장소 컨텍스트를 CLI에서 사용합니다.",
+      engineTraecodeLacks: "JSON을 방어적으로 파싱하고 프로세스 종료 시 턴이 끝나며, 승인·스티어링·재개·이미지가 없습니다.",
+      engineZcode: "ZCode",
+      engineZcodeDesc: "ZCode CLI입니다. 커뮤니티 제작 실험적 지원이며 Z.AI 키로 실행합니다.",
+      engineZcodeStrengths: "Z.AI 모델을 가벼운 CLI와 단순한 텍스트/도구 이벤트로 씁니다.",
+      engineZcodeLacks: "커뮤니티 프로토콜이라 실험적이고 종료 시 턴이 끝나며, 승인·스티어링·재개·이미지가 없습니다.",
+      experimentalTag: "실험적",
+      experimentalNote: "실험적: 이 CLI의 프로토콜은 단일 출처에 기반하며 릴리스에 따라 바뀔 수 있습니다.",
       strengthsLabel: "강점",
       lacksLabel: "아쉬운 점",
       equipLabel: "장착",
@@ -1034,6 +1302,7 @@
       openSettings: "구성",
       configTitle: "{name} 구성",
       configBody: "키는 암호화되어 저장되며 다시 표시되지 않습니다. 기본 URL과 기본 모델은 채팅이 자체 모델을 지정하지 않았을 때 이 엔진이 실행하는 값입니다.",
+      configBodyNoUrl: "키는 암호화되어 저장되며 다시 표시되지 않습니다. 기본 모델은 채팅이 자체 모델을 지정하지 않았을 때 이 엔진이 실행하는 값입니다.",
       configKey: "API 키",
       configKeyPlaceholder: "키 붙여넣기",
       configKeyStatus: "키 저장됨",
@@ -1273,7 +1542,7 @@
       agentInfoHookHealth: "Hook 상태",
       agentDiscover: "설치 / 찾기",
       agentDiscoverBack: "설정으로 돌아가기",
-      agentDiscoverDesc: "AIPA가 아는 모든 코딩 에이전트 통합입니다. 여기서 설치하면 이 화면이 장착하는 네 엔진은 엔진 카드에도 스위치가 나타납니다.",
+      agentDiscoverDesc: "AIPA가 아는 모든 코딩 에이전트 통합입니다. 여기서 설치하면 이 화면이 장착하는 모든 엔진에 엔진 카드 스위치도 나타납니다.",
       agentDiscoverTitle: "에이전트 통합",
       agentDiscoverActiveTitle: "설치됨 또는 감지됨",
       agentDiscoverMoreTitle: "기타 통합",
@@ -1390,12 +1659,57 @@
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.6"/><path d="M12 4.4v15.2M4.4 12h15.2"/><path d="M7.4 7.4l9.2 9.2"/></svg>';
   var DEEPSEEK_MARK =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 12c2.4-4.4 5.3-6.6 8.6-6.6s6.2 2.2 8.6 6.6c-2.4 4.4-5.3 6.6-8.6 6.6S5.8 16.4 3.4 12z"/><circle cx="12" cy="12" r="2.4"/></svg>';
+  // The fourteen new engines use neutral, non-trademark glyphs: a pointer, a
+  // paper plane, code brackets, a waveform and so on. Stroke weight matches
+  // the original five so the lane stays visually one family.
+  var CURSOR_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 3.8 19 12l-5.6 1.4L10.6 19z"/><path d="M6.2 3.8 13.4 13.4"/></svg>';
+  var COPILOT_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 11.2 20.6 4l-4.8 16.2-4.2-6.2z"/><path d="M11.6 14 16 9.6"/></svg>';
+  var OPENCODE_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8.2 7.4 3.6 12l4.6 4.6M15.8 7.4 20.4 12l-4.6 4.6"/><path d="M13.4 5.6 10.6 18.4"/></svg>';
+  var MIMO_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 12h2.2l1.8-4.6L10 16.6l2.4-10 2.2 7.4 1.6-2h2.4"/></svg>';
+  var CODEBUDDY_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="7" width="14" height="11" rx="2"/><path d="M9.2 11h.01M14.8 11h.01M9.6 14.6h4.8"/><path d="M12 7V4.4"/><circle cx="12" cy="3.4" r="1"/></svg>';
+  var QODER_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 19.4 7.6v8.8L12 20.6 4.6 16.4V7.6z"/><path d="M9.4 9.4 7.6 12l1.8 2.6M14.6 9.4l1.8 2.6-1.8 2.6"/></svg>';
+  var MINIMAX_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 9 8 12.6 4.4 16.2M19.6 9 16 12.6l3.6 3.6"/><path d="M9.4 12h5.2"/></svg>';
+  var CODEWHALE_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.4 15.4c2.6 1.6 5.2 1.6 7.8 0s5.2-1.6 7.8 0"/><path d="M7 10.2 9.6 7.8M12 8.6V4.4M17 10.2l-2.6-2.4"/></svg>';
+  var KIMI_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15.6 4.2a7.6 7.6 0 1 0 4.2 11.4 6.2 6.2 0 0 1-4.2-11.4z"/><path d="M17.8 4.4v3.2M16.2 6h3.2"/></svg>';
+  var GROK_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 3.4 5.6 13h5l-1 7.6L19 10.2h-5z"/></svg>';
+  var KIRO_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.6"/><path d="m15.2 8.8-2 4.4-4.4 2 2-4.4z"/></svg>';
+  var ANTIGRAVITY_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5.2M7.4 9.8 12 5.2l4.6 4.6"/><path d="M4.8 17.6c1.2-1.6 4-2.6 7.2-2.6s6 1 7.2 2.6"/></svg>';
+  var TRAECODE_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.4" cy="6.4" r="2.4"/><circle cx="6.4" cy="17.6" r="2.4"/><circle cx="17.6" cy="9.4" r="2.4"/><path d="M6.4 8.8v6.4M8.8 6.4h4.4a2 2 0 0 1 2 2v1"/></svg>';
+  var ZCODE_MARK =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 5.6h11.6L6.2 18.4h11.6"/><path d="M4.4 3.4v17.2"/></svg>';
   var ENGINE_MARKS = {
     codex: ANVIL_MARK,
     claude: CLAUDE_MARK,
     gemini: GEMINI_MARK,
     qwen: QWEN_MARK,
     deepseek: DEEPSEEK_MARK,
+    cursor: CURSOR_MARK,
+    copilot: COPILOT_MARK,
+    opencode: OPENCODE_MARK,
+    mimo: MIMO_MARK,
+    codebuddy: CODEBUDDY_MARK,
+    qoder: QODER_MARK,
+    minimax: MINIMAX_MARK,
+    codewhale: CODEWHALE_MARK,
+    kimi: KIMI_MARK,
+    grok: GROK_MARK,
+    kiro: KIRO_MARK,
+    antigravity: ANTIGRAVITY_MARK,
+    traecode: TRAECODE_MARK,
+    zcode: ZCODE_MARK,
   };
 
   function langOf() {
@@ -1673,6 +1987,24 @@
       sh.getElementById("slotMcp"),
     ];
 
+    // The empty per-engine config map, one row for every keyed engine. The
+    // load answer fills it; until then `isKeyedEngine` still recognizes the
+    // full keyed roster, so a slow (or failed) load does not strip the gear
+    // from an engine card.
+    function emptyEngineConfig() {
+      var out = {};
+      for (var i = 0; i < KEYED_ENGINE_IDS.length; i += 1) {
+        var id = KEYED_ENGINE_IDS[i];
+        out[id] = {
+          keyConfigured: false,
+          baseUrl: "",
+          model: "",
+          baseUrlSupported: BASE_URL_ENGINE_IDS[id] === true,
+        };
+      }
+      return out;
+    }
+
     var state = {
       rows: [],
       models: [],
@@ -1704,11 +2036,7 @@
             // Per-engine credentials and endpoint (presence only for the key). These
       // are the fields the Settings engine section used to own; the engine
       // card's "Configure" action edits them here.
-      engineConfig: {
-        deepseek: { keyConfigured: false, baseUrl: "", model: "" },
-        gemini: { keyConfigured: false, baseUrl: "", model: "" },
-        qwen: { keyConfigured: false, baseUrl: "", model: "" },
-      },
+      engineConfig: emptyEngineConfig(),
       // The card or slot whose tooltip is open (hover or focus) and the timer
       // that closes it after the pointer leaves. One tooltip at a time.
       tip: null,
@@ -1915,24 +2243,22 @@
       var id = status.id;
       var keyed = isKeyedEngine(id);
       var config = keyed ? engineConfigFor(id) : null;
-      // A keyed engine (DeepSeek / Gemini / Qwen) is configured here, beside
-      // the card: its key, base URL and default model. The four coding-agent
-      // engines (Codex / Claude / Gemini / Qwen) also carry their AIPA agent
-      // integration here, so they get the same Configure action even when they
-      // have no key of their own. `hasKey` is the registry's presence boolean;
-      // the config view is the same truth and is available before the registry
-      // probe finishes.
+      // A keyed engine is configured here, beside the card: its key, base URL
+      // (only the five CLIs that read an endpoint) and default model. An engine
+      // with a registry agent integration also carries the old Agents switches
+      // here. `hasKey` is the registry's presence boolean; the config view is
+      // the same truth and is available before the registry probe finishes.
       var configurable = keyed || !!agentIntegrationId(id);
       var configured = keyed ? config.keyConfigured : status.hasKey === true;
       var available = status.available === true;
       var pkg = state.installPackages[id] || "";
       var action = "";
       if (!available) {
-        // A keyed engine (DeepSeek / Gemini / Qwen) has no CLI to install and
-        // its key is edited here, so it always takes the configure path. The
-        // CLI engines keep their install-first flow and fall back to Settings.
-        if (configurable) action = "add-key";
-        else if (status.reason === "not_installed" && pkg) action = "install";
+        // The missing piece decides the action. A missing CLI with a verified
+        // npm package gets the install dialog; without one the card carries
+        // only the registry hint, never a guessed package. A missing key opens
+        // the configure dialog beside the card.
+        if (status.reason === "not_installed") action = pkg ? "install" : "hint";
         else if (status.reason === "key_missing" || status.reason === "not_authenticated") action = "add-key";
         else action = "hint";
       }
@@ -1948,11 +2274,18 @@
         lacks: copy[ENGINE_LACKS_KEY[id]] || "",
         available: available,
         ghost: !available,
+        // Tier B engines are labelled honestly: the registry only knows that a
+        // binary and a credential exist, not that the protocol works.
+        experimental: status.experimental === true,
         reason: status.reason || (available ? "ok" : "not_installed"),
         installPackage: pkg,
         installHint: typeof status.installHint === "string" ? status.installHint : "",
         action: action,
         hasKey: configured,
+        // True only when the registry says a key is mandatory. CLIs with their
+        // own sign-in (Cursor, Copilot, OpenCode, …) may save a model or
+        // endpoint without a key; the dialog follows that distinction.
+        requiresKey: status.requiresKey === true,
         configurable: configurable,
         engineConfig: config,
         // Ghost cards stay selectable so they are real buttons: focusable,
@@ -1978,7 +2311,10 @@
       if (card.action === "install") return t().installLine;
       if (card.action === "add-key") return t().keyLine;
       if (card.reason === "not_installed") return t().engineNotInstalled;
-      return engineReasonText(card) + (card.installHint ? " · " + card.installHint : "");
+      // The registry hint is rendered verbatim in its own tooltip row, so the
+      // status line stays the reason only; concatenating it here would repeat
+      // the same sentence twice.
+      return engineReasonText(card);
     }
 
     function ghostActionLabel(card) {
@@ -1994,7 +2330,7 @@
         return t().installLine + (card.installPackage ? " (" + card.installPackage + ")" : "");
       }
       if (card.action === "add-key") return t().keyLine;
-      return ghostLineText(card);
+      return ghostLineText(card) + (card.installHint ? " · " + card.installHint : "");
     }
 
     function skillCards() {
@@ -2745,6 +3081,17 @@
       note(t().strengthsLabel, card.strengths, "is-good");
       note(t().lacksLabel, card.lacks, "is-lacks");
 
+      // A Tier B engine: chip plus the one honest line about why the label
+      // exists (single-source protocol, may change).
+      if (card.experimental) {
+        var flags = makeEl("div", "tip-flags");
+        var chip = makeEl("span", "tip-experimental");
+        chip.textContent = t().experimentalTag;
+        flags.appendChild(chip);
+        tipEl.appendChild(flags);
+        note(t().experimentalTag, t().experimentalNote, "is-experimental");
+      }
+
       // A model paired with an engine of another family: a one-line,
       // non-blocking note; the engine's own error is what the chat shows.
       var mismatch = mismatchHintText();
@@ -2755,6 +3102,10 @@
       }
 
       if (card.ghost) {
+        // The registry's install hint is shown exactly as main wrote it: a
+        // package command, a docs URL, or the credential instruction. No
+        // button is invented when `installPackages` has no entry for it.
+        if (card.installHint) note(t().installLabel, card.installHint);
         var ghost = makeEl("div", "tip-note is-locked");
         ghost.textContent = ghostLineText(card);
         tipEl.appendChild(ghost);
@@ -3211,15 +3562,27 @@
               ? familyLabel(card.family)
               : (t()[card.kind] || card.kind);
       titleLine.appendChild(tag);
-      // An engine that is also a coding-agent integration says so on the card.
-      // Its switches live behind the gear, and without a mark the card looked
-      // exactly as it did before they existed.
-      if (card.kind === "engine" && agentIntegrationId(card.id)) {
-        var agentChip = document.createElement("span");
-        agentChip.className = "card-agent";
-        agentChip.textContent = t().agentChip;
-        agentChip.title = t().agentChipTitle;
-        titleLine.appendChild(agentChip);
+      // Engine badges share one row: an AIPA agent integration and/or the
+      // experimental label a Tier B engine carries. Keeping them side by side
+      // leaves the square cell's height stable with 19 cards in the grid.
+      if (card.kind === "engine") {
+        var chips = document.createElement("span");
+        chips.className = "card-chips";
+        if (agentIntegrationId(card.id)) {
+          var agentChip = document.createElement("span");
+          agentChip.className = "card-agent";
+          agentChip.textContent = t().agentChip;
+          agentChip.title = t().agentChipTitle;
+          chips.appendChild(agentChip);
+        }
+        if (card.experimental) {
+          var expChip = document.createElement("span");
+          expChip.className = "card-experimental";
+          expChip.textContent = t().experimentalTag;
+          expChip.title = t().experimentalNote;
+          chips.appendChild(expChip);
+        }
+        if (chips.childNodes.length) titleLine.appendChild(chips);
       }
       // Keyed engines (DeepSeek / Gemini / Qwen) carry their configuration
       // here: this button opens the key/base-URL/default-model dialog. The
@@ -3964,7 +4327,10 @@
         });
         return;
       }
-      showStatus(ghostLineText(card) || t().engineNotInstalled, true);
+      // No install action exists for this engine, so the click surfaces the
+      // registry hint itself (a docs URL, a distribution note, or the
+      // credential instruction) instead of pretending to install anything.
+      showStatus(card.installHint || ghostLineText(card) || t().engineNotInstalled, true);
     }
 
     function openInstallDialog(card) {
@@ -4002,18 +4368,37 @@
     // The engine card is where the engine is equipped, so its key, base URL
     // and default model live in a dialog opened from the same card. This is
     // the Settings → Engine section moved here; the key stays write-only.
-    var KEYED_ENGINE_IDS = ["deepseek", "gemini", "qwen"];
     // The Skills engine ids and the coding-agent registry ids are not the same
     // vocabulary: the CLI integrations are named after the tool, not the card.
+    // Every engine here has a registry agent; DeepSeek is the one keyed engine
+    // with no integration.
     var AGENT_ENGINE_IDS = {
       codex: "codex",
       claude: "claude-code",
       gemini: "gemini-cli",
       qwen: "qwen-code",
+      cursor: "cursor-agent",
+      copilot: "copilot-cli",
+      opencode: "opencode",
+      mimo: "mimocode",
+      codebuddy: "codebuddy",
+      qoder: "qoder",
+      minimax: "minimax",
+      codewhale: "codewhale",
+      kimi: "kimi-cli",
+      grok: "grok-build",
+      kiro: "kiro-cli",
+      antigravity: "antigravity-cli",
+      traecode: "traecode",
+      zcode: "zcode",
     };
 
+    // The backend's engineConfig map lists every keyed engine; that map is
+    // the source of truth. The seeded map (`emptyEngineConfig`) keeps the full
+    // keyed roster recognized before the first load lands.
     function isKeyedEngine(id) {
-      return KEYED_ENGINE_IDS.indexOf(id) !== -1;
+      return typeof id === "string" && !!state.engineConfig &&
+        Object.prototype.hasOwnProperty.call(state.engineConfig, id);
     }
 
     function agentIntegrationId(engineId) {
@@ -4021,9 +4406,9 @@
         ? AGENT_ENGINE_IDS[engineId] : "";
     }
 
-    /** True when `agentId` is one of the four registry agents the Skills
-     *  screen equips as an engine. Those rows have their switches in the
-     *  settings view; every other row is status-only for this screen. */
+    /** True when `agentId` is a registry agent an engine card equips. Those
+     *  rows have their switches in the settings view; every other registry
+     *  row is status-only for this screen. */
     function isEquippedEngineAgent(agentId) {
       for (var engineId in AGENT_ENGINE_IDS) {
         if (Object.prototype.hasOwnProperty.call(AGENT_ENGINE_IDS, engineId) &&
@@ -4034,9 +4419,22 @@
 
     function engineConfigFor(id) {
       var row = state.engineConfig && state.engineConfig[id];
-      return row && typeof row === "object"
-        ? { keyConfigured: row.keyConfigured === true, baseUrl: row.baseUrl || "", model: row.model || "" }
-        : { keyConfigured: false, baseUrl: "", model: "" };
+      if (!row || typeof row !== "object") {
+        return {
+          keyConfigured: false,
+          baseUrl: "",
+          model: "",
+          baseUrlSupported: BASE_URL_ENGINE_IDS[id] === true,
+        };
+      }
+      return {
+        keyConfigured: row.keyConfigured === true,
+        baseUrl: row.baseUrl || "",
+        model: row.model || "",
+        baseUrlSupported: typeof row.baseUrlSupported === "boolean"
+          ? row.baseUrlSupported
+          : BASE_URL_ENGINE_IDS[id] === true,
+      };
     }
 
     function adoptEngineConfig(raw) {
@@ -4048,6 +4446,9 @@
           keyConfigured: row.keyConfigured === true,
           baseUrl: typeof row.baseUrl === "string" ? row.baseUrl.slice(0, 300) : "",
           model: typeof row.model === "string" ? row.model.slice(0, 120) : "",
+          baseUrlSupported: typeof row.baseUrlSupported === "boolean"
+            ? row.baseUrlSupported
+            : BASE_URL_ENGINE_IDS[id] === true,
         };
       }
     }
@@ -5640,14 +6041,16 @@
       return section;
     }
 
-    /** The configure dialog. Write-only key; base URL hidden for Gemini. */
+    /** The configure dialog. Write-only key; base URL only where supported. */
     function openEngineConfig(card) {
       if (!wantsEngineConfig(card)) return;
       var copy = t();
       var keyed = isKeyedEngine(card.id);
       // Agent-only engines (Codex / Claude) have no key or model fields of
       // their own; the dialog is then just the AIPA integration section.
-      var config = keyed ? engineConfigFor(card.id) : { keyConfigured: false, baseUrl: "", model: "" };
+      var config = keyed
+        ? engineConfigFor(card.id)
+        : { keyConfigured: false, baseUrl: "", model: "", baseUrlSupported: false };
       var layer = sh.getElementById("dialogLayer");
       var opener = sh.activeElement || null;
       var dialog = makeEl("div", "dialog sao-dialog is-engine-config");
@@ -5667,7 +6070,9 @@
 
       var bodyBand = makeEl("div", "sao-band sao-band-body");
       var body = makeEl("p", "dialog-body");
-      body.textContent = keyed ? copy.configBody : copy.configAgentBody;
+      body.textContent = keyed
+        ? (config.baseUrlSupported ? copy.configBody : copy.configBodyNoUrl)
+        : copy.configAgentBody;
       bodyBand.appendChild(body);
       // The keyed fields go above the agent section on a keyed engine card,
       // inside the same scrolling band: the plate's actions must stay reachable
@@ -5709,20 +6114,21 @@
         keyField = fieldRow(copy.configKey, "skillEngineConfigKey", "password", "", copy.configKeyPlaceholder);
         keyField.row.insertBefore(keyStatus, keyField.input);
 
-        urlField = card.id === "gemini"
-          ? null
-          : fieldRow(copy.configBaseUrl, "skillEngineConfigUrl", "text", config.baseUrl,
-            card.id === "deepseek" ? "https://api.deepseek.com" : "");
+        // `baseUrlSupported` comes from main's engineConfig view: only the
+        // five CLIs whose provider reads an endpoint get the row. Every other
+        // keyed engine hides it rather than showing a field that is ignored.
+        urlField = config.baseUrlSupported
+          ? fieldRow(copy.configBaseUrl, "skillEngineConfigUrl", "text", config.baseUrl,
+            card.id === "deepseek" ? "https://api.deepseek.com" : "")
+          : null;
         modelField = fieldRow(copy.configModel, "skillEngineConfigModel", "text", config.model,
-          card.id === "deepseek" ? "deepseek-chat" : (card.id === "gemini" ? "gemini-2.5-pro" : "qwen3-coder-plus"));
+          card.id === "deepseek" ? "deepseek-chat"
+            : card.id === "gemini" ? "gemini-2.5-pro"
+              : card.id === "qwen" ? "qwen3-coder-plus"
+                : "");
 
         fieldsHost.appendChild(keyField.row);
         if (urlField) fieldsHost.appendChild(urlField.row);
-        else {
-          var noUrl = makeEl("p", "config-note");
-          noUrl.textContent = copy.configGeminiUrl;
-          fieldsHost.appendChild(noUrl);
-        }
         fieldsHost.appendChild(modelField.row);
       }
 
@@ -5775,7 +6181,13 @@
           if (key) values.key = key;
           // Local shape checks first: the dialog can say what is wrong without a
           // round trip, and main still validates every field.
-          if (!key && !config.keyConfigured) { showError(copy.configKeyRequired); return; }
+          // A key is mandatory only for engines the registry cannot run
+          // without one; the self-login CLIs may save a model or endpoint
+          // alone. Main stores the key only when the field is non-empty.
+          if (!key && !config.keyConfigured && card.requiresKey === true) {
+            showError(copy.configKeyRequired);
+            return;
+          }
           if (values.baseUrl && !/^https?:\/\/\S+$/.test(values.baseUrl)) {
             showError(copy.configUrlInvalid);
             return;

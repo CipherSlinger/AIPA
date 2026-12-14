@@ -201,6 +201,15 @@ interface SaveResult {
   engine?: string
 }
 
+/** One engine's config row as the Skills surface paints it. No key material. */
+export interface EngineConfigWireRow {
+  keyConfigured: boolean
+  baseUrl: string
+  model: string
+  /** True when this engine's CLI consumes a base URL (five of the keyed ids). */
+  baseUrlSupported: boolean
+}
+
 /** The load answer the Skills surface paints from. */
 export interface SkillLoadoutView {
   ok: boolean
@@ -218,9 +227,11 @@ export interface SkillLoadoutView {
    * Per-engine credentials and endpoint, presence only for the key. These are
    * the fields Settings used to own; the Skills screen edits them beside the
    * engine card now. `keyConfigured` is a boolean — the key itself never
-   * leaves main.
+   * leaves main. `baseUrlSupported` says whether the dialog should paint the
+   * Base URL row at all: only the five engines whose CLI reads an endpoint
+   * have one.
    */
-  engineConfig: Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }>
+  engineConfig: Record<KeyedEngineId, EngineConfigWireRow>
   mcpServers: SkillLoadoutMcp[]
   /** Equipped-able workflows from `prefs.workflows` (no step prompt text). */
   workflows: WorkflowCatalogueEntry[]
@@ -410,8 +421,8 @@ function keyCard(entry: RawPoolEntry): SkillLoadoutKey {
  * would send. An engine with no base-URL field (its CLI owns the endpoint)
  * reports '' — `engineUsesBaseUrl` is the one source of that rule.
  */
-function engineConfigView(): Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }> {
-  const out = {} as Record<KeyedEngineId, { keyConfigured: boolean; baseUrl: string; model: string }>
+function engineConfigView(): Record<KeyedEngineId, EngineConfigWireRow> {
+  const out = {} as Record<KeyedEngineId, EngineConfigWireRow>
   for (const id of KEYED_ENGINE_IDS) {
     let keyConfigured = false
     let baseUrl = ''
@@ -419,7 +430,7 @@ function engineConfigView(): Record<KeyedEngineId, { keyConfigured: boolean; bas
     try { keyConfigured = Boolean(getEngineKey(id)) } catch { keyConfigured = false }
     try { baseUrl = engineUsesBaseUrl(id) ? getEngineBaseUrl(id) : '' } catch { baseUrl = '' }
     try { model = getEngineModel(id) } catch { model = '' }
-    out[id] = { keyConfigured, baseUrl, model }
+    out[id] = { keyConfigured, baseUrl, model, baseUrlSupported: engineUsesBaseUrl(id) }
   }
   return out
 }

@@ -1567,6 +1567,14 @@ const { contextBridge, ipcRenderer } = require("electron");
     "notificationHookEnabled",
     "nativeNotificationSoundEnabled",
   ];
+  // The flags that are safe to write for any registry agent an engine card
+  // maps to. The other two stay scoped to the one agent that can act on them:
+  // subagent permissions are Claude-only and native sound is Codex-only.
+  var SETTINGS_SAFE_AGENT_FLAGS = [
+    "enabled",
+    "permissionsEnabled",
+    "notificationHookEnabled",
+  ];
   // Preferences the dialog writes through `settings:update`. Each is scoped to
   // the one agent whose card renders it, so a stale call cannot toggle another
   // engine's gate. `manageClaudeHooksAutomatically` keeps its own action
@@ -1721,15 +1729,37 @@ const { contextBridge, ipcRenderer } = require("electron");
     var agentId = settingsAgentId(record.agentId);
     // Install/uninstall are registry-wide (the Discover view lists all of
     // them); every other agent-scoped write below stays on the four engines
-    // this dialog equips. The id must parse as a registry id here, and the
-    // install path then checks it against the list `settings:list-agents`
-    // returned — an unknown id never reaches `settings:command`.
+    // this dialog equips, except the three safe flags below which any
+    // registry agent the engine cards map to may write. The id must parse as
+    // a registry id here, and both wider paths then check it against the list
+    // `settings:list-agents` returned — an unknown id never reaches
+    // `settings:command`.
     if (!agentId) {
+      var registryId = settingsRegistryId(record.agentId);
+      if (!registryId) return Promise.resolve({ status: "error", message: "unsupported agent" });
+      if (name === "setAgentFlag") {
+        var wideFlag = typeof record.flag === "string" ? record.flag : "";
+        if (SETTINGS_SAFE_AGENT_FLAGS.indexOf(wideFlag) === -1) {
+          return Promise.resolve({ status: "error", message: "invalid agent flag" });
+        }
+        if (typeof record.value !== "boolean") {
+          return Promise.resolve({ status: "error", message: "invalid agent flag value" });
+        }
+        return settingsEnsureRegistryIds().then(function (ids) {
+          if (!ids || ids.indexOf(registryId) === -1) {
+            return { status: "error", message: "unsupported agent" };
+          }
+          return ipcRenderer.invoke("settings:command", {
+            action: "setAgentFlag",
+            payload: { agentId: registryId, flag: wideFlag, value: record.value },
+          }).then(settingsAgentResult).catch(function (err) {
+            return { status: "error", message: settingsError(err) };
+          });
+        });
+      }
       if (name !== "installAgentIntegration" && name !== "uninstallAgentIntegration") {
         return Promise.resolve({ status: "error", message: "unsupported agent" });
       }
-      var registryId = settingsRegistryId(record.agentId);
-      if (!registryId) return Promise.resolve({ status: "error", message: "unsupported agent" });
       return settingsEnsureRegistryIds().then(function (ids) {
         if (!ids || ids.indexOf(registryId) === -1) {
           return { status: "error", message: "unsupported agent" };

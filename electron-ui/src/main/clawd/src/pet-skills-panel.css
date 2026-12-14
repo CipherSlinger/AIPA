@@ -1722,7 +1722,6 @@
    the gear; this makes that visible on the card itself. */
 .card-agent {
   flex: none;
-  margin-left: auto;
   padding: 0 3px;
   border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
   font-size: 6px;
@@ -1731,4 +1730,47 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: color-mix(in srgb, var(--accent) 78%, var(--muted));
+}
+/* The two engine badges share one row so the square cell keeps its height
+   when an engine is both an integration and a Tier B (experimental) card. */
+.card-chips {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+}
+.card-experimental {
+  flex: none;
+  padding: 0 3px;
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 44%, transparent);
+  font-size: 5.5px;
+  line-height: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+/* The same experimental label in an engine tooltip, above the one-line note. */
+.tip-flags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+.tip-experimental {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 46%, transparent);
+  font-size: 6.5px;
+  line-height: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.tip-note.is-experimental {
+  border-left-color: color-mix(in srgb, var(--accent) 56%, transparent);
 }
