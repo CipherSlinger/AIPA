@@ -441,7 +441,82 @@
       agentWriteFailed: "Could not save this change.",
       agentOn: "On",
       agentOff: "Off",
-      agentMoreHint: "WSL pairing, quota connections and the full agent list live in the engine's own CLI.",
+      agentMoreHint: "These groups are the Settings Agents page, now inside the engine card. Sessions themselves stay in the engine's own CLI.",
+      agentCopy: "Copy",
+      agentCopied: "Copied.",
+      agentGroupApprovals: "APPROVALS",
+      agentGroupAlerts: "ALERTS",
+      agentGroupConnection: "CONNECTION",
+      agentGroupWsl: "WSL",
+      agentGroupQuota: "QUOTA",
+      agentGroupAdvanced: "ADVANCED",
+      agentGroupInfo: "INFO",
+      agentGroupNone: "Nothing to configure for this engine.",
+      agentNativeSound: "Native notification sound",
+      agentNativeSoundDesc: "Codex plays its own sound when a turn needs attention. Available in Auto routing only.",
+      agentIdleAlerts: "Alert me when it waits for input",
+      agentIdleAlertsDesc: "A desktop notification when this engine's turn is blocked on you.",
+      agentStartWithClaude: "Start with Claude",
+      agentStartWithClaudeDesc: "AIPA prepares the Claude integration when it launches.",
+      agentStartWithClaudeDisabledDesc: "Turn on automatic hook management first; starting without it would not receive events.",
+      agentStartWithCodex: "Start with Codex",
+      agentStartWithCodexDesc: "AIPA prepares the Codex integration when it launches.",
+      agentCodexHookNotify: "Warn when Codex hooks need attention",
+      agentCodexHookNotifyDesc: "One notification when the official hook is disabled, needs review or goes inactive.",
+      agentConfigDirs: "Claude config folders",
+      agentConfigDirsDesc: "Extra Claude config folders whose sessions AIPA should watch. The primary folder is always included.",
+      agentConfigDirsLoading: "Loading config folders…",
+      agentConfigDirsEmpty: "No extra config folders.",
+      agentConfigDirAdd: "Add folder",
+      agentConfigDirPrimary: "Primary",
+      agentConfigDirMissing: "Folder missing",
+      agentConfigDirLabelPlaceholder: "Label",
+      agentConfigDirLabelAria: "Label for {dir}",
+      agentConfigDirRemove: "Remove",
+      agentHooksOffTitle: "Turn off automatic hook management?",
+      agentHooksOffDesc: "Installed Claude hooks stay in place unless you remove them now.",
+      agentHooksOffDisableOnly: "Disable only",
+      agentHooksOffRemove: "Disable and remove hooks",
+      agentHooksRemoved: "Claude hooks removed.",
+      agentWslTitle: "Windows Subsystem for Linux",
+      agentWslDesc: "Pair this engine inside a distro so its sessions reach AIPA.",
+      agentWslScan: "Scan WSL",
+      agentWslScanning: "Scanning WSL…",
+      agentWslOnlyWindows: "WSL pairing is available on Windows only.",
+      agentWslNone: "No distro with this engine was found. Scan to look again.",
+      agentWslPair: "Pair",
+      agentWslUnpair: "Unpair",
+      agentWslPaired: "WSL instance paired.",
+      agentWslUnpaired: "WSL instance unpaired.",
+      agentWslDeployed: "Hooks deployed",
+      agentClaudeQuota: "Collect Claude quota",
+      agentClaudeQuotaDesc: "Read the Claude usage windows so AIPA can draw the quota ring.",
+      agentInterceptApprovals: "Intercept all approvals",
+      agentInterceptApprovalsDesc: "Every approval goes to AIPA first. Same mode as Codex approval routing.",
+      agentInfoEngine: "Engine id",
+      agentInfoId: "Agent id",
+      agentInfoEventSource: "Event source",
+      agentInfoVersion: "Version",
+      agentInfoConfigPath: "Config path",
+      agentInfoExecutable: "Executable",
+      agentInfoHookHealth: "Hook health",
+      agentDiscover: "Install / discover",
+      agentDiscoverBack: "Back to settings",
+      agentDiscoverDesc: "The four coding-agent integrations this screen supports. Install one here; its switches then appear in the engine card.",
+      agentDiscoverTitle: "SUPPORTED INTEGRATIONS",
+      agentDiscoverInstalled: "Installed",
+      agentDiscoverDetected: "Detected locally",
+      agentDiscoverNotDetected: "Not found",
+      agentDiscoverDetectedTitle: "Detected but not installed",
+      agentDiscoverDetectedDesc: "Install the integrations the CLI scan found on this machine.",
+      agentDiscoverInstallAll: "Install all detected ({n})",
+      agentDiscoverPathsTitle: "CUSTOM DISCOVERY PATHS",
+      agentDiscoverPathsDesc: "Folders the built-in scan does not know about. A recognized tool found here can be added as an agent.",
+      agentDiscoverAddPathTitle: "Add a folder",
+      agentDiscoverAddPathDesc: "Pick a folder to scan for coding tools.",
+      agentDiscoverAddPath: "Add folder",
+      agentDiscoverRemovePath: "Remove",
+      agentDiscoverPathsEmpty: "No custom discovery paths.",
     },
     zh: {
       eyebrow: "技能",
@@ -685,7 +760,82 @@
       agentWriteFailed: "无法保存此更改。",
       agentOn: "开",
       agentOff: "关",
-      agentMoreHint: "WSL 配对、额度连接和完整代理列表请在引擎自己的 CLI 中查看。",
+      agentMoreHint: "这些分组就是原来的设置代理页，现在放进了引擎卡片。会话本身仍在引擎自己的 CLI 里。",
+      agentCopy: "复制",
+      agentCopied: "已复制。",
+      agentGroupApprovals: "审批",
+      agentGroupAlerts: "提醒",
+      agentGroupConnection: "连接",
+      agentGroupWsl: "WSL",
+      agentGroupQuota: "额度",
+      agentGroupAdvanced: "高级",
+      agentGroupInfo: "信息",
+      agentGroupNone: "此引擎没有可配置项。",
+      agentNativeSound: "原生通知音",
+      agentNativeSoundDesc: "Codex 在回合需要你处理时播放自己的提示音。仅自动路由下可用。",
+      agentIdleAlerts: "等待输入时提醒我",
+      agentIdleAlertsDesc: "此引擎的回合卡在你身上时发一条桌面通知。",
+      agentStartWithClaude: "随 Claude 启动",
+      agentStartWithClaudeDesc: "AIPA 启动时一并准备 Claude 集成。",
+      agentStartWithClaudeDisabledDesc: "请先开启自动管理 hooks；不管理就收不到事件。",
+      agentStartWithCodex: "随 Codex 启动",
+      agentStartWithCodexDesc: "AIPA 启动时一并准备 Codex 集成。",
+      agentCodexHookNotify: "Codex hooks 异常时提醒",
+      agentCodexHookNotifyDesc: "官方 hook 被关闭、需要检查或失效时只提醒一次。",
+      agentConfigDirs: "Claude 配置文件夹",
+      agentConfigDirsDesc: "AIPA 还需要监听的额外 Claude 配置文件夹。主文件夹始终包含。",
+      agentConfigDirsLoading: "正在读取配置文件夹…",
+      agentConfigDirsEmpty: "没有额外配置文件夹。",
+      agentConfigDirAdd: "添加文件夹",
+      agentConfigDirPrimary: "主文件夹",
+      agentConfigDirMissing: "文件夹不存在",
+      agentConfigDirLabelPlaceholder: "标签",
+      agentConfigDirLabelAria: "{dir} 的标签",
+      agentConfigDirRemove: "移除",
+      agentHooksOffTitle: "关闭自动管理 hooks？",
+      agentHooksOffDesc: "现在不移除的话，已装的 Claude hooks 会继续保留。",
+      agentHooksOffDisableOnly: "只关闭自动管理",
+      agentHooksOffRemove: "关闭并移除 hooks",
+      agentHooksRemoved: "已移除 Claude hooks。",
+      agentWslTitle: "适用于 Linux 的 Windows 子系统",
+      agentWslDesc: "在某个发行版里配对此引擎，让它的会话进入 AIPA。",
+      agentWslScan: "扫描 WSL",
+      agentWslScanning: "正在扫描 WSL…",
+      agentWslOnlyWindows: "WSL 配对仅在 Windows 上可用。",
+      agentWslNone: "没有找到装了这个引擎的发行版。可以再扫描一次。",
+      agentWslPair: "配对",
+      agentWslUnpair: "取消配对",
+      agentWslPaired: "WSL 实例已配对。",
+      agentWslUnpaired: "WSL 实例已取消配对。",
+      agentWslDeployed: "Hooks 已部署",
+      agentClaudeQuota: "收集 Claude 额度",
+      agentClaudeQuotaDesc: "读取 Claude 的用量窗口，AIPA 才能绘制额度环。",
+      agentInterceptApprovals: "拦截所有审批",
+      agentInterceptApprovalsDesc: "所有审批先交给 AIPA。与 Codex 审批路由是同一个模式。",
+      agentInfoEngine: "引擎 ID",
+      agentInfoId: "代理 ID",
+      agentInfoEventSource: "事件来源",
+      agentInfoVersion: "版本",
+      agentInfoConfigPath: "配置路径",
+      agentInfoExecutable: "可执行文件",
+      agentInfoHookHealth: "Hook 状态",
+      agentDiscover: "安装 / 发现",
+      agentDiscoverBack: "返回设置",
+      agentDiscoverDesc: "此界面支持四个编程代理集成。在这里安装后，开关会出现在引擎卡片里。",
+      agentDiscoverTitle: "支持的集成",
+      agentDiscoverInstalled: "已安装",
+      agentDiscoverDetected: "本机已检测到",
+      agentDiscoverNotDetected: "未找到",
+      agentDiscoverDetectedTitle: "已检测但未安装",
+      agentDiscoverDetectedDesc: "安装本机扫描找到的集成。",
+      agentDiscoverInstallAll: "全部安装（{n}）",
+      agentDiscoverPathsTitle: "自定义发现路径",
+      agentDiscoverPathsDesc: "内置扫描不认识的文件夹。在这里识别到的工具可以添加为代理。",
+      agentDiscoverAddPathTitle: "添加文件夹",
+      agentDiscoverAddPathDesc: "选择一个文件夹来扫描编程工具。",
+      agentDiscoverAddPath: "添加文件夹",
+      agentDiscoverRemovePath: "移除",
+      agentDiscoverPathsEmpty: "没有自定义发现路径。",
     },
     ko: {
       eyebrow: "스킬",
@@ -929,7 +1079,82 @@
       agentWriteFailed: "변경 사항을 저장하지 못했습니다.",
       agentOn: "켜짐",
       agentOff: "꺼짐",
-      agentMoreHint: "WSL 페어링, 할당량 연결 및 전체 에이전트 목록은 엔진 자체 CLI에서 관리합니다.",
+      agentMoreHint: "이 그룹들은 예전 설정 에이전트 페이지를 그대로 옮긴 것입니다. 세션 자체는 엔진의 CLI 안에 있습니다.",
+      agentCopy: "복사",
+      agentCopied: "복사했습니다.",
+      agentGroupApprovals: "승인",
+      agentGroupAlerts: "알림",
+      agentGroupConnection: "연결",
+      agentGroupWsl: "WSL",
+      agentGroupQuota: "할당량",
+      agentGroupAdvanced: "고급",
+      agentGroupInfo: "정보",
+      agentGroupNone: "이 엔진에 구성할 항목이 없습니다.",
+      agentNativeSound: "기본 알림음",
+      agentNativeSoundDesc: "Codex가 턴이 사용자를 기다릴 때 자체 소리를 냅니다. 자동 라우팅에서만 사용할 수 있습니다.",
+      agentIdleAlerts: "입력 대기 시 알림",
+      agentIdleAlertsDesc: "이 엔진의 턴이 사용자 응답을 기다릴 때 데스크톱 알림을 보냅니다.",
+      agentStartWithClaude: "Claude와 함께 시작",
+      agentStartWithClaudeDesc: "AIPA가 시작할 때 Claude 통합도 준비합니다.",
+      agentStartWithClaudeDisabledDesc: "먼저 hooks 자동 관리를 켜세요. 없이는 이벤트를 받을 수 없습니다.",
+      agentStartWithCodex: "Codex와 함께 시작",
+      agentStartWithCodexDesc: "AIPA가 시작할 때 Codex 통합도 준비합니다.",
+      agentCodexHookNotify: "Codex hooks 확인 필요 시 알림",
+      agentCodexHookNotifyDesc: "공식 hook이 꺼지거나 검토가 필요하거나 비활성화되면 한 번 알립니다.",
+      agentConfigDirs: "Claude 구성 폴더",
+      agentConfigDirsDesc: "AIPA가 함께 지켜볼 추가 Claude 구성 폴더입니다. 기본 폴더는 항상 포함됩니다.",
+      agentConfigDirsLoading: "구성 폴더를 불러오는 중…",
+      agentConfigDirsEmpty: "추가 구성 폴더가 없습니다.",
+      agentConfigDirAdd: "폴더 추가",
+      agentConfigDirPrimary: "기본",
+      agentConfigDirMissing: "폴더 없음",
+      agentConfigDirLabelPlaceholder: "라벨",
+      agentConfigDirLabelAria: "{dir} 라벨",
+      agentConfigDirRemove: "제거",
+      agentHooksOffTitle: "hooks 자동 관리를 끌까요?",
+      agentHooksOffDesc: "지금 제거하지 않으면 설치된 Claude hooks는 그대로 남습니다.",
+      agentHooksOffDisableOnly: "자동 관리만 끄기",
+      agentHooksOffRemove: "끄고 hooks 제거",
+      agentHooksRemoved: "Claude hooks를 제거했습니다.",
+      agentWslTitle: "Linux용 Windows 하위 시스템",
+      agentWslDesc: "배포판 안에서 이 엔진을 페어링하면 세션이 AIPA에 도착합니다.",
+      agentWslScan: "WSL 검사",
+      agentWslScanning: "WSL 검사 중…",
+      agentWslOnlyWindows: "WSL 페어링은 Windows에서만 사용할 수 있습니다.",
+      agentWslNone: "이 엔진이 설치된 배포판을 찾지 못했습니다. 다시 검사해 보세요.",
+      agentWslPair: "페어링",
+      agentWslUnpair: "페어링 해제",
+      agentWslPaired: "WSL 인스턴스를 페어링했습니다.",
+      agentWslUnpaired: "WSL 인스턴스 페어링을 해제했습니다.",
+      agentWslDeployed: "Hooks 배포됨",
+      agentClaudeQuota: "Claude 할당량 수집",
+      agentClaudeQuotaDesc: "Claude 사용량 창을 읽어 AIPA가 할당량 링을 그릴 수 있게 합니다.",
+      agentInterceptApprovals: "모든 승인 가로채기",
+      agentInterceptApprovalsDesc: "모든 승인을 AIPA가 먼저 처리합니다. Codex 승인 라우팅과 같은 모드입니다.",
+      agentInfoEngine: "엔진 ID",
+      agentInfoId: "에이전트 ID",
+      agentInfoEventSource: "이벤트 소스",
+      agentInfoVersion: "버전",
+      agentInfoConfigPath: "구성 경로",
+      agentInfoExecutable: "실행 파일",
+      agentInfoHookHealth: "Hook 상태",
+      agentDiscover: "설치 / 찾기",
+      agentDiscoverBack: "설정으로 돌아가기",
+      agentDiscoverDesc: "이 화면이 지원하는 네 가지 코딩 에이전트 통합입니다. 여기서 설치하면 엔진 카드에 스위치가 나타납니다.",
+      agentDiscoverTitle: "지원하는 통합",
+      agentDiscoverInstalled: "설치됨",
+      agentDiscoverDetected: "로컬에서 감지됨",
+      agentDiscoverNotDetected: "찾지 못함",
+      agentDiscoverDetectedTitle: "감지되었지만 미설치",
+      agentDiscoverDetectedDesc: "이 컴퓨터의 CLI 검사에서 찾은 통합을 설치합니다.",
+      agentDiscoverInstallAll: "감지된 항목 모두 설치 ({n})",
+      agentDiscoverPathsTitle: "사용자 검색 경로",
+      agentDiscoverPathsDesc: "기본 검사가 모르는 폴더입니다. 여기서 인식된 도구를 에이전트로 추가할 수 있습니다.",
+      agentDiscoverAddPathTitle: "폴더 추가",
+      agentDiscoverAddPathDesc: "코딩 도구를 찾을 폴더를 선택하세요.",
+      agentDiscoverAddPath: "폴더 추가",
+      agentDiscoverRemovePath: "제거",
+      agentDiscoverPathsEmpty: "사용자 검색 경로가 없습니다.",
     },
   };
 
@@ -3821,84 +4046,322 @@
       });
     }
 
-    function renderAgentRows(api, engineId, copy, rowsEl, statusEl, meta, detection, health, reload) {
-      rowsEl.textContent = "";
-      // The metadata row is mutated locally after a successful write so the
-      // dialog repaints the control the store now holds without another read.
-      if (!meta || typeof meta !== "object") meta = { id: agentIntegrationId(engineId), capabilities: {} };
-      var caps = meta.capabilities && typeof meta.capabilities === "object" ? meta.capabilities : {};
-      var agentId = agentIntegrationId(engineId);
-      var installed = agentInstalled(meta, detection);
-      var rerender = function () {
-        renderAgentRows(api, engineId, copy, rowsEl, statusEl, meta, detection, health, reload);
-      };
-      var enabled = meta.enabled !== false;
+    // ── Agent card body: the old Agents page, inside the engine dialog ──────
+    // One labelled column per group, in the old page's order. Every group is
+    // painted for every engine; a group with no control for this engine says
+    // so in one quiet line rather than disappearing, so the dialog never looks
+    // like a setting was dropped.
+    var AGENT_DISCOVERY_ORDER = ["codex", "claude-code", "gemini-cli", "qwen-code"];
 
-      agentSwitchRow(rowsEl, copy, {
+    function agentGroup(rowsEl, title) {
+      var group = makeEl("div", "agent-group");
+      var heading = makeEl("div", "agent-group-title");
+      heading.textContent = title;
+      group.appendChild(heading);
+      var body = makeEl("div", "agent-group-rows");
+      group.appendChild(body);
+      rowsEl.appendChild(group);
+      return body;
+    }
+
+    function agentQuiet(rowsEl, text) {
+      var line = makeEl("p", "agent-quiet");
+      line.textContent = text;
+      rowsEl.appendChild(line);
+      return line;
+    }
+
+    function agentTag(rowsEl, label, text) {
+      var row = agentTextRow(label, text).row;
+      row.classList.add("agent-tag-row");
+      rowsEl.appendChild(row);
+      return row;
+    }
+
+    function agentInfoRow(ctx, rowsEl, label, value) {
+      if (!value) return null;
+      var made = agentTextRow(label, value);
+      made.row.classList.add("agent-info-row");
+      made.text.classList.add("agent-info-text");
+      var actions = makeEl("div", "agent-actions");
+      var copyButton = makeEl("button", "agent-action agent-copy");
+      copyButton.type = "button";
+      copyButton.textContent = ctx.copy.agentCopy;
+      copyButton.setAttribute("aria-label", ctx.copy.agentCopy + ": " + label);
+      copyButton.addEventListener("click", function (event) {
+        event.preventDefault();
+        agentCopyText(ctx, value);
+      });
+      actions.appendChild(copyButton);
+      made.row.appendChild(actions);
+      rowsEl.appendChild(made.row);
+      return made.row;
+    }
+
+    function agentCopyText(ctx, value) {
+      var text = typeof value === "string" ? value : "";
+      if (!text) return;
+      function fallback() {
+        if (ctx.api && typeof ctx.api.copyText === "function") {
+          Promise.resolve(ctx.api.copyText(text)).then(function (result) {
+            showStatus(result && result.ok ? ctx.copy.agentCopied : ctx.copy.agentWriteFailed,
+              !(result && result.ok));
+          });
+          return;
+        }
+        showStatus(ctx.copy.agentWriteFailed, true);
+      }
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          Promise.resolve(navigator.clipboard.writeText(text)).then(function () {
+            showStatus(ctx.copy.agentCopied, false);
+          }, fallback);
+          return;
+        }
+      } catch (err) { /* fall through to the main-process clipboard */ }
+      fallback();
+    }
+
+    function agentHooksManagedRow(ctx, rowsEl, write) {
+      agentSwitchRow(rowsEl, ctx.copy, {
+        label: ctx.copy.agentHooksManaged,
+        desc: ctx.copy.agentHooksManagedDesc,
+        checked: ctx.meta.hooksManagedAutomatically !== false,
+        onToggle: function (next) {
+          if (next) {
+            ctx.hooksOffPending = false;
+            return write("manageClaudeHooksAutomatically",
+              { agentId: ctx.agentId, value: true }).then(function (ok) {
+              if (ok) { ctx.meta.hooksManagedAutomatically = true; ctx.render(); }
+              return ok;
+            });
+          }
+          // Turning management off has two outcomes on the old page: keep the
+          // installed hooks, or remove them now. Ask here, in the plate.
+          ctx.hooksOffPending = true;
+          ctx.render();
+          return Promise.resolve(false);
+        },
+      });
+      if (!ctx.hooksOffPending) return;
+      var row = makeEl("div", "agent-row agent-confirm-row");
+      var text = makeEl("div", "agent-row-text");
+      var label = makeEl("span", "agent-row-label");
+      label.textContent = ctx.copy.agentHooksOffTitle;
+      var desc = makeEl("span", "agent-row-desc");
+      desc.textContent = ctx.copy.agentHooksOffDesc;
+      text.appendChild(label);
+      text.appendChild(desc);
+      row.appendChild(text);
+      var actions = makeEl("div", "agent-actions");
+      var disableOnly = makeEl("button", "agent-action");
+      disableOnly.type = "button";
+      disableOnly.textContent = ctx.copy.agentHooksOffDisableOnly;
+      var remove = makeEl("button", "agent-action is-danger");
+      remove.type = "button";
+      remove.textContent = ctx.copy.agentHooksOffRemove;
+      var cancel = makeEl("button", "agent-action");
+      cancel.type = "button";
+      cancel.textContent = ctx.copy.configCancel;
+      disableOnly.addEventListener("click", function (event) {
+        event.preventDefault();
+        disableOnly.disabled = true;
+        remove.disabled = true;
+        write("manageClaudeHooksAutomatically", { agentId: ctx.agentId, value: false })
+          .then(function (ok) {
+            if (!ok) { disableOnly.disabled = false; remove.disabled = false; return; }
+            ctx.hooksOffPending = false;
+            ctx.meta.hooksManagedAutomatically = false;
+            ctx.render();
+          });
+      });
+      remove.addEventListener("click", function (event) {
+        event.preventDefault();
+        disableOnly.disabled = true;
+        remove.disabled = true;
+        write("uninstallClaudeHooks", { agentId: ctx.agentId }).then(function (ok) {
+          if (!ok) { disableOnly.disabled = false; remove.disabled = false; return; }
+          ctx.hooksOffPending = false;
+          ctx.meta.hooksManagedAutomatically = false;
+          showStatus(ctx.copy.agentHooksRemoved, false);
+          ctx.reload();
+        });
+      });
+      cancel.addEventListener("click", function (event) {
+        event.preventDefault();
+        ctx.hooksOffPending = false;
+        ctx.render();
+      });
+      actions.appendChild(disableOnly);
+      actions.appendChild(remove);
+      actions.appendChild(cancel);
+      row.appendChild(actions);
+      rowsEl.appendChild(row);
+    }
+
+    function agentClaudeConfigRows(ctx, rowsEl) {
+      var copy = ctx.copy;
+      var dirs = Array.isArray(ctx.configDirs) ? ctx.configDirs : [];
+      var header = agentTextRow(copy.agentConfigDirs, copy.agentConfigDirsDesc).row;
+      var headerActions = makeEl("div", "agent-actions");
+      var add = makeEl("button", "agent-action");
+      add.type = "button";
+      add.textContent = copy.agentConfigDirAdd;
+      add.disabled = ctx.configDirsPending === true;
+      add.addEventListener("click", function (event) {
+        event.preventDefault();
+        if (add.disabled || typeof ctx.api.pickClaudeConfigDir !== "function") return;
+        add.disabled = true;
+        Promise.resolve(ctx.api.pickClaudeConfigDir()).then(function (picked) {
+          if (!picked || picked.status === "cancel") { add.disabled = false; return null; }
+          if (picked.status !== "ok" || !picked.path) {
+            add.disabled = false;
+            showStatus(copy.agentWriteFailed + (picked && picked.message ? " · " + picked.message : ""), true);
+            return null;
+          }
+          return runAgentWrite(ctx.api, "addClaudeConfigDir", { dir: picked.path },
+            copy, ctx.statusEl).then(function (ok) {
+            if (!ok) { add.disabled = false; return; }
+            ctx.reload();
+          });
+        }).catch(function () {
+          add.disabled = false;
+          showStatus(copy.agentWriteFailed, true);
+        });
+      });
+      headerActions.appendChild(add);
+      header.appendChild(headerActions);
+      rowsEl.appendChild(header);
+      if (ctx.configDirsPending === true) {
+        agentQuiet(rowsEl, copy.agentConfigDirsLoading);
+        return;
+      }
+      if (!dirs.length) {
+        agentQuiet(rowsEl, copy.agentConfigDirsEmpty);
+        return;
+      }
+      for (var i = 0; i < dirs.length; i += 1) {
+        (function (entry) {
+          var notes = [];
+          if (entry.primary) notes.push(copy.agentConfigDirPrimary);
+          if (entry.exists === false) notes.push(copy.agentConfigDirMissing);
+          var row = agentTextRow(entry.dir, notes.join(" · ")).row;
+          row.classList.add("agent-config-dir-row");
+          var textEl = row.querySelector(".agent-row-text");
+          if (textEl) textEl.classList.add("agent-info-text");
+          var actions = makeEl("div", "agent-actions");
+          var labelInput = makeEl("input", "agent-input agent-config-dir-label");
+          labelInput.type = "text";
+          labelInput.maxLength = 24;
+          labelInput.value = entry.label || "";
+          labelInput.placeholder = copy.agentConfigDirLabelPlaceholder;
+          labelInput.setAttribute("aria-label",
+            copy.agentConfigDirLabelAria.replace("{dir}", entry.dir));
+          labelInput.addEventListener("click", function (event) { event.stopPropagation(); });
+          labelInput.addEventListener("change", function () {
+            if (labelInput.disabled) return;
+            labelInput.disabled = true;
+            runAgentWrite(ctx.api, "setClaudeConfigDirLabel",
+              { dir: entry.dir, label: labelInput.value }, copy, ctx.statusEl
+            ).then(function (ok) {
+              if (ok) ctx.reload();
+              else labelInput.disabled = false;
+            });
+          });
+          actions.appendChild(labelInput);
+          if (!entry.primary) {
+            var remove = makeEl("button", "agent-action is-danger");
+            remove.type = "button";
+            remove.textContent = copy.agentConfigDirRemove;
+            remove.addEventListener("click", function (event) {
+              event.preventDefault();
+              if (remove.disabled) return;
+              remove.disabled = true;
+              runAgentWrite(ctx.api, "removeClaudeConfigDir", { dir: entry.dir },
+                copy, ctx.statusEl).then(function (ok) {
+                if (ok) ctx.reload();
+                else remove.disabled = false;
+              });
+            });
+            actions.appendChild(remove);
+          }
+          row.appendChild(actions);
+          rowsEl.appendChild(row);
+        })(dirs[i]);
+      }
+    }
+
+    function renderAgentSettings(ctx) {
+      var copy = ctx.copy;
+      var meta = ctx.meta;
+      var detection = ctx.detection;
+      var caps = meta.capabilities && typeof meta.capabilities === "object" ? meta.capabilities : {};
+      var agentId = ctx.agentId;
+      var enabled = meta.enabled !== false;
+      var installed = agentInstalled(meta, detection);
+
+      function write(action, payload) {
+        return runAgentWrite(ctx.api, action, payload, copy, ctx.statusEl);
+      }
+      function setFlag(flag, next) {
+        return write("setAgentFlag", { agentId: agentId, flag: flag, value: next })
+          .then(function (ok) {
+            if (ok) { meta[flag] = next; ctx.render(); }
+            return ok;
+          });
+      }
+      function setPref(key, next) {
+        return write("setAgentPref", { agentId: agentId, key: key, value: next })
+          .then(function (ok) {
+            if (ok) { meta[key] = next; ctx.render(); }
+            return ok;
+          });
+      }
+      function setPermissionMode(mode) {
+        return write("setAgentPermissionMode", { agentId: agentId, mode: mode })
+          .then(function (ok) {
+            if (ok) { meta.permissionMode = mode; ctx.render(); }
+            return ok;
+          });
+      }
+
+      ctx.rowsEl.textContent = "";
+
+      // The old card header's master switch stays at the top, above the groups.
+      agentSwitchRow(ctx.rowsEl, copy, {
         label: copy.agentEnable,
         desc: copy.agentEnableDesc,
         checked: enabled,
-        onToggle: function (next) {
-          return runAgentWrite(api, "setAgentFlag",
-            { agentId: agentId, flag: "enabled", value: next }, copy, statusEl
-          ).then(function (ok) {
-            if (ok) { meta.enabled = next; rerender(); }
-            return ok;
-          });
-        },
+        onToggle: function (next) { return setFlag("enabled", next); },
       });
 
+      // ── APPROVALS ─────────────────────────────────────────────────────────
+      var approvals = agentGroup(ctx.rowsEl, copy.agentGroupApprovals);
+      var approvalRows = 0;
       if (caps.permissionApproval || caps.interactiveBubble || caps.approvalReminder) {
-        agentSwitchRow(rowsEl, copy, {
+        approvalRows += 1;
+        agentSwitchRow(approvals, copy, {
           label: copy.agentPermissions,
           desc: copy.agentPermissionsDesc,
           checked: meta.permissionsEnabled !== false,
           disabled: !enabled,
-          onToggle: function (next) {
-            return runAgentWrite(api, "setAgentFlag",
-              { agentId: agentId, flag: "permissionsEnabled", value: next }, copy, statusEl
-            ).then(function (ok) {
-              if (ok) { meta.permissionsEnabled = next; rerender(); }
-              return ok;
-            });
-          },
+          onToggle: function (next) { return setFlag("permissionsEnabled", next); },
         });
+        // #451: only Claude Code marks subagent-origin requests.
         if (agentId === "claude-code") {
-          agentSwitchRow(rowsEl, copy, {
+          approvalRows += 1;
+          agentSwitchRow(approvals, copy, {
             label: copy.agentSubagentPermissions,
             desc: copy.agentSubagentPermissionsDesc,
             checked: meta.subagentPermissionsEnabled !== false,
             disabled: !enabled || meta.permissionsEnabled === false,
-            onToggle: function (next) {
-              return runAgentWrite(api, "setAgentFlag",
-                { agentId: agentId, flag: "subagentPermissionsEnabled", value: next }, copy, statusEl
-              ).then(function (ok) {
-                if (ok) { meta.subagentPermissionsEnabled = next; rerender(); }
-                return ok;
-              });
-            },
+            onToggle: function (next) { return setFlag("subagentPermissionsEnabled", next); },
           });
         }
       }
-
-      if (agentId === "claude-code") {
-        agentSwitchRow(rowsEl, copy, {
-          label: copy.agentHooksManaged,
-          desc: copy.agentHooksManagedDesc,
-          checked: meta.hooksManagedAutomatically !== false,
-          onToggle: function (next) {
-            return runAgentWrite(api, "manageClaudeHooksAutomatically",
-              { agentId: agentId, value: next }, copy, statusEl
-            ).then(function (ok) {
-              if (ok) { meta.hooksManagedAutomatically = next; rerender(); }
-              return ok;
-            });
-          },
-        });
-      }
-
       if (agentId === "codex") {
-        agentSegmentedRow(rowsEl, {
+        approvalRows += 1;
+        agentSegmentedRow(approvals, {
           label: copy.agentApprovalRouting,
           desc: copy.agentApprovalRoutingDesc,
           value: meta.permissionMode === "intercept" ? "intercept" : "auto",
@@ -3906,19 +4369,213 @@
             { id: "auto", label: copy.agentRoutingAuto },
             { id: "intercept", label: copy.agentRoutingIntercept },
           ],
-          onPick: function (mode) {
-            return runAgentWrite(api, "setAgentPermissionMode",
-              { agentId: agentId, mode: mode }, copy, statusEl
-            ).then(function (ok) {
-              if (ok) { meta.permissionMode = mode; rerender(); }
-              return ok;
+          onPick: function (mode) { return setPermissionMode(mode); },
+        });
+        approvalRows += 1;
+        agentSwitchRow(approvals, copy, {
+          label: copy.agentNativeSound,
+          desc: copy.agentNativeSoundDesc,
+          checked: meta.nativeNotificationSoundEnabled === true,
+          disabled: !enabled || meta.permissionMode === "intercept",
+          onToggle: function (next) { return setFlag("nativeNotificationSoundEnabled", next); },
+        });
+      }
+      if (!approvalRows) agentQuiet(approvals, copy.agentGroupNone);
+
+      // ── ALERTS ────────────────────────────────────────────────────────────
+      var alerts = agentGroup(ctx.rowsEl, copy.agentGroupAlerts);
+      if (caps.notificationHook) {
+        agentSwitchRow(alerts, copy, {
+          label: copy.agentIdleAlerts,
+          desc: copy.agentIdleAlertsDesc,
+          checked: meta.notificationHookEnabled !== false,
+          disabled: !enabled,
+          onToggle: function (next) { return setFlag("notificationHookEnabled", next); },
+        });
+      } else {
+        agentQuiet(alerts, copy.agentGroupNone);
+      }
+
+      // ── CONNECTION ────────────────────────────────────────────────────────
+      var connection = agentGroup(ctx.rowsEl, copy.agentGroupConnection);
+      var connectionRows = 0;
+      if (agentId === "claude-code") {
+        connectionRows += 1;
+        agentHooksManagedRow(ctx, connection, write);
+        connectionRows += 1;
+        agentSwitchRow(connection, copy, {
+          label: copy.agentStartWithClaude,
+          desc: meta.hooksManagedAutomatically === false
+            ? copy.agentStartWithClaudeDisabledDesc : copy.agentStartWithClaudeDesc,
+          checked: meta.autoStartWithClaude === true,
+          disabled: meta.hooksManagedAutomatically === false,
+          onToggle: function (next) { return setPref("autoStartWithClaude", next); },
+        });
+        connectionRows += 1;
+        agentClaudeConfigRows(ctx, connection);
+      }
+      if (agentId === "codex") {
+        connectionRows += 1;
+        agentSwitchRow(connection, copy, {
+          label: copy.agentStartWithCodex,
+          desc: copy.agentStartWithCodexDesc,
+          checked: meta.autoStartWithCodex === true,
+          onToggle: function (next) { return setPref("autoStartWithCodex", next); },
+        });
+        connectionRows += 1;
+        agentSwitchRow(connection, copy, {
+          label: copy.agentCodexHookNotify,
+          desc: copy.agentCodexHookNotifyDesc,
+          checked: meta.codexHookHealthNotifyEnabled !== false,
+          onToggle: function (next) { return setPref("codexHookHealthNotifyEnabled", next); },
+        });
+      }
+      if (!connectionRows) agentQuiet(connection, copy.agentGroupNone);
+
+      // ── WSL ───────────────────────────────────────────────────────────────
+      var wsl = agentGroup(ctx.rowsEl, copy.agentGroupWsl);
+      var wslSupported = !!(detection && detection.wslSupported);
+      if (!wslSupported) {
+        agentQuiet(wsl, copy.agentWslOnlyWindows);
+      } else {
+        agentActionRow(wsl, {
+          label: copy.agentWslTitle,
+          desc: copy.agentWslDesc,
+          action: copy.agentWslScan,
+          onRun: function (button) {
+            if (typeof ctx.api.scanWsl !== "function") return;
+            button.disabled = true;
+            button.textContent = copy.agentWslScanning;
+            showStatus(copy.agentWslScanning, false);
+            Promise.resolve(ctx.api.scanWsl()).then(function (result) {
+              if (result && result.ok !== true) {
+                button.disabled = false;
+                button.textContent = copy.agentWslScan;
+                setAgentStatus(ctx.statusEl, copy.agentWriteFailed +
+                  (result && result.error ? " · " + result.error : ""), "is-warn");
+                return;
+              }
+              ctx.reload();
+            }).catch(function () {
+              button.disabled = false;
+              button.textContent = copy.agentWslScan;
+              setAgentStatus(ctx.statusEl, copy.agentWriteFailed, "is-warn");
             });
           },
         });
+        if (detection.wslPending) agentQuiet(wsl, copy.agentWslScanning);
+        var instances = [];
+        var wslRows = detection && Array.isArray(detection.wslAgents) ? detection.wslAgents : [];
+        for (var w = 0; w < wslRows.length; w += 1) {
+          if (wslRows[w] && wslRows[w].agentId === agentId && wslRows[w].detectedInstalled === true) {
+            instances.push(wslRows[w]);
+          }
+        }
+        if (!instances.length) agentQuiet(wsl, copy.agentWslNone);
+        for (var wi = 0; wi < instances.length; wi += 1) {
+          (function (entry) {
+            var notes = [entry.parentDir || ""];
+            if (entry.hooksDeployed) notes.push(copy.agentWslDeployed);
+            var row = agentTextRow("WSL: " + entry.distro, notes.filter(Boolean).join(" · ")).row;
+            var actions = makeEl("div", "agent-actions");
+            var pair = makeEl("button", "agent-action");
+            pair.type = "button";
+            pair.textContent = copy.agentWslPair;
+            pair.addEventListener("click", function (event) {
+              event.preventDefault();
+              if (pair.disabled) return;
+              pair.disabled = true;
+              runAgentWrite(ctx.api, "deployToWsl", { agentId: agentId, distro: entry.distro },
+                copy, ctx.statusEl).then(function (ok) {
+                if (ok) {
+                  showStatus(copy.agentWslPaired, false);
+                  ctx.reload();
+                } else {
+                  pair.disabled = false;
+                }
+              });
+            });
+            actions.appendChild(pair);
+            var canUnpair = entry.integrationFilesPresent === true
+              || (entry.integrationFilesPresent === null && entry.hooksFilesPresent === true);
+            if (canUnpair) {
+              var unpair = makeEl("button", "agent-action");
+              unpair.type = "button";
+              unpair.textContent = copy.agentWslUnpair;
+              unpair.addEventListener("click", function (event) {
+                event.preventDefault();
+                if (unpair.disabled) return;
+                unpair.disabled = true;
+                runAgentWrite(ctx.api, "removeFromWsl", { agentId: agentId, distro: entry.distro },
+                  copy, ctx.statusEl).then(function (ok) {
+                  if (ok) {
+                    showStatus(copy.agentWslUnpaired, false);
+                    ctx.reload();
+                  } else {
+                    unpair.disabled = false;
+                  }
+                });
+              });
+              actions.appendChild(unpair);
+            }
+            row.appendChild(actions);
+            wsl.appendChild(row);
+          })(instances[wi]);
+        }
       }
 
+      // ── QUOTA ─────────────────────────────────────────────────────────────
+      var quota = agentGroup(ctx.rowsEl, copy.agentGroupQuota);
+      if (agentId === "claude-code") {
+        // Collection belongs to the provider, not to the ring that draws it.
+        agentSwitchRow(quota, copy, {
+          label: copy.agentClaudeQuota,
+          desc: copy.agentClaudeQuotaDesc,
+          checked: meta.claudeQuotaCollectionEnabled === true,
+          onToggle: function (next) { return setPref("claudeQuotaCollectionEnabled", next); },
+        });
+      } else {
+        agentQuiet(quota, copy.agentGroupNone);
+      }
+
+      // ── ADVANCED ──────────────────────────────────────────────────────────
+      var advanced = agentGroup(ctx.rowsEl, copy.agentGroupAdvanced);
+      if (agentId === "codex") {
+        // The same mode as the routing control above; the old page exposed both
+        // readings, so both stay and always agree.
+        agentSwitchRow(advanced, copy, {
+          label: copy.agentInterceptApprovals,
+          desc: copy.agentInterceptApprovalsDesc,
+          checked: meta.permissionMode === "intercept",
+          onToggle: function (next) {
+            return setPermissionMode(next ? "intercept" : "auto");
+          },
+        });
+      } else {
+        agentQuiet(advanced, copy.agentGroupNone);
+      }
+
+      // ── INFO ──────────────────────────────────────────────────────────────
+      var info = agentGroup(ctx.rowsEl, copy.agentGroupInfo);
+      var detected = detection || {};
+      agentInfoRow(ctx, info, copy.agentInfoEngine, ctx.engineId);
+      agentInfoRow(ctx, info, copy.agentInfoId, agentId);
+      agentInfoRow(ctx, info, copy.agentInfoEventSource, meta.eventSource || "");
+      var version = meta.version || detected.version || "";
+      if (version) agentInfoRow(ctx, info, copy.agentInfoVersion, version);
+      if (detected.configPath) agentInfoRow(ctx, info, copy.agentInfoConfigPath, detected.configPath);
+      if (Array.isArray(detected.executablePaths) && detected.executablePaths.length) {
+        agentInfoRow(ctx, info, copy.agentInfoExecutable, detected.executablePaths[0]);
+      }
+      var healthText = !ctx.health || ctx.health.available !== true || ctx.health.healthy === null
+        ? copy.agentHooksUnknown
+        : ctx.health.healthy ? copy.agentHooksHealthy : copy.agentHooksAttention;
+      agentTag(info, copy.agentInfoHookHealth, healthText);
+      if (detected.detail) agentQuiet(info, detected.detail);
+
+      // ── DISCONNECT ────────────────────────────────────────────────────────
       if (installed === true) {
-        agentActionRow(rowsEl, {
+        agentActionRow(ctx.rowsEl, {
           label: copy.agentUninstall,
           desc: copy.agentUninstallDesc,
           action: copy.agentUninstall,
@@ -3941,38 +4598,192 @@
               event.preventDefault();
               yes.disabled = true;
               no.disabled = true;
-              runAgentWrite(api, "uninstallAgentIntegration",
-                { agentId: agentId }, copy, statusEl
+              runAgentWrite(ctx.api, "uninstallAgentIntegration",
+                { agentId: agentId }, copy, ctx.statusEl
               ).then(function (ok) {
                 if (!ok) { yes.disabled = false; no.disabled = false; return; }
                 showStatus(copy.agentUninstalled, false);
-                reload();
+                ctx.reload();
               });
             });
             no.addEventListener("click", function (event) {
               event.preventDefault();
-              reload();
+              ctx.reload();
             });
             actions.appendChild(yes);
             actions.appendChild(no);
           },
         });
       } else if (installed === false) {
-        agentActionRow(rowsEl, {
+        agentActionRow(ctx.rowsEl, {
           label: copy.agentInstall,
           desc: copy.agentInstallDesc,
           action: copy.agentInstall,
           onRun: function (button) {
             button.disabled = true;
-            runAgentWrite(api, "installAgentIntegration", { agentId: agentId }, copy, statusEl)
-              .then(function (ok) {
-                if (!ok) { button.disabled = false; return; }
-                showStatus(copy.agentInstalled, false);
-                reload();
-              });
+            runAgentWrite(ctx.api, "installAgentIntegration", { agentId: agentId },
+              copy, ctx.statusEl).then(function (ok) {
+              if (!ok) { button.disabled = false; return; }
+              showStatus(copy.agentInstalled, false);
+              ctx.reload();
+            });
           },
         });
       }
+
+      var hint = makeEl("p", "agent-hint");
+      hint.textContent = copy.agentMoreHint;
+      ctx.rowsEl.appendChild(hint);
+    }
+
+    // The Discover half of the old page, compact: the four supported
+    // integrations with their install action, plus the custom discovery-path
+    // list. No searchable 30-agent catalogue — the Skills screen equips four.
+    function renderAgentDiscover(ctx) {
+      var copy = ctx.copy;
+      var api = ctx.api;
+      var rowsEl = ctx.rowsEl;
+      rowsEl.textContent = "";
+      agentQuiet(rowsEl, copy.agentDiscoverDesc);
+
+      var supported = agentGroup(rowsEl, copy.agentDiscoverTitle);
+      var all = Array.isArray(ctx.allAgents) ? ctx.allAgents : [];
+      var detectedIds = [];
+      function supportedRow(id) {
+        var meta = agentRowById(all, id);
+        var entry = agentDetectionById(ctx.detection, id);
+        var installed = agentInstalled(meta, entry) === true;
+        var found = !!(entry && entry.detectedInstalled === true);
+        if (!installed && found) detectedIds.push(id);
+        var notes = [];
+        notes.push(installed ? copy.agentDiscoverInstalled
+          : found ? copy.agentDiscoverDetected : copy.agentDiscoverNotDetected);
+        var version = (meta && meta.version) || (entry && entry.version) || "";
+        if (version) notes.push("v" + version);
+        var row = agentTextRow((meta && meta.name) || id, notes.join(" · ")).row;
+        var actions = makeEl("div", "agent-actions");
+        if (installed) {
+          var tag = makeEl("span", "agent-status-tag");
+          tag.textContent = copy.agentDiscoverInstalled;
+          actions.appendChild(tag);
+        } else {
+          var install = makeEl("button", "agent-action");
+          install.type = "button";
+          install.textContent = copy.agentInstall;
+          install.addEventListener("click", function (event) {
+            event.preventDefault();
+            if (install.disabled) return;
+            install.disabled = true;
+            runAgentWrite(api, "installAgentIntegration", { agentId: id },
+              copy, ctx.statusEl).then(function (ok) {
+              if (!ok) { install.disabled = false; return; }
+              showStatus(copy.agentInstalled, false);
+              ctx.reload();
+            });
+          });
+          actions.appendChild(install);
+        }
+        row.appendChild(actions);
+        supported.appendChild(row);
+      }
+      for (var i = 0; i < AGENT_DISCOVERY_ORDER.length; i += 1) {
+        supportedRow(AGENT_DISCOVERY_ORDER[i]);
+      }
+
+      if (detectedIds.length >= 2) {
+        var bulkLabel = copy.agentDiscoverInstallAll.replace("{n}", String(detectedIds.length));
+        agentActionRow(supported, {
+          label: copy.agentDiscoverDetectedTitle,
+          desc: copy.agentDiscoverDetectedDesc,
+          action: bulkLabel,
+          onRun: function (button) {
+            button.disabled = true;
+            var chain = Promise.resolve(true);
+            for (var j = 0; j < detectedIds.length; j += 1) {
+              (function (agentIdToInstall) {
+                chain = chain.then(function (ok) {
+                  if (!ok) return false;
+                  return runAgentWrite(api, "installAgentIntegration",
+                    { agentId: agentIdToInstall }, copy, ctx.statusEl);
+                });
+              })(detectedIds[j]);
+            }
+            chain.then(function (ok) {
+              if (ok) showStatus(copy.agentInstalled, false);
+              ctx.reload();
+            });
+          },
+        });
+      }
+
+      // Custom discovery paths: the old page's manual fallback for a tool the
+      // built-in scan cannot see. The path is picked by the OS dialog and the
+      // list is replaced as a whole, exactly like the old editor.
+      var pathsGroup = agentGroup(rowsEl, copy.agentDiscoverPathsTitle);
+      agentQuiet(pathsGroup, copy.agentDiscoverPathsDesc);
+      var paths = Array.isArray(ctx.discoveryPaths) ? ctx.discoveryPaths.slice() : [];
+      function savePaths(next, onFail) {
+        return runAgentWrite(api, "setAgentCustomDiscoveryPaths",
+          { agentId: "custom", value: next }, copy, ctx.statusEl
+        ).then(function (ok) {
+          if (ok) ctx.reload();
+          else if (typeof onFail === "function") onFail();
+          return ok;
+        });
+      }
+      agentActionRow(pathsGroup, {
+        label: copy.agentDiscoverAddPathTitle,
+        desc: copy.agentDiscoverAddPathDesc,
+        action: copy.agentDiscoverAddPath,
+        onRun: function (button) {
+          if (typeof api.pickAgentDiscoveryPath !== "function") return;
+          button.disabled = true;
+          Promise.resolve(api.pickAgentDiscoveryPath("directory")).then(function (picked) {
+            if (!picked || picked.status === "cancel") { button.disabled = false; return null; }
+            if (picked.status !== "ok" || !picked.path) {
+              button.disabled = false;
+              showStatus(copy.agentWriteFailed +
+                (picked && picked.message ? " · " + picked.message : ""), true);
+              return null;
+            }
+            var next = paths.slice();
+            if (next.indexOf(picked.path) === -1) next.push(picked.path);
+            return savePaths(next, function () { button.disabled = false; });
+          }).catch(function () {
+            button.disabled = false;
+            showStatus(copy.agentWriteFailed, true);
+          });
+        },
+      });
+      if (!paths.length) agentQuiet(pathsGroup, copy.agentDiscoverPathsEmpty);
+      for (var p = 0; p < paths.length; p += 1) {
+        (function (pathValue) {
+          var row = agentTextRow(pathValue, "").row;
+          row.classList.add("agent-info-row");
+          var textEl = row.querySelector(".agent-row-text");
+          if (textEl) textEl.classList.add("agent-info-text");
+          var actions = makeEl("div", "agent-actions");
+          var remove = makeEl("button", "agent-action is-danger");
+          remove.type = "button";
+          remove.textContent = copy.agentDiscoverRemovePath;
+          remove.addEventListener("click", function (event) {
+            event.preventDefault();
+            if (remove.disabled) return;
+            remove.disabled = true;
+            var next = paths.filter(function (item) { return item !== pathValue; });
+            savePaths(next, function () { remove.disabled = false; });
+          });
+          actions.appendChild(remove);
+          row.appendChild(actions);
+          pathsGroup.appendChild(row);
+        })(paths[p]);
+      }
+    }
+
+    function renderAgentContent(ctx) {
+      if (!ctx || !ctx.rowsEl) return;
+      if (ctx.view === "discover") renderAgentDiscover(ctx);
+      else renderAgentSettings(ctx);
     }
 
     /** Append the agent block to the engine dialog's scrolling body band. */
@@ -3996,6 +4807,13 @@
       setAgentStatus(statusEl, copy.agentLoading);
       section.appendChild(statusEl);
 
+      var toolbar = makeEl("div", "agent-toolbar");
+      var viewBtn = makeEl("button", "agent-link agent-view-link");
+      viewBtn.type = "button";
+      viewBtn.textContent = copy.agentDiscover;
+      toolbar.appendChild(viewBtn);
+      section.appendChild(toolbar);
+
       var rowsEl = makeEl("div", "agent-rows");
       section.appendChild(rowsEl);
       host.appendChild(section);
@@ -4005,14 +4823,37 @@
         // A stale preload is a quiet, non-throwing state: the key fields (if
         // any) keep working and the agent block says why it is empty.
         setAgentStatus(statusEl, copy.agentUnavailable, "is-quiet");
+        viewBtn.hidden = true;
         return section;
       }
 
-      var hint = makeEl("p", "agent-hint");
-      hint.textContent = copy.agentMoreHint;
-      section.appendChild(hint);
+      var ctx = {
+        api: api,
+        engineId: card.id,
+        agentId: agentId,
+        copy: copy,
+        section: section,
+        statusEl: statusEl,
+        rowsEl: rowsEl,
+        meta: { id: agentId, capabilities: {} },
+        detection: null,
+        health: null,
+        allAgents: [],
+        configDirs: [],
+        configDirsPending: false,
+        discoveryPaths: [],
+        view: "settings",
+        hooksOffPending: false,
+      };
 
-      function reload() {
+      function render() {
+        if (!section.isConnected) return;
+        viewBtn.textContent = ctx.view === "discover" ? copy.agentDiscoverBack : copy.agentDiscover;
+        renderAgentContent(ctx);
+      }
+      ctx.render = render;
+
+      ctx.reload = function () {
         if (!section.isConnected) return;
         setAgentStatus(statusEl, copy.agentLoading);
         rowsEl.textContent = "";
@@ -4026,23 +4867,47 @@
           ? Promise.resolve(api.detectAgentInstallations({ refreshWsl: false }))
             .catch(function () { return null; })
           : Promise.resolve(null);
-        Promise.all([metadata, detection, healthPromise]).then(function (results) {
+        ctx.configDirsPending = agentId === "claude-code" && typeof api.claudeConfigDirs === "function";
+        var configDirs = ctx.configDirsPending
+          ? Promise.resolve(api.claudeConfigDirs()).catch(function () { return null; })
+          : Promise.resolve(null);
+        var discovery = typeof api.discoveryPaths === "function"
+          ? Promise.resolve(api.discoveryPaths()).catch(function () { return null; })
+          : Promise.resolve(null);
+        Promise.all([metadata, detection, healthPromise, configDirs, discovery]).then(function (results) {
           if (!section.isConnected) return;
-          var meta = agentRowById(results[0], agentId);
-          var detected = agentDetectionById(results[1], agentId);
-          var health = results[2];
-          paintAgentStatus(statusEl, copy, meta, detected, health, reload);
-          renderAgentRows(api, card.id, copy, rowsEl, statusEl, meta, detected, health, reload);
+          var list = Array.isArray(results[0]) ? results[0] : [];
+          ctx.allAgents = list;
+          ctx.meta = agentRowById(list, agentId) || { id: agentId, capabilities: {} };
+          ctx.detection = results[1] || null;
+          ctx.health = results[2] || null;
+          ctx.configDirsPending = false;
+          var dirsResult = results[3];
+          ctx.configDirs = dirsResult && dirsResult.ok && Array.isArray(dirsResult.dirs)
+            ? dirsResult.dirs : [];
+          var pathsResult = results[4];
+          ctx.discoveryPaths = pathsResult && pathsResult.ok && Array.isArray(pathsResult.paths)
+            ? pathsResult.paths : [];
+          paintAgentStatus(statusEl, copy, ctx.meta,
+            ctx.detection ? agentDetectionById(ctx.detection, agentId) : null,
+            ctx.health, ctx.reload);
+          render();
         }, function () {
           if (!section.isConnected) return;
           setAgentStatus(statusEl, copy.agentUnavailable, "is-quiet");
         });
-      }
+      };
+
+      viewBtn.addEventListener("click", function (event) {
+        event.preventDefault();
+        ctx.view = ctx.view === "discover" ? "settings" : "discover";
+        render();
+      });
 
       // The dialog is attached to the layer after this returns; start the
       // first read on the next microtask so the section is connected and a
       // closed-while-loading dialog can still be detected.
-      Promise.resolve().then(reload);
+      Promise.resolve().then(ctx.reload);
       return section;
     }
 
@@ -4075,6 +4940,11 @@
       var body = makeEl("p", "dialog-body");
       body.textContent = keyed ? copy.configBody : copy.configAgentBody;
       bodyBand.appendChild(body);
+      // The keyed fields go above the agent section on a keyed engine card,
+      // inside the same scrolling band: the plate's actions must stay reachable
+      // no matter how tall the agent section grew.
+      var fieldsHost = makeEl("div", "config-fields");
+      bodyBand.appendChild(fieldsHost);
       var note = makeEl("p", "dialog-note");
       note.id = "skillEngineConfigNote";
       note.setAttribute("role", "status");
@@ -4117,14 +4987,14 @@
         modelField = fieldRow(copy.configModel, "skillEngineConfigModel", "text", config.model,
           card.id === "deepseek" ? "deepseek-chat" : (card.id === "gemini" ? "gemini-2.5-pro" : "qwen3-coder-plus"));
 
-        dialog.appendChild(keyField.row);
-        if (urlField) dialog.appendChild(urlField.row);
+        fieldsHost.appendChild(keyField.row);
+        if (urlField) fieldsHost.appendChild(urlField.row);
         else {
           var noUrl = makeEl("p", "config-note");
           noUrl.textContent = copy.configGeminiUrl;
-          dialog.appendChild(noUrl);
+          fieldsHost.appendChild(noUrl);
         }
-        dialog.appendChild(modelField.row);
+        fieldsHost.appendChild(modelField.row);
       }
 
       var actions = makeEl("div", "sao-band sao-band-actions dialog-actions");

@@ -2580,6 +2580,25 @@ ipcMain.handle("settings:list-agents", () => {
   }
 });
 
+// The Settings window owned the WSL rescan. Its Agents page is gone and the
+// embedded bridge serves the read-only detection cache, so the Skills panel's
+// Configure dialog needs one explicit door to the real scan before it reads
+// that cache. Runs only when the user presses Scan: probing a distro boots its
+// VM, so nothing here fires at startup.
+ipcMain.handle("pet-settings:scan-wsl", async () => {
+  if (process.platform !== "win32") {
+    return { ok: true, scanned: false };
+  }
+  try {
+    const { refreshWslDetection } = require("./agent-installation-detector");
+    await refreshWslDetection({ skipDefaultIntegrations: false });
+    return { ok: true, scanned: true };
+  } catch (err) {
+    console.warn("Clawd: pet-settings:scan-wsl failed:", err && err.message);
+    return { ok: false, error: (err && err.message) || String(err) };
+  }
+});
+
 // ── Auto-updater (constructed disabled for the embedded AIPA build) ──
 const _updaterCtx = {
   get doNotDisturb() { return doNotDisturb; },

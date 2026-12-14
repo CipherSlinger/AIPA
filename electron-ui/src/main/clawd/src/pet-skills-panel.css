@@ -1134,6 +1134,15 @@
   color: var(--muted);
 }
 .is-engine-config .dialog-actions { margin-top: 13px; }
+/* The keyed fields scroll with the agent section rather than sitting outside
+   the body band, so a tall integration section can never push them over the
+   action band on a short window. */
+.config-fields {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+.config-fields .config-field:first-child { margin-top: 0; }
 
 /* ── Agent section in the engine dialog ──────────────────────────────────── */
 /* The coding-agent switchboard that used to be Settings → Agents. It reuses
@@ -1282,6 +1291,82 @@
   line-height: 1.5;
   color: var(--muted);
 }
+/* The whole old Agents card body inside the dialog: one labelled group per
+   concern, in the old page's order. A group with nothing applicable to this
+   engine keeps its heading and says so in one quiet line. */
+.agent-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.agent-view-link { font-size: 7.5px; }
+.agent-group { margin-top: 10px; }
+.agent-group-title {
+  padding-bottom: 3px;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.agent-group-rows .agent-row:first-child { border-top: 0; }
+.agent-quiet {
+  margin: 5px 0 0;
+  font-size: 8px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.agent-info-row { align-items: flex-start; }
+.agent-info-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.agent-info-text .agent-row-label {
+  font-size: 7.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.agent-info-text .agent-row-desc {
+  font-family: var(--mono-font, "Cascadia Code", "SF Mono", ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+.agent-copy {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 7px;
+}
+.agent-input {
+  flex: none;
+  width: 108px;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--key-border);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 8.5px;
+  outline: none;
+}
+.agent-input:focus { border-color: var(--accent); }
+.agent-input:disabled { opacity: 0.55; }
+.agent-config-dir-row .agent-input { width: 92px; }
+.agent-status-tag {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--good);
+}
+.agent-confirm-row { align-items: flex-start; }
+.agent-confirm-row .agent-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.agent-confirm-row .agent-action { height: 20px; font-size: 7px; }
 
 /* The boolean control, the same track-and-knob the pet Settings panel uses.
    Its stylesheet is not loaded in this shadow root, so the grammar is kept

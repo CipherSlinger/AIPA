@@ -1545,25 +1545,80 @@ const { contextBridge, ipcRenderer } = require("electron");
 
   // ── Coding-agent integrations ─────────────────────────────────────────────
   // The Settings window's Agents page is gone; the Skills engine card's
-  // Configure dialog owns these switches now. This is an allowlist, not a
-  // pass-through: only the four engines the Skills screen equips, the three
-  // flags its dialog renders, Codex's two approval modes, install/uninstall,
-  // and the one hook-management preference can reach main. The agent id, flag
-  // and value are checked here before `settings:command` exists.
+  // Configure dialog owns its full card body now (approvals, alerts,
+  // connection, WSL, quota, advanced, info, discover). This is an allowlist,
+  // not a pass-through: only the four engines the Skills screen equips, the
+  // flags that dialog renders, Codex's two approval modes, the agent-scoped
+  // preferences, Claude's config-dir list, custom discovery paths, WSL
+  // pairing, and install/uninstall can reach main. The agent id, flag, key and
+  // value are checked here before `settings:command` exists.
   var SETTINGS_AGENT_IDS = ["codex", "claude-code", "gemini-cli", "qwen-code"];
-  var SETTINGS_AGENT_FLAGS = ["enabled", "permissionsEnabled", "subagentPermissionsEnabled"];
+  var SETTINGS_AGENT_FLAGS = [
+    "enabled",
+    "permissionsEnabled",
+    "subagentPermissionsEnabled",
+    "notificationHookEnabled",
+    "nativeNotificationSoundEnabled",
+  ];
+  // Preferences the dialog writes through `settings:update`. Each is scoped to
+  // the one agent whose card renders it, so a stale call cannot toggle another
+  // engine's gate. `manageClaudeHooksAutomatically` keeps its own action
+  // because turning it off has a two-step consequence dialog.
+  var SETTINGS_AGENT_PREF_KEYS = {
+    "claude-code": ["autoStartWithClaude", "claudeQuotaCollectionEnabled"],
+    "codex": ["autoStartWithCodex", "codexHookHealthNotifyEnabled"],
+  };
   var SETTINGS_AGENT_ACTIONS = [
     "setAgentFlag",
     "setAgentPermissionMode",
+    "setAgentPref",
     "installAgentIntegration",
     "uninstallAgentIntegration",
     "manageClaudeHooksAutomatically",
+    "uninstallClaudeHooks",
+    "addClaudeConfigDir",
+    "removeClaudeConfigDir",
+    "setClaudeConfigDirLabel",
+    "setAgentCustomDiscoveryPaths",
+    "deployToWsl",
+    "removeFromWsl",
   ];
   var SETTINGS_CODEX_PERMISSION_MODES = ["auto", "intercept"];
+  var SETTINGS_MAX_DISCOVERY_PATHS = 64;
+  var SETTINGS_MAX_DISCOVERY_PATH_LENGTH = 2048;
 
   function settingsAgentId(value) {
     var id = typeof value === "string" ? value : "";
     return SETTINGS_AGENT_IDS.indexOf(id) !== -1 ? id : "";
+  }
+
+  // An absolute folder path, or "" when the value is not one. Mirrors the
+  // main-process `addClaudeConfigDir`/`removeClaudeConfigDir` validators so a
+  // malformed path is refused in this process rather than crossing IPC.
+  function settingsAbsoluteDir(value) {
+    if (typeof value !== "string") return "";
+    var dir = value.trim();
+    if (!dir || dir.length > 4096) return "";
+    var absolute = /^[A-Za-z]:[\\/]/.test(dir) || dir.charAt(0) === "/" || /^\\\\/.test(dir);
+    return absolute ? dir : "";
+  }
+
+  function settingsDiscoveryPathList(value) {
+    if (!Array.isArray(value) || value.length > SETTINGS_MAX_DISCOVERY_PATHS) return null;
+    var out = [];
+    for (var i = 0; i < value.length; i++) {
+      var path = settingsAbsoluteDir(value[i]);
+      if (!path || path.length > SETTINGS_MAX_DISCOVERY_PATH_LENGTH) return null;
+      if (out.indexOf(path) === -1) out.push(path);
+    }
+    return out;
+  }
+
+  function settingsWslDistro(value) {
+    if (typeof value !== "string") return "";
+    var distro = value.trim();
+    if (!distro || distro.length > 128) return "";
+    return /[\u0000-\u001f]/.test(distro) ? "" : distro;
   }
 
   function settingsAgentResult(result) {
@@ -1582,8 +1637,57 @@ const { contextBridge, ipcRenderer } = require("electron");
       return Promise.resolve({ status: "error", message: "unsupported agent action" });
     }
     var record = payload && typeof payload === "object" ? payload : {};
+
+    // Claude's config-dir list is not agent-scoped in the controller; these
+    // three actions carry only the folder. The label is capped at the same 24
+    // characters the old list editor used.
+    if (name === "addClaudeConfigDir" || name === "removeClaudeConfigDir"
+      || name === "setClaudeConfigDirLabel") {
+      var dir = settingsAbsoluteDir(record.dir);
+      if (!dir) return Promise.resolve({ status: "error", message: "invalid config directory" });
+      var out = { dir: dir };
+      if (name === "setClaudeConfigDirLabel") {
+        if (typeof record.label !== "string" || record.label.length > 24) {
+          return Promise.resolve({ status: "error", message: "invalid config directory label" });
+        }
+        out.label = record.label;
+      }
+      return ipcRenderer.invoke("settings:command", { action: name, payload: out })
+        .then(settingsAgentResult).catch(function (err) {
+          return { status: "error", message: settingsError(err) };
+        });
+    }
+
+    // The Discover view edits the one `custom` discovery list the old page's
+    // manual-path editor owned. Bounded here as well as in main.
+    if (name === "setAgentCustomDiscoveryPaths") {
+      if (record.agentId !== "custom") {
+        return Promise.resolve({ status: "error", message: "unsupported discovery list" });
+      }
+      var paths = settingsDiscoveryPathList(record.value);
+      if (!paths) return Promise.resolve({ status: "error", message: "invalid discovery paths" });
+      return ipcRenderer.invoke("settings:command", {
+        action: "setAgentCustomDiscoveryPaths",
+        payload: { agentId: "custom", value: paths },
+      }).then(settingsAgentResult).catch(function (err) {
+        return { status: "error", message: settingsError(err) };
+      });
+    }
+
     var agentId = settingsAgentId(record.agentId);
     if (!agentId) return Promise.resolve({ status: "error", message: "unsupported agent" });
+
+    if (name === "uninstallClaudeHooks") {
+      // `uninstallHooks` is a global Claude action in the controller; refuse it
+      // from any card other than Claude's own.
+      if (agentId !== "claude-code") {
+        return Promise.resolve({ status: "error", message: "unsupported agent" });
+      }
+      return ipcRenderer.invoke("settings:command", { action: "uninstallHooks", payload: {} })
+        .then(settingsAgentResult).catch(function (err) {
+          return { status: "error", message: settingsError(err) };
+        });
+    }
 
     if (name === "setAgentFlag") {
       var flag = typeof record.flag === "string" ? record.flag : "";
@@ -1591,6 +1695,14 @@ const { contextBridge, ipcRenderer } = require("electron");
         return Promise.resolve({ status: "error", message: "invalid agent flag" });
       }
       if (flag === "subagentPermissionsEnabled" && agentId !== "claude-code") {
+        return Promise.resolve({ status: "error", message: "invalid agent flag" });
+      }
+      // These two exist on one card each. Notification hooks are the alert
+      // path for Claude, Gemini and Qwen; Codex has no notification hook.
+      if (flag === "nativeNotificationSoundEnabled" && agentId !== "codex") {
+        return Promise.resolve({ status: "error", message: "invalid agent flag" });
+      }
+      if (flag === "notificationHookEnabled" && agentId === "codex") {
         return Promise.resolve({ status: "error", message: "invalid agent flag" });
       }
       if (typeof record.value !== "boolean") {
@@ -1616,6 +1728,21 @@ const { contextBridge, ipcRenderer } = require("electron");
       });
     }
 
+    if (name === "setAgentPref") {
+      var key = typeof record.key === "string" ? record.key : "";
+      var allowed = SETTINGS_AGENT_PREF_KEYS[agentId] || [];
+      if (allowed.indexOf(key) === -1) {
+        return Promise.resolve({ status: "error", message: "invalid agent preference" });
+      }
+      if (typeof record.value !== "boolean") {
+        return Promise.resolve({ status: "error", message: "invalid agent preference value" });
+      }
+      return ipcRenderer.invoke("settings:update", { key: key, value: record.value })
+        .then(settingsAgentResult).catch(function (err) {
+          return { status: "error", message: settingsError(err) };
+        });
+    }
+
     if (name === "manageClaudeHooksAutomatically") {
       // There is no command-registry entry for this field. The old tab wrote it
       // through the system-backed `settings:update`; the key is fixed here so
@@ -1626,6 +1753,17 @@ const { contextBridge, ipcRenderer } = require("electron");
       return ipcRenderer.invoke("settings:update", {
         key: "manageClaudeHooksAutomatically",
         value: record.value,
+      }).then(settingsAgentResult).catch(function (err) {
+        return { status: "error", message: settingsError(err) };
+      });
+    }
+
+    if (name === "deployToWsl" || name === "removeFromWsl") {
+      var distro = settingsWslDistro(record.distro);
+      if (!distro) return Promise.resolve({ status: "error", message: "invalid WSL distro" });
+      return ipcRenderer.invoke("settings:command", {
+        action: name,
+        payload: { agentId: agentId, distro: distro },
       }).then(settingsAgentResult).catch(function (err) {
         return { status: "error", message: settingsError(err) };
       });
@@ -1651,6 +1789,18 @@ const { contextBridge, ipcRenderer } = require("electron");
     function flag(name, fallback) {
       return typeof entry[name] === "boolean" ? entry[name] : fallback;
     }
+    function pref(name, fallback) {
+      return snapshot && typeof snapshot[name] === "boolean" ? snapshot[name] : fallback;
+    }
+    function discoveryPaths(value) {
+      if (!Array.isArray(value)) return [];
+      var out = [];
+      for (var i = 0; i < value.length && out.length < SETTINGS_MAX_DISCOVERY_PATHS; i++) {
+        var path = settingsAbsoluteDir(value[i]);
+        if (path && path.length <= SETTINGS_MAX_DISCOVERY_PATH_LENGTH) out.push(path);
+      }
+      return out;
+    }
     return {
       id: id,
       name: settingsText(row.name, 120) || id,
@@ -1663,13 +1813,24 @@ const { contextBridge, ipcRenderer } = require("electron");
       enabled: flag("enabled", true),
       permissionsEnabled: flag("permissionsEnabled", true),
       subagentPermissionsEnabled: flag("subagentPermissionsEnabled", true),
+      notificationHookEnabled: flag("notificationHookEnabled", true),
+      nativeNotificationSoundEnabled: flag("nativeNotificationSoundEnabled", false),
       permissionMode: entry.permissionMode === "intercept" ? "intercept" : "auto",
       hooksManagedAutomatically: !snapshot || snapshot.manageClaudeHooksAutomatically !== false,
+      // The card body's connection/quota groups read these the same way the
+      // old Agents page did: from the settings snapshot, one key per engine.
+      autoStartWithClaude: pref("autoStartWithClaude", false),
+      autoStartWithCodex: pref("autoStartWithCodex", false),
+      codexHookHealthNotifyEnabled: pref("codexHookHealthNotifyEnabled", true),
+      claudeQuotaCollectionEnabled: pref("claudeQuotaCollectionEnabled", false),
+      customDiscoveryPaths: discoveryPaths(entry.customDiscoveryPaths),
       capabilities: {
         permissionApproval: caps.permissionApproval === true,
         interactiveBubble: caps.interactiveBubble === true,
         approvalReminder: caps.approvalReminder === true,
         subagent: caps.subagent === true,
+        notificationHook: caps.notificationHook === true,
+        httpHook: caps.httpHook === true,
       },
     };
   }
@@ -1695,38 +1856,213 @@ const { contextBridge, ipcRenderer } = require("electron");
 
   function settingsAgentDetection(options) {
     var refreshWsl = !!(options && options.refreshWsl === true);
-    return ipcRenderer.invoke("settings:detect-agent-installations", { refreshWsl: refreshWsl })
+    // A refresh goes through the main-side scan first; the detection channel
+    // itself only returns the detector's cache. On a non-Windows host the scan
+    // is a no-op and the cached answer is already complete.
+    var prepare = refreshWsl && typeof ipcRenderer.invoke === "function"
+      ? Promise.resolve(ipcRenderer.invoke("pet-settings:scan-wsl"))
+        .catch(function () { return null; })
+      : Promise.resolve(null);
+    return prepare.then(function () {
+      return ipcRenderer.invoke("settings:detect-agent-installations", { refreshWsl: false });
+    }).then(function (raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      var rows = Array.isArray(source.agents) ? source.agents : [];
+      var agents = [];
+      for (var i = 0; i < rows.length && agents.length < SETTINGS_AGENT_IDS.length; i++) {
+        var row = rows[i];
+        if (!row || typeof row !== "object") continue;
+        var id = settingsAgentId(row.agentId);
+        if (!id) continue;
+        var integration = row.clawdIntegration && typeof row.clawdIntegration === "object"
+          ? row.clawdIntegration : {};
+        var paths = row.paths && typeof row.paths === "object" ? row.paths : {};
+        var commandPaths = Array.isArray(paths.commandPaths) ? paths.commandPaths : [];
+        var executables = [];
+        for (var j = 0; j < commandPaths.length && executables.length < 4; j++) {
+          var executable = settingsText(commandPaths[j], 2048);
+          if (executable) executables.push(executable);
+        }
+        agents.push({
+          agentId: id,
+          detectedInstalled: typeof row.detectedInstalled === "boolean"
+            ? row.detectedInstalled : null,
+          reason: settingsText(row.reason, 80),
+          detail: settingsText(row.detail, 240),
+          version: settingsText(row.version, 60),
+          configPath: settingsText(paths.configPath, 2048),
+          parentDir: settingsText(paths.parentDir, 2048),
+          executablePaths: executables,
+          clawdIntegration: {
+            detected: integration.detected === true,
+            reason: settingsText(integration.reason, 80),
+          },
+        });
+      }
+      var wslRows = Array.isArray(source.wslAgents) ? source.wslAgents : [];
+      var wslAgents = [];
+      for (var k = 0; k < wslRows.length && wslAgents.length < 64; k++) {
+        var wsl = wslRows[k];
+        if (!wsl || typeof wsl !== "object") continue;
+        var wslAgentId = settingsAgentId(wsl.agentId);
+        if (!wslAgentId) continue;
+        var distro = settingsWslDistro(wsl.distro);
+        if (!distro) continue;
+        wslAgents.push({
+          agentId: wslAgentId,
+          distro: distro,
+          detectedInstalled: wsl.detectedInstalled === true,
+          parentDir: settingsText(wsl.wslParentDir, 2048),
+          integrationFilesPresent: typeof wsl.integrationFilesPresent === "boolean"
+            ? wsl.integrationFilesPresent : null,
+          hooksFilesPresent: typeof wsl.hooksFilesPresent === "boolean"
+            ? wsl.hooksFilesPresent : null,
+          hooksDeployed: wsl.hooksDeployed === true,
+        });
+      }
+      var distros = [];
+      if (Array.isArray(source.wslDistros)) {
+        for (var d = 0; d < source.wslDistros.length && distros.length < 32; d++) {
+          var named = settingsWslDistro(source.wslDistros[d] && source.wslDistros[d].name);
+          if (named) distros.push(named);
+        }
+      }
+      return {
+        ok: true,
+        checkedAt: typeof source.checkedAt === "number" ? source.checkedAt : null,
+        agents: agents,
+        wslAgents: wslAgents,
+        wslDistros: distros,
+        wslSupported: source.wslSupported === true,
+        wslPending: source.wslPending === true,
+      };
+    }).catch(function (err) {
+      return {
+        ok: false, agents: [], wslAgents: [], wslDistros: [],
+        wslSupported: false, wslPending: false, error: settingsError(err),
+      };
+    });
+  }
+
+  // Claude's config-dir list, its folder picker, and the manual discovery-path
+  // picker are the same channels the old Agents page used. Answers are shaped
+  // so the panel never has to guess between "cancel" and "failed".
+  function settingsClaudeConfigDirs() {
+    return ipcRenderer.invoke("settings:claude-config-dirs").then(function (raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      var rows = Array.isArray(source.dirs) ? source.dirs : [];
+      var dirs = [];
+      for (var i = 0; i < rows.length && dirs.length < 32; i++) {
+        var row = rows[i];
+        if (!row || typeof row !== "object") continue;
+        var dir = settingsText(row.dir, 2048);
+        if (!dir) continue;
+        dirs.push({
+          dir: dir,
+          label: settingsText(row.label, 24),
+          primary: row.primary === true,
+          exists: row.exists !== false,
+        });
+      }
+      return {
+        ok: source.status === "ok",
+        dirs: dirs,
+        error: source.status === "ok" ? "" : settingsText(source.message, 300),
+      };
+    }).catch(function (err) {
+      return { ok: false, dirs: [], error: settingsError(err) };
+    });
+  }
+
+  function settingsPickClaudeConfigDir() {
+    return ipcRenderer.invoke("settings:pick-claude-config-dir").then(function (raw) {
+      var source = raw && typeof raw === "object" ? raw : {};
+      if (source.status === "ok" && typeof source.path === "string" && source.path) {
+        return { status: "ok", path: source.path.slice(0, 4096) };
+      }
+      if (source.status === "cancel") return { status: "cancel" };
+      return { status: "error", message: settingsText(source.message, 300) || "folder picker failed" };
+    }).catch(function (err) {
+      return { status: "error", message: settingsError(err) };
+    });
+  }
+
+  function settingsPickAgentDiscoveryPath(kind) {
+    if (kind !== "directory" && kind !== "file") {
+      return Promise.resolve({ status: "error", message: "invalid path kind" });
+    }
+    return ipcRenderer.invoke("settings:pick-agent-discovery-path", { kind: kind })
       .then(function (raw) {
         var source = raw && typeof raw === "object" ? raw : {};
-        var rows = Array.isArray(source.agents) ? source.agents : [];
-        var agents = [];
-        for (var i = 0; i < rows.length && agents.length < SETTINGS_AGENT_IDS.length; i++) {
-          var row = rows[i];
-          if (!row || typeof row !== "object") continue;
-          var id = settingsAgentId(row.agentId);
-          if (!id) continue;
-          var integration = row.clawdIntegration && typeof row.clawdIntegration === "object"
-            ? row.clawdIntegration : {};
-          agents.push({
-            agentId: id,
-            detectedInstalled: typeof row.detectedInstalled === "boolean"
-              ? row.detectedInstalled : null,
-            reason: settingsText(row.reason, 80),
-            version: settingsText(row.version, 60),
-            clawdIntegration: {
-              detected: integration.detected === true,
-              reason: settingsText(integration.reason, 80),
-            },
-          });
+        if (source.status === "ok" && typeof source.path === "string" && source.path) {
+          return { status: "ok", path: source.path.slice(0, 4096) };
         }
-        return {
-          ok: true,
-          checkedAt: typeof source.checkedAt === "number" ? source.checkedAt : null,
-          agents: agents,
-        };
+        if (source.status === "cancel") return { status: "cancel" };
+        return { status: "error", message: settingsText(source.message, 300) || "path picker failed" };
       }).catch(function (err) {
-        return { ok: false, agents: [], error: settingsError(err) };
+        return { status: "error", message: settingsError(err) };
       });
+  }
+
+  function settingsDiscoveryPaths() {
+    return ipcRenderer.invoke("settings:get-snapshot").then(function (snapshot) {
+      var agents = snapshot && snapshot.agents && typeof snapshot.agents === "object"
+        ? snapshot.agents : {};
+      var custom = agents.custom && typeof agents.custom === "object" ? agents.custom : {};
+      return { ok: true, paths: settingsDiscoveryPathList(custom.customDiscoveryPaths) || [] };
+    }).catch(function (err) {
+      return { ok: false, paths: [], error: settingsError(err) };
+    });
+  }
+
+  function settingsCopyText(text) {
+    var value = typeof text === "string" ? text : "";
+    if (!value || value.length > 8 * 1024) {
+      return Promise.resolve({ ok: false, code: "invalid" });
+    }
+    return ipcRenderer.invoke("settings:copy-update-error", value)
+      .then(function (raw) {
+        return { ok: !!raw && raw.status === "ok" };
+      }).catch(function () {
+        return { ok: false };
+      });
+  }
+
+  // Provider quota credentials. These are the same channels the old Agents
+  // page's Kimi and DeepSeek cards used; the key is typed here, validated as a
+  // bounded string, and handed straight to the runtime. No answer carries it
+  // back. The Skills engine cards do not host these two agents today, but the
+  // bridge stays complete so a provider card can use it.
+  function settingsQuotaKey(value) {
+    if (typeof value !== "string") return "";
+    var key = value.trim();
+    return key && key.length <= 512 ? key : "";
+  }
+
+  function settingsQuotaStatus(channel) {
+    return ipcRenderer.invoke(channel).then(function (raw) {
+      return raw && typeof raw === "object" ? raw : { status: "error", reason: "runtime-unavailable" };
+    }).catch(function (err) {
+      return { status: "error", reason: settingsError(err) };
+    });
+  }
+
+  function settingsQuotaConnect(channel, apiKey) {
+    var key = settingsQuotaKey(apiKey);
+    if (!key) return Promise.resolve({ status: "error", reason: "invalid-credential-input" });
+    return ipcRenderer.invoke(channel, { apiKey: key }).then(function (raw) {
+      return raw && typeof raw === "object" ? raw : { status: "error", reason: "runtime-unavailable" };
+    }).catch(function (err) {
+      return { status: "error", reason: settingsError(err) };
+    });
+  }
+
+  function settingsQuotaAction(channel) {
+    return ipcRenderer.invoke(channel).then(function (raw) {
+      return raw && typeof raw === "object" ? raw : { status: "error", reason: "runtime-unavailable" };
+    }).catch(function (err) {
+      return { status: "error", reason: settingsError(err) };
+    });
   }
 
   function settingsAgentHealth(kind) {
@@ -1799,8 +2135,33 @@ const { contextBridge, ipcRenderer } = require("electron");
     listAgents: () => settingsAgentList(),
     command: (action, payload) => settingsAgentCommand(action, payload),
     detectAgentInstallations: (opts) => settingsAgentDetection(opts),
+    scanWsl: () => ipcRenderer.invoke("pet-settings:scan-wsl").then(function (raw) {
+      return { ok: !!raw && raw.ok === true, error: raw && settingsText(raw.error, 300) };
+    }).catch(function (err) {
+      return { ok: false, error: settingsError(err) };
+    }),
     codexHookHealth: () => settingsAgentHealth("codex"),
     claudeHookHealth: () => settingsAgentHealth("claude"),
+    // Claude config folders (read, pick, and the three list edits that travel
+    // through `command` above).
+    claudeConfigDirs: () => settingsClaudeConfigDirs(),
+    pickClaudeConfigDir: () => settingsPickClaudeConfigDir(),
+    // Manual discovery paths (the Discover view's folder picker and list).
+    pickAgentDiscoveryPath: (kind) => settingsPickAgentDiscoveryPath(kind),
+    discoveryPaths: () => settingsDiscoveryPaths(),
+    copyText: (text) => settingsCopyText(text),
+    // Provider quota cards from the old Agents page. Same channels, key never
+    // returned; see settingsQuota*.
+    getKimiQuotaStatus: () => settingsQuotaStatus("settings:kimi-quota-status"),
+    connectKimiQuota: (apiKey) => settingsQuotaConnect("settings:kimi-quota-connect", apiKey),
+    reconnectKimiQuota: () => settingsQuotaAction("settings:kimi-quota-reconnect"),
+    disconnectKimiQuota: () => settingsQuotaAction("settings:kimi-quota-disconnect"),
+    forgetKimiQuotaCredential: () => settingsQuotaAction("settings:kimi-quota-forget"),
+    getDeepseekBalanceStatus: () => settingsQuotaStatus("settings:deepseek-balance-status"),
+    connectDeepseekBalance: (apiKey) => settingsQuotaConnect("settings:deepseek-balance-connect", apiKey),
+    reconnectDeepseekBalance: () => settingsQuotaAction("settings:deepseek-balance-reconnect"),
+    disconnectDeepseekBalance: () => settingsQuotaAction("settings:deepseek-balance-disconnect"),
+    forgetDeepseekBalanceCredential: () => settingsQuotaAction("settings:deepseek-balance-forget"),
   });
 
 })();
