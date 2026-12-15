@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "name": "Pikachu",
   "author": "AIPA",
-  "version": "1.0.0",
-  "description": "A bright yellow electric mouse desk pet with black-tipped ears, red cheeks and a lightning-bolt tail",
+  "version": "1.1.0",
+  "description": "A faithful vector rebuild of the Dream World Pikachu artwork: yellow body, black-tipped ears, red cheeks and a lightning-bolt tail",
   "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
 
   "viewBox": { "x": -15, "y": -25, "width": 45, "height": 45 },
 
   "layout": {
-    "contentBox": { "x": -4, "y": -10, "width": 23, "height": 26 },
+    "contentBox": { "x": -2.86, "y": -10.01, "width": 20.72, "height": 26.01 },
     "centerX": 7.5,
-    "baselineY": 15.6,
+    "baselineY": 16,
     "visibleHeightRatio": 0.58,
     "baselineBottomRatio": 0.05
   },
@@ -19,8 +19,8 @@
   "eyeTracking": {
     "enabled": true,
     "states": ["idle"],
-    "eyeRatioX": 0.5,
-    "eyeRatioY": 0.64,
+    "eyeRatioX": 0.4257,
+    "eyeRatioY": 0.5514,
     "maxOffset": 2,
     "bodyScale": 0.2,
     "shadowStretch": 0.12,
@@ -30,7 +30,7 @@
       "body": "body-js",
       "shadow": "shadow-js"
     },
-    "shadowOrigin": "7.5px 15.4px"
+    "shadowOrigin": "5.13px 16px"
   },
 
   "states": {
@@ -103,9 +103,9 @@
   },
 
   "hitBoxes": {
-    "default":  { "x": -1, "y": -10, "w": 22, "h": 26 },
-    "sleeping": { "x": -5.5, "y": -4, "w": 29, "h": 20 },
-    "wide":     { "x": -6, "y": -12, "w": 32, "h": 29 }
+    "default":  { "x": -3.2, "y": -10.4, "w": 21.4, "h": 26.6 },
+    "sleeping": { "x": -4.2, "y": -8.8, "w": 22.8, "h": 25.0 },
+    "wide":     { "x": -10, "y": -13, "w": 34, "h": 32 }
   },
   "wideHitboxFiles": [
     "pikachu-error.svg",
