@@ -2,23 +2,32 @@
   "schemaVersion": 1,
   "name": "Pikachu",
   "author": "AIPA",
-  "version": "1.1.0",
-  "description": "A faithful vector rebuild of the Dream World Pikachu artwork: yellow body, black-tipped ears, red cheeks and a lightning-bolt tail",
+  "version": "1.2.0",
+  "description": "A faithful vector rebuild of the Dream World Pikachu artwork with a warmer yellow, bolder line and slightly larger figure",
   "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
-
-  "viewBox": { "x": -15, "y": -25, "width": 45, "height": 45 },
-
+  "viewBox": {
+    "x": -15,
+    "y": -25,
+    "width": 45,
+    "height": 45
+  },
   "layout": {
-    "contentBox": { "x": -2.86, "y": -10.01, "width": 20.72, "height": 26.01 },
+    "contentBox": {
+      "x": -4.1,
+      "y": -13.13,
+      "width": 23.21,
+      "height": 29.13
+    },
     "centerX": 7.5,
     "baselineY": 16,
     "visibleHeightRatio": 0.58,
     "baselineBottomRatio": 0.05
   },
-
   "eyeTracking": {
     "enabled": true,
-    "states": ["idle"],
+    "states": [
+      "idle"
+    ],
     "eyeRatioX": 0.4257,
     "eyeRatioY": 0.5514,
     "maxOffset": 2,
@@ -30,42 +39,84 @@
       "body": "body-js",
       "shadow": "shadow-js"
     },
-    "shadowOrigin": "5.13px 16px"
+    "shadowOrigin": "4.85px 16px"
   },
-
   "states": {
-    "idle":         ["pikachu-idle-follow.svg"],
-    "thinking":     ["pikachu-thinking.svg"],
-    "working":      ["pikachu-working-typing.svg"],
-    "juggling":     ["pikachu-working-juggling.svg"],
-    "sweeping":     ["pikachu-working-sweeping.svg"],
-    "error":        ["pikachu-error.svg"],
-    "attention":    ["pikachu-happy.svg"],
-    "notification": ["pikachu-notification.svg"],
-    "carrying":     ["pikachu-working-carrying.svg"],
-    "sleeping":     ["pikachu-sleeping.svg"],
-    "waking":       ["pikachu-waking.svg"]
+    "idle": [
+      "pikachu-idle-follow.svg"
+    ],
+    "thinking": [
+      "pikachu-thinking.svg"
+    ],
+    "working": [
+      "pikachu-working-typing.svg"
+    ],
+    "juggling": [
+      "pikachu-working-juggling.svg"
+    ],
+    "sweeping": [
+      "pikachu-working-sweeping.svg"
+    ],
+    "error": [
+      "pikachu-error.svg"
+    ],
+    "attention": [
+      "pikachu-happy.svg"
+    ],
+    "notification": [
+      "pikachu-notification.svg"
+    ],
+    "carrying": [
+      "pikachu-working-carrying.svg"
+    ],
+    "sleeping": [
+      "pikachu-sleeping.svg"
+    ],
+    "waking": [
+      "pikachu-waking.svg"
+    ]
   },
-
-  "sleepSequence": { "mode": "direct" },
-
+  "sleepSequence": {
+    "mode": "direct"
+  },
   "workingTiers": [
-    { "minSessions": 3, "file": "pikachu-working-building.svg" },
-    { "minSessions": 2, "file": "pikachu-working-juggling.svg" },
-    { "minSessions": 1, "file": "pikachu-working-typing.svg" }
+    {
+      "minSessions": 3,
+      "file": "pikachu-working-building.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "pikachu-working-juggling.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "pikachu-working-typing.svg"
+    }
   ],
-
   "jugglingTiers": [
-    { "minSessions": 2, "file": "pikachu-working-conducting.svg" },
-    { "minSessions": 1, "file": "pikachu-working-juggling.svg" }
+    {
+      "minSessions": 2,
+      "file": "pikachu-working-conducting.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "pikachu-working-juggling.svg"
+    }
   ],
-
   "idleAnimations": [
-    { "file": "pikachu-idle-ear-twitch.svg", "duration": 4000 },
-    { "file": "pikachu-idle-look.svg", "duration": 4200 },
-    { "file": "pikachu-idle-tail-wag.svg", "duration": 2400 }
+    {
+      "file": "pikachu-idle-ear-twitch.svg",
+      "duration": 4000
+    },
+    {
+      "file": "pikachu-idle-look.svg",
+      "duration": 4200
+    },
+    {
+      "file": "pikachu-idle-tail-wag.svg",
+      "duration": 2400
+    }
   ],
-
   "displayHintMap": {
     "clawd-working-building.svg": "pikachu-working-building.svg",
     "clawd-working-typing.svg": "pikachu-working-typing.svg",
@@ -77,7 +128,6 @@
     "clawd-working-thinking.svg": "pikachu-thinking.svg",
     "clawd-idle-reading.svg": "pikachu-idle-look.svg"
   },
-
   "timings": {
     "minDisplay": {
       "attention": 4000,
@@ -101,11 +151,25 @@
     "mouseIdleTimeout": 20000,
     "mouseSleepTimeout": 60000
   },
-
   "hitBoxes": {
-    "default":  { "x": -3.2, "y": -10.4, "w": 21.4, "h": 26.6 },
-    "sleeping": { "x": -4.2, "y": -8.8, "w": 22.8, "h": 25.0 },
-    "wide":     { "x": -10, "y": -13, "w": 34, "h": 32 }
+    "default": {
+      "x": -4.48,
+      "y": -13.57,
+      "w": 23.97,
+      "h": 29.79
+    },
+    "sleeping": {
+      "x": -5.6,
+      "y": -11.78,
+      "w": 25.54,
+      "h": 28
+    },
+    "wide": {
+      "x": -12.1,
+      "y": -16.48,
+      "w": 38.08,
+      "h": 35.84
+    }
   },
   "wideHitboxFiles": [
     "pikachu-error.svg",
@@ -117,24 +181,35 @@
     "pikachu-react-double.svg",
     "pikachu-react-drag.svg"
   ],
-  "sleepingHitboxFiles": ["pikachu-sleeping.svg"],
-
+  "sleepingHitboxFiles": [
+    "pikachu-sleeping.svg"
+  ],
   "reactions": {
-    "drag":       { "file": "pikachu-react-drag.svg" },
-    "clickLeft":  { "file": "pikachu-react-left.svg",  "duration": 2500 },
-    "clickRight": { "file": "pikachu-react-right.svg", "duration": 2500 },
-    "double":     { "files": ["pikachu-react-double.svg"], "duration": 3500 }
+    "drag": {
+      "file": "pikachu-react-drag.svg"
+    },
+    "clickLeft": {
+      "file": "pikachu-react-left.svg",
+      "duration": 2500
+    },
+    "clickRight": {
+      "file": "pikachu-react-right.svg",
+      "duration": 2500
+    },
+    "double": {
+      "files": [
+        "pikachu-react-double.svg"
+      ],
+      "duration": 3500
+    }
   },
-
   "sounds": {
     "complete": "complete.mp3",
     "confirm": "confirm.mp3"
   },
-
   "miniMode": {
     "supported": false
   },
-
   "objectScale": {
     "widthRatio": 1.9,
     "heightRatio": 1.3,
