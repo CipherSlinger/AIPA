@@ -1,0 +1,286 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-15 -25 45 45" width="360" height="360">
+
+  <defs>
+    <radialGradient id="pkShadowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#061014" stop-opacity="0.55"/>
+      <stop offset="0.62" stop-color="#061014" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#061014" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="pkHeadGrad" cx="34%" cy="24%" r="82%">
+      <stop offset="0" stop-color="#FFF58A"/>
+      <stop offset="0.32" stop-color="#FFE32E"/>
+      <stop offset="0.64" stop-color="#FFDD33"/>
+      <stop offset="0.88" stop-color="#F2B928"/>
+      <stop offset="1" stop-color="#E9AA20"/>
+    </radialGradient>
+    <linearGradient id="pkHeadShade" x1="0.25" y1="0.1" x2="0.95" y2="0.95">
+      <stop offset="0.45" stop-color="#E8A81E" stop-opacity="0"/>
+      <stop offset="1" stop-color="#E8A81E" stop-opacity="0.5"/>
+    </linearGradient>
+    <radialGradient id="pkBodyGrad" cx="34%" cy="20%" r="88%">
+      <stop offset="0" stop-color="#FFF27A"/>
+      <stop offset="0.34" stop-color="#FFE121"/>
+      <stop offset="0.66" stop-color="#FFDD33"/>
+      <stop offset="1" stop-color="#EDB02B"/>
+    </radialGradient>
+    <linearGradient id="pkBodyShade" x1="0.15" y1="0.15" x2="0.95" y2="0.95">
+      <stop offset="0.42" stop-color="#E5A61B" stop-opacity="0"/>
+      <stop offset="1" stop-color="#E5A61B" stop-opacity="0.55"/>
+    </linearGradient>
+    <linearGradient id="pkEarGrad" x1="0.1" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFEE5C"/>
+      <stop offset="0.45" stop-color="#FFDD33"/>
+      <stop offset="1" stop-color="#F0B429"/>
+    </linearGradient>
+    <linearGradient id="pkTipGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#343434"/>
+      <stop offset="0.5" stop-color="#161616"/>
+      <stop offset="1" stop-color="#050505"/>
+    </linearGradient>
+    <linearGradient id="pkArmGrad" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#FFF06A"/>
+      <stop offset="0.5" stop-color="#FFDD33"/>
+      <stop offset="1" stop-color="#EDB02B"/>
+    </linearGradient>
+    <linearGradient id="pkTailGrad" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#FFF06A"/>
+      <stop offset="0.45" stop-color="#FFDD33"/>
+      <stop offset="1" stop-color="#F0B429"/>
+    </linearGradient>
+    <linearGradient id="pkTailBaseGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8B5230"/>
+      <stop offset="0.55" stop-color="#7A4820"/>
+      <stop offset="1" stop-color="#5E3414"/>
+    </linearGradient>
+    <radialGradient id="pkCheekGrad" cx="38%" cy="34%" r="72%">
+      <stop offset="0" stop-color="#FF6558"/>
+      <stop offset="0.5" stop-color="#E63630"/>
+      <stop offset="1" stop-color="#C41F2B"/>
+    </radialGradient>
+    <radialGradient id="pkBerryGrad" cx="35%" cy="30%" r="75%">
+      <stop offset="0" stop-color="#a6a8ff"/>
+      <stop offset="0.5" stop-color="#6b6fe0"/>
+      <stop offset="1" stop-color="#343a94"/>
+    </radialGradient>
+    <clipPath id="pkHeadClip"><path d="M 3.2 -9.4 C 5.5 -9.45 7.35 -8.35 8.35 -6.5 C 9.05 -5.05 9.5 -3.15 9.55 -1.3 C 9.58 0.5 8.8 1.95 6.9 2.62 C 5.3 3.1 1.2 3.15 -0.95 2.72 C -2.75 2.38 -3.85 1.5 -4.15 -0.05 C -4.42 -1.6 -3.9 -3.85 -3.0 -5.85 C -2.45 -7.05 -2.32 -8.7 -1.5 -9.12 C -0.5 -9.5 1.3 -9.5 3.2 -9.4 Z"/></clipPath>
+    <clipPath id="pkTorsoClip"><path d="M -1.0 1.1 C 2.2 0.5 7.0 0.55 9.85 1.85 C 11.45 3.2 12.5 5.25 13.25 7.0 C 13.95 8.65 14.2 10.25 14.08 11.72 C 13.96 12.82 13.16 13.58 11.86 13.78 C 9.8 14.04 7.0 14.08 5.0 13.98 C 3.55 13.88 2.45 13.46 1.65 12.66 C 0.85 11.66 0.42 10.26 -0.05 8.86 C -0.55 7.32 -0.95 6.02 -1.15 4.82 C -1.35 3.48 -1.45 2.15 -1.0 1.1 Z"/></clipPath>
+    <clipPath id="pkEarLClip"><path d="M -2.1 -6.5 C -2.3 -8.2 -2.15 -9.95 -1.28 -11.6 C -0.78 -12.42 -0.05 -12.93 0.3 -12.88 C 0.74 -12.76 0.92 -12.05 0.9 -11.05 C 0.88 -9.85 0.8 -8.5 1.15 -7.15 L 1.3 -6.0 Z"/></clipPath>
+    <clipPath id="pkEarRClip"><path d="M 5.05 -7.7 C 7.3 -9.02 10.3 -10.75 13.1 -11.55 C 13.95 -11.78 14.92 -11.72 15.02 -11.5 C 15.08 -11.14 14.5 -10.42 12.96 -9.02 C 11.25 -7.65 9.1 -6.8 7.35 -6.28 L 8.35 -4.95 L 6.75 -4.95 Z"/></clipPath>
+    <clipPath id="pkMouthClip"><path d="M -1.3 -1.62 Q -0.72 -1.8 -0.2 -1.74 L 0.52 -1.64 Q 0.66 -1.62 0.65 -1.42 L 0.64 -0.25 Q 0.62 0.38 0.34 0.8 Q 0.06 1.1 -0.27 0.97 Q -0.58 0.82 -0.75 0.28 Q -0.98 -0.35 -1.3 -1.62 Z"/></clipPath>
+    <clipPath id="pkMouthBigClip"><path d="M -1.5 -1.4 Q -0.82 -1.78 -0.1 -1.7 L 0.82 -1.52 Q 0.96 -1.46 0.92 -1.24 L 0.9 -0.15 Q 0.84 0.65 0.44 1.1 Q 0.08 1.4 -0.32 1.2 Q -0.73 0.96 -0.98 0.25 Q -1.28 -0.6 -1.5 -1.4 Z"/></clipPath>
+    <clipPath id="pkMouthShockClip"><path d="M -0.98 -0.2 Q -0.85 -1.7 0.0 -1.78 Q 0.82 -1.7 0.78 -0.2 Q 0.5 0.95 0.02 1.05 Q -0.6 0.92 -0.98 -0.2 Z"/></clipPath>
+    <clipPath id="pkHeadStrokeClip"><path d="M -16 -26 H 31 V 21 H -16 Z M 0.05 1.45 H 8.9 V 3.8 H 0.05 Z" clip-rule="evenodd"/></clipPath>
+  </defs>
+  <style>
+    #eyes-js, #body-js, #shadow-js { transition: transform 0.2s ease-out; }
+    #shadow-js { transform-origin: 6px 16px; }
+    .pk-shadow-core { transform-box: fill-box; transform-origin: 50% 50%; }
+
+    .pk-body-js-tilt, .pk-breathe { transform-box: view-box; transform-origin: 7.5px 16px; }
+    .pk-tail-root, .pk-tail-1 { transform-box: view-box; transform-origin: 12.6px 6.2px; }
+    .pk-tail-2-wrap { transform-box: view-box; transform-origin: 14.6px 4.1px; }
+    .pk-tail-3-wrap { transform-box: view-box; transform-origin: 14.9px 1.1px; }
+    .pk-torso-layer { transform-box: view-box; transform-origin: 7.5px 14px; }
+    .pk-arm-l-wrap { transform-box: view-box; transform-origin: 0.0px 5.1px; }
+    .pk-arm-r-wrap { transform-box: view-box; transform-origin: 7.3px 3.6px; }
+    .pk-feet, .pk-feet-l, .pk-feet-r { transform-box: view-box; }
+    .pk-feet-l { transform-origin: 4.85px 13.6px; }
+    .pk-feet-r { transform-origin: 13.4px 13px; }
+    .pk-head-layer { transform-box: view-box; transform-origin: 7.5px 2.0px; }
+    .pk-head-tilt { transform-box: view-box; transform-origin: 7.2px 2.2px; }
+    .pk-head-nod { transform-box: view-box; transform-origin: 7.2px 2.2px; }
+    .pk-head-shape { transform-box: view-box; transform-origin: 7.2px 2.2px; }
+    .pk-neck-blend { transform-box: view-box; transform-origin: 7.2px 2.2px; }
+    .pk-ear-l-wrap, .pk-ear-l { transform-box: view-box; transform-origin: -0.6px -6.7px; }
+    .pk-ear-r-wrap, .pk-ear-r { transform-box: view-box; transform-origin: 7.0px -6.2px; }
+    .pk-eyes-move { transform-box: view-box; transform-origin: 0.33px -3.9px; }
+    .pk-eyes-open { transform-box: view-box; transform-origin: 0.33px -3.9px; }
+    .pk-lid-l { transform-box: view-box; transform-origin: -2.8px -3.5px; }
+    .pk-lid-r { transform-box: view-box; transform-origin: 3.46px -4.3px; }
+    .pk-dizzy-spin { transform-box: fill-box; transform-origin: 50% 50%; }
+    .pk-mouth, .pk-nose { transform-box: view-box; transform-origin: -0.3px -1.0px; }
+    .pk-cheeks, .pk-cheek-l, .pk-cheek-r { transform-box: view-box; }
+    .pk-cheek-l { transform-origin: -3.95px -0.4px; }
+    .pk-cheek-r { transform-origin: 5.88px -1.48px; }
+    .pk-cheek-spark-l, .pk-cheek-spark-r, .pk-cheek-spark-a, .pk-cheek-spark-b { transform-box: fill-box; transform-origin: 50% 50%; }
+    .pk-bolt, .pk-spark, .pk-sparkle, .pk-dot, .pk-bubble, .pk-puff, .pk-block, .pk-ring, .pk-arc, .pk-shard, .pk-zdot, .pk-burst, .pk-impact, .pk-orbit, .pk-tap, .pk-berry, .pk-baton, .pk-bolt-fx { transform-box: fill-box; transform-origin: 50% 50%; }
+    .pk-spark, .pk-sparkle { opacity: 0; }
+    .pk-ring { fill: none; stroke: #FFDD33; stroke-width: 0.42; }
+    .pk-ring-warm { stroke: #EDB02B; }
+    .pk-puff { fill: #fff8e1; stroke: #b8a06a; stroke-width: 0.16; }
+    .pk-d1 { animation-delay: 0.3s; }
+    .pk-d2 { animation-delay: 0.6s; }
+    .pk-d3 { animation-delay: 0.9s; }
+    .pk-d4 { animation-delay: 1.3s; }
+    .pk-d5 { animation-delay: 1.8s; }
+    .pk-d6 { animation-delay: 2.4s; }
+
+    .pk-breathe { animation: pk-breathe 4s ease-in-out infinite; }
+    .pk-head-tilt { animation: pk-head-idle 5.2s ease-in-out infinite; }
+    .pk-head-nod { animation: pk-nod-idle 3.6s ease-in-out infinite; }
+    .pk-ear-l { animation: pk-ear-l-idle 4.6s ease-in-out infinite; }
+    .pk-ear-r { animation: pk-ear-r-idle 5.4s ease-in-out infinite; animation-delay: -1.7s; }
+    .pk-arm-l-wrap { animation: pk-arm-l-idle 3.6s ease-in-out infinite; }
+    .pk-arm-r-wrap { animation: pk-arm-r-idle 2.9s ease-in-out infinite; animation-delay: -0.8s; }
+    .pk-tail-1 { animation: pk-tail-1-idle 3.2s ease-in-out infinite; }
+    .pk-tail-2-wrap { animation: pk-tail-2-idle 3.2s ease-in-out infinite; animation-delay: -0.28s; }
+    .pk-tail-3-wrap { animation: pk-tail-3-idle 3.2s ease-in-out infinite; animation-delay: -0.56s; }
+    .pk-feet-l { animation: pk-foot-l-idle 5.6s ease-in-out infinite; }
+    .pk-feet-r { animation: pk-foot-r-idle 6s ease-in-out infinite; animation-delay: -2.4s; }
+    .pk-shadow-core { animation: pk-shadow-idle 4s ease-in-out infinite; }
+    .pk-cheek-spark-l .pk-cheek-spark-a { animation: pk-sparkle 4.8s ease-in-out infinite; animation-delay: 0.6s; }
+    .pk-cheek-spark-r .pk-cheek-spark-a { animation: pk-sparkle 5.2s ease-in-out infinite; animation-delay: 2.1s; }
+    .pk-cheek-r { animation: pk-cheek-idle 4s ease-in-out infinite; }
+    @keyframes pk-cheek-idle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+    @keyframes pk-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.016, 0.984); } }
+    @keyframes pk-head-idle { 0%, 100% { transform: rotate(-1.6deg) translateY(0); } 50% { transform: rotate(1.8deg) translateY(-0.18px); } }
+    @keyframes pk-nod-idle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.22px); } }
+    @keyframes pk-ear-l-idle { 0%, 100% { transform: rotate(0deg); } 38% { transform: rotate(-2deg); } 42% { transform: rotate(7deg); } 46% { transform: rotate(-4deg); } 50% { transform: rotate(2deg); } 54% { transform: rotate(0deg); } 82% { transform: rotate(-1.5deg); } 86% { transform: rotate(2deg); } 90% { transform: rotate(0deg); } }
+    @keyframes pk-ear-r-idle { 0%, 100% { transform: rotate(0deg); } 18% { transform: rotate(-6deg); } 22% { transform: rotate(4deg); } 26% { transform: rotate(-2deg); } 30% { transform: rotate(0deg); } 64% { transform: rotate(3deg); } 68% { transform: rotate(-5deg); } 72% { transform: rotate(0deg); } }
+    @keyframes pk-arm-l-idle { 0%, 100% { transform: rotate(-2.4deg); } 50% { transform: rotate(2.6deg); } }
+    @keyframes pk-arm-r-idle { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3.6deg); } }
+    @keyframes pk-tail-1-idle { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3.4deg); } }
+    @keyframes pk-tail-2-idle { 0%, 100% { transform: rotate(-4.4deg); } 50% { transform: rotate(5.2deg); } }
+    @keyframes pk-tail-3-idle { 0%, 100% { transform: rotate(-6.4deg); } 50% { transform: rotate(8deg); } }
+    @keyframes pk-foot-l-idle { 0%, 100% { transform: rotate(0deg) translateY(0); } 48% { transform: rotate(-2.2deg) translateY(-0.12px); } 52% { transform: rotate(0deg) translateY(0); } }
+    @keyframes pk-foot-r-idle { 0%, 100% { transform: rotate(0deg) translateY(0); } 46% { transform: rotate(2deg) translateY(-0.1px); } 50% { transform: rotate(0deg) translateY(0); } }
+    @keyframes pk-shadow-idle { 0%, 100% { transform: scale(1, 1); opacity: 0.95; } 50% { transform: scale(1.025, 1); opacity: 1; } }
+
+    .pk-lid-l, .pk-lid-r { animation: pk-blink 4.2s ease-in-out infinite; }
+    @keyframes pk-blink { 0%, 90%, 100% { transform: scaleY(1); } 93% { transform: scaleY(0.08); } 96% { transform: scaleY(1); } }
+    .pk-sparkle { animation: pk-sparkle 4.8s ease-in-out infinite; }
+    @keyframes pk-sparkle { 0%, 100% { opacity: 0; transform: scale(0.25) rotate(0deg); } 8% { opacity: 1; transform: scale(1) rotate(20deg); } 16% { opacity: 0.9; transform: scale(0.85) rotate(40deg); } 28% { opacity: 0; transform: scale(0.35) rotate(60deg); } }
+    .pk-twinkle { animation: pk-twinkle 5.4s ease-in-out infinite; }
+    @keyframes pk-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 40% { opacity: 0.95; transform: scale(1); } 70% { opacity: 0.5; transform: scale(0.8); } }
+  </style>
+
+  <g id="shadow-js"><ellipse class="pk-shadow-core" cx="6" cy="16.05" rx="7.6" ry="1.15" fill="url(#pkShadowGrad)"/></g>
+  <g id="body-js">
+    <g class="pk-body-js-tilt">
+      <g class="pk-breathe">
+
+        <g id="tail" class="pk-tail-root pk-tail-up">
+          <g id="tail-1" class="pk-tail-1">
+            <path d="M 11.82 5.72 C 12.3 5.22 12.95 4.82 13.6 4.45 L 14.05 4.2 L 14.3 4.75 L 14.7 4.55 L 14.95 5.1 L 15.4 5.42 C 14.85 5.85 14.2 6.25 13.55 6.72 L 13.42 7.35 L 12.9 7.32 L 12.84 6.72 C 12.42 6.45 12.05 6.1 11.82 5.72 Z" fill="url(#pkTailBaseGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M 12.4 5.55 C 12.85 5.08 13.45 4.75 13.95 4.5" fill="none" stroke="#c08a62" stroke-width="0.26" stroke-linecap="round" opacity="0.45"/>
+            <g class="pk-tail-2-wrap">
+              <g id="tail-2" class="pk-tail-2">
+                <path d="M 16.52 -1.53 L 15.95 -1.26 L 17.22 1.60 L 14.72 3.62 L 14.88 4.36 L 14.42 4.46 L 13.96 3.96 L 14.02 4.74 L 13.78 4.74 L 12.78 3.50 L 14.95 1.12 L 13.06 -2.50 L 13.18 -2.59 Z" fill="url(#pkTailGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/>
+                <path d="M 14.15 3.7 L 15.55 1.35" fill="none" stroke="#fff3a8" stroke-width="0.3" stroke-linecap="round" opacity="0.5"/>
+                <g class="pk-tail-3-wrap">
+                  <g id="tail-3" class="pk-tail-3">
+                    <path d="M 21.56 -9.20 L 21.71 -9.02 L 21.00 -3.62 L 15.95 -1.26 L 16.37 -0.31 L 13.77 -1.15 L 13.06 -2.50 Z" fill="url(#pkTailGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/>
+                    <path d="M 14.35 -0.35 L 21.15 -8.15" fill="none" stroke="#fff6bc" stroke-width="0.55" stroke-linecap="round" opacity="0.55"/>
+                    <path d="M 16.35 -1.75 L 20.75 -3.5" fill="none" stroke="#e2a51c" stroke-width="0.4" stroke-linecap="round" opacity="0.45"/>
+                  </g>
+                </g>
+              </g>
+            </g>
+          </g>
+        </g>
+        <g class="pk-arm-l-wrap">
+          <g id="arm-l" class="pk-arm-l">
+            <path d="M 0.55 3.15 C -1.7 2.95 -4.35 3.5 -5.95 4.3 C -6.52 4.58 -6.79 5.05 -6.69 5.55 C -6.6 5.98 -6.14 6.32 -5.4 6.52 C -4.2 6.82 -2.85 6.95 -1.55 7.42 C -0.85 7.66 -0.2 7.8 0.18 7.48 C 0.75 6.6 1.05 4.4 0.55 3.15 Z" fill="url(#pkArmGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/>
+            <path d="M -1.4 4.0 C -3.0 3.9 -4.7 4.4 -5.85 5.0" fill="none" stroke="#fff6b0" stroke-width="0.42" stroke-linecap="round" opacity="0.6"/>
+            <path d="M -0.8 6.9 C -2.3 6.6 -3.9 6.3 -5.15 6.1" fill="none" stroke="#d99b1c" stroke-width="0.36" stroke-linecap="round" opacity="0.5"/>
+          </g>
+        </g>
+        <g class="pk-feet">
+          <g id="feet-l" class="pk-feet-l"><path d="M 4.12 13.05 C 3.98 13.85 3.95 14.75 4.08 15.42 C 4.18 15.77 4.48 15.87 4.66 15.65 C 4.8 15.89 5.1 15.89 5.2 15.63 C 5.36 15.85 5.64 15.73 5.64 15.43 C 5.68 14.8 5.6 13.9 5.5 12.95 Z" fill="url(#pkArmGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/></g>
+          <g id="feet-r" class="pk-feet-r"><path d="M 12.72 12.45 C 12.55 13.3 12.58 14.18 12.84 14.68 C 12.98 14.95 13.32 14.97 13.46 14.71 C 13.64 14.95 13.98 14.87 14.04 14.59 C 14.2 14.81 14.48 14.67 14.44 14.35 C 14.38 13.72 14.24 12.95 14.06 12.3 Z" fill="url(#pkArmGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/></g>
+        </g>
+        <g id="body" class="pk-torso-layer">
+          <path d="M -1.0 1.1 C 2.2 0.5 7.0 0.55 9.85 1.85 C 11.45 3.2 12.5 5.25 13.25 7.0 C 13.95 8.65 14.2 10.25 14.08 11.72 C 13.96 12.82 13.16 13.58 11.86 13.78 C 9.8 14.04 7.0 14.08 5.0 13.98 C 3.55 13.88 2.45 13.46 1.65 12.66 C 0.85 11.66 0.42 10.26 -0.05 8.86 C -0.55 7.32 -0.95 6.02 -1.15 4.82 C -1.35 3.48 -1.45 2.15 -1.0 1.1 Z" fill="url(#pkBodyGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/>
+          <g clip-path="url(#pkTorsoClip)">
+            <path d="M -1.0 1.1 C 2.2 0.5 7.0 0.55 9.85 1.85 C 11.45 3.2 12.5 5.25 13.25 7.0 C 13.95 8.65 14.2 10.25 14.08 11.72 C 13.96 12.82 13.16 13.58 11.86 13.78 C 9.8 14.04 7.0 14.08 5.0 13.98 C 3.55 13.88 2.45 13.46 1.65 12.66 C 0.85 11.66 0.42 10.26 -0.05 8.86 C -0.55 7.32 -0.95 6.02 -1.15 4.82 C -1.35 3.48 -1.45 2.15 -1.0 1.1 Z" fill="url(#pkBodyShade)"/>
+            <ellipse cx="6.0" cy="5.8" rx="5.0" ry="2.8" fill="#FFF082" opacity="0.34"/>
+          </g>
+        </g>
+          <g id="head" class="pk-head-layer">
+            <g class="pk-ear-l-wrap">
+              <g id="ear-l" class="pk-ear-l">
+            <path d="M -2.1 -6.5 C -2.3 -8.2 -2.15 -9.95 -1.28 -11.6 C -0.78 -12.42 -0.05 -12.93 0.3 -12.88 C 0.74 -12.76 0.92 -12.05 0.9 -11.05 C 0.88 -9.85 0.8 -8.5 1.15 -7.15 L 1.3 -6.0 Z" fill="url(#pkEarGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/>
+            <g clip-path="url(#pkEarLClip)">
+              <path d="M -1.65 -8.5 C -1.85 -9.7 -1.68 -10.75 -1.0 -11.35" fill="none" stroke="#fff8c8" stroke-width="0.46" stroke-linecap="round" opacity="0.4"/>
+              <path d="M -2.6 -10.72 C -1.5 -11.2 -0.4 -11.35 0.55 -11.15 L 1.6 -10.35 L 1.6 -14 L -2.6 -14 Z" fill="url(#pkTipGrad)"/>
+            </g>
+            <path d="M -1.25 -6.6 C -1.45 -8.1 -1.35 -9.7 -0.68 -11.0" fill="none" stroke="#d89f1c" stroke-width="0.3" stroke-linecap="round" opacity="0.42"/>
+              </g>
+            </g>
+            <g class="pk-ear-r-wrap">
+              <g id="ear-r" class="pk-ear-r">
+            <path d="M 5.05 -7.7 C 7.3 -9.02 10.3 -10.75 13.1 -11.55 C 13.95 -11.78 14.92 -11.72 15.02 -11.5 C 15.08 -11.14 14.5 -10.42 12.96 -9.02 C 11.25 -7.65 9.1 -6.8 7.35 -6.28 L 8.35 -4.95 L 6.75 -4.95 Z" fill="url(#pkEarGrad)" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round"/>
+            <g clip-path="url(#pkEarRClip)">
+              <path d="M 8.2 -8.35 C 9.5 -9.3 10.8 -10.2 11.8 -10.7" fill="none" stroke="#fff8c8" stroke-width="0.46" stroke-linecap="round" opacity="0.4"/>
+              <path d="M 8.75 -6.55 C 10.3 -7.25 11.8 -8.2 13.1 -9.5" fill="none" stroke="#d89f1c" stroke-width="0.46" stroke-linecap="round" opacity="0.5"/>
+              <path d="M 11.5 -10.55 C 12.1 -11.0 12.5 -11.6 13.0 -11.95 L 16 -12.4 L 16 -7.6 L 12.5 -7.9 C 12.15 -8.6 11.75 -9.5 11.5 -10.55 Z" fill="url(#pkTipGrad)"/>
+            </g>
+              </g>
+            </g>
+            <g class="pk-head-tilt">
+              <g class="pk-head-nod">
+                <g class="pk-head-shape">
+                  <path d="M 3.2 -9.4 C 5.5 -9.45 7.35 -8.35 8.35 -6.5 C 9.05 -5.05 9.5 -3.15 9.55 -1.3 C 9.58 0.5 8.8 1.95 6.9 2.62 C 5.3 3.1 1.2 3.15 -0.95 2.72 C -2.75 2.38 -3.85 1.5 -4.15 -0.05 C -4.42 -1.6 -3.9 -3.85 -3.0 -5.85 C -2.45 -7.05 -2.32 -8.7 -1.5 -9.12 C -0.5 -9.5 1.3 -9.5 3.2 -9.4 Z" fill="url(#pkHeadGrad)"/>
+                  <g clip-path="url(#pkHeadClip)">
+                    <path d="M 3.2 -9.4 C 5.5 -9.45 7.35 -8.35 8.35 -6.5 C 9.05 -5.05 9.5 -3.15 9.55 -1.3 C 9.58 0.5 8.8 1.95 6.9 2.62 C 5.3 3.1 1.2 3.15 -0.95 2.72 C -2.75 2.38 -3.85 1.5 -4.15 -0.05 C -4.42 -1.6 -3.9 -3.85 -3.0 -5.85 C -2.45 -7.05 -2.32 -8.7 -1.5 -9.12 C -0.5 -9.5 1.3 -9.5 3.2 -9.4 Z" fill="url(#pkHeadShade)"/>
+                    <ellipse cx="0.6" cy="-6.3" rx="4.8" ry="2.2" fill="#FFF9B8" opacity="0.45" transform="rotate(-9 0.6 -6.3)"/>
+                  </g>
+                  <path d="M 3.2 -9.4 C 5.5 -9.45 7.35 -8.35 8.35 -6.5 C 9.05 -5.05 9.5 -3.15 9.55 -1.3 C 9.58 0.5 8.8 1.95 6.9 2.62 C 5.3 3.1 1.2 3.15 -0.95 2.72 C -2.75 2.38 -3.85 1.5 -4.15 -0.05 C -4.42 -1.6 -3.9 -3.85 -3.0 -5.85 C -2.45 -7.05 -2.32 -8.7 -1.5 -9.12 C -0.5 -9.5 1.3 -9.5 3.2 -9.4 Z" fill="none" stroke="#1a1a1a" stroke-width="0.22" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#pkHeadStrokeClip)"/>
+                </g>
+                <g class="pk-cheeks" clip-path="url(#pkHeadClip)">
+                  <g class="pk-cheek-l">
+                    <ellipse cx="-3.95" cy="-0.4" rx="0.72" ry="1.42" transform="rotate(-4 -3.95 -0.4)" fill="url(#pkCheekGrad)" stroke="#b51c27" stroke-width="0.12"/>
+                    <ellipse cx="-4.07" cy="-1.06" rx="0.2" ry="0.34" fill="#ffb1a8" opacity="0.55"/>
+                  </g>
+                  <g class="pk-cheek-r">
+                    <circle cx="5.88" cy="-1.48" r="1.5" fill="url(#pkCheekGrad)" stroke="#b51c27" stroke-width="0.12"/>
+                    <ellipse cx="5.4399999999999995" cy="-2" rx="0.42" ry="0.28" fill="#ffb1a8" opacity="0.55" transform="rotate(-24 5.4399999999999995 -2)"/>
+                  </g>
+                </g>
+                <g class="pk-cheek-spark-l pk-cheek-spark"><g transform="translate(-4.25 -0.5) scale(0.62)"><path class="pk-spark pk-cheek-spark-a" d="M0 -0.6 Q0.12 -0.12 0.6 0 Q0.12 0.12 0 0.6 Q-0.12 0.12 -0.6 0 Q-0.12 -0.12 0 -0.6 Z" fill="#FFF3A0" stroke="#EDB02B" stroke-width="0.1" stroke-linejoin="round"/></g></g>
+                <g class="pk-cheek-spark-r pk-cheek-spark"><g transform="translate(6.15 -1.4) scale(0.9)"><path class="pk-spark pk-cheek-spark-a" d="M0 -0.6 Q0.12 -0.12 0.6 0 Q0.12 0.12 0 0.6 Q-0.12 0.12 -0.6 0 Q-0.12 -0.12 0 -0.6 Z" fill="#FFF3A0" stroke="#EDB02B" stroke-width="0.1" stroke-linejoin="round"/></g></g>
+          <g id="eyes-js">
+            <g class="pk-eyes-move">
+          <g class="pk-eyes-open">
+            <g class="pk-lid-l">
+              <ellipse cx="-2.8" cy="-3.5" rx="0.57" ry="1.08" transform="rotate(-8 -2.8 -3.5)" fill="#141414"/>
+              <ellipse cx="-2.98" cy="-3.94" rx="0.24" ry="0.38" transform="rotate(-8 -2.8 -3.5)" fill="#ffffff"/>
+            </g>
+            <g class="pk-lid-r">
+              <ellipse cx="3.46" cy="-4.3" rx="1.17" ry="1.08" transform="rotate(-6 3.46 -4.3)" fill="#141414"/>
+              <ellipse cx="2.94" cy="-4.82" rx="0.42" ry="0.46" transform="rotate(-6 3.46 -4.3)" fill="#ffffff"/>
+            </g>
+          </g>
+            </g>
+          </g>
+                <g class="pk-nose">
+                  <path d="M -1.16 -3.02 Q -0.78 -3.22 -0.4 -3.02 Q -0.72 -2.76 -1.16 -3.02 Z" fill="#1a1a1a"/>
+                  <ellipse cx="-0.86" cy="-3.06" rx="0.14" ry="0.06" fill="#6a6a6a"/>
+                </g>
+                <g class="pk-mouth">
+            <g class="pk-mouth-open">
+              <path d="M -1.3 -1.62 Q -0.72 -1.8 -0.2 -1.74 L 0.52 -1.64 Q 0.66 -1.62 0.65 -1.42 L 0.64 -0.25 Q 0.62 0.38 0.34 0.8 Q 0.06 1.1 -0.27 0.97 Q -0.58 0.82 -0.75 0.28 Q -0.98 -0.35 -1.3 -1.62 Z" fill="#8C2C26"/>
+              <ellipse cx="0.12" cy="0.74" rx="0.68" ry="0.62" fill="#FF9A8C" clip-path="url(#pkMouthClip)"/>
+              <path d="M -1.3 -1.62 Q -0.72 -1.8 -0.2 -1.74 L 0.52 -1.64 Q 0.66 -1.62 0.65 -1.42" fill="none" stroke="#1a1a1a" stroke-width="0.16" stroke-linecap="round" opacity="0.5"/>
+            </g>
+                </g>
+              </g>
+            </g>
+          </g>
+          
+        <g class="pk-arm-r-wrap">
+          <g id="arm-r" class="pk-arm-r">
+            <path d="M 7.35 2.95 C 8.1 2.8 8.55 3.4 8.38 4.3 C 8.2 5.4 7.4 6.45 6.25 6.82 C 5.35 7.08 4.65 6.68 4.55 5.85 C 4.45 5.05 4.95 4.15 5.75 3.6 C 6.25 3.25 6.85 3.05 7.35 2.95 Z" fill="url(#pkArmGrad)" opacity="0.9"/>
+            <path d="M 4.6 5.9 C 4.65 6.6 5.3 7.0 6.2 6.78 C 7.2 6.45 8.0 5.55 8.25 4.5" fill="none" stroke="#d99b1c" stroke-width="0.24" stroke-linecap="round" opacity="0.5"/>
+            <path d="M 6.05 3.5 C 6.6 3.2 7.1 3.05 7.55 3.05" fill="none" stroke="#fff6b0" stroke-width="0.36" stroke-linecap="round" opacity="0.55"/>
+          </g>
+        </g>
+
+        <g transform="translate(9.6 -3) scale(0.42)"><path class="pk-spark pk-twinkle pk-d4" d="M0 -0.6 Q0.12 -0.12 0.6 0 Q0.12 0.12 0 0.6 Q-0.12 0.12 -0.6 0 Q-0.12 -0.12 0 -0.6 Z" fill="#FFF3A0" stroke="#EDB02B" stroke-width="0.1" stroke-linejoin="round"/></g>
+        <g transform="translate(-5.2 -2.4) scale(0.36)"><path class="pk-spark pk-twinkle pk-d2" d="M0 -0.6 Q0.12 -0.12 0.6 0 Q0.12 0.12 0 0.6 Q-0.12 0.12 -0.6 0 Q-0.12 -0.12 0 -0.6 Z" fill="#FFDD33" stroke="#EDB02B" stroke-width="0.1" stroke-linejoin="round"/></g>
+      </g>
+    </g>
+  </g>
+
+
+</svg>
