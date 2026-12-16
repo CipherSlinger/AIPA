@@ -44,6 +44,7 @@
     @keyframes pk-arm-wave-big { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(12deg); } }
     @keyframes pk-drag-eyes { 0%, 100% { transform: scale(1.11, 1.13); } 50% { transform: scale(1.15, 1.17); } }
     @keyframes pk-line { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; } }
+      .pk-arm-r { animation: none !important; transform: rotate(98deg) !important; }
   </style>
   <g id="shadow-js"><ellipse class="pk-shadow-core" cx="5.13" cy="16.05" rx="7.4" ry="1.15" fill="url(#pkShadowGrad)"/></g>
   <g id="body-js">

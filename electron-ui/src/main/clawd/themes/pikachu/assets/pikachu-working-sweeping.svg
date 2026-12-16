@@ -46,6 +46,7 @@
     @keyframes pk-sweep-arc { 0%, 100% { opacity: 0; transform: scale(0.8) rotate(-4deg); } 35% { opacity: 0.85; transform: scale(1) rotate(0deg); } 70% { opacity: 0; transform: scale(1.06) rotate(4deg); } }
     @keyframes pk-dust-l { 0%, 100% { opacity: 0; transform: translate(0.3px, 0.2px) scale(0.45); } 18% { opacity: 0.85; transform: translate(-0.4px, -0.1px) scale(0.9); } 70% { opacity: 0; transform: translate(-1.6px, -0.9px) scale(1.35); } }
     @keyframes pk-dust-r { 0%, 100% { opacity: 0; transform: translate(-0.3px, 0.2px) scale(0.45); } 18% { opacity: 0.85; transform: translate(0.4px, -0.1px) scale(0.9); } 70% { opacity: 0; transform: translate(1.6px, -0.9px) scale(1.35); } }
+      .pk-arm-r { animation: none !important; transform: rotate(98deg) !important; }
   </style>
   <g id="shadow-js"><ellipse class="pk-shadow-core" cx="5.13" cy="16.05" rx="7.4" ry="1.15" fill="url(#pkShadowGrad)"/></g>
   <g id="body-js">

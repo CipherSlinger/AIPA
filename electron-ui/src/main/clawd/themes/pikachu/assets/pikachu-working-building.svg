@@ -48,6 +48,7 @@
     @keyframes pk-block-drop { 0%, 12% { transform: translateY(-2.2px) rotate(-7deg); } 34%, 82% { transform: translateY(0) rotate(0deg); } 94%, 100% { transform: translateY(-2.2px) rotate(-7deg); } }
     @keyframes pk-impact { 0%, 100% { opacity: 0; transform: scale(0.3); } 30% { opacity: 0; transform: scale(0.4); } 34% { opacity: 1; transform: scale(1.05); } 42% { opacity: 0.9; transform: scale(1.2); } 54% { opacity: 0; transform: scale(0.5); } }
     @keyframes pk-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 40% { opacity: 0.95; transform: scale(1); } 70% { opacity: 0.5; transform: scale(0.8); } }
+      .pk-arm-r { animation: none !important; transform: rotate(98deg) !important; }
   </style>
   <g id="shadow-js"><ellipse class="pk-shadow-core" cx="5.13" cy="16.05" rx="7.4" ry="1.15" fill="url(#pkShadowGrad)"/></g>
   <g id="body-js">

@@ -42,6 +42,7 @@
     @keyframes pk-stretch-arm { 0%, 100% { transform: rotate(3deg); } 24% { transform: rotate(-12deg); } 50% { transform: rotate(4deg); } }
     @keyframes pk-wake-eyes { 0%, 4% { transform: scaleY(0.3); } 16% { transform: scaleY(1.16); } 30%, 100% { transform: scaleY(1); } }
     @keyframes pk-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 40% { opacity: 0.95; transform: scale(1); } 70% { opacity: 0.5; transform: scale(0.8); } }
+      .pk-arm-r { animation: none !important; transform: rotate(98deg) !important; }
   </style>
   <g id="shadow-js"><ellipse class="pk-shadow-core" cx="5.13" cy="16.05" rx="7.4" ry="1.15" fill="url(#pkShadowGrad)"/></g>
   <g id="body-js">

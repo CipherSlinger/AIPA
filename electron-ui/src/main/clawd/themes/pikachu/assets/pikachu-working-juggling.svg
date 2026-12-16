@@ -48,6 +48,7 @@
     @keyframes pk-orbit { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     @keyframes pk-orbit-rev { 0% { transform: rotate(360deg); } 100% { transform: rotate(0deg); } }
     @keyframes pk-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 40% { opacity: 0.95; transform: scale(1); } 70% { opacity: 0.5; transform: scale(0.8); } }
+      .pk-arm-r { animation: none !important; transform: rotate(98deg) !important; }
   </style>
   <g id="shadow-js"><ellipse class="pk-shadow-core" cx="5.13" cy="16.05" rx="7.4" ry="1.15" fill="url(#pkShadowGrad)"/></g>
   <g id="body-js">

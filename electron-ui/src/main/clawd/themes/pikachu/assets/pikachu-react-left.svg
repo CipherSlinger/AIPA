@@ -42,6 +42,7 @@
     @keyframes pk-tail-flick { 0%, 24%, 52%, 100% { transform: rotate(0deg); } 30% { transform: rotate(-8deg); } 36% { transform: rotate(6deg); } 42% { transform: rotate(-3deg); } 48% { transform: rotate(0deg); } }
     @keyframes pk-arm-recoil { 0%, 35%, 100% { transform: rotate(0deg); } 8% { transform: rotate(-11deg); } 20% { transform: rotate(-5deg); } }
     @keyframes pk-burst { 0%, 100% { opacity: 0; transform: scale(0.3); } 5% { opacity: 1; transform: scale(0.85); } 12% { opacity: 1; transform: scale(1.15); } 26% { opacity: 0; transform: scale(1.35); } }
+      .pk-arm-r { animation: none !important; transform: rotate(98deg) !important; }
   </style>
   <g id="shadow-js"><ellipse class="pk-shadow-core" cx="5.13" cy="16.05" rx="7.4" ry="1.15" fill="url(#pkShadowGrad)"/></g>
   <g id="body-js">
