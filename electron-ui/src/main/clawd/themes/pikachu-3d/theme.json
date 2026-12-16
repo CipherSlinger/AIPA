@@ -1,0 +1,323 @@
+{
+  "schemaVersion": 1,
+  "name": "Pikachu 3D",
+  "author": "AIPA",
+  "version": "1.0.0",
+  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep, attack) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states with smooth crossfade transitions, a 360-degree spin, and 3D-placed spark, bolt, bubble, block, berry, ring and dust effects",
+  "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
+  "viewBox": {
+    "x": -15,
+    "y": -25,
+    "width": 45,
+    "height": 45
+  },
+  "layout": {
+    "contentBox": {
+      "x": -6.82,
+      "y": -13,
+      "width": 28.64,
+      "height": 29
+    },
+    "centerX": 7.5,
+    "baselineY": 16,
+    "visibleHeightRatio": 0.58,
+    "baselineBottomRatio": 0.05
+  },
+  "states": {
+    "idle": [
+      "pikachu-3d-idle.webp"
+    ],
+    "thinking": [
+      "pikachu-3d-thinking.webp"
+    ],
+    "working": [
+      "pikachu-3d-working-typing.webp"
+    ],
+    "juggling": [
+      "pikachu-3d-working-juggling.webp"
+    ],
+    "sweeping": [
+      "pikachu-3d-working-sweeping.webp"
+    ],
+    "error": [
+      "pikachu-3d-error.webp"
+    ],
+    "attention": [
+      "pikachu-3d-happy.webp"
+    ],
+    "notification": [
+      "pikachu-3d-notification.webp"
+    ],
+    "carrying": [
+      "pikachu-3d-working-carrying.webp"
+    ],
+    "sleeping": [
+      "pikachu-3d-sleeping.webp"
+    ],
+    "waking": [
+      "pikachu-3d-waking.webp"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "pikachu-3d-working-building.webp"
+    },
+    {
+      "minSessions": 2,
+      "file": "pikachu-3d-working-juggling.webp"
+    },
+    {
+      "minSessions": 1,
+      "file": "pikachu-3d-working-typing.webp"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "pikachu-3d-working-conducting.webp"
+    },
+    {
+      "minSessions": 1,
+      "file": "pikachu-3d-working-juggling.webp"
+    }
+  ],
+  "idleAnimations": [
+    {
+      "file": "pikachu-3d-idle-ear-twitch.webp",
+      "duration": 3600
+    },
+    {
+      "file": "pikachu-3d-idle-look.webp",
+      "duration": 4200
+    },
+    {
+      "file": "pikachu-3d-idle-tail-wag.webp",
+      "duration": 2600
+    },
+    {
+      "file": "pikachu-3d-idle-hop.webp",
+      "duration": 2400
+    },
+    {
+      "file": "pikachu-3d-idle-stretch.webp",
+      "duration": 3000
+    },
+    {
+      "file": "pikachu-3d-idle-wave.webp",
+      "duration": 2600
+    },
+    {
+      "file": "pikachu-3d-idle-spin.webp",
+      "duration": 2400
+    },
+    {
+      "file": "pikachu-3d-idle-sway.webp",
+      "duration": 2800
+    }
+  ],
+  "displayHintMap": {
+    "clawd-working-building.svg": "pikachu-3d-working-building.webp",
+    "clawd-working-typing.svg": "pikachu-3d-working-typing.webp",
+    "clawd-working-juggling.svg": "pikachu-3d-working-juggling.webp",
+    "clawd-working-conducting.svg": "pikachu-3d-working-conducting.webp",
+    "clawd-working-sweeping.svg": "pikachu-3d-working-sweeping.webp",
+    "clawd-working-carrying.svg": "pikachu-3d-working-carrying.webp",
+    "clawd-working-debugger.svg": "pikachu-3d-working-building.webp",
+    "clawd-working-thinking.svg": "pikachu-3d-thinking.webp",
+    "clawd-idle-reading.svg": "pikachu-3d-idle-look.webp"
+  },
+  "timings": {
+    "minDisplay": {
+      "attention": 4000,
+      "error": 5000,
+      "sweeping": 5500,
+      "notification": 2500,
+      "carrying": 3000,
+      "working": 1000,
+      "thinking": 1000
+    },
+    "autoReturn": {
+      "attention": 4000,
+      "error": 5000,
+      "sweeping": 300000,
+      "notification": 2500,
+      "carrying": 3000
+    },
+    "yawnDuration": 3000,
+    "wakeDuration": 1500,
+    "deepSleepTimeout": 600000,
+    "mouseIdleTimeout": 10000,
+    "mouseSleepTimeout": 60000
+  },
+  "hitBoxes": {
+    "default": {
+      "x": -7.2,
+      "y": -13.4,
+      "w": 29.5,
+      "h": 29.6
+    },
+    "sleeping": {
+      "x": -8,
+      "y": -11.6,
+      "w": 31,
+      "h": 28
+    },
+    "wide": {
+      "x": -13,
+      "y": -17,
+      "w": 40,
+      "h": 37
+    }
+  },
+  "wideHitboxFiles": [
+    "pikachu-3d-error.webp",
+    "pikachu-3d-notification.webp",
+    "pikachu-3d-working-conducting.webp",
+    "pikachu-3d-working-juggling.webp",
+    "pikachu-3d-working-sweeping.webp",
+    "pikachu-3d-happy.webp",
+    "pikachu-3d-react-double.webp",
+    "pikachu-3d-react-drag.webp"
+  ],
+  "sleepingHitboxFiles": [
+    "pikachu-3d-sleeping.webp"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "pikachu-3d-react-drag.webp"
+    },
+    "clickLeft": {
+      "file": "pikachu-3d-react-left.webp",
+      "duration": 2500
+    },
+    "clickRight": {
+      "file": "pikachu-3d-react-right.webp",
+      "duration": 2500
+    },
+    "double": {
+      "files": [
+        "pikachu-3d-react-double.webp"
+      ],
+      "duration": 3500
+    }
+  },
+  "sounds": {
+    "complete": "complete.mp3",
+    "confirm": "confirm.mp3"
+  },
+  "miniMode": {
+    "supported": false
+  },
+  "objectScale": {
+    "widthRatio": 1.9,
+    "heightRatio": 1.3,
+    "offsetX": -0.45,
+    "offsetY": -0.25
+  },
+  "transitions": {
+    "pikachu-3d-idle.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-thinking.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-working-typing.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-working-building.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-working-juggling.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-working-conducting.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-working-sweeping.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-working-carrying.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-error.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-happy.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-notification.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-sleeping.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-waking.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-ear-twitch.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-look.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-tail-wag.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-hop.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-stretch.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-wave.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-spin.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-sway.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-react-drag.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "pikachu-3d-react-left.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "pikachu-3d-react-right.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "pikachu-3d-react-double.webp": {
+      "in": 120,
+      "out": 200
+    }
+  }
+}
