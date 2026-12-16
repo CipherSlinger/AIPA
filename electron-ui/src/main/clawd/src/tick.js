@@ -11,6 +11,8 @@ let mouseStillSince = Date.now();
 let isMouseIdle = false;       // showing idle-look
 let hasTriggeredYawn = false;  // 60s threshold already fired
 let idleLookPlayed = false;    // idle-look already played once since last movement
+let lastIdleAnimIndex = -1;    // last idle-animation index played
+let lastIdleAnimFile = null;   // last idle-animation file played
 let idleLookReturnTimer = null;
 let yawnDelayTimer = null;     // tracked setTimeout for yawn/idle-look transitions
 let idleWasActive = false;
@@ -168,11 +170,23 @@ function startMainTick() {
         return;
       }
 
-      // 20s no mouse movement → random idle animation (play once, then return to idle-follow)
+      // mouseIdleTimeout no mouse movement → random idle animation (play once, then return to
+      // idle-follow; if the cursor stays still, schedule another after another timeout)
       if (IDLE_ANIMS.length > 0 && !isMouseIdle && !hasTriggeredYawn && !idleLookPlayed && elapsed >= MOUSE_IDLE_TIMEOUT) {
         isMouseIdle = true;
         idleLookPlayed = true;
-        const pick = IDLE_ANIMS[Math.floor(Math.random() * IDLE_ANIMS.length)];
+        // Prefer a clip that differs from the last one whenever more than one exists.
+        let candidates = IDLE_ANIMS
+          .map((_, i) => i)
+          .filter((i) => IDLE_ANIMS.length <= 1 || (i !== lastIdleAnimIndex && IDLE_ANIMS[i].svg !== lastIdleAnimFile));
+        if (candidates.length === 0) {
+          candidates = IDLE_ANIMS.map((_, i) => i).filter((i) => IDLE_ANIMS.length <= 1 || i !== lastIdleAnimIndex);
+        }
+        if (candidates.length === 0) candidates = IDLE_ANIMS.map((_, i) => i);
+        const pickIndex = candidates[Math.floor(Math.random() * candidates.length)];
+        const pick = IDLE_ANIMS[pickIndex];
+        lastIdleAnimIndex = pickIndex;
+        lastIdleAnimFile = pick.svg;
         ctx.sendToRenderer("eye-move", 0, 0);
         setTimeout(() => {
           if (isMouseIdle && ctx.currentState === "idle") {
@@ -187,6 +201,10 @@ function startMainTick() {
             ctx.sendToRenderer("state-change", "idle", SVG_IDLE_FOLLOW);
             ctx.sendToHitWin("hit-state-sync", { currentSvg: SVG_IDLE_FOLLOW });
             setTimeout(() => { ctx.forceEyeResend = true; }, 200);
+            // Allow another idle action after another mouseIdleTimeout while
+            // the cursor stays still.
+            idleLookPlayed = false;
+            mouseStillSince = Date.now();
           }
         }, 250 + pick.duration);
         return;
@@ -258,6 +276,8 @@ function cleanup() {
   isMouseIdle = false;
   hasTriggeredYawn = false;
   idleLookPlayed = false;
+  lastIdleAnimIndex = -1;
+  lastIdleAnimFile = null;
   idleWasActive = false;
   lastEyeDx = 0;
   lastEyeDy = 0;

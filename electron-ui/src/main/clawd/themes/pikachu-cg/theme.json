@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "Pikachu CG",
   "author": "AIPA",
-  "version": "1.0.0",
-  "description": "Animated CG Pikachu built on the official Pokémon HOME 3D render as 512px animated WebP frame loops with vector spark, bolt, berry, ring and dust overlays",
+  "version": "1.1.0",
+  "description": "Animated CG Pikachu built on the official Pokémon HOME 3D render as 512px animated WebP loops with smooth crossfade transitions, richer multi-frame motion, blinking, and vector spark, bolt, berry, ring and dust overlays",
   "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
   "viewBox": {
     "x": -15,
@@ -97,6 +97,26 @@
     {
       "file": "pikachu-cg-idle-tail-wag.webp",
       "duration": 2400
+    },
+    {
+      "file": "pikachu-cg-idle-hop.webp",
+      "duration": 2200
+    },
+    {
+      "file": "pikachu-cg-idle-stretch.webp",
+      "duration": 2860
+    },
+    {
+      "file": "pikachu-cg-idle-wave.webp",
+      "duration": 2400
+    },
+    {
+      "file": "pikachu-cg-idle-spin.webp",
+      "duration": 2280
+    },
+    {
+      "file": "pikachu-cg-idle-chin.webp",
+      "duration": 2520
     }
   ],
   "displayHintMap": {
@@ -130,7 +150,7 @@
     "yawnDuration": 3000,
     "wakeDuration": 1500,
     "deepSleepTimeout": 600000,
-    "mouseIdleTimeout": 20000,
+    "mouseIdleTimeout": 10000,
     "mouseSleepTimeout": 60000
   },
   "hitBoxes": {
@@ -197,5 +217,107 @@
     "heightRatio": 1.3,
     "offsetX": -0.45,
     "offsetY": -0.25
+  },
+  "transitions": {
+    "pikachu-cg-idle.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-thinking.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-working-typing.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-working-building.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-working-juggling.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-working-conducting.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-working-sweeping.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-working-carrying.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-error.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-happy.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-notification.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-sleeping.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-waking.webp": {
+      "in": 260,
+      "out": 260
+    },
+    "pikachu-cg-idle-ear-twitch.webp": {
+      "in": 280,
+      "out": 280
+    },
+    "pikachu-cg-idle-look.webp": {
+      "in": 280,
+      "out": 280
+    },
+    "pikachu-cg-idle-tail-wag.webp": {
+      "in": 280,
+      "out": 280
+    },
+    "pikachu-cg-idle-hop.webp": {
+      "in": 280,
+      "out": 280
+    },
+    "pikachu-cg-idle-stretch.webp": {
+      "in": 280,
+      "out": 280
+    },
+    "pikachu-cg-idle-wave.webp": {
+      "in": 280,
+      "out": 280
+    },
+    "pikachu-cg-idle-spin.webp": {
+      "in": 280,
+      "out": 280
+    },
+    "pikachu-cg-idle-chin.webp": {
+      "in": 280,
+      "out": 280
+    },
+    "pikachu-cg-react-drag.webp": {
+      "in": 120,
+      "out": 220
+    },
+    "pikachu-cg-react-left.webp": {
+      "in": 120,
+      "out": 220
+    },
+    "pikachu-cg-react-right.webp": {
+      "in": 120,
+      "out": 220
+    },
+    "pikachu-cg-react-double.webp": {
+      "in": 120,
+      "out": 220
+    }
   }
 }
