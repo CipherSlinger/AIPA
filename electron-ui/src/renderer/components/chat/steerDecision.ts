@@ -7,8 +7,6 @@
 // the decision pure makes the edge cases (turn id not announced yet, turn that
 // ended between the keypress and the dispatch) testable without a renderer.
 
-import type { EngineIdData } from '../../../preload'
-
 /** Which engine owns the turn the composer is about to talk to. */
 export type SteerEngine = 'codex' | 'other' | 'unknown'
 
@@ -41,11 +39,10 @@ export interface SteerDecisionInput {
  * steering exists. `none` is still "some other path", never Codex.
  */
 export function engineFromActiveEngine(
-  kind: EngineIdData | 'none' | null | undefined,
+  kind: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none' | null | undefined,
 ): SteerEngine {
   if (kind === 'codex') return 'codex'
-  // Every other runnable engine is "other": only Codex accepts steering.
-  if (kind && kind !== 'none') return 'other'
+  if (kind === 'claude' || kind === 'gemini' || kind === 'qwen' || kind === 'deepseek') return 'other'
   return 'unknown'
 }
 

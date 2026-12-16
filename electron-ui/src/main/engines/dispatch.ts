@@ -9,7 +9,6 @@
  */
 import { resolveEngineModel } from './keys'
 import { GenericCliBridge, genericCliBridgeManager } from './cli-adapter'
-import { isGenericCliEngineId, type GenericCliEngineId } from './specs'
 import { DeepSeekBridge, deepSeekBridgeManager } from './deepseek-adapter'
 import { wireEngineBridge } from './wiring'
 import {
@@ -47,7 +46,7 @@ function stringArg(args: Record<string, unknown>, key: string): string {
 }
 
 async function registerGenericCliTurn(
-  engineId: GenericCliEngineId,
+  engineId: 'gemini' | 'qwen',
   args: Record<string, unknown>,
   sink: BridgeSink,
   internal: boolean,
@@ -195,7 +194,7 @@ export async function dispatchEngineTurn(
   if (engineId === 'claude') {
     return registerLegacySendMessage(routedArgs, sink, internal)
   }
-  if (isGenericCliEngineId(engineId)) {
+  if (engineId === 'gemini' || engineId === 'qwen') {
     return registerGenericCliTurn(engineId, routedArgs, sink, internal, systemPrefix)
   }
   return registerDeepSeekTurn(routedArgs, sink, internal, systemPrefix)

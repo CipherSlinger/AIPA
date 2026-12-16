@@ -13,7 +13,6 @@
 import { getApiKey } from '../config/config-manager'
 import { engineAvailability, getSelectedEngineId } from '../engines/registry'
 import type { EngineId } from '../engines/types'
-import type { GenericCliEngineId } from '../engines/specs'
 import { createLogger } from '../utils/logger'
 
 const log = createLogger('aux-engine')
@@ -22,8 +21,9 @@ export type AuxiliaryEngine =
   | { kind: 'codex' }
   /** The legacy Claude CLI, authenticated by an Anthropic key or a Claude login. */
   | { kind: 'claude'; source: 'legacy'; env: Record<string, string> }
-  /** Every headless CLI engine runs through the generic CLI adapter. */
-  | { kind: GenericCliEngineId }
+  /** Gemini/Qwen run through the generic CLI adapter; DeepSeek through HTTP. */
+  | { kind: 'gemini' }
+  | { kind: 'qwen' }
   | { kind: 'deepseek' }
   | { kind: 'none'; reason: string }
 

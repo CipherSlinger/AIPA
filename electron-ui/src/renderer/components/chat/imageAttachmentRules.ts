@@ -4,8 +4,6 @@
 // code the UI runs: the cap, the format whitelist, the engine gate and the
 // exact `UserInput[]` shape sent to Codex are all decided here.
 
-import type { EngineIdData } from '../../../preload'
-
 export const MAX_IMAGE_ATTACHMENTS = 4
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
@@ -72,7 +70,7 @@ export function checkImageCandidate(candidate: ImageCandidate, currentCount: num
  * path that accepts `localImage` input.
  */
 export function canSendCodexImages(
-  engineKind: EngineIdData | 'none',
+  engineKind: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none',
 ): boolean {
   return engineKind === 'codex'
 }

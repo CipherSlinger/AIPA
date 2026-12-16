@@ -1,55 +1,19 @@
 /**
  * Per-engine credentials and configuration.
  *
- * Codex keeps its existing Settings key + `apiKeyPool` untouched. Every other
- * engine that takes a credential gets its own pref slot, encrypted with the
- * same safeStorage helper the app key uses. Nothing in this module is ever
- * logged.
+ * Codex keeps its existing Settings key + `apiKeyPool` untouched. The engines
+ * added here get their own pref slots, encrypted with the same safeStorage
+ * helper the app key uses. Nothing in this module is ever logged.
  *
  * `KEYED_ENGINE_IDS` is the single list every writer shares (`engine:setKey`,
-+ * `engine:setConfig`, `skills:engineConfig:save`), so adding an engine here is
-+ * all those call sites need.
+ * `engine:setConfig`, `skills:engineConfig:save`), so adding an engine here is
+ * all those call sites need.
  */
 import { decryptSecret, encryptSecret, getPref, setPref } from '../config/config-manager'
 
-export type KeyedEngineId =
-  | 'gemini'
-  | 'qwen'
-  | 'deepseek'
-  | 'cursor'
-  | 'copilot'
-  | 'opencode'
-  | 'mimo'
-  | 'codebuddy'
-  | 'qoder'
-  | 'minimax'
-  | 'codewhale'
-  | 'kimi'
-  | 'grok'
-  | 'kiro'
-  | 'antigravity'
-  | 'traecode'
-  | 'zcode'
+export type KeyedEngineId = 'deepseek' | 'gemini' | 'qwen'
 
-export const KEYED_ENGINE_IDS: readonly KeyedEngineId[] = [
-  'gemini',
-  'qwen',
-  'deepseek',
-  'cursor',
-  'copilot',
-  'opencode',
-  'mimo',
-  'codebuddy',
-  'qoder',
-  'minimax',
-  'codewhale',
-  'kimi',
-  'grok',
-  'kiro',
-  'antigravity',
-  'traecode',
-  'zcode',
-]
+export const KEYED_ENGINE_IDS: readonly KeyedEngineId[] = ['deepseek', 'gemini', 'qwen']
 
 /**
  * The pref field holding each engine's encrypted key. The type is a single
@@ -57,95 +21,32 @@ export const KEYED_ENGINE_IDS: readonly KeyedEngineId[] = [
  * is a compile error.
  */
 const KEY_FIELD: Record<KeyedEngineId, keyof EnginePrefFields> = {
+  deepseek: 'engineDeepseekKeyEncrypted',
   gemini: 'engineGeminiKeyEncrypted',
   qwen: 'engineQwenKeyEncrypted',
-  deepseek: 'engineDeepseekKeyEncrypted',
-  cursor: 'engineCursorKeyEncrypted',
-  copilot: 'engineCopilotKeyEncrypted',
-  opencode: 'engineOpencodeKeyEncrypted',
-  mimo: 'engineMimoKeyEncrypted',
-  codebuddy: 'engineCodebuddyKeyEncrypted',
-  qoder: 'engineQoderKeyEncrypted',
-  minimax: 'engineMinimaxKeyEncrypted',
-  codewhale: 'engineCodewhaleKeyEncrypted',
-  kimi: 'engineKimiKeyEncrypted',
-  grok: 'engineGrokKeyEncrypted',
-  kiro: 'engineKiroKeyEncrypted',
-  antigravity: 'engineAntigravityKeyEncrypted',
-  traecode: 'engineTraecodeKeyEncrypted',
-  zcode: 'engineZcodeKeyEncrypted',
 }
 
 /** The pref field names this module reads/writes, mirrored in StoreSchema. */
 export interface EnginePrefFields {
+  engineDeepseekKeyEncrypted: string
+  engineDeepseekBaseUrl: string
+  engineDeepseekModel: string
   engineGeminiKeyEncrypted: string
   engineGeminiModel: string
   engineQwenKeyEncrypted: string
   engineQwenBaseUrl: string
   engineQwenModel: string
-  engineDeepseekKeyEncrypted: string
-  engineDeepseekBaseUrl: string
-  engineDeepseekModel: string
-  engineCursorKeyEncrypted: string
-  engineCursorModel: string
-  engineCopilotKeyEncrypted: string
-  engineCopilotModel: string
-  engineOpencodeKeyEncrypted: string
-  engineOpencodeBaseUrl: string
-  engineOpencodeModel: string
-  engineMimoKeyEncrypted: string
-  engineMimoBaseUrl: string
-  engineMimoModel: string
-  engineCodebuddyKeyEncrypted: string
-  engineCodebuddyBaseUrl: string
-  engineCodebuddyModel: string
-  engineQoderKeyEncrypted: string
-  engineQoderModel: string
-  engineMinimaxKeyEncrypted: string
-  engineMinimaxModel: string
-  engineCodewhaleKeyEncrypted: string
-  engineCodewhaleBaseUrl: string
-  engineCodewhaleModel: string
-  engineKimiKeyEncrypted: string
-  engineKimiModel: string
-  engineGrokKeyEncrypted: string
-  engineGrokModel: string
-  engineKiroKeyEncrypted: string
-  engineKiroModel: string
-  engineAntigravityKeyEncrypted: string
-  engineAntigravityModel: string
-  engineTraecodeKeyEncrypted: string
-  engineTraecodeModel: string
-  engineZcodeKeyEncrypted: string
-  engineZcodeModel: string
 }
 
 const BASE_URL_FIELD: Partial<Record<KeyedEngineId, keyof EnginePrefFields>> = {
-  qwen: 'engineQwenBaseUrl',
   deepseek: 'engineDeepseekBaseUrl',
-  opencode: 'engineOpencodeBaseUrl',
-  mimo: 'engineMimoBaseUrl',
-  codewhale: 'engineCodewhaleBaseUrl',
+  qwen: 'engineQwenBaseUrl',
 }
 
 const MODEL_FIELD: Record<KeyedEngineId, keyof EnginePrefFields> = {
+  deepseek: 'engineDeepseekModel',
   gemini: 'engineGeminiModel',
   qwen: 'engineQwenModel',
-  deepseek: 'engineDeepseekModel',
-  cursor: 'engineCursorModel',
-  copilot: 'engineCopilotModel',
-  opencode: 'engineOpencodeModel',
-  mimo: 'engineMimoModel',
-  codebuddy: 'engineCodebuddyModel',
-  qoder: 'engineQoderModel',
-  minimax: 'engineMinimaxModel',
-  codewhale: 'engineCodewhaleModel',
-  kimi: 'engineKimiModel',
-  grok: 'engineGrokModel',
-  kiro: 'engineKiroModel',
-  antigravity: 'engineAntigravityModel',
-  traecode: 'engineTraecodeModel',
-  zcode: 'engineZcodeModel',
 }
 
 /** Environment fallbacks, checked before the stored key. */
@@ -154,25 +55,6 @@ function envKey(id: KeyedEngineId): string {
     case 'deepseek': return process.env.DEEPSEEK_API_KEY || ''
     case 'gemini': return process.env.GEMINI_API_KEY || ''
     case 'qwen': return process.env.QWEN_API_KEY || process.env.DASHSCOPE_API_KEY || ''
-    case 'cursor': return process.env.CURSOR_API_KEY || ''
-    // Copilot documents a precedence: COPILOT_GITHUB_TOKEN, then GH_TOKEN,
-    // then GITHUB_TOKEN.
-    case 'copilot':
-      return process.env.COPILOT_GITHUB_TOKEN || process.env.GH_TOKEN || process.env.GITHUB_TOKEN || ''
-    // OpenCode uses provider keys; OPENAI_API_KEY is the one AIPA maps its own
-    // key onto (with OPENAI_BASE_URL when a relay is configured).
-    case 'opencode': return process.env.OPENCODE_API_KEY || process.env.OPENAI_API_KEY || ''
-    case 'mimo': return process.env.MIMO_API_KEY || ''
-    case 'codebuddy': return process.env.CODEBUDDY_API_KEY || process.env.CODEBUDDY_AUTH_TOKEN || ''
-    case 'qoder': return process.env.QODER_PERSONAL_ACCESS_TOKEN || ''
-    case 'minimax': return process.env.MINIMAX_API_KEY || ''
-    case 'codewhale': return process.env.DEEPSEEK_API_KEY || ''
-    case 'kimi': return process.env.KIMI_API_KEY || ''
-    case 'grok': return process.env.XAI_API_KEY || ''
-    case 'kiro': return process.env.KIRO_API_KEY || ''
-    case 'antigravity': return process.env.GEMINI_API_KEY || ''
-    case 'traecode': return process.env.TRAECLI_PERSONAL_ACCESS_TOKEN || ''
-    case 'zcode': return process.env.ZAI_API_KEY || ''
   }
 }
 
@@ -181,9 +63,6 @@ function envBaseUrl(id: KeyedEngineId): string {
   switch (id) {
     case 'deepseek': return process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'
     case 'qwen': return process.env.QWEN_BASE_URL || ''
-    case 'opencode': return process.env.OPENAI_BASE_URL || ''
-    case 'mimo': return process.env.MIMO_BASE_URL || ''
-    case 'codewhale': return process.env.DEEPSEEK_BASE_URL || ''
     default: return ''
   }
 }
@@ -193,13 +72,6 @@ function envModel(id: KeyedEngineId): string {
     case 'deepseek': return process.env.DEEPSEEK_MODEL || 'deepseek-chat'
     case 'gemini': return process.env.GEMINI_MODEL || ''
     case 'qwen': return process.env.QWEN_MODEL || ''
-    case 'opencode': return process.env.OPENCODE_MODEL || ''
-    case 'mimo': return process.env.MIMO_MODEL || ''
-    case 'kimi': return process.env.KIMI_MODEL || ''
-    case 'grok': return process.env.XAI_MODEL || ''
-    case 'minimax': return process.env.MINIMAX_MODEL || ''
-    case 'zcode': return process.env.ZAI_MODEL || ''
-    default: return ''
   }
 }
 

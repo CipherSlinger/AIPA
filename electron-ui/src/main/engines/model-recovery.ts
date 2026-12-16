@@ -40,20 +40,6 @@ const ENGINE_LABELS: Record<EngineId, string> = {
   gemini: 'Gemini CLI',
   qwen: 'Qwen Code CLI',
   deepseek: 'DeepSeek',
-  cursor: 'Cursor Agent',
-  copilot: 'Copilot CLI',
-  opencode: 'OpenCode',
-  mimo: 'MiMo Code',
-  codebuddy: 'CodeBuddy',
-  qoder: 'Qoder CLI',
-  minimax: 'MiniMax Code',
-  codewhale: 'CodeWhale',
-  kimi: 'Kimi Code',
-  grok: 'Grok Build',
-  kiro: 'Kiro CLI',
-  antigravity: 'Antigravity CLI',
-  traecode: 'TraeCode',
-  zcode: 'ZCode',
 }
 
 /**
@@ -112,22 +98,6 @@ const ENGINE_MODEL_REJECTION: Record<EngineId, RegExp[]> = {
     // prose in the body.
     /model\b[^.\n]{0,120}\b(?:does not exist|not found|not available)\b/i,
   ],
-  // The common vocabulary above covers these CLIs' rejection prose; no
-  // engine-specific pattern is known yet, and an empty list is honest.
-  cursor: [],
-  copilot: [],
-  opencode: [],
-  mimo: [],
-  codebuddy: [],
-  qoder: [],
-  minimax: [],
-  codewhale: [],
-  kimi: [],
-  grok: [],
-  kiro: [],
-  antigravity: [],
-  traecode: [],
-  zcode: [],
 }
 
 /**

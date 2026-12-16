@@ -640,34 +640,9 @@ export interface CodexHookListGroupData {
  * the main process). Deliberately omits the Claude `env`: it carries the API
  * key, which must stay out of the renderer.
  */
-/**
- * Every engine the app can run. Mirrors main's `EngineId`; declared inline so
- * preload keeps no runtime dependency on main-process modules.
- */
-export type EngineIdData =
-  | 'codex'
-  | 'claude'
-  | 'gemini'
-  | 'qwen'
-  | 'deepseek'
-  | 'cursor'
-  | 'copilot'
-  | 'opencode'
-  | 'mimo'
-  | 'codebuddy'
-  | 'qoder'
-  | 'minimax'
-  | 'codewhale'
-  | 'kimi'
-  | 'grok'
-  | 'kiro'
-  | 'antigravity'
-  | 'traecode'
-  | 'zcode'
-
 /** One row of the engine selector (`engine:list` / Settings summary). */
 export interface EngineStatusData {
-  id: EngineIdData
+  id: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
   label: string
   transport: 'app-server' | 'cli-bridge' | 'cli' | 'http'
   available: boolean
@@ -679,9 +654,9 @@ export interface EngineStatusData {
 
 export interface ActiveEngineData {
   /** The runnable engine, or `none` when the selection cannot run. */
-  kind: EngineIdData | 'none'
+  kind: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none'
   /** The persisted selection, even when it is unavailable. */
-  selected?: EngineIdData
+  selected?: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
   available?: boolean
   /** `claude` only: the legacy Anthropic login / app API key. */
   source?: 'legacy'
@@ -692,8 +667,6 @@ export interface ActiveEngineData {
   capabilities?: Record<string, boolean>
   /** One sentence naming Codex-only features that degrade on this engine. */
   degradedNotice?: string
-  /** True for a provisional engine (Tier B); availability is only binary+key. */
-  experimental?: boolean
 }
 
 /** A saved composer image, as the main process reports it back. */
@@ -2439,7 +2412,7 @@ export interface CliModelReroutedEventData {
  */
 export interface CliModelFallbackEventData {
   sessionId?: string
-  /** Engine id (see `EngineIdData`). */
+  /** Engine id (`codex` | `claude` | `gemini` | `qwen` | `deepseek`). */
   engine?: string
   /** The rejected id, verbatim. Never a credential. */
   model?: string
@@ -2632,18 +2605,18 @@ const electronAPI = {
   /** The selector's data: selected id plus every engine's availability. */
   engineList: () =>
     ipcRenderer.invoke('engine:list') as Promise<{
-      selected: EngineIdData
+      selected: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
       engines: EngineStatusData[]
     }>,
-  engineSet: (id: EngineIdData) =>
+  engineSet: (id: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek') =>
     ipcRenderer.invoke('engine:set', id) as Promise<{ ok: boolean; selected?: string; code?: string }>,
-  engineSetKey: (engine: EngineIdData, key: string) =>
+  engineSetKey: (engine: 'deepseek' | 'gemini' | 'qwen', key: string) =>
     ipcRenderer.invoke('engine:setKey', { engine, key }) as Promise<{
       ok: boolean
       hasKey?: boolean
       code?: string
     }>,
-  engineSetConfig: (engine: EngineIdData, config: { baseUrl?: string; model?: string }) =>
+  engineSetConfig: (engine: 'deepseek' | 'gemini' | 'qwen', config: { baseUrl?: string; model?: string }) =>
     ipcRenderer.invoke('engine:setConfig', { engine, ...config }) as Promise<{
       ok: boolean
       baseUrl?: string

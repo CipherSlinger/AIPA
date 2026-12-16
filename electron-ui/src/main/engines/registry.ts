@@ -25,11 +25,6 @@ import {
   type EngineReason,
   type EngineTransport,
 } from './types'
-import {
-  GENERIC_CLI_SPECS,
-  isGenericCliEngineId,
-  type GenericCliEngineId,
-} from './specs'
 
 const LABELS: Record<EngineId, string> = {
   codex: 'Codex',
@@ -37,20 +32,6 @@ const LABELS: Record<EngineId, string> = {
   gemini: 'Gemini CLI',
   qwen: 'Qwen Code CLI',
   deepseek: 'DeepSeek (API)',
-  cursor: 'Cursor Agent',
-  copilot: 'Copilot CLI',
-  opencode: 'OpenCode',
-  mimo: 'MiMo Code',
-  codebuddy: 'CodeBuddy',
-  qoder: 'Qoder CLI',
-  minimax: 'MiniMax Code',
-  codewhale: 'CodeWhale',
-  kimi: 'Kimi Code',
-  grok: 'Grok Build',
-  kiro: 'Kiro CLI',
-  antigravity: 'Antigravity CLI',
-  traecode: 'TraeCode',
-  zcode: 'ZCode',
 }
 
 const TRANSPORTS: Record<EngineId, EngineTransport> = {
@@ -59,20 +40,6 @@ const TRANSPORTS: Record<EngineId, EngineTransport> = {
   gemini: 'cli',
   qwen: 'cli',
   deepseek: 'http',
-  cursor: 'cli',
-  copilot: 'cli',
-  opencode: 'cli',
-  mimo: 'cli',
-  codebuddy: 'cli',
-  qoder: 'cli',
-  minimax: 'cli',
-  codewhale: 'cli',
-  kimi: 'cli',
-  grok: 'cli',
-  kiro: 'cli',
-  antigravity: 'cli',
-  traecode: 'cli',
-  zcode: 'cli',
 }
 
 const CODEX_CAPS: EngineCapabilities = {
@@ -131,28 +98,8 @@ const CAPABILITIES: Record<EngineId, EngineCapabilities> = {
   gemini: GENERIC_CLI_CAPS,
   qwen: GENERIC_CLI_CAPS,
   deepseek: DEEPSEEK_CAPS,
-  cursor: GENERIC_CLI_CAPS,
-  copilot: GENERIC_CLI_CAPS,
-  opencode: GENERIC_CLI_CAPS,
-  mimo: GENERIC_CLI_CAPS,
-  codebuddy: GENERIC_CLI_CAPS,
-  qoder: GENERIC_CLI_CAPS,
-  minimax: GENERIC_CLI_CAPS,
-  codewhale: GENERIC_CLI_CAPS,
-  kimi: GENERIC_CLI_CAPS,
-  grok: GENERIC_CLI_CAPS,
-  kiro: GENERIC_CLI_CAPS,
-  antigravity: GENERIC_CLI_CAPS,
-  traecode: GENERIC_CLI_CAPS,
-  zcode: GENERIC_CLI_CAPS,
 }
 
-/**
- * One honest sentence per engine naming what degrades. Phrased per engine
- * rather than copied, because the specific gaps differ (which output the CLI
- * can carry, whether it has a login of its own, whether a terminal result
- * event exists at all).
- */
 const DEGRADED_NOTICE: Record<EngineId, string> = {
   codex: '',
   claude:
@@ -163,45 +110,7 @@ const DEGRADED_NOTICE: Record<EngineId, string> = {
     'Qwen streams text and tools only: Guardian auto-review, the plan progress card, native skill roots, per-request approvals, turn steering and native resume are unavailable.',
   deepseek:
     'DeepSeek is API text-only: tools, approvals, the plan progress card, native skill roots, turn steering, native resume and image input are unavailable.',
-  cursor:
-    'Cursor Agent runs one headless turn at a time: AIPA cannot answer its per-request approvals, steer a running turn, resume the CLI session natively or attach images.',
-  copilot:
-    'Copilot CLI streams text and tools but exposes no approval channel to AIPA, so its own `--allow-all-tools` flag decides tool use; steering, native resume and image input are unavailable.',
-  opencode:
-    'OpenCode emits steps but no final result event, so a turn ends when the process does; per-request approvals, steering, native resume and image input are unavailable.',
-  mimo:
-    'MiMo Code shares OpenCode\'s step output, so a turn ends on process exit; approvals are the CLI\'s own flags, and steering, native resume and image input are unavailable.',
-  codebuddy:
-    'CodeBuddy speaks the Claude-style stream but AIPA has no approval channel into it: approvals, turn steering, the plan card, native resume and image input are unavailable.',
-  qoder:
-    'Qoder CLI is driven through its own permission mode, not a request channel: per-request approvals, steering, native skill roots, native resume and image input are unavailable.',
-  minimax:
-    'MiniMax Code reports turn/completed while streaming items, so tool cards are best-effort; AIPA cannot answer its approvals, steer the turn, resume natively or send images.',
-  codewhale:
-    'CodeWhale streams content and tool events but AIPA cannot answer its approvals or steer the turn; native resume, the plan card and image input are unavailable.',
-  kimi:
-    'Kimi Code is provisional: it streams text and tools, but its key may only be read from the CLI\'s own config, and approvals, steering, native resume and image input are unavailable.',
-  grok:
-    'Grok Build is provisional: it always runs with `--always-approve`, and AIPA cannot answer approvals, steer the turn, resume natively or attach images.',
-  kiro:
-    'Kiro CLI is provisional and runs with `--trust-all-tools`: approvals, steering, native resume, the plan card and image input are unavailable.',
-  antigravity:
-    'Antigravity CLI is provisional and needs its own gemini provider setting: AIPA cannot answer approvals, steer the turn, resume natively or attach images.',
-  traecode:
-    'TraeCode is provisional: its JSON output is parsed defensively and a turn ends on process exit; approvals, steering, native resume and image input are unavailable.',
-  zcode:
-    'ZCode is provisional and community-built: its stream is parsed defensively, a turn ends on process exit, and approvals, steering, native resume and image input are unavailable.',
 }
-
-/** Tier B engines: a binary + credential present is all the registry knows. */
-const EXPERIMENTAL: ReadonlySet<EngineId> = new Set<EngineId>([
-  'kimi',
-  'grok',
-  'kiro',
-  'antigravity',
-  'traecode',
-  'zcode',
-])
 
 const PATH_CACHE_MS = 10_000
 const detectionCache = new Map<EngineId, { at: number; value: EngineAvailability }>()
@@ -369,16 +278,12 @@ function make(
   } else if (id === 'claude') {
     if (!binaryPath) installHint = 'The bundled Claude Code CLI is missing; set CLAUDE_CLI_PATH or install `claude`.'
     else if (!credential) installHint = 'Add an Anthropic API key in Settings, or sign in with the Claude CLI.'
+  } else if (id === 'gemini') {
+    if (!binaryPath) installHint = 'Install with: npm install -g @google/gemini-cli'
+  } else if (id === 'qwen') {
+    if (!binaryPath) installHint = 'Install with: npm install -g @qwen-code/qwen-code'
   } else if (id === 'deepseek') {
     if (!credential) installHint = 'Add a DeepSeek API key in Settings.'
-  } else if (isGenericCliEngineId(id)) {
-    // The spec table owns the concrete hint (package or docs URL and the one
-    // uncertainty where one exists).
-    const spec = GENERIC_CLI_SPECS[id]
-    if (!binaryPath) installHint = spec.installHint
-    else if (requiresKey && !credential) {
-      installHint = `Configure a credential for ${spec.label} in Settings, or sign in with the CLI.`
-    }
   }
 
   return {
@@ -393,45 +298,6 @@ function make(
     ...(binaryPath ? { binaryPath } : {}),
     capabilities: CAPABILITIES[id],
     degradedNotice: DEGRADED_NOTICE[id],
-    experimental: EXPERIMENTAL.has(id),
-  }
-}
-
-/** First candidate binary name that exists on PATH, or null. Never executes. */
-function genericCliBinary(id: GenericCliEngineId): string | null {
-  for (const name of GENERIC_CLI_SPECS[id].binaryCandidates) {
-    const hit = findOnPath(name)
-    if (hit) return hit
-  }
-  return null
-}
-
-/**
- * Which engines cannot run without an AIPA-stored credential. A CLI with its
- * own login (and the experimental ones whose login the app cannot observe) is
- * `false`; `hasKey` still reports whether a stored key exists.
- */
-function genericRequiresKey(id: GenericCliEngineId): boolean {
-  switch (id) {
-    case 'gemini':
-    case 'qwen':
-      return false
-    case 'cursor':
-    case 'copilot':
-    case 'opencode':
-    case 'mimo':
-    case 'qoder':
-    case 'kimi':
-    case 'grok':
-    case 'kiro':
-      return false
-    case 'codebuddy':
-    case 'minimax':
-    case 'codewhale':
-    case 'antigravity':
-    case 'traecode':
-    case 'zcode':
-      return true
   }
 }
 
@@ -442,23 +308,19 @@ function detect(id: EngineId): EngineAvailability {
   if (id === 'claude') {
     return make(id, claudeBinary(), hasAnthropicCredential(), true)
   }
-  if (id === 'deepseek') {
-    return make(id, null, hasEngineKey('deepseek'), true)
+  if (id === 'gemini') {
+    const binary = findOnPath('gemini')
+    const credential = hasEngineKey('gemini') || fileExists(oauthFile('.gemini'))
+    // The CLI can complete an interactive OAuth login on first run, so binary
+    // presence is availability; `hasKey` drives the optional-key hint.
+    return make(id, binary, credential, false)
   }
-  if (!isGenericCliEngineId(id)) {
-    return make(id, null, false, true)
+  if (id === 'qwen') {
+    const binary = findOnPath('qwen')
+    const credential = hasEngineKey('qwen') || fileExists(oauthFile('.qwen'))
+    return make(id, binary, credential, false)
   }
-  const binary = genericCliBinary(id)
-  const keyed = hasEngineKey(id)
-  // Gemini/Qwen (and every other CLI with its own login) can complete an
-  // interactive sign-in on first run, so presence of the binary is what makes
-  // the engine runnable; `hasKey` drives the optional-key hint. `--trust-all-
-  // tools`/`--always-approve` CLIs are not "authenticated" by a flag, so their
-  // credential check is the stored/env key (or their own login, which AIPA
-  // cannot observe — the honest answer is the key it can see).
-  const loginFile = id === 'gemini' ? oauthFile('.gemini') : id === 'qwen' ? oauthFile('.qwen') : null
-  const credential = keyed || (loginFile ? fileExists(loginFile) : false)
-  return make(id, binary, credential, genericRequiresKey(id))
+  return make(id, null, hasEngineKey('deepseek'), true)
 }
 
 export function engineAvailability(id: EngineId): EngineAvailability {
@@ -487,7 +349,7 @@ export function engineUnavailableError(id: EngineId): string | null {
 export function engineKeyPresent(id: EngineId): boolean {
   if (id === 'codex') return hasOpenAiCredential()
   if (id === 'claude') return hasAnthropicCredential()
-  if (isGenericCliEngineId(id)) return hasEngineKey(id)
+  if (id === 'deepseek' || id === 'gemini' || id === 'qwen') return hasEngineKey(id)
   return false
 }
 

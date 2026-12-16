@@ -206,7 +206,7 @@ export interface EngineConfigWireRow {
   keyConfigured: boolean
   baseUrl: string
   model: string
-  /** True when this engine's CLI consumes a base URL (five of the keyed ids). */
+  /** True when this engine's CLI consumes a base URL (Qwen and DeepSeek only). */
   baseUrlSupported: boolean
 }
 
@@ -228,8 +228,8 @@ export interface SkillLoadoutView {
    * the fields Settings used to own; the Skills screen edits them beside the
    * engine card now. `keyConfigured` is a boolean — the key itself never
    * leaves main. `baseUrlSupported` says whether the dialog should paint the
-   * Base URL row at all: only the five engines whose CLI reads an endpoint
-   * have one.
+   * Base URL row at all: only the engines whose CLI reads an endpoint (Qwen,
+   * DeepSeek) have one.
    */
   engineConfig: Record<KeyedEngineId, EngineConfigWireRow>
   mcpServers: SkillLoadoutMcp[]

@@ -6,51 +6,9 @@
  * Codex.
  */
 
-export type EngineId =
-  | 'codex'
-  | 'claude'
-  | 'gemini'
-  | 'qwen'
-  | 'deepseek'
-  // Tier A: documented by multiple sources. Appended in roster order.
-  | 'cursor'
-  | 'copilot'
-  | 'opencode'
-  | 'mimo'
-  | 'codebuddy'
-  | 'qoder'
-  | 'minimax'
-  | 'codewhale'
-  // Tier B: single-source or flag uncertainty. These are flagged `experimental`
-  // in EngineAvailability because only "binary + credential present" is known.
-  | 'kimi'
-  | 'grok'
-  | 'kiro'
-  | 'antigravity'
-  | 'traecode'
-  | 'zcode'
+export type EngineId = 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek'
 
-export const ENGINE_IDS: readonly EngineId[] = [
-  'codex',
-  'claude',
-  'gemini',
-  'qwen',
-  'deepseek',
-  'cursor',
-  'copilot',
-  'opencode',
-  'mimo',
-  'codebuddy',
-  'qoder',
-  'minimax',
-  'codewhale',
-  'kimi',
-  'grok',
-  'kiro',
-  'antigravity',
-  'traecode',
-  'zcode',
-]
+export const ENGINE_IDS: readonly EngineId[] = ['codex', 'claude', 'gemini', 'qwen', 'deepseek']
 
 /** How a turn physically runs. */
 export type EngineTransport = 'app-server' | 'cli-bridge' | 'cli' | 'http'
@@ -110,12 +68,6 @@ export interface EngineAvailability {
   capabilities: EngineCapabilities
   /** One sentence naming the Codex-only features that degrade here. */
   degradedNotice: string
-  /**
-   * True for a Tier B engine whose flags/package are single-source. `available`
-   * then means only "a binary and a credential were found", never that a live
-   * turn was proven; the UI labels these so the claim stays honest.
-   */
-  experimental: boolean
 }
 
 export interface EngineTurnResult {

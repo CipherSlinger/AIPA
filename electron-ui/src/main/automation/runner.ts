@@ -37,7 +37,6 @@ import { streamBridgeManager } from '../pty/stream-bridge'
 import { GenericCliBridge, genericCliBridgeManager } from '../engines/cli-adapter'
 import { DeepSeekBridge, deepSeekBridgeManager } from '../engines/deepseek-adapter'
 import { resolveEngineModel } from '../engines/keys'
-import type { GenericCliEngineId } from '../engines/specs'
 import { buildMemorySnapshotForTurn, prefixWithMemoryContext } from '../sessions/memory-context'
 import { createLogger } from '../utils/logger'
 import { createChangedFilesCollector } from './changed-files'
@@ -689,7 +688,7 @@ function createClaudeRun(
 
 // ── Generic CLI / DeepSeek ───────────────────────────
 
-type AdapterEngineId = GenericCliEngineId | 'deepseek'
+type AdapterEngineId = 'gemini' | 'qwen' | 'deepseek'
 
 interface AdapterBridge extends EventEmitter {
   abort(): void

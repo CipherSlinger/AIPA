@@ -39,7 +39,6 @@ import { matchesKeepGoingKeyword, matchesNegativeKeyword } from '../../hooks/use
 import { useDoublePress } from '../../hooks/useDoublePress'
 import { normalizeFullWidthDigits, normalizeFullWidthSpace } from '../../utils/stringUtils'
 import { useVimMode } from '../../hooks/useVimMode'
-import type { EngineIdData } from '../../../preload'
 
 interface ChatInputProps {
   isStreaming: boolean
@@ -130,7 +129,7 @@ export default function ChatInput({
   // The same answer decides whether a send during streaming can steer the
   // running turn, so keep the kind rather than only the boolean.
   const [activeEngineKind, setActiveEngineKind] =
-    useState<EngineIdData | 'none' | null>(null)
+    useState<'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek' | 'none' | null>(null)
   const imagesEnabled = activeEngineKind === 'codex'
   useEffect(() => {
     let cancelled = false

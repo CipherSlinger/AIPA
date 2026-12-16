@@ -9,7 +9,6 @@
 import { getApiKey } from '../../../config/config-manager'
 import { withActiveApiKey } from '../../../config/api-key-pool'
 import { anthropicBaseUrl } from '../../../engines/credential-protocol'
-import type { EngineId } from '../../../engines/types'
 import { buildCodexTurnArgs } from '../../../codex/codex-turn-args'
 import { codexBridgeManager } from '../../../codex/codex-bridge'
 import { streamBridgeManager } from '../../../pty/stream-bridge'
@@ -45,7 +44,7 @@ export function isInternalBridgeId(id: unknown): boolean {
  */
 export function pickModelForEngine(
   model: string | undefined,
-  _engine: EngineId,
+  _engine: 'codex' | 'claude' | 'gemini' | 'qwen' | 'deepseek',
 ): string | undefined {
   return typeof model === 'string' && model ? model : undefined
 }

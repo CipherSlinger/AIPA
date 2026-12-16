@@ -1067,11 +1067,7 @@
         orgActiveDepartment: "",
       };
     }
-    var ENGINE_IDS = [
-      "codex", "claude", "gemini", "qwen", "deepseek",
-      "cursor", "copilot", "opencode", "mimo", "codebuddy", "qoder", "minimax", "codewhale",
-      "kimi", "grok", "kiro", "antigravity", "traecode", "zcode",
-    ];
+    var ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
     function booleanOrNull(value) {
       return typeof value === "boolean" ? value : null;
     }

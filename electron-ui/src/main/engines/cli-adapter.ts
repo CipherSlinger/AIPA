@@ -1,36 +1,27 @@
 /**
- * Generic non-interactive CLI adapter for every headless CLI engine.
+ * Generic non-interactive CLI adapter for Gemini CLI and Qwen Code CLI.
  *
- * The engine roster's CLI engines (Gemini, Qwen, Cursor, Copilot, OpenCode,
- * MiMo, CodeBuddy, Qoder, MiniMax, CodeWhale, and the experimental Kimi, Grok,
- * Kiro, Antigravity, TraeCode, ZCode) are spawned per turn with a prompt and
- * their own JSON output flag, and their JSONL events are normalized through
- * `cli-parsers.ts` onto the same event names the existing wiring already
- * understands (`textDelta`, `thinkingDelta`, `toolUse`, `toolResult`, `result`,
- * `processExit`). The sink channels are therefore the same ones the renderer,
- * pet panel and internal turns already consume.
+ * Both engines are spawned per turn with a prompt and `--output-format
+ * stream-json`, and their JSONL events are normalized onto the same event
+ * names the existing wiring already understands (`textDelta`, `toolUse`,
+ * `toolResult`, `result`, `processExit`). The sink channels are therefore the
+ * same ones the renderer, pet panel and internal turns already consume.
  *
- * The spec table (`specs.ts`) owns the binary, argv, env and parser family, so
- * adding an engine is a one-place change there, not a new branch here.
- *
- * Known gaps (also stated in each engine's capability/degradation notice):
- *   - no per-request approval channel: the CLI's own permission flags are the
+ * Known gaps (also stated in the capability matrix):
+ *   - no per-request approval channel: the CLI's own `--approval-mode` is the
  *     only enforcement, so the app cannot answer an individual request;
  *   - no native resume: follow-ups reuse an in-memory transcript rather than
- *     the engine's session store;
- *   - a CLI that prints no terminal result event (OpenCode/MiMo and the
- *     defensive `generic` family) finishes its turn on process exit.
+ *     the engine's session store.
  */
 import { spawn, type ChildProcess } from 'child_process'
 import { EventEmitter } from 'events'
 import { createInterface } from 'readline'
 import { sanitizeEnv } from '../utils/cli-env'
 import { createLogger } from '../utils/logger'
-import { parseEngineLine, type ParseOutput } from './cli-parsers'
 import { getEngineBaseUrl, getEngineKey, resolveEngineModel } from './keys'
 import { canRecoverModel, modelFallbackPayload } from './model-recovery'
 import { findOnPath } from './registry'
-import { GENERIC_CLI_SPECS, type GenericCliEngineId, type GenericCliSpec } from './specs'
+import { GENERIC_CLI_SPECS, genericCliArgs, type GenericCliEngineId, type GenericCliSpec } from './specs'
 
 const log = createLogger('engine:cli')
 
@@ -110,8 +101,6 @@ export class GenericCliBridge extends EventEmitter {
   private stderrText = ''
   private accText = ''
   private rawText = ''
-  /** A monotonic counter for the synthetic tool ids of events that lack one. */
-  private toolSeq = 0
   private startedAt = 0
   private timer: NodeJS.Timeout | null = null
   private history: HistoryTurn[] = []
@@ -179,25 +168,19 @@ export class GenericCliBridge extends EventEmitter {
     this.turnModel = explicitModel && !options.model ? undefined : (requested || undefined)
     const key = getEngineKey(this.engineId)
     const baseUrl = getEngineBaseUrl(this.engineId)
-    // The registry's allowlist strips most inherited secrets, but the engine's
-    // own credential env (the configured key) is overlayed explicitly.
     const childEnv = {
       ...sanitizeEnv({}),
       ...this.spec.env({ key, baseUrl, model: model || '' }),
     }
-    const cliArgs = this.spec.args({
+    const cliArgs = genericCliArgs(this.spec, {
       prompt: composed,
-      ...(model ? { model } : {}),
-      ...(args.permissionMode ? { permissionMode: args.permissionMode } : {}),
+      model,
+      permissionMode: args.permissionMode,
     })
 
-    // Resolve through the same PATH scan the registry used, trying each
-    // candidate name in order. On Windows an npm install is a `.cmd` shim,
-    // which needs the shell path below.
-    const resolved = this.spec.binaryCandidates
-      .map(name => findOnPath(name))
-      .find((hit): hit is string => Boolean(hit))
-    let spawnCommand = resolved || this.spec.binaryCandidates[0]
+    // Resolve through the same PATH scan the registry used. On Windows an npm
+    // install is a `.cmd` shim, which needs the shell path below.
+    let spawnCommand = findOnPath(this.spec.binary) || this.spec.binary
     let spawnArgs = cliArgs
     let shell = false
     if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(spawnCommand)) {
@@ -361,8 +344,8 @@ export class GenericCliBridge extends EventEmitter {
     try {
       event = JSON.parse(line)
     } catch {
-      // A CLI that ignored its output-format flag may print plain text. Keep it
-      // as a fallback only; JSON events remain authoritative.
+      // A CLI that ignored --output-format may print plain text. Keep it as a
+      // fallback only; JSON events remain authoritative.
       this.rawText = clip(`${this.rawText}\n${line}`, 200_000)
       return
     }
@@ -371,60 +354,147 @@ export class GenericCliBridge extends EventEmitter {
   }
 
   private handleEvent(event: Record<string, unknown>): void {
-    const out = parseEngineLine(this.spec.parser, event, {
-      nextId: () => `tool-${Date.now()}-${this.toolSeq += 1}`,
-    })
-    if (!out) {
-      // Unknown/unhandled JSON is ignored on purpose: every CLI adds fields over
-      // time and the sink only promises the normalized channels.
-      return
+    const type = typeof event.type === 'string'
+      ? event.type
+      : (typeof event.event === 'string' ? event.event : '')
+
+    switch (type) {
+      case 'init':
+        this.emit('systemInit', {
+          sessionId: this.bridgeId,
+          model: typeof event.model === 'string' ? event.model : '',
+          cwd: typeof event.cwd === 'string' ? event.cwd : '',
+          tools: Array.isArray(event.tools) ? event.tools : [],
+          mcpServers: [],
+        })
+        return
+      case 'message':
+      case 'assistant':
+        this.handleMessage(event)
+        return
+      case 'content_block_delta': {
+        const delta = event.delta as Record<string, unknown> | undefined
+        if (delta?.type === 'text_delta' && typeof delta.text === 'string') {
+          this.emitText('assistant', delta.text, true)
+        } else if (delta?.type === 'thinking_delta' && typeof delta.thinking === 'string') {
+          this.emit('thinkingDelta', { sessionId: this.bridgeId, thinking: delta.thinking })
+        }
+        return
+      }
+      case 'tool_use':
+      case 'tool_call': {
+        const name = typeof event.tool_name === 'string'
+          ? event.tool_name
+          : (typeof event.name === 'string' ? event.name : 'tool')
+        const id = typeof event.tool_id === 'string'
+          ? event.tool_id
+          : (typeof event.id === 'string' ? event.id : `tool-${Date.now()}`)
+        const input = (event.parameters ?? event.input ?? event.args ?? {}) as Record<string, unknown>
+        // The turn is no longer a clean rejection; a model fallback must not
+        // replay it.
+        this.turnSawToolUse = true
+        this.emit('toolUse', { sessionId: this.bridgeId, event: { id, name, input } })
+        return
+      }
+      case 'tool_result': {
+        const id = typeof event.tool_id === 'string'
+          ? event.tool_id
+          : (typeof event.tool_use_id === 'string' ? event.tool_use_id : '')
+        const content = event.output ?? event.content ?? event.result ?? ''
+        const isError = event.status === 'error' || event.is_error === true
+        this.emit('toolResult', {
+          sessionId: this.bridgeId,
+          event: { tool_use_id: id, content, is_error: isError },
+        })
+        return
+      }
+      case 'thought':
+      case 'thinking':
+      case 'thought_summary': {
+        const text = typeof event.content === 'string'
+          ? event.content
+          : (typeof event.text === 'string' ? event.text : '')
+        if (text) this.emit('thinkingDelta', { sessionId: this.bridgeId, thinking: text })
+        return
+      }
+      case 'error':
+        this.lastError = clip(
+          typeof event.message === 'string'
+            ? event.message
+            : (event.error && typeof event.error === 'object'
+              ? (event.error as Record<string, unknown>).message
+              : event.error),
+          800,
+        ) || 'Engine error'
+        return
+      case 'result': {
+        const status = typeof event.status === 'string'
+          ? event.status
+          : (typeof event.subtype === 'string' ? event.subtype : 'success')
+        const subtype = status === 'success' ? 'success' : 'error'
+        const finalText = typeof event.result === 'string'
+          ? event.result
+          : (typeof event.response === 'string' ? event.response : this.accText)
+        const durationMs = number(event.duration_ms)
+          ?? number((event.stats as Record<string, unknown> | undefined)?.duration_ms)
+        this.finish(
+          subtype,
+          finalText,
+          event.stats ?? event.usage,
+          subtype === 'error' ? this.lastError || clip(event.error, 800) : undefined,
+          durationMs,
+        )
+        return
+      }
+      default:
+        // Unknown event types are ignored on purpose: both CLIs add fields over
+        // time and the sink only promises the normalized channels.
+        return
     }
-    this.applyParseOutput(out)
   }
 
-  /**
-   * Route one parser result onto the normalized emissions. The parsers do no
-   * I/O and hold no state; all of it (accumulated text, the per-message text
-   * map, the "clean rejection" counters) lives here so every family behaves
-   * identically at the sink.
-   */
-  private applyParseOutput(out: ParseOutput): void {
-    if (out.init) {
-      this.emit('systemInit', {
-        sessionId: this.bridgeId,
-        model: out.init.model || '',
-        cwd: out.init.cwd || '',
-        tools: Array.isArray(out.init.tools) ? out.init.tools : [],
-        mcpServers: [],
-      })
+  private handleMessage(event: Record<string, unknown>): void {
+    const message = event.message && typeof event.message === 'object'
+      ? event.message as Record<string, unknown>
+      : undefined
+    const role = typeof event.role === 'string'
+      ? event.role
+      : (typeof message?.role === 'string' ? message.role : '')
+    if (role === 'user' || role === 'tool') return
+    const key = typeof event.id === 'string'
+      ? event.id
+      : (typeof event.message_id === 'string' ? event.message_id : 'assistant')
+    const delta = event.delta === true
+    const content = event.content ?? message?.content ?? event.text
+    if (typeof content === 'string') {
+      if (content) this.emitText(key, content, delta)
+      return
     }
-    if (out.thinking) {
-      this.emit('thinkingDelta', { sessionId: this.bridgeId, thinking: out.thinking })
-    }
-    if (out.text) {
-      this.emitText(out.textKey || 'assistant', out.text, out.textIsDelta === true)
-    }
-    const uses = out.toolUses ?? (out.toolUse ? [out.toolUse] : [])
-    for (const use of uses) {
-      this.turnSawToolUse = true
-      this.emit('toolUse', { sessionId: this.bridgeId, event: use })
-    }
-    const results = out.toolResults ?? (out.toolResult ? [out.toolResult] : [])
-    for (const result of results) {
-      this.emit('toolResult', { sessionId: this.bridgeId, event: result })
-    }
-    if (out.error) {
-      this.lastError = clip(out.error, 800) || 'Engine error'
-    }
-    if (out.result) {
-      const { subtype, text, usage, error, durationMs } = out.result
-      this.finish(
-        subtype,
-        typeof text === 'string' && text ? text : this.accText,
-        usage,
-        subtype === 'error' ? (this.lastError || clip(error, 800)) : undefined,
-        durationMs,
-      )
+    if (!Array.isArray(content)) return
+    for (const block of content as Array<Record<string, unknown>>) {
+      if (!block || typeof block !== 'object') continue
+      if (block.type === 'text' && typeof block.text === 'string') {
+        this.emitText(key, block.text, delta)
+      } else if (block.type === 'tool_use' && typeof block.id === 'string') {
+        this.turnSawToolUse = true
+        this.emit('toolUse', {
+          sessionId: this.bridgeId,
+          event: {
+            id: block.id,
+            name: typeof block.name === 'string' ? block.name : 'tool',
+            input: (block.input ?? {}) as Record<string, unknown>,
+          },
+        })
+      } else if (block.type === 'tool_result') {
+        this.emit('toolResult', {
+          sessionId: this.bridgeId,
+          event: {
+            tool_use_id: typeof block.tool_use_id === 'string' ? block.tool_use_id : '',
+            content: block.content,
+            is_error: block.is_error === true,
+          },
+        })
+      }
     }
   }
 

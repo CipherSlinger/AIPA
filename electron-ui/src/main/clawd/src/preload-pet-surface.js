@@ -1206,19 +1206,12 @@ var SKILL_ITEM_MAX = 200;
 // The engine vocabulary the equipment slot may send. Main validates it again
 // against the registry; this copy only keeps an arbitrary string off the IPC.
 // It must match `ENGINE_IDS` in `src/main/engines/types.ts` in roster order.
-var SKILL_ENGINE_IDS = [
-  "codex", "claude", "gemini", "qwen", "deepseek",
-  "cursor", "copilot", "opencode", "mimo", "codebuddy", "qoder", "minimax", "codewhale",
-  "kimi", "grok", "kiro", "antigravity", "traecode", "zcode",
-];
+var SKILL_ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
 // The engines with their own credential slot (all except Codex and Claude).
 // Kept here so a config write for an unknown id is refused before main.
-var SKILL_KEYED_ENGINE_IDS = [
-  "gemini", "qwen", "deepseek", "cursor", "copilot", "opencode", "mimo", "codebuddy",
-  "qoder", "minimax", "codewhale", "kimi", "grok", "kiro", "antigravity", "traecode", "zcode",
-];
-// Only these five CLIs consume a user-set endpoint.
-var SKILL_BASE_URL_ENGINE_IDS = ["qwen", "deepseek", "opencode", "mimo", "codewhale"];
+var SKILL_KEYED_ENGINE_IDS = ["deepseek", "gemini", "qwen"];
+// Only these CLIs consume a user-set endpoint.
+var SKILL_BASE_URL_ENGINE_IDS = ["qwen", "deepseek"];
 function skillLoadoutId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= SKILL_LOADOUT_MAX_ID
     ? value

@@ -35,22 +35,14 @@ import type { EngineId } from './types'
 const log = createLogger('engines:install')
 
 /**
- * The one table of installable engine packages. Codex ships with the app as
+ * The one table of installable engine packages. Gemini CLI and Qwen Code are
+ * the CLI engines the app does not bundle; Codex ships with the app as
  * `@openai/codex` and Claude Code is the bundled `package/cli.js`, so neither
  * has an npm-install action here.
- *
- * Only packages that were verified are listed. Every other engine gets an
- * install hint text (from its spec / registry), not a guessed package name: a
- * wrong package is worse than a hint, because the install would succeed and
- * put a different tool on PATH.
  */
 export const ENGINE_INSTALL_PACKAGES: Partial<Record<EngineId, string>> = {
   gemini: '@google/gemini-cli',
   qwen: '@qwen-code/qwen-code',
-  copilot: '@github/copilot',
-  opencode: 'opencode-ai',
-  qoder: '@qoder-ai/qodercli',
-  minimax: '@minimax-ai/code',
 }
 
 export const ENGINE_INSTALL_TIMEOUT_MS = 240_000
