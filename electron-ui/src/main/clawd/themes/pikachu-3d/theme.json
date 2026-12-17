@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "Pikachu 3D",
   "author": "AIPA",
-  "version": "1.0.0",
-  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep, attack) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states with smooth crossfade transitions, a 360-degree spin, and 3D-placed spark, bolt, bubble, block, berry, ring and dust effects",
+  "version": "2.0.0",
+  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 16 varied idle animations, and 3D-placed spark, bolt, bubble, block, berry, baton, ring and dust effects",
   "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
   "viewBox": {
     "x": -15,
@@ -88,15 +88,15 @@
   "idleAnimations": [
     {
       "file": "pikachu-3d-idle-ear-twitch.webp",
-      "duration": 3600
+      "duration": 2640
     },
     {
       "file": "pikachu-3d-idle-look.webp",
-      "duration": 4200
+      "duration": 3250
     },
     {
       "file": "pikachu-3d-idle-tail-wag.webp",
-      "duration": 2600
+      "duration": 2640
     },
     {
       "file": "pikachu-3d-idle-hop.webp",
@@ -104,19 +104,51 @@
     },
     {
       "file": "pikachu-3d-idle-stretch.webp",
-      "duration": 3000
+      "duration": 3250
     },
     {
       "file": "pikachu-3d-idle-wave.webp",
-      "duration": 2600
+      "duration": 2880
     },
     {
       "file": "pikachu-3d-idle-spin.webp",
-      "duration": 2400
+      "duration": 2520
     },
     {
       "file": "pikachu-3d-idle-sway.webp",
-      "duration": 2800
+      "duration": 2880
+    },
+    {
+      "file": "pikachu-3d-idle-sniff.webp",
+      "duration": 2880
+    },
+    {
+      "file": "pikachu-3d-idle-ear-flop.webp",
+      "duration": 2760
+    },
+    {
+      "file": "pikachu-3d-idle-peek.webp",
+      "duration": 3510
+    },
+    {
+      "file": "pikachu-3d-idle-dance.webp",
+      "duration": 3120
+    },
+    {
+      "file": "pikachu-3d-idle-shake.webp",
+      "duration": 2200
+    },
+    {
+      "file": "pikachu-3d-idle-nod.webp",
+      "duration": 3120
+    },
+    {
+      "file": "pikachu-3d-idle-cheer.webp",
+      "duration": 2640
+    },
+    {
+      "file": "pikachu-3d-idle-sit.webp",
+      "duration": 3380
     }
   ],
   "displayHintMap": {
@@ -231,23 +263,11 @@
       "in": 240,
       "out": 240
     },
-    "pikachu-3d-working-building.webp": {
-      "in": 240,
-      "out": 240
-    },
     "pikachu-3d-working-juggling.webp": {
       "in": 240,
       "out": 240
     },
-    "pikachu-3d-working-conducting.webp": {
-      "in": 240,
-      "out": 240
-    },
     "pikachu-3d-working-sweeping.webp": {
-      "in": 240,
-      "out": 240
-    },
-    "pikachu-3d-working-carrying.webp": {
       "in": 240,
       "out": 240
     },
@@ -263,11 +283,23 @@
       "in": 240,
       "out": 240
     },
+    "pikachu-3d-working-carrying.webp": {
+      "in": 240,
+      "out": 240
+    },
     "pikachu-3d-sleeping.webp": {
       "in": 240,
       "out": 240
     },
     "pikachu-3d-waking.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-working-building.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-working-conducting.webp": {
       "in": 240,
       "out": 240
     },
@@ -300,6 +332,38 @@
       "out": 240
     },
     "pikachu-3d-idle-sway.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-sniff.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-ear-flop.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-peek.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-dance.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-shake.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-nod.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-cheer.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "pikachu-3d-idle-sit.webp": {
       "in": 240,
       "out": 240
     },
