@@ -27,6 +27,8 @@ import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import { createLogger } from '../utils/logger'
+import { pickDeskPersona } from './desk-persona'
+import { readStoredPersonas } from './persona-catalogue'
 
 const log = createLogger('org-store')
 
@@ -517,8 +519,30 @@ export function writeOrgStore(value: unknown, file?: string | null): OrgStoreWri
 }
 
 /**
+ * Give each brand-new desk without an explicit agent a sensible one from
+ * `prefs.personas`. Only ids absent from the previous document are considered:
+ * an existing desk the user cleared, an explicit choice, and a pinned desk are
+ * all left exactly as written. No match leaves the node untouched.
+ */
+function autoStaffNewDepartments(previous: OrgStoreDocument, next: OrgStoreDocument): number {
+  const personas = readStoredPersonas()
+  if (personas.length === 0) return 0
+  const previousIds = new Set(previous.departments.map(node => node.id))
+  let staffed = 0
+  for (const node of next.departments) {
+    if (previousIds.has(node.id)) continue
+    const personaId = pickDeskPersona(node, personas)
+    if (!personaId) continue
+    node.defaultPersonaId = personaId
+    staffed += 1
+  }
+  return staffed
+}
+
+/**
  * The user-facing whole-document save (`org:save`). Validates like
- * `writeOrgStore`, and additionally pins an organiser-created desk whose
+ * `writeOrgStore`, auto-staffs brand-new desks from the persona catalogue when
+ * they name no agent yet, and pins an organiser-created desk whose
  * `defaultPersonaId` the user changed in this save. Internal structural writers
  * (the organiser runtime, preset backfill) keep using `writeOrgStore` so their
  * own creations are not mistaken for user edits.
@@ -531,7 +555,9 @@ export function saveOrgStore(value: unknown, file?: string | null): OrgStoreWrit
   if (!target) return { ok: false, error: 'no_store_path' }
   const next = normalizeOrgDocument(value)
   const previous = readOrgStore(target).document
+  const staffed = autoStaffNewDepartments(previous, next)
   pinOrganiserDefaultPersonaEdits(previous, next)
+  if (staffed > 0) log.info(`Auto-staffed ${staffed} new department(s) from the persona catalogue`)
   return writeOrgStore(next, target)
 }
 

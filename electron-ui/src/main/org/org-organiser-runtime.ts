@@ -44,6 +44,8 @@ import {
 import { moveTaskExperienceInDocument, onTaskCompleted } from './experience'
 import { filingTokens } from './task-filing'
 import { inheritedDepartmentPersonaId } from './task-agent'
+import { pickDeskPersona } from './desk-persona'
+import { readStoredPersonas } from './persona-catalogue'
 import type { TaskCompletionListener } from './experience'
 
 const log = createLogger('org-organiser-runtime')
@@ -178,6 +180,13 @@ function applyChange(
     involvedIds: change.beforeDepartments.map(item => item.id),
     departments,
   })
+  // When no source desk named an agent, fall back to a clear match from the
+  // persona catalogue (for example a "Design" cluster and the Creative Partner
+  // preset). No match leaves the desk unstaffed rather than guessing.
+  const personaId = inheritedPersonaId ?? pickDeskPersona(
+    { name: change.name, kind: 'department' },
+    readStoredPersonas(),
+  )
   const sources = change.sources?.length
     ? change.sources.slice()
     : change.beforeDepartments.map(item => item.id)
@@ -198,7 +207,7 @@ function applyChange(
     expertise: change.expertise.slice(),
     charter: change.rationale,
     ...(change.parentId ? { parentId: change.parentId } : {}),
-    ...(inheritedPersonaId ? { defaultPersonaId: inheritedPersonaId } : {}),
+    ...(personaId ? { defaultPersonaId: personaId } : {}),
     organiser: {
       kind: creationKind,
       token: change.token,
@@ -267,6 +276,13 @@ function applyCollapse(
   // of the desk is replaced immutably, so Undo can restore and dedupe.
   for (const move of moves) {
     moveTaskExperienceInDocument(document, move.taskId, move.target)
+  }
+  // Archived tasks are history and keep their archived filing, but their
+  // lessons are not history: move each entry to its recorded origin desk (or
+  // the same surviving fallback the active work uses) before the desk goes.
+  for (const [taskId, target] of Object.entries(change.archivedExperienceTargets ?? {})) {
+    if (!target || target === removedId || !alive.has(target)) continue
+    moveTaskExperienceInDocument(document, taskId, target)
   }
   document.departments = document.departments.filter(item => item.id !== removedId)
   return { removed: node, routed }
@@ -463,6 +479,16 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
   for (const entry of change.before.tasks) {
     if (!entry.departmentId) continue
     moveTaskExperienceInDocument(working, entry.taskId, entry.departmentId)
+  }
+  // A collapse also moved archived tasks' experience entries to their origin
+  // desks. Those tasks are not in `before.tasks`, but the restored snapshot
+  // still carries their entries, so pull each snapshot task back to the
+  // restored desk (deduping and clearing the origin copy).
+  for (const node of restoredDesks) {
+    for (const entry of node.experience ?? []) {
+      if (!entry || typeof entry.taskId !== 'string' || !entry.taskId) continue
+      moveTaskExperienceInDocument(working, entry.taskId, node.id)
+    }
   }
   const departments = working.departments.filter(node => !doomed.has(node.id))
 

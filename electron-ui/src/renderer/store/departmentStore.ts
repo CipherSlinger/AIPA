@@ -24,6 +24,8 @@
 // (the Node harnesses that bundle this store directly), where writes fall back
 // to the old localStorage behaviour.
 import { create } from 'zustand'
+import { pickDeskPersona } from '../../main/org/desk-persona'
+import { usePrefsStore } from './prefsStore'
 
 export type OrgNodeKind = 'company' | 'department' | 'team'
 
@@ -307,8 +309,14 @@ export const useDepartmentStore = create<DepartmentState>((set, get) => ({
   filings: initialSnapshot.filings,
 
   addDepartment: (data) => {
+    // A brand-new desk with no explicit agent gets a clear match from the
+    // persona catalogue (the main store repeats this for non-renderer saves).
+    // An explicit choice, a no-match name or a company container is unchanged.
+    const personas = usePrefsStore.getState().prefs.personas ?? []
+    const autoPersonaId = pickDeskPersona(data, personas)
     const dept: Department = {
       ...data,
+      ...(autoPersonaId ? { defaultPersonaId: autoPersonaId } : {}),
       id: `dept-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       createdAt: Date.now(),
     }

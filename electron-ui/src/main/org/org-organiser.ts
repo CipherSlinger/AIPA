@@ -120,6 +120,12 @@ export interface OrganiserChange {
   removedId?: string
   /** Collapse: destination department per returned task. */
   taskTargets?: Record<string, string>
+  /**
+   * Collapse: destination department per archived task whose experience entry
+   * must move with the retired desk's lessons. Archived tasks stay archived
+   * and un-filed; only their lesson log follows the same owner rule.
+   */
+  archivedExperienceTargets?: Record<string, string>
 }
 
 export interface OrganiserPlan {
@@ -406,12 +412,20 @@ function planCollapse(
 
     const overlapSource = overlap && survivingSources.includes(overlap.id) ? overlap : null
     const fallbackTarget = overlapSource?.id ?? survivingSources[0]
-    const targets: Record<string, string> = {}
-    for (const task of linked) {
-        const origin = meta.origins?.[task.id]
-      targets[task.id] = typeof origin === 'string' && survivingSources.includes(origin)
+    const targetFor = (taskId: string): string => {
+      const origin = meta.origins?.[taskId]
+      return typeof origin === 'string' && survivingSources.includes(origin)
         ? origin
         : fallbackTarget
+    }
+    const targets: Record<string, string> = {}
+    for (const task of linked) targets[task.id] = targetFor(task.id)
+    // Archived tasks stay archived and un-re-filed, but their experience
+    // entries must not disappear with the retired desk: return each lesson log
+    // to the same origin desk (or surviving fallback) the active work uses.
+    const archivedExperienceTargets: Record<string, string> = {}
+    for (const task of here) {
+      if (task.status === 'archived') archivedExperienceTargets[task.id] = targetFor(task.id)
     }
 
     const targetNames = [...new Set(
@@ -448,6 +462,9 @@ function planCollapse(
         beforeDepartments: [],
         removedId: node.id,
         taskTargets: targets,
+        ...(Object.keys(archivedExperienceTargets).length
+          ? { archivedExperienceTargets }
+          : {}),
       },
     })
   }

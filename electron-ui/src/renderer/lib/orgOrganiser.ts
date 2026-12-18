@@ -25,7 +25,7 @@
 import type { TaskRecordData } from '../../preload'
 import type { Department } from '../store/departmentStore'
 import { DEPT_COLORS } from '../components/departments/deptUtils'
-import { routingTokens, suggestDepartment, type RoutingToken } from './taskRouting'
+import { materialRoutingTokens, routingTokens, suggestDepartment, type RoutingToken } from './taskRouting'
 import { UNDO_TOAST_MS } from './workflowTrash'
 
 /** Tasks older than this are history, not a statement about the current work. */
@@ -254,13 +254,6 @@ export function refreshOrgOrganiserSnapshot(): OrgOrganiserState {
 
 // ── Tokens and names ──────────────────────────────────────────────────────────
 
-/** Material names are file names; the extension is not part of the subject. */
-function stripExtension(name: string): string {
-  const base = name.split(/[\\/]/).pop() ?? name
-  const dot = base.lastIndexOf('.')
-  return dot > 0 ? base.slice(0, dot) : base
-}
-
 function isDistinctive(token: RoutingToken): boolean {
   if (LATIN_TOKEN.test(token.key)) {
     if (token.key.length < 3) return false
@@ -380,21 +373,25 @@ export function planOrgPass(input: {
 
   for (const task of unplaced) {
     const seen = new Set<string>()
-    const sources = [task.title ?? '', ...(task.materials ?? []).map(material => stripExtension(material.name))]
-    for (const source of sources) {
-      for (const token of routingTokens(source)) {
-        if (seen.has(token.key)) continue
-        seen.add(token.key)
-        if (!isDistinctive(token)) continue
-        if (taken.has(token.key)) continue
-        if (tombstones.has(token.key)) {
-          blockedByTombstone = true
-          continue
-        }
-        const bucket = buckets.get(token.key)
-        if (bucket) bucket.tasks.add(task.id)
-        else buckets.set(token.key, { key: token.key, display: displayNameFor(token.key), tasks: new Set([task.id]) })
+    // Material names use the same cleaning as routing suggestions and main's
+    // auto-filing: extensions, Latin filler words and CJK filler terms all
+    // stop being evidence for a new desk.
+    const tokens = [
+      ...routingTokens(task.title ?? ''),
+      ...(task.materials ?? []).flatMap(material => materialRoutingTokens(material.name)),
+    ]
+    for (const token of tokens) {
+      if (seen.has(token.key)) continue
+      seen.add(token.key)
+      if (!isDistinctive(token)) continue
+      if (taken.has(token.key)) continue
+      if (tombstones.has(token.key)) {
+        blockedByTombstone = true
+        continue
       }
+      const bucket = buckets.get(token.key)
+      if (bucket) bucket.tasks.add(task.id)
+      else buckets.set(token.key, { key: token.key, display: displayNameFor(token.key), tasks: new Set([task.id]) })
     }
   }
 
