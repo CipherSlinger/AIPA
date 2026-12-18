@@ -65,6 +65,12 @@ export interface AssembleTurnRequest {
    */
   cwdSessionId?: string | null
   overrides?: TurnOverrides
+  /**
+   * The resolved department agent prefix for a task conversation (built by
+   * `resolveTaskAgent`). Absent for ordinary chats, which stay byte-identical
+   * to the renderer assembly.
+   */
+  departmentAgentPrefix?: string
   now?: Date
 }
 
@@ -274,6 +280,7 @@ export async function assembleTurnForSend(request: AssembleTurnRequest): Promise
     skillInstructions: capabilities.skills,
     workflowInstructions: capabilities.workflows,
     expertInstructions: capabilities.experts,
+    ...(request.departmentAgentPrefix ? { departmentAgentPrefix: request.departmentAgentPrefix } : {}),
     now: request.now,
     resolvePresetPrompt: makePresetPromptResolver(locale),
   })

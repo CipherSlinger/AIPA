@@ -2231,6 +2231,11 @@ contextBridge.exposeInMainWorld("petChatAPI", {
     if (options && typeof options.cwd === "string" && options.cwd) {
       payload.cwd = options.cwd.slice(0, 1024);
     }
+    // The task id the task-start directive named, so main can run the turn as
+    // that task's department agent and link the resulting session.
+    if (options && typeof options.taskId === "string" && options.taskId.trim()) {
+      payload.taskId = petChatString(options.taskId, 128);
+    }
     return ipcRenderer.invoke("pet-chat:send", payload);
   },
   abort: () => ipcRenderer.invoke("pet-chat:abort"),

@@ -53,8 +53,6 @@ const RECHECK_MS = 6 * 60 * 60 * 1000
 /** Past the first paint and the task load, before the user can be mid-edit. */
 const FIRST_CHECK_MS = 3000
 
-const TASK_STATUS_OPEN = new Set(['inbox', 'ready', 'assigned', 'in_progress', 'needs_you', 'done'])
-
 function completionEvery(): number {
   const value = Number(getPref('orgOrganiserCompletionEvery'))
   if (!Number.isFinite(value)) return ORG_DEFAULT_COMPLETION_EVERY
@@ -80,6 +78,8 @@ function asOrganiserDepartments(document: OrgStoreDocument): OrganiserDepartment
     parentId: typeof node.parentId === 'string' ? node.parentId : undefined,
     kind: typeof node.kind === 'string' ? node.kind : undefined,
     expertise: Array.isArray(node.expertise) ? node.expertise : undefined,
+    charter: typeof node.charter === 'string' ? node.charter : undefined,
+    handbook: typeof node.handbook === 'string' ? node.handbook : undefined,
     defaultPersonaId: typeof node.defaultPersonaId === 'string' ? node.defaultPersonaId : undefined,
     positions: Array.isArray(node.positions)
       ? node.positions.map(position => ({
@@ -87,22 +87,51 @@ function asOrganiserDepartments(document: OrgStoreDocument): OrganiserDepartment
           ...(typeof position.personaId === 'string' ? { personaId: position.personaId } : {}),
         }))
       : undefined,
+    organiser: node.organiser && typeof node.organiser === 'object'
+      ? {
+          kind: node.organiser.kind,
+          token: node.organiser.token,
+          name: node.organiser.name,
+          rationale: node.organiser.rationale,
+          createdAt: node.organiser.createdAt,
+          sources: Array.isArray(node.organiser.sources) ? node.organiser.sources.slice() : [],
+          ...(node.organiser.origins && typeof node.organiser.origins === 'object'
+            ? { origins: { ...node.organiser.origins } }
+            : {}),
+          ...(node.organiser.pinned === true ? { pinned: true } : {}),
+        }
+      : undefined,
   }))
 }
 
+/**
+ * Every task, including archived ones: creation rules skip archived tasks
+ * themselves, while the collapse rule needs to see an archived user-routed
+ * task so it never removes a desk that still owns one.
+ */
 function asOrganiserTasks(tasks: readonly TaskRecord[]): OrganiserTask[] {
-  return tasks
-    .filter(task => TASK_STATUS_OPEN.has(task.status))
-    .map(task => ({
-      id: task.id,
-      title: task.title,
-      brief: task.brief,
-      labels: task.labels,
-      status: task.status,
-      departmentId: task.departmentId,
-      routedBy: task.routedBy,
-      routingReason: task.routingReason,
-    }))
+  return tasks.map(task => ({
+    id: task.id,
+    title: task.title,
+    brief: task.brief,
+    labels: task.labels,
+    status: task.status,
+    departmentId: task.departmentId,
+    routedBy: task.routedBy,
+    routingReason: task.routingReason,
+  }))
+}
+
+/** Departments the user has pinned in effect: active + manually filed-to. */
+function protectedDepartmentIds(document: OrgStoreDocument): string[] {
+  const ids = new Set<string>()
+  if (typeof document.activeDepartmentId === 'string' && document.activeDepartmentId) {
+    ids.add(document.activeDepartmentId)
+  }
+  for (const filing of Object.values(document.sessionFilings)) {
+    if (filing && typeof filing.deptId === 'string' && filing.deptId) ids.add(filing.deptId)
+  }
+  return [...ids]
 }
 
 /** Apply one planned change, or return null when nothing could be filed. */
@@ -138,12 +167,24 @@ function applyChange(
   // desks it came from name an agent: a sub-department takes its parent's
   // persona, and a sibling takes the one persona every source shares.
   const departments = asOrganiserDepartments(document)
+  const creationKind = change.kind === 'sibling' ? 'sibling' : 'sub'
   const inheritedPersonaId = inheritedDepartmentPersonaId({
-    kind: change.kind,
+    kind: creationKind,
     parentId: change.parentId,
     involvedIds: change.beforeDepartments.map(item => item.id),
     departments,
   })
+  const sources = change.sources?.length
+    ? change.sources.slice()
+    : change.beforeDepartments.map(item => item.id)
+  const origins: Record<string, string> = {}
+  if (change.taskOrigins) {
+    for (const [taskId, deptId] of Object.entries(change.taskOrigins)) {
+      if (typeof taskId === 'string' && taskId && typeof deptId === 'string' && deptId) {
+        origins[taskId] = deptId
+      }
+    }
+  }
   const node: OrgStoreDepartment = {
     id: nodeId,
     name: change.name,
@@ -154,9 +195,67 @@ function applyChange(
     charter: change.rationale,
     ...(change.parentId ? { parentId: change.parentId } : {}),
     ...(inheritedPersonaId ? { defaultPersonaId: inheritedPersonaId } : {}),
+    organiser: {
+      kind: creationKind,
+      token: change.token,
+      name: change.name,
+      rationale: change.rationale,
+      createdAt: now,
+      sources,
+      ...(Object.keys(origins).length ? { origins } : {}),
+    },
   }
   document.departments = [...document.departments, node]
   return { node, routed }
+}
+
+/**
+ * Apply one collapse: return the desk's movable tasks to their recorded source
+ * departments, then remove the node. Unlike a creation, a collapse with zero
+ * tasks is still a real change (an empty organiser-created desk).
+ */
+function applyCollapse(
+  document: OrgStoreDocument,
+  change: OrganiserChange,
+): { removed: OrgStoreDepartment; routed: OrganiserTaskBefore[] } | null {
+  const removedId = typeof change.removedId === 'string' ? change.removedId : ''
+  if (!removedId) return null
+  const node = document.departments.find(item => item.id === removedId)
+  if (!node) return null
+  // The plan protected these already; repeat the check at the write boundary.
+  if (document.activeDepartmentId === removedId) return null
+  if (Object.values(document.sessionFilings).some(filing => filing && filing.deptId === removedId)) return null
+  const alive = new Set(document.departments.map(item => item.id))
+  const recordById = new Map(readTaskStore().tasks.map(task => [task.id, task]))
+  const routed: OrganiserTaskBefore[] = []
+  for (const taskId of change.taskIds) {
+    const task = recordById.get(taskId)
+    if (!task || task.status === 'archived') continue
+    const movable = task.routedBy === null || task.routedBy === undefined || task.routedBy === 'auto'
+    if (!movable) continue
+    const target = change.taskTargets?.[taskId]
+    if (!target || target === removedId || !alive.has(target)) continue
+    const before = taskBefore({
+      id: task.id,
+      departmentId: task.departmentId,
+      routedBy: task.routedBy,
+      routingReason: task.routingReason,
+    })
+    const result = routeTask(task.id, target, { routedBy: 'auto', reason: change.rationale })
+    if (result.ok) routed.push(before)
+  }
+  document.departments = document.departments.filter(item => item.id !== removedId)
+  return { removed: node, routed }
+}
+
+/** Tombstone keys for a removed desk: its organiser token and its name tokens. */
+function removedTombstoneKeys(node: OrgStoreDepartment): string[] {
+  const name = typeof node.name === 'string' && node.name.trim() ? node.name : node.id
+  const token = node.organiser && typeof node.organiser.token === 'string' ? node.organiser.token : ''
+  return [...new Set([
+    ...(token ? [token] : []),
+    ...filingTokens(name).map(item => item.key),
+  ])]
 }
 
 function rollbackRoutes(entries: readonly OrganiserTaskBefore[]): void {
@@ -203,12 +302,22 @@ export function runOrgOrganiser(options: { force?: boolean; now?: number } = {})
       tasks: asOrganiserTasks(readTaskStore().tasks),
       state,
       now,
+      protectedDepartmentIds: protectedDepartmentIds(document),
     })
 
     const beforeTasks: OrganiserTaskBefore[] = []
     const createdIds: string[] = []
+    const removedNodes: OrgStoreDepartment[] = []
     const applied: OrganiserChange[] = []
     for (const change of plan.changes) {
+      if (change.kind === 'collapse') {
+        const result = applyCollapse(document, change)
+        if (!result) continue
+        beforeTasks.push(...result.routed)
+        removedNodes.push(result.removed)
+        applied.push(change)
+        continue
+      }
       const result = applyChange(document, change, now)
       if (!result) continue
       beforeTasks.push(...result.routed)
@@ -216,9 +325,14 @@ export function runOrgOrganiser(options: { force?: boolean; now?: number } = {})
       applied.push(change)
     }
 
+    const removedKeys = removedNodes.flatMap(removedTombstoneKeys)
     const rationale = applied.map(change => change.rationale).join(' ')
     const nextState: OrgOrganiserState = {
       ...plan.state,
+      // A collapsed desk's name stays dead until Undo restores the desk, so
+      // the next pass does not immediately recreate what just stopped earning
+      // its own node.
+      tombstones: [...new Set([...plan.state.tombstones, ...removedKeys])].slice(-80),
       lastRunAt: now,
       completionsSinceRun: 0,
       knownDepartments: document.departments.map(node => ({
@@ -227,11 +341,13 @@ export function runOrgOrganiser(options: { force?: boolean; now?: number } = {})
       })),
     }
 
-    if (createdIds.length > 0) {
+    const changed = createdIds.length > 0 || removedNodes.length > 0
+    if (changed) {
       const record: OrganiserChangeRecord = {
         ...changeRecord(applied[0], beforeTasks, now, () => `org-change-${now}`),
         rationale,
         createdIds,
+        ...(removedNodes.length ? { removed: removedNodes } : {}),
         before: {
           departments: [...new Map(applied.flatMap(change => change.beforeDepartments).map(item => [item.id, item])).values()],
           tasks: beforeTasks,
@@ -240,7 +356,7 @@ export function runOrgOrganiser(options: { force?: boolean; now?: number } = {})
       nextState.lastChange = record
     }
 
-    if (createdIds.length > 0) {
+    if (changed) {
       const written = writeOrgStore(document)
       if (!written.ok) {
         rollbackRoutes(beforeTasks)
@@ -251,9 +367,9 @@ export function runOrgOrganiser(options: { force?: boolean; now?: number } = {})
       }
     }
     writeOrgOrganiserState(nextState)
-    if (createdIds.length > 0) {
+    if (changed) {
       log.info(`Org organiser changed the tree (${applied.length} change(s)): ${rationale}`)
-      return { status: 'changed', changes: createdIds.length, rationale, state: nextState }
+      return { status: 'changed', changes: createdIds.length + removedNodes.length, rationale, state: nextState }
     }
     return { status: 'nothing', changes: 0, state: nextState }
   } catch (err) {
@@ -286,7 +402,7 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
     .filter(node => doomed.has(node.id))
     .map(node => (typeof node.name === 'string' ? node.name : node.id))
   const byId = new Map(change.before.departments.map(item => [item.id, item]))
-  const departments = store.document.departments
+  const remaining = store.document.departments
     .filter(node => !doomed.has(node.id))
     .map(node => {
       const before = byId.get(node.id)
@@ -298,6 +414,18 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
       if (before.expertise !== undefined) next.expertise = before.expertise.slice()
       return next
     })
+  // A collapse's Undo restores the removed desk (charter, persona, experience
+  // log and organiser marker all come back) and pins it so the next pass does
+  // not immediately collapse it again.
+  const restoredNodes = Array.isArray(change.removed) ? change.removed : []
+  const presentIds = new Set(remaining.map(node => node.id))
+  const departments = [
+    ...remaining,
+    ...restoredNodes.filter(node => !presentIds.has(node.id)).map((node): OrgStoreDepartment => ({
+      ...node,
+      ...(node.organiser ? { organiser: { ...node.organiser, pinned: true } } : {}),
+    })),
+  ]
 
   const written = writeOrgStore({ ...store.document, departments })
   if (!written.ok) return { ok: false, restored: 0, failed: change.before.tasks.length, removed: 0 }
@@ -318,11 +446,24 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
   }
 
   const tombstoneKeys = removedNames.flatMap(name => filingTokens(name).map(token => token.key))
+  // A restored desk is live again, so its name must not stay tombstoned (the
+  // next pass would otherwise treat a live name as dead until reconcile).
+  const liveNameKeys = new Set(departments.flatMap(node => {
+    const keys = filingTokens(
+      typeof node.name === 'string' && node.name.trim() ? node.name : node.id,
+    ).map(token => token.key)
+    const organiserToken = node.organiser && typeof node.organiser.token === 'string'
+      ? node.organiser.token
+      : ''
+    return organiserToken ? [...keys, organiserToken] : keys
+  }))
   const nextState: OrgOrganiserState = {
     ...state,
     lastRunAt: Date.now(),
     completionsSinceRun: 0,
-    tombstones: [...new Set([...state.tombstones, ...tombstoneKeys])].slice(-80),
+    tombstones: [...new Set([...state.tombstones, ...tombstoneKeys])]
+      .filter(key => !liveNameKeys.has(key))
+      .slice(-80),
     knownDepartments: departments.map(node => ({
       id: node.id,
       name: typeof node.name === 'string' ? node.name : node.id,

@@ -389,6 +389,10 @@
       // A task dispatch's folder for the fresh thread. Main re-validates it;
       // this only says which folder the panel's next send should ask for.
       turnCwd: "",
+      // The task this conversation was opened for (a fresh task start), so
+      // main can run the turn as the task's department agent and link the
+      // resulting session. Empty for ordinary chats.
+      turnTaskId: "",
       sessionId: "",
       engine: { available: true, kind: "codex" },
       messages: [],
@@ -2276,6 +2280,10 @@
       // The task folder belongs to the fresh conversation only. Once a thread
       // exists, main reads its recorded folder, so later sends need no cwd.
       if (state.pendingNew && state.turnCwd) options.cwd = state.turnCwd;
+      // A task conversation keeps its task identity for continuations too;
+      // main also resolves it through the linked session when the panel was
+      // reopened on an existing task thread.
+      if (state.turnTaskId) options.taskId = state.turnTaskId;
 
       var pending;
       try {
@@ -2361,6 +2369,7 @@
       // "New session" from the panel is not a task dispatch: drop the task
       // folder the composer may have been carrying.
       state.turnCwd = "";
+      state.turnTaskId = "";
       clearPlan();
       state.errorNotice = null;
       state.infoNotice = null;
@@ -2590,6 +2599,7 @@
     function seedFreshComposer(source) {
       if (!source || source.fresh !== true) return;
       state.turnCwd = typeof source.cwd === "string" ? source.cwd : "";
+      state.turnTaskId = typeof source.taskId === "string" ? source.taskId.trim() : "";
       if (typeof source.prefill === "string" && source.prefill) {
         input.value = source.prefill;
       }

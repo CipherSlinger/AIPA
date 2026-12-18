@@ -80,8 +80,33 @@ export interface OrgStoreExperienceEntry {
   createdAt: number
 }
 
+/**
+ * Provenance for a node the self-organising pass created. Absent on every
+ * user-owned node; the collapse rule only ever considers an organiser-created
+ * sibling desk, and any user edit to its name/charter/expertise/positions pins
+ * it out of that rule. Stored on the node so it survives restarts and the
+ * renderer's whole-document round-trips (the store preserves unknown fields).
+ */
+export interface OrgStoreOrganiserMeta {
+  kind: 'sub' | 'sibling'
+  /** The comparison key the organiser chose (also tombstoned on collapse). */
+  token: string
+  /** Name at creation; a rename means the user pinned the node. */
+  name: string
+  /** Charter/rationale at creation; an edited charter pins the node. */
+  rationale: string
+  createdAt: number
+  /** Departments the desk was split or gathered from. */
+  sources: string[]
+  /** Original department per moved task, for returning work on collapse. */
+  origins?: Record<string, string>
+  /** Set when the user Undid a collapse: never collapse this desk again. */
+  pinned?: boolean
+}
+
 export interface OrgStoreDepartment {
   id: string
+  name?: string
   parentId?: string
   kind?: string
   /** Legacy folder ownership. Kept readable, never used as identity or filing. */
@@ -95,6 +120,8 @@ export interface OrgStoreDepartment {
   /** The agent persona (id in prefs.personas) that plays this desk. */
   defaultPersonaId?: string
   positions?: OrgStorePosition[]
+  /** Set only when the organiser created this node. */
+  organiser?: OrgStoreOrganiserMeta
   [key: string]: unknown
 }
 
@@ -254,6 +281,52 @@ export function normalizeExperience(value: unknown, deptId: string): OrgStoreExp
 }
 
 /**
+ * Normalize the organiser's provenance marker. Anything malformed is dropped
+ * (the node stays user-owned), and the fields are bounded like every other
+ * hand-editable store field.
+ */
+function normalizeOrganiserMeta(value: unknown): OrgStoreOrganiserMeta | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (raw.kind !== 'sub' && raw.kind !== 'sibling') return undefined
+  const token = boundedText(raw.token, 200)
+  const name = boundedText(raw.name, 200)
+  const rationale = boundedText(raw.rationale, MAX_CHARTER_CHARS)
+  if (!token || !name || !rationale) return undefined
+  const createdAt = typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) && raw.createdAt >= 0
+    ? raw.createdAt
+    : 0
+  const sources = Array.isArray(raw.sources)
+    ? [...new Set(
+        raw.sources
+          .filter((item): item is string => typeof item === 'string' && !!item.trim())
+          .map(item => item.trim().slice(0, 200)),
+      )].slice(0, 50)
+    : []
+  const origins: Record<string, string> = {}
+  if (raw.origins && typeof raw.origins === 'object' && !Array.isArray(raw.origins)) {
+    let count = 0
+    for (const [taskId, deptId] of Object.entries(raw.origins as Record<string, unknown>)) {
+      if (count >= MAX_EXPERIENCE_ENTRIES * 10) break
+      if (typeof taskId !== 'string' || !taskId.trim() || taskId.length > MAX_EXPERIENCE_TASK_ID_CHARS) continue
+      if (typeof deptId !== 'string' || !deptId.trim() || deptId.length > 200) continue
+      origins[taskId] = deptId
+      count += 1
+    }
+  }
+  return {
+    kind: raw.kind,
+    token,
+    name,
+    rationale,
+    createdAt,
+    sources,
+    ...(Object.keys(origins).length ? { origins } : {}),
+    ...(raw.pinned === true ? { pinned: true } : {}),
+  }
+}
+
+/**
  * Normalize one node. The old renderer loader kept every unknown field (the
  * department record gained fields without migrations), so this spreads the
  * raw object and only overwrites the fields validation owns.
@@ -296,6 +369,11 @@ function normalizeDepartment(value: unknown): OrgStoreDepartment | null {
     const personaId = boundedText(raw.defaultPersonaId, MAX_DEFAULT_PERSONA_ID_CHARS)
     if (personaId) node.defaultPersonaId = personaId
     else delete node.defaultPersonaId
+  }
+  if (raw.organiser !== undefined) {
+    const organiser = normalizeOrganiserMeta(raw.organiser)
+    if (organiser) node.organiser = organiser
+    else delete node.organiser
   }
   return node as OrgStoreDepartment
 }

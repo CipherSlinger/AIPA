@@ -34,7 +34,18 @@ import {
 } from '../../../utils/validate'
 import { clearAttentionForBridge, resolveAttention } from '../../../clawd-attention'
 import { dreamNoteTurnCancelled } from '../../../memory/dream-runtime'
-import { clearTaskPlan } from '../../../tasks/task-store'
+import { clearTaskPlan, findTaskBySessionId, getTask, linkTaskSession } from '../../../tasks/task-store'
+import { resolveTaskAgentForTask } from '../../../org/task-agent-runtime'
+import {
+  resolveTaskChatTask,
+  taskChatAgentPrefix,
+  taskChatLinkForSession,
+  taskChatLinkTarget,
+  taskChatResultCompleted,
+  taskChatResultSessionId,
+  taskChatTurnOverrides,
+  type TaskChatLinkTarget,
+} from '../../../turns/task-chat'
 import { markBridgeAborted, sessionForBridge } from './bridge-state'
 import { codexProbeEnv, resolveCodexProbeCwd } from './bridge-wiring'
 import { runInternalTurn } from './internal-turns'
@@ -161,6 +172,12 @@ interface PetChatState {
   cancelRequested: boolean
   /** A result arrived for the current turn (processExit must not double-report). */
   sawResult: boolean
+  /**
+   * The task link waiting for this turn's successful result. Set at send time
+   * and consumed by `forwardPetChatEvent` when `cli:result` reports the engine
+   * thread id, so a task never records a bridge id that dies with the turn.
+   */
+  pendingTaskLink: TaskChatLinkTarget | null
 }
 
 interface PetChatEntry {
@@ -169,6 +186,34 @@ interface PetChatEntry {
 }
 
 const petChatPanels = new Map<number, PetChatEntry>()
+
+/**
+ * Consume the panel's pending task link on a terminal result. Only a completed
+ * turn becomes the task's conversation; the id recorded is the engine's thread
+ * id, falling back to the bridge id only for engines that expose no thread id.
+ */
+function completePetChatTaskLink(
+  state: PetChatState,
+  record: Record<string, unknown>,
+  bridgeSessionId: string,
+): void {
+  const pending = state.pendingTaskLink
+  if (!pending) return
+  state.pendingTaskLink = null
+  if (!taskChatResultCompleted(record)) return
+  const sessionId = taskChatResultSessionId(record, bridgeSessionId)
+  if (!sessionId || !isValidSessionId(sessionId)) return
+  const link = taskChatLinkForSession(pending, sessionId)
+  if (!link) return
+  try {
+    const result = linkTaskSession(link.taskId, link.input)
+    if (!result.ok) {
+      log.warn(`pet-chat:send could not link session ${sessionId} to task ${link.taskId}:`, result.error)
+    }
+  } catch (err) {
+    log.warn('pet-chat:send task session link failed:', String(err))
+  }
+}
 
 /** Only the sandboxed pet menu may use the narrow chat bridge. */
 function isPetMenuSender(sender: WebContents | undefined): sender is WebContents {
@@ -196,6 +241,7 @@ function petChatEntryFor(event: { sender: WebContents }): PetChatEntry | null {
       sending: false,
       cancelRequested: false,
       sawResult: false,
+      pendingTaskLink: null,
     },
   }
   petChatPanels.set(event.sender.id, entry)
@@ -329,10 +375,13 @@ export function forwardPetChatEvent(channel: string, args: unknown[]): void {
       state.sawResult = true
       const thread = record.codexThreadId ?? record.threadId ?? record.claudeSessionId
       if (typeof thread === 'string' && thread) state.threadId = thread
+      completePetChatTaskLink(state, record, sessionId)
     }
     if (channel === 'cli:processExit') {
       // No process remains to abort or resume on this bridge; keep the thread
-      // id so a later reopen can still load the conversation.
+      // id so a later reopen can still load the conversation. A turn that
+      // exited without a result never becomes a task conversation.
+      state.pendingTaskLink = null
       state.bridgeId = null
     }
   }
@@ -726,6 +775,9 @@ export function registerCliHandlers(send: SendFn): void {
     const prompt = typeof record.prompt === 'string' ? record.prompt.trim() : ''
     if (!prompt) return { success: false, error: 'empty' }
     if (state.sending) return { success: false, error: 'busy' }
+    // A new send owns the task link slot; a stale one from an abandoned turn
+    // must never attach an unrelated session.
+    state.pendingTaskLink = null
     // A task dispatch names the folder its fresh conversation runs in. It is
     // only honoured on the turn that starts the thread; later turns read the
     // recorded folder. `safePath` below is still the gate.
@@ -748,15 +800,33 @@ export function registerCliHandlers(send: SendFn): void {
     }
     const env = petChatEnv(petChatKey())
 
+    // A task conversation from the pet: the start directive names the task,
+    // and later turns find the same task through the conversation's linked
+    // session. Ordinary chats resolve nothing and keep the pre-existing
+    // envelope below unchanged.
+    const task = resolveTaskChatTask({
+      requestedTaskId: record.taskId,
+      sessionId: state.threadId,
+      getTaskById: id => getTask(id),
+      findTaskBySessionId,
+    })
+    const taskAgent = task ? resolveTaskAgentForTask(task) : null
+
     // The per-conversation persona/model/effort the chat renderer would use:
     // its localStorage records, plus any explicit payload (kept for harness
     // callers that cannot share the renderer's storage). A new conversation
     // inherits the renderer's "default for new conversations" persona, exactly
-    // like `newConversation` in the renderer.
+    // like `newConversation` in the renderer — except a task conversation,
+    // which the department agent plays instead.
     const storedOverrides = await readRendererTurnOverrides(event.sender, state.threadId)
     const payloadOverrides = sanitizeTurnOverrides(record)
-    const overrides: TurnOverrides = { ...storedOverrides, ...payloadOverrides }
-    if (!state.threadId && !overrides.personaId) {
+    const overrides: TurnOverrides = taskChatTurnOverrides({
+      agent: taskAgent,
+      overrides: { ...storedOverrides, ...payloadOverrides },
+      selectedEngineId: engineId,
+      equippedModel: String(getPref('model') ?? ''),
+    })
+    if (!state.threadId && !overrides.personaId && !taskAgent) {
       const activePersonaId = getRawPref('activePersonaId')
       if (typeof activePersonaId === 'string' && activePersonaId.trim()) {
         overrides.personaId = activePersonaId.trim()
@@ -764,15 +834,18 @@ export function registerCliHandlers(send: SendFn): void {
     }
 
     // Same envelope as a renderer send for this conversation: persona prefix,
-    // memory block, recorded folder, and the resolved model/effort.
+    // memory block, recorded folder, and the resolved model/effort. A task
+    // conversation adds the resolved department agent prefix + desk context.
     let assembly: Awaited<ReturnType<typeof assembleTurnForSend>>
     try {
+      const agentPrefix = taskChatAgentPrefix(taskAgent)
       assembly = await assembleTurnForSend({
         prompt,
         sessionId: state.threadId,
         // Ctrl+N keeps the tab's folder; the panel's "new session" does too.
         cwdSessionId: getActiveSessionId(),
         overrides,
+        ...(agentPrefix ? { departmentAgentPrefix: agentPrefix } : {}),
       })
     } catch (err) {
       return { success: false, error: String(err) }
@@ -783,10 +856,13 @@ export function registerCliHandlers(send: SendFn): void {
       // The renderer's own `cli:sendMessage` validates the model and cwd before
       // accepting a turn; a panel turn must not be a way around that gate.
       if (assembly.model) validateModelName(assembly.model)
-      // Only the turn that starts a thread may name its folder; a later send
-      // continues the recorded conversation wherever it actually runs.
+      // The turn that starts a task thread always runs in the task folder; a
+      // later send continues the recorded conversation wherever it runs.
+      const freshCwd = !state.threadId
+        ? (task ? task.directory : requestedCwd)
+        : ''
       cwd = safePath(
-        requestedCwd && !state.threadId ? requestedCwd : assembly.cwd,
+        freshCwd || assembly.cwd,
         getAllowedFsRoots(getPref('workingDir') as string | undefined),
       )
     } catch (err) {
@@ -807,6 +883,9 @@ export function registerCliHandlers(send: SendFn): void {
     state.sending = true
     state.cancelRequested = false
     state.sawResult = false
+    // The task link is recorded when the completed turn reports its engine
+    // thread id (see completePetChatTaskLink), not with the turn's bridge id.
+    state.pendingTaskLink = task ? taskChatLinkTarget(task, taskAgent) : null
 
     // The sink is the same event path as the renderer's. It learns a brand-new
     // bridge id before asking the main send wrapper to fan the event out.
@@ -839,6 +918,7 @@ export function registerCliHandlers(send: SendFn): void {
         systemPrefix: assembly.systemPrefix,
         requireAuth: true,
       })
+      if (!result.success) state.pendingTaskLink = null
       if (result.success && typeof result.sessionId === 'string' && result.sessionId) {
         state.bridgeId = result.sessionId
         // Stop was pressed while the app-server was starting; nothing the user
@@ -849,6 +929,7 @@ export function registerCliHandlers(send: SendFn): void {
       }
       return result
     } catch (err) {
+      state.pendingTaskLink = null
       return { success: false, error: String(err) }
     } finally {
       state.sending = false

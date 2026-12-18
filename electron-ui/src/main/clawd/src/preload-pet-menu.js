@@ -672,6 +672,9 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   send: (prompt, options) => {
     const payload = { prompt: typeof prompt === "string" ? prompt : "" };
     if (options && options.newConversation === true) payload.newConversation = true;
+    if (options && typeof options.taskId === "string" && options.taskId.trim()) {
+      payload.taskId = petChatString(options.taskId, 128);
+    }
     return ipcRenderer.invoke("pet-chat:send", payload);
   },
   abort: () => ipcRenderer.invoke("pet-chat:abort"),

@@ -40,10 +40,15 @@ export interface OrganiserTaskBefore {
 export interface OrganiserChangeRecord {
   id: string
   createdAt: number
-  kind: 'sub' | 'sibling'
+  kind: 'sub' | 'sibling' | 'collapse'
   /** One line the org panel can show, and the reason recorded on moved tasks. */
   rationale: string
   createdIds: string[]
+  /**
+   * Nodes the organiser removed (a collapse). Stored whole so Undo can restore
+   * the desk with its charter, persona, experience log and organiser marker.
+   */
+  removed?: OrgStoreDepartment[]
   before: {
     departments: OrganiserDepartmentBefore[]
     tasks: OrganiserTaskBefore[]
@@ -105,11 +110,20 @@ function normalizeChange(raw: unknown): OrganiserChangeRecord | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const record = raw as Record<string, unknown>
   const id = text(record.id)
-  const kind = record.kind === 'sub' || record.kind === 'sibling' ? record.kind : null
+  const kind = record.kind === 'sub' || record.kind === 'sibling' || record.kind === 'collapse'
+    ? record.kind
+    : null
   const rationale = text(record.rationale)
   if (!id || !kind || !rationale) return null
   const createdIds = strings(record.createdIds, 20)
-  if (createdIds.length === 0) return null
+  const removed: OrgStoreDepartment[] = Array.isArray(record.removed)
+    ? record.removed
+        .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object' && !Array.isArray(item))
+        .filter(item => typeof item.id === 'string' && !!item.id)
+        .slice(0, 20)
+        .map(item => ({ ...item, id: item.id as string } as OrgStoreDepartment))
+    : []
+  if (createdIds.length === 0 && removed.length === 0) return null
   const beforeRaw = record.before && typeof record.before === 'object' && !Array.isArray(record.before)
     ? record.before as Record<string, unknown>
     : {}
@@ -145,6 +159,7 @@ function normalizeChange(raw: unknown): OrganiserChangeRecord | null {
     kind,
     rationale,
     createdIds,
+    ...(removed.length ? { removed } : {}),
     before: { departments, tasks },
   }
 }

@@ -27,10 +27,10 @@
  * (`ephemeral: false`) and linked to the task so the finished notice can open a
  * real conversation.
  */
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen } from 'electron'
+import { BrowserWindow, dialog, ipcMain, nativeTheme, screen } from 'electron'
 import fs from 'fs'
 import path from 'path'
-import { getPref, getRawPref } from './config/config-manager'
+import { getPref } from './config/config-manager'
 import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
 import { registerAllowedRoot } from './utils/allowed-roots'
 import {
@@ -44,8 +44,8 @@ import {
   type TaskMaterialSource,
   type TaskView,
 } from './tasks/task-store'
-import { resolveTaskAgent, type TaskAgent } from './org/task-agent'
-import { readOrgStore } from './org/org-store'
+import type { TaskAgent } from './org/task-agent'
+import { resolveTaskAgentForTask, runtimeUiLocale } from './org/task-agent-runtime'
 import { modelFamilyOf } from './engines/model-family'
 import { getSelectedEngineId } from './engines/registry'
 import { dispatchEngineTurn } from './engines/dispatch'
@@ -63,7 +63,6 @@ import {
   withExistingClawdMainWindow,
 } from './clawd-integration'
 import type { BridgeSink } from './ipc/register/types'
-import type { StoredPersona } from './automation/persona-plan'
 import type { IpcMainEvent, IpcMainInvokeEvent, Rectangle } from 'electron'
 
 const WIDTH = 520
@@ -343,50 +342,17 @@ export function extractUsedLine(text: string): string {
 // ── Department agent ────────────────────────────────────────────────────────
 
 /**
- * The locale the interface is showing, matching the startup resolver: an
- * explicit pref wins, `'system'` (or anything else) asks the OS.
- */
-function dispatchUiLocale(): 'en' | 'zh-CN' {
-  let stored: unknown
-  try { stored = getRawPref('language') } catch { stored = undefined }
-  if (stored === 'en' || stored === 'zh-CN') return stored
-  let systemLocale = ''
-  try { systemLocale = app.getLocale() } catch { /* app not ready */ }
-  return systemLocale.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
-}
-
-/**
  * The department agent and desk context for a dispatched task. Read from the
- * main org store and the persona catalogue; best-effort, because organisation
- * data must never block a dispatch. An unfiled task resolves to an empty prefix
- * and keeps the pre-existing plain-assistant behaviour.
+ * shared runtime resolver (main org store + persona catalogue); best-effort,
+ * because organisation data must never block a dispatch. An unfiled task
+ * resolves to an empty prefix and keeps the plain-assistant behaviour.
  */
 function resolveDispatchAgent(task: Pick<TaskView, 'departmentId' | 'routingReason' | 'routedBy'>): TaskAgent {
-  try {
-    const rawPersonas = getRawPref('personas')
-    const personas: StoredPersona[] = Array.isArray(rawPersonas)
-      ? rawPersonas.filter((item): item is StoredPersona => !!item && typeof item === 'object')
-      : []
-    const agent = resolveTaskAgent({
-      departmentId: task.departmentId,
-      routingReason: task.routingReason,
-      departments: readOrgStore().document.departments,
-      personas,
-      locale: dispatchUiLocale(),
-      now: Date.now(),
-    })
-    if (agent.missingPersonaId) {
-      logWarn(`task dispatch department agent ${agent.missingPersonaId} is missing; running the desk without that persona`)
-    }
-    return agent
-  } catch (err) {
-    logWarn('task dispatch could not resolve the department agent:', cleanErrorText(err))
-    return resolveTaskAgent({
-      departments: [],
-      personas: [],
-      locale: 'en',
-    })
+  const agent = resolveTaskAgentForTask(task, { locale: runtimeUiLocale(), now: Date.now() })
+  if (agent.missingPersonaId) {
+    logWarn(`task dispatch department agent ${agent.missingPersonaId} is missing; running the desk without that persona`)
   }
+  return agent
 }
 
 /**

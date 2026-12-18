@@ -160,6 +160,15 @@ export interface ComposeTurnInput {
    * experts.
    */
   expertInstructions?: string
+  /**
+   * The resolved department agent prefix for a task conversation, already
+   * built by `resolveTaskAgent` (persona prompt, output style, department
+   * context, handbook and experience). When set it replaces the persona prompt
+   * section so the same agent text is not sent twice; the persona setting still
+   * decides the model. Empty/absent for every non-task turn, which keeps the
+   * renderer parity bytes untouched.
+   */
+  departmentAgentPrefix?: string
   /** Injected for deterministic harness output. */
   now?: Date
   /**
@@ -556,9 +565,17 @@ export function composeTurnAssembly(input: ComposeTurnInput): TurnAssembly {
     : buildMemoryReceipt(input.memory)
 
   const standingIntentsText = input.standingIntentsText?.trim() ?? ''
+  const departmentAgentPrefix = text(input.departmentAgentPrefix).trim()
+  // A task conversation sends the department agent's resolved prefix in the
+  // persona slot: it already carries the persona prompt and output style plus
+  // the department context/handbook/experience blocks. `default` suppresses
+  // the global output style so the prefix is the only style instruction.
+  const promptPersona: PersonaTurnSettings = departmentAgentPrefix
+    ? { ...persona, systemPrompt: departmentAgentPrefix, outputStyle: 'default' }
+    : persona
   const systemPromptParts = composeSystemPromptParts({
     prefs: input.prefs,
-    persona,
+    persona: promptPersona,
     memoryContext: memory.text,
     standingIntents: standingIntentsText,
     skillInstructions: input.skillInstructions,

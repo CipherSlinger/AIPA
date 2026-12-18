@@ -8,7 +8,7 @@
 
 import { BrowserWindow, app, MenuItemConstructorOptions } from 'electron'
 import * as path from 'path'
-import { getPref, getRawPref, setPref } from './config/config-manager'
+import { getPref, setPref } from './config/config-manager'
 import {
   clearClawdNotices,
   listClawdNotices,
@@ -36,11 +36,9 @@ import { createLogger } from './utils/logger'
 import { isValidSessionId } from './utils/validate'
 import { noteActiveSession } from './active-session'
 import { getTask, type TaskView } from './tasks/task-store'
-import { readOrgStore } from './org/org-store'
-import { resolveTaskAgent } from './org/task-agent'
+import { resolveTaskAgentForTask } from './org/task-agent-runtime'
 import { loadLocale } from './automation/workflow-plan'
 import { currentUiLocale } from './turns/turn-context'
-import type { StoredPersona } from './automation/persona-plan'
 import type { PetActivity } from './pet-activity'
 
 // One switch for where the four panels live. See the module for the rollback.
@@ -92,9 +90,11 @@ export interface ClawdPetMenuDirective {
    */
   tab?: string
   /**
-   * Reveal this task's row in the Tasks surface: select, scroll into view and
-   * focus it. A missing id opens the list with a quiet inline note instead.
-   * The id is an opaque store key, never a path (`sanitizePetMenuDirective`).
+   * Reveal this task's row in the Tasks surface, or — with `fresh` on the chat
+   * surface — name the task the conversation is starting for: the send runs
+   * through the department agent and links the resulting session to it. A
+   * missing id opens the list with a quiet inline note instead. The id is an
+   * opaque store key, never a path (`sanitizePetMenuDirective`).
    */
   taskId?: string
   /**
@@ -557,24 +557,10 @@ function briefDueDate(dueOn: string, locale: 'en' | 'zh-CN'): string {
 /** The desk and acting agent a task carries into its visible brief. */
 function taskBriefAgent(task: TaskView, locale: 'en' | 'zh-CN'): { departmentName?: string; agentName?: string } {
   if (!task.departmentId) return {}
-  try {
-    const rawPersonas = getRawPref('personas')
-    const personas: StoredPersona[] = Array.isArray(rawPersonas)
-      ? rawPersonas.filter((item): item is StoredPersona => !!item && typeof item === 'object')
-      : []
-    const agent = resolveTaskAgent({
-      departmentId: task.departmentId,
-      routingReason: task.routingReason,
-      departments: readOrgStore().document.departments,
-      personas,
-      locale,
-    })
-    return {
-      ...(agent.department?.name ? { departmentName: agent.department.name } : {}),
-      ...(agent.persona?.name ? { agentName: agent.persona.name } : {}),
-    }
-  } catch {
-    return {}
+  const agent = resolveTaskAgentForTask(task, { locale })
+  return {
+    ...(agent.department?.name ? { departmentName: agent.department.name } : {}),
+    ...(agent.persona?.name ? { agentName: agent.persona.name } : {}),
   }
 }
 
@@ -649,6 +635,9 @@ export function openClawdStartTaskRoute(taskId: unknown): boolean {
     fresh: true,
     cwd: task.directory,
     prefill: buildClawdTaskBrief(task),
+    // Name the task so the send handler can run the turn through the
+    // department agent and link the resulting conversation to the task.
+    taskId: task.id,
   }
   return openPetSurfaceRoute('chat', directive)
 }
