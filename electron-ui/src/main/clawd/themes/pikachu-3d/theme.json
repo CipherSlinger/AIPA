@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "Pikachu 3D",
   "author": "AIPA",
-  "version": "2.4.0",
-  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 45 varied and lively idle animations (including a quiet glance and weight shift at the viewer, a falling-leaf pat-and-sniff, berry scooping and nibbling, a bee shoo, a raindrop on the nose, butterfly chase, curious head tilt, belly-down flop, puddle taps, alert listening, tail chase, somersault, wink, peekaboo, giggle, grooming and high-five), and 3D-placed spark, bolt, bubble, block, berry, baton, ring, heart, butterfly, ripple and dust effects",
+  "version": "2.5.0",
+  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 50 varied and lively idle animations (including lit 3D props with real cast shadows and ground contact — a rolling river pebble, a tossed and caught autumn leaf, a dangling leafy twig to bat, and an acorn buried in a dug soil mound — plus a quiet breathing sigh, a falling-leaf pat-and-sniff, berry scooping and nibbling, a bee shoo, a raindrop on the nose, butterfly chase, curious head tilt, belly-down flop, puddle taps, alert listening, tail chase, somersault, wink, peekaboo, giggle, grooming and high-five), and 3D-placed spark, bolt, bubble, block, berry, baton, ring, heart, butterfly, ripple, leaf, pebble, twig, acorn, soil, breath and dust effects",
   "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
   "viewBox": {
     "x": -15,
@@ -265,6 +265,26 @@
     {
       "file": "pikachu-3d-idle-raindrop.webp",
       "duration": 2990
+    },
+    {
+      "file": "pikachu-3d-idle-pebble.webp",
+      "duration": 3120
+    },
+    {
+      "file": "pikachu-3d-idle-leafcatch.webp",
+      "duration": 3250
+    },
+    {
+      "file": "pikachu-3d-idle-twig.webp",
+      "duration": 2660
+    },
+    {
+      "file": "pikachu-3d-idle-bury.webp",
+      "duration": 3250
+    },
+    {
+      "file": "pikachu-3d-idle-sigh.webp",
+      "duration": 3250
     }
   ],
   "displayHintMap": {
@@ -612,6 +632,26 @@
       "out": 220
     },
     "pikachu-3d-idle-raindrop.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-pebble.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-leafcatch.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-twig.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-bury.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-sigh.webp": {
       "in": 220,
       "out": 220
     }
