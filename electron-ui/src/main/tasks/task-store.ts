@@ -524,6 +524,10 @@ export function addTextMaterial(id: unknown, input: TaskTextMaterialInput): Task
   }, 'material_added', name)
   const run = parseAutomationRun(input?.automationRun)
   if (run) next = appendEvent(next, 'from_automation', automationRunDetail(run.jobId, run.startedAt))
+  // A text material (an automation note, a notice, a dispatch result) is
+  // filing evidence too: re-score an unassigned or auto-routed task in the
+  // same write, so no caller can forget the step or split it into two writes.
+  next = refileRecordByExpertise(next, store.tasks)
 
   replaceTask(store, next)
   if (!writeTaskStore(store)) {
@@ -1610,9 +1614,8 @@ export function updateTask(
 
   // A task's meaning can change while it is still unassigned or was filed by
   // the organiser. Re-score those; a user/suggestion filing is never touched.
-  if (textChanged && (next.departmentId === null || next.routedBy === 'auto')) {
-    const filed = fileTaskByExpertise(next, store.tasks.filter(task => task.id !== next.id))
-    if (filed !== next) next = filed
+  if (textChanged) {
+    next = refileRecordByExpertise(next, store.tasks)
   }
 
   if (next === current) return { ok: true, task: taskView(current) }
@@ -1637,12 +1640,27 @@ export function updateTask(
 }
 
 /**
+ * Re-score one record after new filing evidence arrives, in the same write as
+ * the evidence. Shared by title/brief edits, copied files and text materials
+ * so every path applies the same rule: only an unassigned task or one the
+ * organiser filed is re-evaluated; a user's assignment and an accepted
+ * suggestion are never overwritten; an unchanged match returns the same
+ * record, so no history row or `updatedAt` bump is written.
+ */
+function refileRecordByExpertise(record: TaskRecord, tasks: readonly TaskRecord[]): TaskRecord {
+  if (record.departmentId !== null && record.routedBy !== 'auto') return record
+  return fileTaskByExpertise(record, tasks)
+}
+
+/**
  * Re-score an auto-routed task after new filing evidence arrives.
  *
  * `createTask` files from the title/brief before the dispatch form's
  * attachments are copied, so a task whose title does not name its desk can
  * still be filed once its material filenames arrive. The matcher already reads
- * `materialNames`; this gives it one fresh look at the finished record.
+ * `materialNames`; `addMaterials` and `addTextMaterial` now perform this same
+ * re-score inside their own store write, so this explicit entry point remains
+ * for callers that want a standalone re-check after the fact.
  *
  * Only an unassigned task or one the organiser itself filed is re-evaluated.
  * A user's assignment and an accepted suggestion are attribution the matcher
@@ -1660,12 +1678,7 @@ export function refileTaskByExpertise(id: unknown): TaskMutation {
   // No new evidence, no re-score. This also keeps a direct caller from
   // re-running the matcher over a record whose material names are unchanged.
   if (current.materials.length === 0) return { ok: true, task: taskView(current) }
-  // Never override a user/suggestion assignment; only an unassigned task or
-  // an organiser-filed one may be re-scored.
-  if (current.departmentId !== null && current.routedBy !== 'auto') {
-    return { ok: true, task: taskView(current) }
-  }
-  const filed = fileTaskByExpertise(current, store.tasks.filter(task => task.id !== current.id))
+  const filed = refileRecordByExpertise(current, store.tasks)
   if (filed === current) return { ok: true, task: taskView(current) }
 
   replaceTask(store, filed)
@@ -2008,6 +2021,12 @@ export function addMaterials(
   if (added.length === 0) {
     return { ok: false, code: 'import_failed', error: 'No files could be added', errors }
   }
+
+  // Material filenames are filing evidence no matter how the file arrived
+  // (dispatch, picker, drop, paste). Re-score an unassigned/auto-routed task
+  // before the single store write; `refileRecordByExpertise` leaves user or
+  // suggestion filings and unchanged matches untouched.
+  next = refileRecordByExpertise(next, store.tasks)
 
   replaceTask(store, next)
   if (!writeTaskStore(store)) {

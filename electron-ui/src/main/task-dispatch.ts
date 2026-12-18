@@ -40,7 +40,6 @@ import {
   deleteTask,
   linkTaskSession,
   MAX_TASK_BRIEF_CHARS,
-  refileTaskByExpertise,
   updateTask,
   type TaskMaterialSource,
   type TaskView,
@@ -1004,6 +1003,10 @@ async function handleSubmit(raw: unknown): Promise<void> {
           const named = result.errors?.map(entry => `${path.basename(entry.path) || entry.path} — ${entry.error}`) ?? []
           failures.push(...(named.length ? named : [result.error]))
         } else {
+          // addMaterials re-scores an unassigned/auto-routed task from the new
+          // material filenames in its own write; keep the latest record so the
+          // department agent resolved below sees the updated filing.
+          task = result.task
           failures.push(...result.errors.map(entry => `${path.basename(entry.path) || entry.path} — ${entry.error}`))
         }
       } catch (err) {
@@ -1021,21 +1024,9 @@ async function handleSubmit(raw: unknown): Promise<void> {
       return
     }
     // The attachments are now part of the task record, and their filenames are
-    // filing evidence too. Re-score only an auto-routed or unassigned task:
-    // `refileTaskByExpertise` never overrides a user/suggestion filing, keeps
-    // the current department when the matcher finds no stronger match, and
-    // records any change with its own reason in task history. The updated
-    // record matters here because the department agent is resolved below.
-    try {
-      const refiled = refileTaskByExpertise(task.id)
-      if (refiled.ok) {
-        task = refiled.task
-      } else {
-        logWarn(`task dispatch could not re-file after materials:`, refiled.error)
-      }
-    } catch (err) {
-      logWarn('task dispatch re-file after materials failed:', cleanErrorText(err))
-    }
+    // filing evidence too. `addMaterials` already re-scored an auto-routed or
+    // unassigned task in its own write and returned the updated record, which
+    // is the one the department agent is resolved from below.
   }
 
   const agent = resolveDispatchAgent(task)

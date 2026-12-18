@@ -1105,6 +1105,20 @@
 .conv-open:focus-visible { border-color: var(--accent-ink); }
 .conv-open:active { background: var(--wash-press); }
 .conv-open:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+/* Inbox with no conversation yet: the empty conversations section keeps the
+   header's start action one quiet click away without altering row grammar. */
+.conv-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--hairline);
+  background: var(--row-bg);
+}
+.conv-empty .quiet { flex: 1 1 150px; min-width: 0; }
+.conv-empty .empty-start { flex: none; }
 
 .spend {
   display: grid;

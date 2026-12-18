@@ -130,7 +130,11 @@ export function captureTaskExperience(
   const result = updateOrgStore((document) => {
     const node = document.departments.find(item => item.id === departmentId)
     if (!node) return document
-    if (alreadyLogged(node.experience, task.id)) {
+    // One entry per task across the whole tree, not only the current desk: a
+    // task that was auto-refiled (material evidence) or re-routed manually
+    // between two completions keeps its first honest summary instead of being
+    // counted again under its new department.
+    if (document.departments.some(item => alreadyLogged(item.experience, task.id))) {
       duplicate = true
       return document
     }

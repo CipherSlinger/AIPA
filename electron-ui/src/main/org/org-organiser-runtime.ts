@@ -479,6 +479,13 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
  * A completion counts toward the next pass. The pass itself is scheduled on the
  * next tick so it cannot write the task store from inside the completion write
  * that triggered it.
+ *
+ * Material-driven auto-refiles and manual re-routes do not need their own
+ * trigger: every pass reads `tasks.json` and the org store fresh, so the next
+ * completion- or daily-triggered pass sees each task's current department with
+ * no cached membership to invalidate. Running a structural pass on every
+ * material add would also let unfinished desk work reshape the tree, which is
+ * the opposite of the conservative completion trigger below.
  */
 export function noteTaskCompleted(): void {
   const state = readOrgOrganiserState()

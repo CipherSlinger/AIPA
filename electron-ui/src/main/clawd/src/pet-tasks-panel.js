@@ -175,6 +175,7 @@
       noMaterials: "No materials attached.",
       noNote: "No note on this task.",
       noConversations: "No conversation has run for this task.",
+      noConversationsInbox: "No conversation has run for this task yet. Start one in its folder to put it to work.",
       noHistory: "No history yet.",
       noUsage: "No usage recorded",
       usageUnknown: "Unknown",
@@ -314,6 +315,7 @@
       noMaterials: "没有附件。",
       noNote: "这个任务没有备注。",
       noConversations: "这个任务还没有运行过会话。",
+      noConversationsInbox: "这个任务还没有运行过会话。开始新对话即可让它在任务文件夹里开工。",
       noHistory: "还没有历史。",
       noUsage: "没有用量记录",
       usageUnknown: "未知",
@@ -453,6 +455,7 @@
       noMaterials: "첨부된 자료가 없습니다.",
       noNote: "이 작업에는 메모가 없습니다.",
       noConversations: "이 작업에서 실행된 대화가 없습니다.",
+      noConversationsInbox: "이 작업에서 실행된 대화가 아직 없습니다. 새 대화를 시작해 작업 폴더에서 시작하세요.",
       noHistory: "기록이 없습니다.",
       noUsage: "사용 기록 없음",
       usageUnknown: "알 수 없음",
@@ -1151,9 +1154,17 @@
       return !!latest && !latestIsUnopenable(task, latest);
     }
 
+    // Keep the header and empty-state start buttons in step while one request
+    // is in flight, including a copy rebuilt by a `tasks:changed` repaint.
+    function setStartButtonsDisabled(taskId, disabled) {
+      if (detailEl.hidden || state.selectedId !== taskId) return;
+      var buttons = detailEl.querySelectorAll("[data-task-start]");
+      for (var i = 0; i < buttons.length; i++) buttons[i].disabled = disabled;
+    }
+
     // Ask main to open the chat surface on a fresh conversation for this task
     // (the task brief, prefilled, never sent). One request at a time; the
-    // button disables until the answer lands so a double click cannot open two
+    // buttons disable until the answer lands so a double click cannot open two
     // surfaces. A refusal is shown inline with the same honest line every
     // other action uses — never a silent no-op.
     function startNewConversation(task, button) {
@@ -1165,12 +1176,14 @@
       }
       state.startingId = task.id;
       if (button) button.disabled = true;
+      setStartButtonsDisabled(task.id, true);
       var answer;
       try {
         answer = api.startTask(task.id);
       } catch (err) {
         state.startingId = "";
         if (button) button.disabled = false;
+        setStartButtonsDisabled(task.id, false);
         showStatus(copy.startNewWorkFailed, true);
         return false;
       }
@@ -1190,10 +1203,7 @@
         if (button && button.isConnected !== false) button.disabled = false;
         // A `tasks:changed` repaint during the request may have built a fresh
         // button from the in-flight state; clear that copy too once settled.
-        if (!state.startingId && !detailEl.hidden && state.selectedId === task.id) {
-          var current = detailEl.querySelector("#startConversationBtn");
-          if (current) current.disabled = false;
-        }
+        if (!state.startingId) setStartButtonsDisabled(task.id, false);
       });
       return true;
     }
@@ -1603,6 +1613,7 @@
         startBtn.textContent = copy.startNewWork;
         startBtn.title = copy.startNewWorkHint;
         startBtn.setAttribute("aria-label", copy.startNewWork);
+        startBtn.setAttribute("data-task-start", "1");
         startBtn.disabled = state.startingId === task.id;
         startBtn.addEventListener("click", function (event) {
           event.preventDefault();
@@ -1794,10 +1805,38 @@
       // Conversations
       var conversations = section(copy.conversationsTitle, String(task.sessions.length));
       if (!task.sessions.length) {
-        var noConvs = document.createElement("p");
-        noConvs.className = "quiet";
-        noConvs.textContent = copy.noConversations;
-        conversations.appendChild(noConvs);
+        if (canStart && task.status === "inbox") {
+          // An inbox task with no conversation is waiting for its first turn.
+          // The sticky header already carries the primary door; repeat it
+          // quietly beside the empty-state sentence so the empty section is
+          // actionable without adding another gesture to the list rows.
+          var emptyConvs = document.createElement("div");
+          emptyConvs.className = "conv-empty";
+          var emptyText = document.createElement("p");
+          emptyText.className = "quiet";
+          emptyText.textContent = copy.noConversationsInbox;
+          emptyConvs.appendChild(emptyText);
+          var emptyStart = document.createElement("button");
+          emptyStart.type = "button";
+          emptyStart.className = "ghost empty-start";
+          emptyStart.id = "startEmptyConversationBtn";
+          emptyStart.textContent = copy.startNewWork;
+          emptyStart.title = copy.startNewWorkHint;
+          emptyStart.setAttribute("aria-label", copy.startNewWork);
+          emptyStart.setAttribute("data-task-start", "1");
+          emptyStart.disabled = state.startingId === task.id;
+          emptyStart.addEventListener("click", function (event) {
+            event.preventDefault();
+            startNewConversation(task, emptyStart);
+          });
+          emptyConvs.appendChild(emptyStart);
+          conversations.appendChild(emptyConvs);
+        } else {
+          var noConvs = document.createElement("p");
+          noConvs.className = "quiet";
+          noConvs.textContent = copy.noConversations;
+          conversations.appendChild(noConvs);
+        }
       } else {
         // The primary way back into the latest thread now lives in the sticky
         // `.detail-head`; the list keeps only its rows and each row's shape.
