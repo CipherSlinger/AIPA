@@ -853,12 +853,36 @@
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 8px 0 7px;
   background: var(--head-bg);
   border-bottom: 1px solid var(--hairline);
+}
+/* The primary way back into the latest conversation. It lives in the sticky
+   header beside Back and the status pill so it is visible without scrolling;
+   `margin-left: auto` pins it to the trailing edge, and flex-wrap lets it drop
+   to its own row on a narrow hosted panel instead of squeezing the status. */
+.detail-head .detail-continue {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 6px 11px;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+.detail-head .detail-continue::before {
+  content: "✦";
+  font-size: 9px;
+  line-height: 1;
+  opacity: 0.85;
 }
 .back-btn {
   appearance: none;
@@ -962,14 +986,6 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-/* The section-level primary action (currently Continue adjusting) sits on the
-   heading row's trailing edge without changing the heading's baseline. */
-.section-head .section-action {
-  margin-left: auto;
-  align-self: center;
-  flex: none;
-  white-space: nowrap;
-}
 .quiet {
   font-size: 9px;
   line-height: 14px;
@@ -1026,6 +1042,23 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text);
+}
+/* A legacy dispatch placeholder is not an openable transcript: it keeps its
+   row and date, but reads as a muted label with an inline warning instead of
+   a raw internal id and an Open button that can never work. */
+.conv.is-unavailable .conv-title { color: var(--muted); }
+.conv-warn {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--k-needs) 48%, transparent);
+  color: var(--k-needs);
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  vertical-align: middle;
 }
 .conv-meta {
   min-width: 0;

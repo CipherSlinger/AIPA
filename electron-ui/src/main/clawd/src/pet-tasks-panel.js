@@ -187,6 +187,10 @@
       openConversationLabel: "Open conversation {id}",
       continueWork: "Continue adjusting",
       continueWorkHint: "Open the latest conversation and ask for changes in the same context.",
+      continueUnavailable: "The latest conversation cannot be opened. Dispatch the task again or start a new conversation to continue.",
+      legacyConversation: "Earlier dispatch",
+      unknownConversation: "Conversation",
+      conversationUnavailable: "Transcript unavailable",
       missingFolder: "This task's folder is missing.",
       folderMissingError: "The folder could not be opened.",
       purposeDispatch: "Dispatch",
@@ -318,6 +322,10 @@
       openConversationLabel: "打开会话 {id}",
       continueWork: "继续调整",
       continueWorkHint: "打开最近一次对话，在同一上下文里继续提修改要求。",
+      continueUnavailable: "无法打开最近一次对话。请重新派发任务或开始新对话后再继续调整。",
+      legacyConversation: "早期派发记录",
+      unknownConversation: "对话",
+      conversationUnavailable: "对话记录不可用",
       missingFolder: "这个任务的文件夹不见了。",
       folderMissingError: "无法打开文件夹。",
       purposeDispatch: "派发",
@@ -449,6 +457,10 @@
       openConversationLabel: "대화 {id} 열기",
       continueWork: "계속 편집",
       continueWorkHint: "가장 최근 대화를 열어 같은 맥락에서 계속 수정하세요.",
+      continueUnavailable: "가장 최근 대화를 열 수 없습니다. 작업을 다시 배정하거나 새 대화를 시작한 뒤 계속 편집하세요.",
+      legacyConversation: "이전 배정 기록",
+      unknownConversation: "대화",
+      conversationUnavailable: "대화 기록 없음",
       missingFolder: "이 작업의 폴더를 찾을 수 없습니다.",
       folderMissingError: "폴더를 열 수 없습니다.",
       purposeDispatch: "배정",
@@ -1047,6 +1059,38 @@
       state.statusTimer = setTimeout(clearStatus, 5000);
     }
 
+    // Open one conversation through the preload and report its answer. The
+    // preload returns false for an id it rejects (a legacy dispatch placeholder
+    // or a malformed id); a throw means the host is gone. Either way the user
+    // gets one inline line instead of a silent no-op.
+    function openSession(sessionId) {
+      var copy = t();
+      if (!sessionId) return false;
+      // A legacy dispatch placeholder passes the preload's id regex, so the
+      // preload would send a dead action and report success. The placeholder
+      // names no transcript; say so before asking anyone to open it.
+      if (isLegacyDispatch(sessionId)) {
+        showStatus(copy.continueUnavailable, true);
+        return false;
+      }
+      if (!api || typeof api.openConversation !== "function") {
+        showStatus(copy.continueUnavailable, true);
+        return false;
+      }
+      var opened;
+      try {
+        opened = api.openConversation(sessionId);
+      } catch (err) {
+        showStatus(copy.continueUnavailable, true);
+        return false;
+      }
+      if (opened === false) {
+        showStatus(copy.continueUnavailable, true);
+        return false;
+      }
+      return true;
+    }
+
     function paintChrome(tasks) {
       var copy = t();
       eyebrowEl.textContent = copy.eyebrow;
@@ -1328,6 +1372,30 @@
       }, null);
     }
 
+    // The preload's `openConversation` only accepts an id matching this shape
+    // (a real session id, never an internal dispatch placeholder). The panel
+    // checks the same rule so an unopenable link is visible before a click.
+    var OPENABLE_SESSION = /^[A-Za-z0-9_-]+$/;
+    var LEGACY_DISPATCH_PREFIX = "internal-task-dispatch-bridge-";
+    function isOpenableSession(sessionId) {
+      return typeof sessionId === "string" && OPENABLE_SESSION.test(sessionId);
+    }
+    function isLegacySession(sessionId) {
+      return typeof sessionId === "string" && sessionId.indexOf(LEGACY_DISPATCH_PREFIX) === 0;
+    }
+    // What a conversation row shows when the id names no openable transcript.
+    // A real session id is still shown in full: two conversations of one task
+    // can share a prefix.
+    function sessionLabel(sessionId) {
+      var copy = t();
+      if (isOpenableSession(sessionId)) return sessionId;
+      if (isLegacySession(sessionId)) return copy.legacyConversation;
+      return copy.unknownConversation;
+    }
+    function isLegacyDispatch(sessionId) {
+      return !isOpenableSession(sessionId) || isLegacySession(sessionId);
+    }
+
     function usageFor(task) {
       var result = { entries: [], turns: 0, outputTokens: 0, costUsd: null, costPartial: false, known: false };
       for (var i = 0; i < task.sessions.length; i++) {
@@ -1395,6 +1463,26 @@
       status.appendChild(statusText);
       head.appendChild(back);
       head.appendChild(status);
+
+      // The way back into the latest thread sits in the sticky header next to
+      // Back and the status pill, so it is visible without scrolling past
+      // department, materials and note. It opens the same session the
+      // conversations list marks as latest (`latestSession`).
+      var latest = latestSession(task.sessions);
+      if (latest) {
+        var continueBtn = document.createElement("button");
+        continueBtn.type = "button";
+        continueBtn.className = "primary detail-continue";
+        continueBtn.id = "continueWorkBtn";
+        continueBtn.textContent = copy.continueWork;
+        continueBtn.title = copy.continueWorkHint;
+        continueBtn.setAttribute("aria-label", copy.continueWork);
+        continueBtn.addEventListener("click", function (event) {
+          event.preventDefault();
+          openSession(latest.sessionId);
+        });
+        head.appendChild(continueBtn);
+      }
       detailEl.appendChild(head);
 
       var title = document.createElement("h2");
@@ -1574,40 +1662,32 @@
         noConvs.textContent = copy.noConversations;
         conversations.appendChild(noConvs);
       } else {
-        // Primary way back into the latest thread: it sits in the heading row,
-        // above the list, so it is visible without scrolling to the bottom.
-        var latest = latestSession(task.sessions);
-        if (latest) {
-          var continueBtn = document.createElement("button");
-          continueBtn.type = "button";
-          continueBtn.className = "primary section-action";
-          continueBtn.id = "continueWorkBtn";
-          continueBtn.textContent = copy.continueWork;
-          continueBtn.title = copy.continueWorkHint;
-          continueBtn.setAttribute("aria-label", copy.continueWork);
-          continueBtn.addEventListener("click", function (event) {
-            event.preventDefault();
-            if (api && typeof api.openConversation === "function") {
-              api.openConversation(latest.sessionId);
-            }
-          });
-          var convHead = conversations.querySelector(".section-head");
-          if (convHead) convHead.appendChild(continueBtn);
-        }
+        // The primary way back into the latest thread now lives in the sticky
+        // `.detail-head`; the list keeps only its rows and each row's shape.
         var convList = document.createElement("ul");
         convList.className = "plain-list convs";
         for (var c = 0; c < task.sessions.length; c++) {
           var ref = task.sessions[c];
+          var legacy = isLegacyDispatch(ref.sessionId);
           var conv = document.createElement("li");
-          conv.className = "conv";
+          conv.className = "conv" + (legacy ? " is-unavailable" : "");
           var convBody = document.createElement("span");
           convBody.className = "conv-body";
           var convTitle = document.createElement("span");
           convTitle.className = "conv-title";
-          // The full id, not a prefix: two conversations of one task can share
-          // the first eight characters, and then the rows would look identical.
-          convTitle.textContent = ref.sessionId;
+          // A real session id is shown in full: two conversations of one task
+          // can share the first eight characters. A legacy dispatch placeholder
+          // is not a transcript anyone can open, so it gets a short label.
+          convTitle.textContent = sessionLabel(ref.sessionId);
+          // Keep the raw id on hover, including for an unavailable placeholder,
+          // so the stored record is still inspectable.
           convTitle.title = ref.sessionId;
+          if (legacy) {
+            var warn = document.createElement("span");
+            warn.className = "conv-warn";
+            warn.textContent = copy.conversationUnavailable;
+            convTitle.appendChild(warn);
+          }
           var convMeta = document.createElement("span");
           convMeta.className = "conv-meta";
           var purpose = ref.purpose === "dispatch" ? copy.purposeDispatch
@@ -1621,21 +1701,23 @@
           convMeta.textContent = purpose + " · " + formatWhen(ref.startedAt) + " · " + spendText;
           convBody.appendChild(convTitle);
           convBody.appendChild(convMeta);
-          var openConv = document.createElement("button");
-          openConv.type = "button";
-          openConv.className = "conv-open";
-          openConv.textContent = copy.openConversation;
-          openConv.setAttribute("aria-label", fmt(copy.openConversationLabel, { id: ref.sessionId }));
-          openConv.dataset.session = ref.sessionId;
-          openConv.addEventListener("click", function (event) {
-            event.preventDefault();
-            event.stopPropagation();
-            if (api && typeof api.openConversation === "function") {
-              api.openConversation(event.currentTarget.dataset.session);
-            }
-          });
-          conv.appendChild(convBody);
-          conv.appendChild(openConv);
+          if (!legacy) {
+            var openConv = document.createElement("button");
+            openConv.type = "button";
+            openConv.className = "conv-open";
+            openConv.textContent = copy.openConversation;
+            openConv.setAttribute("aria-label", fmt(copy.openConversationLabel, { id: sessionLabel(ref.sessionId) }));
+            openConv.dataset.session = ref.sessionId;
+            openConv.addEventListener("click", function (event) {
+              event.preventDefault();
+              event.stopPropagation();
+              openSession(event.currentTarget.dataset.session);
+            });
+            conv.appendChild(convBody);
+            conv.appendChild(openConv);
+          } else {
+            conv.appendChild(convBody);
+          }
           convList.appendChild(conv);
         }
         conversations.appendChild(convList);
