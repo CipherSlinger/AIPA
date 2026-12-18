@@ -1,10 +1,11 @@
-/* pet-org-panel.css — the organisation surface, a read-only chart.
+/* pet-org-panel.css — the organisation surface, chart + agent popup.
  *
- * The window is the chart. There is no header, tools row, footer, detail pane
- * or dialog: only node boxes and their connectors, over a fully transparent
- * window. The whole empty area is a drag region (the page sets the frame and
- * this stylesheet opts every box back out), and the only close is the shell's
- * Escape or the page's faint ✕.
+ * The window is the chart. There is no header, tools row, footer or dialog:
+ * only node boxes and their connectors, over a fully transparent window, plus
+ * the node popup card (agent summary + persona picker). The whole empty area is
+ * a drag region (the page sets the frame and this stylesheet opts every box and
+ * the popup back out), and the only close is the shell's Escape or the page's
+ * faint ✕.
  *
  * The tree is drawn as a real org chart, not an indented list: a row of boxes
  * per level, connected by elbow lines (a stem from each parent, a horizontal
@@ -283,6 +284,16 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.box-agent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  font-size: 8.5px;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--accent-ink) 72%, var(--text));
+}
+.box-agent.is-empty { color: var(--muted); }
 
 /* ── Empty state ───────────────────────────────────────────────────────── */
 .empty {
@@ -310,9 +321,9 @@
 }
 
 /* ── Hover popup ──────────────────────────────────────────────────────────── */
-/* A read-only card near the hovered node. It is pointer-events:none, so the
-   pointer never has to travel into it and it never covers interaction with the
-   node it describes (it hangs beside it, and flips above when short on room). */
+/* A card near the hovered node. It carries the node's agent details and its
+   agent picker, so it accepts pointer events; a short grace timer in the panel
+   lets the pointer travel from the box into the card without closing it. */
 .org-popup {
   position: absolute;
   z-index: 6;
@@ -323,7 +334,7 @@
   border-radius: 4px;
   background: color-mix(in srgb, var(--head-bg) 99%, transparent);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
-  pointer-events: none;
+  pointer-events: auto;
   color: var(--text);
   -webkit-app-region: no-drag;
 }
@@ -373,6 +384,56 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.popup-agent {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.popup-agent.is-empty { color: var(--muted); font-weight: 500; }
+.popup-agent-role {
+  margin-top: 2px;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.popup-agent-select {
+  appearance: none;
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  padding: 4px 7px;
+  border: 1px solid var(--key-border);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.35;
+  outline: none;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.popup-agent-select:hover { border-color: color-mix(in srgb, var(--accent) 52%, transparent); }
+.popup-agent-select:focus-visible {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+.popup-agent-select option {
+  background: var(--head-bg, #10181c);
+  color: var(--text);
+}
+.popup-status {
+  margin-top: 5px;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.popup-status.is-error { color: #e07a7a; }
 .popup-charter {
   margin-top: 8px;
   padding-top: 7px;

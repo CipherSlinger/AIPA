@@ -2718,6 +2718,11 @@
           state.engine = isObject(reply.engine) ? reply.engine : { available: true, kind: "codex" };
           state.sessionId = typeof reply.sessionId === "string" ? reply.sessionId : "";
           state.pendingNew = !state.sessionId;
+          // A tab opened on an existing session (e.g. the Tasks panel's
+          // "Continue adjusting") continues that thread: its folder comes from
+          // main's task/session record, never from a stale fresh-task draft.
+          state.turnCwd = "";
+          state.turnTaskId = "";
           state.messages = normalizeHistory(reply.messages);
           state.pendingSeed = isObject(reply.pending) ? reply.pending : null;
           // A fresh replay means the turn is still waiting: show the same Stop

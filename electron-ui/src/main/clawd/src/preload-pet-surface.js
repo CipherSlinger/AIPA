@@ -2154,6 +2154,25 @@ contextBridge.exposeInMainWorld("personaPanelAPI", {
 // the authority that validates and normalises whatever reaches it.
 contextBridge.exposeInMainWorld("orgPanelAPI", {
   load: () => ipcRenderer.invoke("org:load"),
+  // The persona catalogue the org panel resolves a department's agent against
+  // and offers in its assignment picker. Read-only through `prefs:get`, and
+  // narrowed to the three fields the panel draws (no prompts/models cross).
+  personas: () => ipcRenderer.invoke("prefs:get", "personas").then(function (rows) {
+    if (!Array.isArray(rows)) return [];
+    var out = [];
+    for (var i = 0; i < rows.length && out.length < 200; i++) {
+      var row = rows[i];
+      if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+      var id = typeof row.id === "string" ? row.id.trim() : "";
+      if (!id || id.length > 200) continue;
+      out.push({
+        id: id,
+        name: typeof row.name === "string" ? row.name.slice(0, 200) : "",
+        presetKey: typeof row.presetKey === "string" ? row.presetKey.slice(0, 100) : "",
+      });
+    }
+    return out;
+  }).catch(function () { return []; }),
   save: (document) => {
     if (!document || typeof document !== "object" || Array.isArray(document)) {
       return Promise.resolve({ ok: false, error: "invalid_document" });

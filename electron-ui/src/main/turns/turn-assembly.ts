@@ -120,8 +120,9 @@ export interface ComposeTurnInput {
   prefs: TurnPrefsLike
   /**
    * The conversation's folder, as the renderer's `resolveWorkingDir` decides it
-   * (tab override, then global pref). No home fallback: the presence block and
-   * the memory read must not describe a folder the turn will not use.
+   * (tab override, then global pref), or the task directory for a task turn. No
+   * home fallback: the presence block and the memory read must not describe a
+   * folder the turn will not use.
    */
   cwd: string
   /** Last-resort spawn folder when `cwd` is empty (renderer's `fsGetHome`). */

@@ -672,6 +672,11 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   send: (prompt, options) => {
     const payload = { prompt: typeof prompt === "string" ? prompt : "" };
     if (options && options.newConversation === true) payload.newConversation = true;
+    // A task dispatch roots a fresh conversation in the task folder. Main still
+    // runs `safePath` against the allowed roots before the engine sees this.
+    if (options && typeof options.cwd === "string" && options.cwd) {
+      payload.cwd = options.cwd.slice(0, 1024);
+    }
     if (options && typeof options.taskId === "string" && options.taskId.trim()) {
       payload.taskId = petChatString(options.taskId, 128);
     }

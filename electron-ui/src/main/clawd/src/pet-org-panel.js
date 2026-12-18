@@ -1,25 +1,32 @@
 /**
- * pet-org-panel.js — the organisation surface, a large read-only chart.
+ * pet-org-panel.js — the organisation surface, a large chart with agent editing.
  *
  * The org tree (company → department → team) lives in the main process
  * (`org-store.ts`, `org-chart.json`). This module is the pet's window onto that
  * document. The React main window is retired and the chart is now the whole
- * surface: no header, no search, no folders of controls, no editor.
+ * surface: no header, no search, no folders of controls.
  *
  * What this panel does:
  *   - reads the document once through `orgPanelAPI.load()` and paints the
  *     entire tree, expanded, as a classic org chart (boxes and elbow lines);
+ *   - shows each node's acting agent (its persona name, resolved from
+ *     `defaultPersonaId` or its seats' shared persona) and the role/seat it
+ *     plays, on the node box and in the node's popup card;
+ *   - lets the user assign or clear that node's `defaultPersonaId` from the
+ *     popup's persona picker, writing the whole document back through the
+ *     existing `org:save` path (one write in flight, coalesced follow-ups) and
+ *     refreshing the chart in place;
  *   - lets the window be sized to the chart. `reportHeight` now carries both
  *     the natural width and height, so main can size the window (up to a
  *     ceiling) instead of clipping the tree into a 550px plate;
  *   - scales the chart down to fit when the window is smaller than the tree,
  *     with a readable floor. Below that floor the chart scrolls;
- *   - shows a read-only popup card when a node is hovered or focused;
+ *   - shows a popup card when a node is hovered or focused;
  *   - closes on Escape (the page shell owns it) or the page's faint ✕.
  *
- * It never writes: no save, no setActive, no organiser undo, no task opening.
+ * It never changes the tree structure: no organiser undo, no task opening.
  * The organiser runs in main (a daily pass plus a pass after N completions);
- * this window only reflects the tree it wrote.
+ * this window only reflects the tree it wrote, plus one narrow field edit.
  *
  * The panel keeps its own STRINGS table (en/zh/ko) and never reads i18n.js.
  */
@@ -32,6 +39,9 @@
   var MIN_SCALE = 0.7;
   // How many position titles the popup lists before it rolls up the rest.
   var MAX_POSITIONS = 6;
+  // Grace period for moving the pointer from a node into its popup (which is
+  // now interactive so its agent picker can be used).
+  var POPUP_HIDE_DELAY = 140;
 
   var TEMPLATE = `
   <div class="panel" id="panel" role="group" tabindex="-1">
@@ -51,6 +61,16 @@
       untitled: "Untitled",
       positionsTitle: "POSITIONS",
       expertiseTitle: "EXPERTISE",
+      agentTitle: "AGENT",
+      roleTitle: "ROLE",
+      agentNone: "No agent",
+      agentMixed: "Mixed seats",
+      agentMissing: "Missing agent: {id}",
+      agentDefault: "Desk agent",
+      agentSeat: "Seat agent",
+      agentInherit: "No desk agent (use seats)",
+      agentAssign: "Assign agent",
+      agentSaveFailed: "Could not save the agent assignment.",
       morePositions: "+{n} more",
       teamOne: "{n} team",
       teamMany: "{n} teams",
@@ -71,6 +91,16 @@
       untitled: "未命名",
       positionsTitle: "岗位",
       expertiseTitle: "专长",
+      agentTitle: "智能体",
+      roleTitle: "角色",
+      agentNone: "未指定智能体",
+      agentMixed: "岗位各不相同",
+      agentMissing: "智能体缺失：{id}",
+      agentDefault: "部门智能体",
+      agentSeat: "岗位智能体",
+      agentInherit: "未指定部门智能体（沿用岗位）",
+      agentAssign: "指定智能体",
+      agentSaveFailed: "无法保存智能体指定。",
       morePositions: "还有 {n} 个",
       teamOne: "{n} 个团队",
       teamMany: "{n} 个团队",
@@ -91,6 +121,16 @@
       untitled: "이름 없음",
       positionsTitle: "직책",
       expertiseTitle: "전문 분야",
+      agentTitle: "에이전트",
+      roleTitle: "역할",
+      agentNone: "에이전트 없음",
+      agentMixed: "좌석마다 다름",
+      agentMissing: "없는 에이전트: {id}",
+      agentDefault: "부서 에이전트",
+      agentSeat: "좌석 에이전트",
+      agentInherit: "부서 에이전트 없음 (좌석 설정 따름)",
+      agentAssign: "에이전트 지정",
+      agentSaveFailed: "에이전트 지정을 저장하지 못했습니다.",
       morePositions: "{n}개 더",
       teamOne: "팀 {n}개",
       teamMany: "팀 {n}개",
@@ -127,6 +167,7 @@
       nodes: [],
       byId: Object.create(null),
       roots: [],
+      personas: [],
       activeId: null,
       selectedId: null,
       rovingId: null,
@@ -139,11 +180,17 @@
       reportedH: 0,
       scale: 1,
       popupFor: null,
+      // The last failed agent edit shown in the popup, keyed by node.
+      agentNote: null,
     };
 
     var rootsEl = null;
     var scalerEl = null;
     var hideTimer = null;
+    // One org:save in flight; a second pick waits and replaces it as the
+    // latest intent, matching the preload's serialised-write contract.
+    var savingAgent = false;
+    var pendingAgentWrite = null;
 
     // ── Localisation ────────────────────────────────────────────────────────
     function lang() {
@@ -188,6 +235,7 @@
               id: text(position.id) || "pos-legacy-" + id + "-" + index,
               title: title,
               presetTitle: position.presetTitle,
+              personaId: text(position.personaId),
             };
           })
           .filter(function (position) { return position !== null; });
@@ -198,6 +246,7 @@
           presetName: raw.presetName,
           kind: normalizeKind(raw.kind),
           charter: text(raw.charter),
+          defaultPersonaId: text(raw.defaultPersonaId),
           expertise: asArray(raw.expertise)
             .filter(function (label) { return typeof label === "string" && label.trim(); })
             .map(function (label) { return label.trim(); }),
@@ -263,7 +312,10 @@
       for (var i = 0; i < node.children.length; i++) markReachable(node.children[i], seen);
     }
 
-    function adopt(payload) {
+    function adopt(payload, options) {
+      var preserve = !!(options && options.preserve === true);
+      var previousSelected = preserve ? state.selectedId : null;
+      var previousRoving = preserve ? state.rovingId : null;
       var data = payload && typeof payload === "object" ? payload : {};
       var documentValue = data.document && typeof data.document === "object"
         ? data.document
@@ -275,8 +327,9 @@
       state.byId = prepared.byId;
       state.roots = prepared.roots;
       state.activeId = text(documentValue.activeDepartmentId) || null;
-      state.selectedId = null;
-      state.rovingId = null;
+      state.selectedId = previousSelected && prepared.byId[previousSelected] ? previousSelected : null;
+      state.rovingId = previousRoving && prepared.byId[previousRoving] ? previousRoving : null;
+      if (!preserve) state.agentNote = null;
     }
 
     // ── Copy ────────────────────────────────────────────────────────────────
@@ -313,6 +366,97 @@
       return count === 1 ? fmt(t().positionOne, { n: count }) : fmt(t().positionMany, { n: count });
     }
 
+    // ── Agent (persona) resolution ──────────────────────────────────────────
+    // Mirrors `departmentAgentPersonaId` in task-agent.ts: the desk's explicit
+    // agent first, otherwise the single persona its seats agree on. A mixed
+    // roster has no one agent, and no roster resolves to none.
+    function findPersona(id) {
+      if (!id) return null;
+      for (var i = 0; i < state.personas.length; i++) {
+        var persona = state.personas[i];
+        if (persona && persona.id === id) return persona;
+      }
+      return null;
+    }
+    function personaLabel(persona, fallbackId) {
+      if (!persona) return fallbackId || "";
+      return text(persona.name) || text(persona.presetKey) || text(persona.id) || fallbackId || "";
+    }
+    function seatPersonaIds(node) {
+      var ids = [];
+      for (var i = 0; i < node.positions.length; i++) {
+        var id = text(node.positions[i].personaId);
+        if (id && ids.indexOf(id) === -1) ids.push(id);
+      }
+      return ids;
+    }
+    function seatsFor(node, personaId, includeUnbound) {
+      var titles = [];
+      for (var i = 0; i < node.positions.length; i++) {
+        var position = node.positions[i];
+        var bound = text(position.personaId);
+        if (bound ? bound !== personaId : !includeUnbound) continue;
+        titles.push(positionDisplayTitle(position));
+      }
+      return titles;
+    }
+    function nodeAgent(node) {
+      var direct = text(node.defaultPersonaId);
+      var seatIds = seatPersonaIds(node);
+      if (direct) {
+        var persona = findPersona(direct);
+        return {
+          source: "default",
+          personaId: direct,
+          persona: persona,
+          missing: !persona,
+          seats: seatsFor(node, direct, true),
+        };
+      }
+      if (seatIds.length === 1) {
+        var shared = findPersona(seatIds[0]);
+        return {
+          source: "seat",
+          personaId: seatIds[0],
+          persona: shared,
+          missing: !shared,
+          seats: seatsFor(node, seatIds[0], false),
+        };
+      }
+      if (seatIds.length > 1) {
+        return { source: "mixed", personaId: "", persona: null, missing: false, seats: [] };
+      }
+      return { source: "none", personaId: "", persona: null, missing: false, seats: [] };
+    }
+    function agentNameText(node, agent) {
+      if (agent.persona) return personaLabel(agent.persona, agent.personaId);
+      if (agent.source === "default" || agent.source === "seat") {
+        return fmt(t().agentMissing, { id: agent.personaId });
+      }
+      if (agent.source === "mixed") return t().agentMixed;
+      return t().agentNone;
+    }
+    function agentRoleText(node, agent) {
+      if (agent.seats.length) return agent.seats.join(", ");
+      return kindLabel(node.kind);
+    }
+    function agentSourceText(agent) {
+      if (agent.source === "default") return t().agentDefault;
+      if (agent.source === "seat") return t().agentSeat;
+      return "";
+    }
+    function agentBoxText(node) {
+      var agent = nodeAgent(node);
+      if (agent.persona) {
+        var role = agent.seats.length
+          ? agent.seats[0] + (agent.seats.length > 1 ? " +" + (agent.seats.length - 1) : "")
+          : "";
+        var name = personaLabel(agent.persona, agent.personaId);
+        return role ? name + " · " + role : name;
+      }
+      return agentNameText(node, agent);
+    }
+
     // ── Chart ───────────────────────────────────────────────────────────────
     // A classic org chart: a row of boxes per level, an elbow connector from
     // each parent down to its children's shared horizontal bus. The tree is
@@ -342,10 +486,12 @@
       var isRoving = state.rovingId ? node.id === state.rovingId : isFirst;
       box.tabIndex = isRoving ? 0 : -1;
       var nameText = nodeName(node);
-      var aria = kindLabel(node.kind) + ": " + nameText;
+      var boxAgent = nodeAgent(node);
+      var agentText = agentBoxText(node);
+      var aria = kindLabel(node.kind) + ": " + nameText + ", " + copy.agentTitle + ": " + agentText;
       if (node.id === state.activeId) aria += ", " + copy.active;
       box.setAttribute("aria-label", aria);
-      box.title = nameText;
+      box.title = nameText + " — " + agentText;
       if (node.id === state.activeId) {
         box.classList.add("is-current");
         box.setAttribute("aria-current", "true");
@@ -383,6 +529,11 @@
       meta.className = "box-meta";
       meta.textContent = facts.join(" · ");
       box.appendChild(meta);
+
+      var agentEl = document.createElement("span");
+      agentEl.className = "box-agent" + (boxAgent.persona ? "" : " is-empty");
+      agentEl.textContent = agentText;
+      box.appendChild(agentEl);
 
       box.addEventListener("click", function (event) {
         event.preventDefault();
@@ -630,9 +781,124 @@
       clearHideTimer();
       hideTimer = setTimeout(function () {
         hideTimer = null;
+        // The popup carries a persona picker, so the pointer or keyboard focus
+        // may be inside it: that is a visit, not a leave.
+        if (popup && !popup.hidden) {
+          var hovered = false;
+          try { hovered = popup.matches(":hover"); } catch (err) { hovered = false; }
+          var activeEl = sh.activeElement;
+          if (hovered || (activeEl && popup.contains(activeEl))) return;
+        }
         state.popupFor = null;
         popup.hidden = true;
-      }, 80);
+      }, POPUP_HIDE_DELAY);
+    }
+
+    function appendOption(select, value, label) {
+      var option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      select.appendChild(option);
+    }
+
+    // ── Agent assignment (narrow org:save write) ────────────────────────────
+    // Only the target node's `defaultPersonaId` changes; every other field
+    // (unknown fields included) is passed through untouched and the main-side
+    // store validates the whole document before it reaches disk.
+    function cloneDocumentWithAgent(nodeId, personaId) {
+      var source = state.rawDocument;
+      if (!source || typeof source !== "object" || Array.isArray(source)) return null;
+      var clone = {};
+      for (var key in source) {
+        if (Object.prototype.hasOwnProperty.call(source, key)) clone[key] = source[key];
+      }
+      var changed = false;
+      var departments = asArray(source.departments).map(function (raw) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.id !== nodeId) return raw;
+        var next = {};
+        for (var field in raw) {
+          if (Object.prototype.hasOwnProperty.call(raw, field)) next[field] = raw[field];
+        }
+        if (personaId) next.defaultPersonaId = personaId;
+        else delete next.defaultPersonaId;
+        changed = true;
+        return next;
+      });
+      if (!changed) return null;
+      clone.departments = departments;
+      return clone;
+    }
+
+    function requestAgentAssign(nodeId, personaId) {
+      if (!api || typeof api.save !== "function") return;
+      var cleanId = typeof personaId === "string" ? personaId.trim() : "";
+      // Only clearing or a persona from the loaded catalogue may be persisted.
+      if (cleanId && !findPersona(cleanId)) return;
+      pendingAgentWrite = { nodeId: nodeId, personaId: cleanId };
+      flushAgentWrite();
+    }
+
+    function showAgentFailure(nodeId, message) {
+      state.agentNote = { nodeId: nodeId, error: true, text: message };
+      var node = state.byId[nodeId];
+      if (node && state.popupFor === nodeId && popup && !popup.hidden) {
+        fillPopup(node);
+        var box = boxById(nodeId);
+        if (box) showPopup(node, box);
+      }
+    }
+
+    function flushAgentWrite() {
+      if (savingAgent || !pendingAgentWrite || state.closing) return;
+      var job = pendingAgentWrite;
+      pendingAgentWrite = null;
+      var node = state.byId[job.nodeId];
+      if (!node) {
+        if (pendingAgentWrite) flushAgentWrite();
+        return;
+      }
+      var currentDefault = text(node.defaultPersonaId);
+      if (job.personaId === currentDefault || (job.personaId && !findPersona(job.personaId))) {
+        if (pendingAgentWrite) flushAgentWrite();
+        return;
+      }
+      var next = cloneDocumentWithAgent(job.nodeId, job.personaId);
+      if (!next) {
+        if (pendingAgentWrite) flushAgentWrite();
+        return;
+      }
+      savingAgent = true;
+      state.agentNote = null;
+      var request;
+      try {
+        request = api.save(next);
+      } catch (err) {
+        request = Promise.reject(err);
+      }
+      Promise.resolve(request).then(function (result) {
+        savingAgent = false;
+        if (state.closing) return;
+        if (!result || result.ok !== true) {
+          showAgentFailure(job.nodeId, t().agentSaveFailed);
+        } else {
+          state.agentNote = null;
+          state.selectedId = job.nodeId;
+          adopt({ document: result.document || next }, { preserve: true });
+          paint();
+          var box = boxById(job.nodeId);
+          if (box) {
+            focusNodeById(job.nodeId);
+            var updated = state.byId[job.nodeId];
+            if (updated) showPopup(updated, box);
+          }
+        }
+        if (pendingAgentWrite) flushAgentWrite();
+      }).catch(function () {
+        savingAgent = false;
+        if (state.closing) return;
+        showAgentFailure(job.nodeId, t().agentSaveFailed);
+        if (pendingAgentWrite) flushAgentWrite();
+      });
     }
 
     function fillPopup(node) {
@@ -661,6 +927,53 @@
       var stats = el("div", "popup-stats");
       stats.textContent = [childrenText(node), positionsText(node.positions.length)].join(" · ");
       popup.appendChild(stats);
+
+      var agent = nodeAgent(node);
+      var agentHead = el("div", "popup-label");
+      agentHead.textContent = copy.agentTitle;
+      popup.appendChild(agentHead);
+      var agentName = el("div", "popup-agent" + (agent.persona ? "" : " is-empty"));
+      agentName.textContent = agent.persona
+        ? personaLabel(agent.persona, agent.personaId)
+        : agentNameText(node, agent);
+      popup.appendChild(agentName);
+      var agentRole = el("div", "popup-agent-role");
+      var roleParts = [];
+      var sourceText = agentSourceText(agent);
+      if (sourceText) roleParts.push(sourceText);
+      roleParts.push(copy.roleTitle + ": " + agentRoleText(node, agent));
+      agentRole.textContent = roleParts.join(" · ");
+      popup.appendChild(agentRole);
+
+      if (api && typeof api.save === "function") {
+        var select = document.createElement("select");
+        select.className = "popup-agent-select";
+        select.setAttribute("aria-label", copy.agentAssign + ": " + nodeName(node));
+        select.title = copy.agentAssign;
+        appendOption(select, "", copy.agentInherit);
+        var seenPersona = Object.create(null);
+        for (var pi = 0; pi < state.personas.length; pi++) {
+          var persona = state.personas[pi];
+          if (!persona || seenPersona[persona.id]) continue;
+          seenPersona[persona.id] = true;
+          appendOption(select, persona.id, personaLabel(persona, persona.id));
+        }
+        var currentDefault = text(node.defaultPersonaId);
+        if (currentDefault && !seenPersona[currentDefault]) {
+          appendOption(select, currentDefault, fmt(copy.agentMissing, { id: currentDefault }));
+        }
+        select.value = currentDefault || "";
+        select.addEventListener("change", function (event) {
+          event.stopPropagation();
+          requestAgentAssign(node.id, select.value);
+        });
+        popup.appendChild(select);
+        if (state.agentNote && state.agentNote.nodeId === node.id) {
+          var status = el("div", "popup-status" + (state.agentNote.error ? " is-error" : ""));
+          status.textContent = state.agentNote.text;
+          popup.appendChild(status);
+        }
+      }
 
       if (node.charter) {
         var charter = el("p", "popup-charter");
@@ -801,21 +1114,49 @@
     });
 
     // ── Loading ──────────────────────────────────────────────────────────────
+    function normalizePersonas(rows) {
+      var out = [];
+      var seen = Object.create(null);
+      var list = asArray(rows);
+      for (var i = 0; i < list.length; i++) {
+        var row = list[i];
+        if (!row || typeof row !== "object" || Array.isArray(row)) continue;
+        var id = text(row.id);
+        if (!id || seen[id]) continue;
+        seen[id] = true;
+        out.push({ id: id, name: text(row.name), presetKey: text(row.presetKey) });
+      }
+      return out;
+    }
+
+    function loadPersonas() {
+      if (!api || typeof api.personas !== "function") return Promise.resolve([]);
+      var pending;
+      try { pending = api.personas(); } catch (err) { pending = Promise.resolve([]); }
+      return Promise.resolve(pending).then(normalizePersonas).catch(function () { return []; });
+    }
+
     function reload() {
-      if (state.closing || !api || typeof api.load !== "function") {
+      if (state.closing) return;
+      if (!api || typeof api.load !== "function") {
+        state.personas = [];
         adopt(null);
         paint();
         return;
       }
       state.loading = true;
-      Promise.resolve(api.load()).then(function (answer) {
+      var loadDocument;
+      try { loadDocument = Promise.resolve(api.load()); } catch (err) { loadDocument = Promise.reject(err); }
+      Promise.all([loadDocument, loadPersonas()]).then(function (answers) {
         if (state.closing) return;
         state.loading = false;
-        adopt(answer);
+        state.personas = answers[1] || [];
+        adopt(answers[0]);
         paint();
       }).catch(function () {
         if (state.closing) return;
         state.loading = false;
+        state.personas = [];
         adopt(null);
         paint();
       });
@@ -842,6 +1183,24 @@
     // Any scroll (the scaled-down fallback) hides the popup: it is anchored to
     // a node that has just moved out from under it.
     chartEl.addEventListener("scroll", hidePopupNow, { passive: true });
+
+    // The popup is interactive (its agent picker lives there): keep it open
+    // while the pointer or keyboard focus is inside it, and let Escape close
+    // only the card instead of the whole surface.
+    popup.addEventListener("mouseenter", clearHideTimer);
+    popup.addEventListener("mouseleave", hidePopupSoon);
+    popup.addEventListener("focusin", clearHideTimer);
+    popup.addEventListener("focusout", function (event) {
+      if (!event.relatedTarget || !popup.contains(event.relatedTarget)) hidePopupSoon();
+    });
+    popup.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      var nodeId = state.popupFor;
+      hidePopupNow();
+      if (nodeId) focusNodeById(nodeId);
+    });
 
     // ── Boot ────────────────────────────────────────────────────────────────
     var startTimer = null;

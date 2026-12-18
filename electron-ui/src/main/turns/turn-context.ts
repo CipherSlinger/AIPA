@@ -64,6 +64,15 @@ export interface AssembleTurnRequest {
    * the same thing; omit to fall back to the global preference.
    */
   cwdSessionId?: string | null
+  /**
+   * The conversation's folder when the caller has already decided it (a task
+   * conversation runs in its task directory, for the first turn and every
+   * continuation). Wins over the recorded session folder and the global
+   * preference so `<system_context>` and the memory read describe the folder
+   * the engine will actually run in. Callers validate it with `safePath` first;
+   * absent for ordinary chats, which keep the recorded/global resolution.
+   */
+  cwd?: string
   overrides?: TurnOverrides
   /**
    * The resolved department agent prefix for a task conversation (built by
@@ -251,7 +260,11 @@ export async function assembleTurnForSend(request: AssembleTurnRequest): Promise
   // The renderer resolves the cwd from its tab first, then the global pref, and
   // only then asks for home. A recorded conversation's tab folder is the
   // folder the engine recorded, so the rollout is the honest main-side source.
-  const recordedCwd = resolveSessionCwd(sessionId || request.cwdSessionId)
+  // An explicit folder (a task's directory) outranks both: task turns describe
+  // the task folder even when no rollout exists yet or the active chat tab
+  // points elsewhere.
+  const explicitCwd = typeof request.cwd === 'string' ? request.cwd.trim() : ''
+  const recordedCwd = explicitCwd || resolveSessionCwd(sessionId || request.cwdSessionId)
   const globalCwd = typeof prefs.workingDir === 'string' ? prefs.workingDir.trim() : ''
   const earlyCwd = recordedCwd || globalCwd
 

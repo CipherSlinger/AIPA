@@ -812,6 +812,22 @@ export function registerCliHandlers(send: SendFn): void {
     })
     const taskAgent = task ? resolveTaskAgentForTask(task) : null
 
+    // A task conversation runs in its task folder, not whichever folder the
+    // active chat tab or the global preference names. Validate the folder once
+    // here so the turn envelope (`<system_context>` + memory) and the engine
+    // spawn describe the same directory. A folder the gate refuses stays a
+    // fallback to the recorded/global resolution below; a fresh task send still
+    // fails on `safePath(task.directory)` exactly as before.
+    const allowedRoots = getAllowedFsRoots(getPref('workingDir') as string | undefined)
+    let taskCwd = ''
+    if (task && typeof task.directory === 'string' && task.directory.trim()) {
+      try {
+        taskCwd = safePath(task.directory, allowedRoots)
+      } catch {
+        taskCwd = ''
+      }
+    }
+
     // The per-conversation persona/model/effort the chat renderer would use:
     // its localStorage records, plus any explicit payload (kept for harness
     // callers that cannot share the renderer's storage). A new conversation
@@ -842,6 +858,9 @@ export function registerCliHandlers(send: SendFn): void {
       assembly = await assembleTurnForSend({
         prompt,
         sessionId: state.threadId,
+        // A task turn (new or continued) describes its task folder; ordinary
+        // chats keep the recorded/active-tab resolution unchanged.
+        ...(taskCwd ? { cwd: taskCwd } : {}),
         // Ctrl+N keeps the tab's folder; the panel's "new session" does too.
         cwdSessionId: getActiveSessionId(),
         overrides,
@@ -859,12 +878,9 @@ export function registerCliHandlers(send: SendFn): void {
       // The turn that starts a task thread always runs in the task folder; a
       // later send continues the recorded conversation wherever it runs.
       const freshCwd = !state.threadId
-        ? (task ? task.directory : requestedCwd)
+        ? (taskCwd || (task ? task.directory : requestedCwd))
         : ''
-      cwd = safePath(
-        freshCwd || assembly.cwd,
-        getAllowedFsRoots(getPref('workingDir') as string | undefined),
-      )
+      cwd = safePath(freshCwd || assembly.cwd, allowedRoots)
     } catch (err) {
       return { success: false, error: String(err) }
     }
