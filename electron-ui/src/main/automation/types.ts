@@ -579,8 +579,10 @@ export interface AutomationJob {
    * The org tree lives in the renderer's localStorage, so main can validate the
    * shape of this value (a trimmed, non-empty, bounded string) but never that
    * the node exists. A stale id is kept, not cleared or re-filed: only the user
-   * may change the filing. Attribution only — it never decides where the job
-   * runs or who did the work.
+   * may change the filing. When the org store resolves the node, the desk's
+   * agent (default persona), context and handbook shape the run, matching task
+   * dispatch and pet chat; a job with an explicit persona keeps that persona
+   * prompt. The job still runs in its own configured folder, never the desk's.
    */
   departmentId?: string
   /**
@@ -1054,7 +1056,9 @@ export interface AutomationRunRequest {
    * The expert this run adopts: the job's override first, then its workflow's
    * binding. Present only when the chosen persona still exists; a job with no
    * binding, or one that names a deleted persona, leaves all four unset so the
-   * run is byte-identical to the old plain-assistant behaviour.
+   * run is byte-identical to the old plain-assistant behaviour — unless the job
+   * is filed under a department, in which case the department's default persona
+   * plays the run (the department context/handbook still apply in both cases).
    */
   personaId?: string
   personaName?: string

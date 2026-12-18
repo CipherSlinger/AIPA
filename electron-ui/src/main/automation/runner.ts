@@ -37,6 +37,9 @@ import { streamBridgeManager } from '../pty/stream-bridge'
 import { GenericCliBridge, genericCliBridgeManager } from '../engines/cli-adapter'
 import { DeepSeekBridge, deepSeekBridgeManager } from '../engines/deepseek-adapter'
 import { resolveEngineModel } from '../engines/keys'
+import { modelFamilyOf } from '../engines/model-family'
+import { resolveTaskAgentForTask, runtimeUiLocale } from '../org/task-agent-runtime'
+import type { TaskAgent } from '../org/task-agent'
 import { buildMemorySnapshotForTurn, prefixWithMemoryContext } from '../sessions/memory-context'
 import { createLogger } from '../utils/logger'
 import { createChangedFilesCollector } from './changed-files'
@@ -538,6 +541,7 @@ function createClaudeRun(
   req: AutomationRunRequest,
   bridgeId: string,
   engine: Extract<AuxiliaryEngine, { kind: 'claude' }>,
+  model: string | undefined,
 ): EngineRun {
   const bridge = streamBridgeManager.create(bridgeId)
   const changedFiles = createChangedFilesCollector()
@@ -661,7 +665,7 @@ function createClaudeRun(
             return bridge.sendMessage({
               prompt,
               cwd: req.cwd,
-              model: pickClaudeModel(req.model, engine.source),
+              model: pickClaudeModel(model, engine.source),
               env: engine.env,
               permissionMode: 'acceptEdits',
             })
@@ -708,6 +712,7 @@ function createAdapterRun(
   req: AutomationRunRequest,
   bridgeId: string,
   engine: AdapterEngineId,
+  model: string | undefined,
 ): EngineRun {
   const bridge: AdapterBridge = engine === 'deepseek'
     ? deepSeekBridgeManager.create(bridgeId)
@@ -788,15 +793,15 @@ function createAdapterRun(
                 // The equipped id is forwarded as-is; only an absent one falls
                 // back to the configured DeepSeek model. The adapter and the
                 // endpoint decide whether they serve it.
-                model: (typeof req.model === 'string' && req.model.trim())
-                  ? req.model.trim()
+                model: (typeof model === 'string' && model.trim())
+                  ? model.trim()
                   : resolveEngineModel('deepseek', undefined),
                 timeoutMs,
               })
             : (bridge as GenericCliBridge).sendMessage({
                 prompt,
                 cwd: req.cwd,
-                ...(req.model ? { model: req.model } : {}),
+                ...(model ? { model } : {}),
                 permissionMode: 'acceptEdits',
                 timeoutMs,
               }))
@@ -824,6 +829,123 @@ function createAdapterRun(
   }
 }
 
+// ── Department agent ──────────────────────────────────
+
+/**
+ * Whether the run request already carries an explicit persona choice.
+ *
+ * The scheduler resolves a job override (including the reserved plain-assistant
+ * override) or a workflow binding into `req.personaId` / `req.systemPrompt` /
+ * `req.outputStyle`. A job-level `personaId` is also checked directly so a
+ * deleted override or the plain-assistant override — which the scheduler
+ * intentionally resolves to no persona — still counts as the user's explicit
+ * choice rather than as "no binding, let the department agent play".
+ */
+function hasExplicitRunPersona(req: AutomationRunRequest): boolean {
+  const jobPersonaId = typeof req.job?.personaId === 'string' ? req.job.personaId.trim() : ''
+  if (jobPersonaId) return true
+  if (typeof req.personaId === 'string' && req.personaId.trim()) return true
+  return Boolean(buildPersonaPromptPrefix(req.systemPrompt, req.outputStyle).trim())
+}
+
+/**
+ * Resolve the department agent for a filed scheduled job through the shared
+ * runtime resolver (main org store + persona catalogue), the same one task
+ * dispatch and pet chat use. Best-effort: organisation data must never block a
+ * run; an unfiled job, or a read failure, resolves to null and keeps the plain
+ * assistant / handbook-only path.
+ */
+function resolveRunAgent(req: AutomationRunRequest): TaskAgent | null {
+  const departmentId = typeof req.job?.departmentId === 'string' ? req.job.departmentId.trim() : ''
+  if (!departmentId) return null
+  try {
+    const agent = resolveTaskAgentForTask(
+      { departmentId },
+      { locale: runtimeUiLocale(), now: Date.now() },
+    )
+    if (agent.missingPersonaId) {
+      log.warn(
+        `Automation ${req.job?.id ?? '?'} references missing department persona `
+        + `${agent.missingPersonaId}; running the desk without that persona`,
+      )
+    }
+    return agent
+  } catch (err) {
+    log.warn(`Automation ${req.job?.id ?? '?'} could not resolve its department agent:`, err)
+    return null
+  }
+}
+
+/**
+ * The persona-preferred model a department agent may lend the run, if the
+ * engine can actually use it.
+ *
+ * `filterModelForEngine` is the shared Codex guard (a preset Claude id must not
+ * reach Codex); the family check matches `dispatchModel` on the task path so a
+ * Gemini/Qwen/DeepSeek id cannot be sent to a different adapter either. The
+ * legacy Claude CLI additionally carries only Claude ids (the runner's own
+ * `pickClaudeModel` rule). `undefined` means "keep the run's own model", which
+ * is also where a workflow-bound persona's model preference comes from.
+ */
+function departmentModelForEngine(
+  model: string | undefined,
+  engine: Exclude<AuxiliaryEngine, { kind: 'none' }>,
+): string | undefined {
+  const id = typeof model === 'string' ? model.trim() : ''
+  if (!id) return undefined
+  if (engine.kind === 'codex' || engine.kind === 'claude') {
+    if (filterModelForEngine(id, engine.kind) !== id) return undefined
+    if (engine.kind === 'claude' && engine.source === 'legacy' && !/^claude[-:]/i.test(id)) return undefined
+  }
+  return modelFamilyOf(id) === engine.kind ? id : undefined
+}
+
+/**
+ * The system prefix a scheduled run puts before its first step, in chat order:
+ * memory is added outside this by the caller, then the persona prompt and
+ * output style, the department context (with its bounded handbook/experience
+ * blocks), and finally the step's own prompt.
+ *
+ * Persona precedence: an explicit job/workflow binding outranks the
+ * department's default persona for the persona prompt and output style — the
+ * user chose that expert for this job, and silently replacing it would answer
+ * with a different agent. The department context and desk rules still apply
+ * because the job is filed under that desk. Without an explicit binding, the
+ * department's default persona plays the run, matching task dispatch/pet chat.
+ *
+ * The snapshot handbook text is appended only when the resolved agent context
+ * does not already carry desk rules (`<department_handbook>` /
+ * `<department_experience>`). That preserves the old handbook-only behaviour
+ * for an unfiled job or a desk the org store cannot resolve, and never emits
+ * the same handbook twice when `resolveTaskAgent` already included it.
+ */
+export function buildRunAgentPrefix(input: {
+  req: AutomationRunRequest
+  agent: TaskAgent | null
+  handbookText: string
+}): string {
+  const explicit = hasExplicitRunPersona(input.req)
+  const explicitPrefix = buildPersonaPromptPrefix(
+    input.req.systemPrompt,
+    input.req.outputStyle,
+  ).trim()
+  const agentContext = input.agent?.contextBlock?.trim() ?? ''
+  const departmentPersonaPrefix = !explicit && input.agent?.persona
+    ? buildPersonaPromptPrefix(
+        input.agent.persona.systemPrompt,
+        input.agent.persona.outputStyle,
+      ).trim()
+    : ''
+  const personaPrefix = explicitPrefix || departmentPersonaPrefix
+  const agentHasDeskRules = agentContext.includes('<department_handbook>')
+    || agentContext.includes('<department_experience>')
+  const snapshotHandbook = !agentHasDeskRules && input.handbookText
+    ? input.handbookText.trimEnd()
+    : ''
+  const parts = [personaPrefix, agentContext, snapshotHandbook].filter(Boolean)
+  return parts.length > 0 ? `${parts.join('\n\n')}\n\n` : ''
+}
+
 // ── Entry point ──────────────────────────────────────
 
 export async function runAutomation(req: AutomationRunRequest): Promise<AutomationRunOutcome> {
@@ -839,21 +961,35 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
     return { ok: false, error: 'no_authenticated_engine' }
   }
 
+  // The desk's agent is resolved once per run: every prompt in the job belongs
+  // to the same conversation, so re-reading the org store between steps could
+  // hand one session two different editions of its agent/context. The same
+  // copy drives the model choice below and the envelope inside the loop.
+  const agent = resolveRunAgent(req)
+  const explicitPersona = hasExplicitRunPersona(req)
+  // A department's persona may name a model; it applies only when no explicit
+  // persona chose the run's model and only if this engine can serve it. An
+  // explicit workflow/job binding keeps its own model preference (`req.model`).
+  const runModel = (!explicitPersona ? departmentModelForEngine(agent?.model, engine) : undefined)
+    ?? req.model
+
   const bridgeId = `${AUTOMATION_BRIDGE_TAG}${jobId}-${Date.now().toString(36)}`
   // A persona preset ships a Claude model id; Codex would reject it. Drop it on
   // the Codex path so the engine falls back to its own default model.
-  const codexModel = engine.kind === 'codex' ? filterModelForEngine(req.model, 'codex') : undefined
+  const codexModel = engine.kind === 'codex' ? filterModelForEngine(runModel, 'codex') : undefined
   const run = engine.kind === 'codex'
     ? createCodexRun(req, bridgeId, codexModel)
     : engine.kind === 'claude'
-      ? createClaudeRun(req, bridgeId, engine)
-      : createAdapterRun(req, bridgeId, engine.kind)
+      ? createClaudeRun(req, bridgeId, engine, runModel)
+      : createAdapterRun(req, bridgeId, engine.kind, runModel)
   // Spend is accumulated across the job's prompts: every turn is one result in
   // the same conversation, and a failure after N turns must still report them.
   const usage = new RunUsageAccumulator()
   activeRuns.set(jobId, bridgeId)
   if (req.personaId) {
     log.info(`Automation ${jobId} runs as persona ${req.personaName ?? req.personaId}`)
+  } else if (!explicitPersona && agent?.persona) {
+    log.info(`Automation ${jobId} runs as department agent ${agent.persona.name} (${agent.persona.id})`)
   }
 
   // Memory for a run nobody is watching. One snapshot per run: every prompt in
@@ -866,11 +1002,16 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
   const memoryText = memory.text
   const memoryDigest = memory.context ? buildMemoryDigest(memory.context) : failedMemoryDigest()
 
-  // The desk's standing rules, on every unattended turn. The org tree is
-  // renderer state, so the renderer writes a snapshot of each node's id, name
-  // and handbook and main reads it here, at run start. Resolved from `req.job`
-  // — for a chained start the scheduler passes the *successor*, so the target's
-  // department decides, never the source's.
+  // The desk's standing rules, on every unattended turn. The renderer writes a
+  // snapshot of each node's id, name, handbook and experience, and main reads
+  // it here, at run start. Resolved from `req.job` — for a chained start the
+  // scheduler passes the *successor*, so the target's department decides, never
+  // the source's.
+  //
+  // The snapshot is still the run record's digest and the fallback for a desk
+  // the org store cannot resolve; a resolved department agent already carries
+  // the same handbook/experience in its `<department_context>` envelope, and
+  // `buildRunAgentPrefix` suppresses the snapshot copy in that case.
   //
   // Read once per run and reused for every prompt: a run is one conversation,
   // and re-reading between steps could hand the same session two editions of
@@ -881,17 +1022,20 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
     departmentId: req.job.departmentId,
     now: Date.now(),
   })
-  const handbookPrefix = handbook.text ? `${handbook.text}\n\n` : ''
 
-  // PERSONA RULE: a scheduled run adopts the persona its workflow binds, so a
-  // job that fires at 3 a.m. behaves as the expert the user chose when they built
-  // the workflow. The binding is resolved in the scheduler and carried on the
-  // request; it is absent for a plain `prompt` job and for a workflow whose
-  // persona was deleted, and those runs stay the plain assistant. Falling back
-  // to `prefs.activePersonaId` would instead invent a global default for a run
-  // the user never saw created — the wrong expert (and the wrong model and cost)
-  // would silently drive the job.
-  const systemPrefix = buildPersonaPromptPrefix(req.systemPrompt, req.outputStyle)
+  // PERSONA RULE: a scheduled run adopts the expert its job override or
+  // workflow binds, so a job that fires at 3 a.m. behaves as the expert the
+  // user chose when they built the workflow. The binding is resolved in the
+  // scheduler and carried on the request; it is absent for a plain `prompt`
+  // job and for a workflow whose persona was deleted. For a job filed under a
+  // department, an absent binding lets the department's default persona (its
+  // agent) play the run, with the desk context and rules, exactly like task
+  // dispatch and pet chat. An explicit binding keeps the persona prompt while
+  // still carrying the department context and rules. Falling back to
+  // `prefs.activePersonaId` would instead invent a global default for a run
+  // the user never saw created — the wrong expert (and the wrong model and
+  // cost) would silently drive the job.
+  const systemPrefix = buildRunAgentPrefix({ req, agent, handbookText: handbook.text })
 
   const remaining = (): number => Math.min(TURN_TIMEOUT_MS, req.deadline - Date.now())
   let modelFallback = ''
@@ -913,10 +1057,10 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
         }
       }
       // Memory stays outermost; inside it the order matches a chat turn:
-      // persona prompt, output style, the department handbook, then the
-      // workflow's own step.
+      // persona prompt, output style, the department context (charter,
+      // expertise, handbook, experience), then the workflow's own step.
       const turn = await run.send(
-        prefixWithMemoryContext(systemPrefix + handbookPrefix + req.prompts[i], memoryText),
+        prefixWithMemoryContext(systemPrefix + req.prompts[i], memoryText),
         remaining(),
       )
       usage.add(turn.usage)
