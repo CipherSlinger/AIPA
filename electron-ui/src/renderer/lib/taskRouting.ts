@@ -64,6 +64,61 @@ const CJK_RE = /[㐀-鿿豈-﫿]+/g
 const LATIN_RE = /[a-z0-9]+/g
 const MIN_LATIN_LENGTH = 2
 
+/**
+ * The format and copy/status words stripped from material names. This mirrors
+ * main's `task-filing.ts` table: a material called `supplier-contract-final-v2`
+ * is evidence for supplier/contract, not for a desk whose name happens to
+ * read "final", "v2" or "pdf". Keep the two lists in sync (a harness under
+ * `.scratch/task-routing-parity` compares the tokenised output).
+ */
+const MATERIAL_EXTENSIONS = new Set([
+  'md', 'markdown', 'txt', 'text', 'rtf',
+  'pdf', 'doc', 'docx', 'odt',
+  'xls', 'xlsx', 'ods', 'csv', 'tsv',
+  'ppt', 'pptx', 'odp',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'tif', 'tiff', 'heic', 'heif', 'ico',
+])
+const MATERIAL_FILLER_WORDS = new Set([
+  'draft', 'drafts', 'final', 'finals', 'copy', 'copies', 'version', 'versions',
+])
+const CJK_MATERIAL_FILLER_TERMS = ['草案', '最终版', '副本'] as const
+
+function stripMaterialExtension(name: string): string {
+  const trimmed = name.trim()
+  const dot = trimmed.lastIndexOf('.')
+  if (dot < 0 || dot === trimmed.length - 1) return trimmed
+  const ext = trimmed.slice(dot + 1).toLowerCase()
+  return MATERIAL_EXTENSIONS.has(ext) ? trimmed.slice(0, dot) : trimmed
+}
+
+function isMaterialFillerWord(word: string): boolean {
+  return MATERIAL_FILLER_WORDS.has(word)
+    || MATERIAL_FILLER_WORDS.has(latinKey(word))
+    || /^v\d+$/.test(word)
+}
+
+/**
+ * Cleaned material text: extension, CJK filler terms and Latin filler words
+ * removed, then normalised like any other query text. CJK terms are removed
+ * before tokenising because they would otherwise split into bigrams.
+ */
+function cleanMaterialText(name: string): string {
+  let stem = stripMaterialExtension(name)
+  for (const term of CJK_MATERIAL_FILLER_TERMS) stem = stem.split(term).join(' ')
+  let cleaned = normalizeText(stem)
+  cleaned = cleaned.replace(LATIN_RE, word => (isMaterialFillerWord(word) ? ' ' : word))
+  return cleaned.replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Material-name tokens with the same cleaning main applies before filing:
+ * format extensions and neutral copy/status words are not evidence. Exported
+ * so the renderer and its parity harness share one vocabulary.
+ */
+export function materialRoutingTokens(name: string): RoutingToken[] {
+  return routingTokens(cleanMaterialText(name))
+}
+
 function normalizeText(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 }
@@ -176,7 +231,7 @@ export function suggestDepartment(input: TaskRoutingInput): DepartmentSuggestion
 
   const queryText = normalizeText([
     title,
-    ...(input.materialNames ?? []),
+    ...(input.materialNames ?? []).map(cleanMaterialText),
     ...(input.excerpts ?? []),
   ].join(' '))
   const queryLatin = new Set((queryText.match(LATIN_RE) ?? [])

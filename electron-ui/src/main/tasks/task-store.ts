@@ -31,7 +31,7 @@ import { createLogger } from '../utils/logger'
 import { getAllowedFsRoots, isPathInside, safePath } from '../utils/validate'
 import { readOrgStore } from '../org/org-store'
 import { matchTaskToDepartment } from '../org/task-filing'
-import { captureTaskExperience, notifyTaskCompleted } from '../org/experience'
+import { captureTaskExperience, moveTaskExperience, notifyTaskCompleted } from '../org/experience'
 import { localTodayDay, nextOccurrenceDay, normalizeRepeat, normalizeRepeatEvery } from './task-repeat'
 import type { TaskRepeat } from './task-repeat'
 
@@ -535,6 +535,7 @@ export function addTextMaterial(id: unknown, input: TaskTextMaterialInput): Task
     return failure('write_failed', 'The task could not be saved')
   }
   writeTaskMirror(next)
+  syncTaskExperience(current.departmentId, next)
   return { ok: true, task: taskView(next), added: [material], errors: [] }
 }
 
@@ -1623,6 +1624,7 @@ export function updateTask(
   replaceTask(store, next)
   if (!writeTaskStore(store)) return failure('write_failed', 'The task could not be saved')
   writeTaskMirror(next)
+  syncTaskExperience(current.departmentId, next)
 
   // Experience capture is deliberately after the record write: a department's
   // log must never be the reason a completion looks failed. Exactly one entry
@@ -1684,6 +1686,7 @@ export function refileTaskByExpertise(id: unknown): TaskMutation {
   replaceTask(store, filed)
   if (!writeTaskStore(store)) return failure('write_failed', 'The task could not be saved')
   writeTaskMirror(filed)
+  syncTaskExperience(current.departmentId, filed)
   return { ok: true, task: taskView(filed) }
 }
 
@@ -1707,6 +1710,28 @@ export interface RouteTaskOptions {
   routedBy?: unknown
   /** Why this department was chosen; bounded here, stored on the record. */
   reason?: unknown
+  /**
+   * Whether a changed filing migrates the task's existing department
+   * experience to the new desk (default true). The organiser runtime disables
+   * this per-call because it applies the same move inside its own org-store
+   * write, so the structural change and the experience move commit together.
+   */
+  migrateExperience?: unknown
+}
+
+/**
+ * Keep a task's experience log with its owning desk after an auto-refile or a
+ * manual/organiser route. Best-effort and only when the owning department
+ * actually changed; a failed org-store write never fails the task write.
+ */
+function syncTaskExperience(previousDepartmentId: string | null | undefined, next: TaskRecord): void {
+  if (!next.departmentId || next.departmentId === previousDepartmentId) return
+  try {
+    const result = moveTaskExperience(next.id, next.departmentId)
+    if (!result.ok) log.warn(`Could not move department experience for task ${next.id}`)
+  } catch (err) {
+    log.warn(`Could not move department experience for task ${next.id}:`, err)
+  }
 }
 
 export function routeTask(id: unknown, departmentId: unknown, opts?: RouteTaskOptions | null): TaskMutation {
@@ -1746,6 +1771,13 @@ export function routeTask(id: unknown, departmentId: unknown, opts?: RouteTaskOp
   replaceTask(store, next)
   if (!writeTaskStore(store)) return failure('write_failed', 'The task could not be saved')
   writeTaskMirror(next)
+  // Experience follows ownership: a task moved between desks takes its logged
+  // lessons with it. Undo routes tasks back through this same path, so the
+  // entries return to the original desk with them. The organiser runtime opts
+  // out because it applies the move inside its own document write.
+  if (opts?.migrateExperience !== false && nextDepartmentId) {
+    syncTaskExperience(current.departmentId, next)
+  }
   return { ok: true, task: taskView(next) }
 }
 
@@ -2053,6 +2085,7 @@ export function addMaterials(
     return failure('write_failed', 'The task could not be saved')
   }
   writeTaskMirror(next)
+  syncTaskExperience(current.departmentId, next)
   return { ok: true, task: taskView(next), added, errors }
 }
 

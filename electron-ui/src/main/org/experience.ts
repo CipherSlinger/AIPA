@@ -14,10 +14,12 @@
 import {
   readOrgStore,
   updateOrgStore,
+  writeOrgStore,
   MAX_EXPERIENCE_ENTRIES,
   MAX_EXPERIENCE_LESSONS_CHARS,
   MAX_EXPERIENCE_SUMMARY_CHARS,
   MAX_EXPERIENCE_TITLE_CHARS,
+  type OrgStoreDocument,
   type OrgStoreExperienceEntry,
 } from './org-store'
 
@@ -194,6 +196,163 @@ export function buildExperienceContext(
 export function readDepartmentExperience(departmentId: string, file?: string | null): OrgStoreExperienceEntry[] {
   const node = readOrgStore(file).document.departments.find(item => item.id === departmentId)
   return Array.isArray(node?.experience) ? node!.experience! : []
+}
+
+// ── Experience follows task ownership ───────────────────────────────────────
+//
+// Experience is a lesson log, not a historical attribution: when a task moves
+// from desk A to desk B (manual re-route, auto-refile, organiser sub/sibling
+// creation, collapse, or Undo), its existing entry must live with the desk
+// that now owns the task. One entry per task across the whole tree is kept:
+// moving never duplicates an entry and never drops the lessons of a duplicate
+// that already existed on the target desk. The move is pure on the document so
+// the organiser can combine it with its own structural write.
+
+export interface ExperienceMoveResult {
+  ok: boolean
+  /** Entries placed on the target desk (0; or 1 when the task had no entry there). */
+  moved: number
+  /** Duplicate entries folded into the surviving entry instead of copied. */
+  deduped: number
+  /** Lesson strings merged from a duplicate into the surviving entry. */
+  merged: number
+  changed: boolean
+}
+
+function mergeLessons(primary?: string, secondary?: string): string | undefined {
+  if (!primary) return secondary
+  if (!secondary || primary.includes(secondary)) return primary
+  if (secondary.includes(primary)) return secondary
+  const joined = `${primary} ${secondary}`
+  return joined.length > MAX_EXPERIENCE_LESSONS_CHARS
+    ? joined.slice(0, MAX_EXPERIENCE_LESSONS_CHARS).trimEnd()
+    : joined
+}
+
+function sortExperience(entries: OrgStoreExperienceEntry[]): OrgStoreExperienceEntry[] {
+  return entries
+    .slice()
+    .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+    .slice(0, MAX_EXPERIENCE_ENTRIES)
+}
+
+/**
+ * Move every experience entry for one task to `toDepartmentId` inside a
+ * document. Mutates `document.departments` with new node/array objects (safe
+ * for `updateOrgStore` and the organiser runtime's in-memory document).
+ *
+ * No-op when the target is missing, when the task has no entries, or when all
+ * its entries already live on the target. If the target already logged the
+ * task (for example an Undo restoring a desk snapshot), the existing target
+ * entry wins and lessons from the other copy are folded into it; the other
+ * copy is removed, never duplicated.
+ */
+export function moveTaskExperienceInDocument(
+  document: OrgStoreDocument,
+  taskId: string,
+  toDepartmentId: string | null | undefined,
+): ExperienceMoveResult {
+  const empty: ExperienceMoveResult = { ok: true, moved: 0, deduped: 0, merged: 0, changed: false }
+  const id = typeof taskId === 'string' ? taskId : ''
+  const targetId = typeof toDepartmentId === 'string' ? toDepartmentId.trim() : ''
+  if (!id || !targetId || !document || !Array.isArray(document.departments)) return empty
+  const target = document.departments.find(node => node.id === targetId)
+  if (!target) return empty
+
+  const targetEntries = Array.isArray(target.experience) ? target.experience : []
+  const targetExisting = targetEntries.find(entry => entry && entry.taskId === id)
+  const sources = document.departments.filter(node =>
+    node.id !== targetId
+    && Array.isArray(node.experience)
+    && node.experience.some(entry => entry && entry.taskId === id))
+  if (sources.length === 0) return empty
+
+  const movedEntries: OrgStoreExperienceEntry[] = []
+  for (const node of sources) {
+    for (const entry of node.experience ?? []) {
+      if (entry && entry.taskId === id) movedEntries.push(entry)
+    }
+  }
+  if (movedEntries.length === 0) return empty
+
+  let mergedCount = 0
+  let surviving: OrgStoreExperienceEntry
+  if (targetExisting) {
+    let current = targetExisting
+    for (const incoming of movedEntries) {
+      const lessons = mergeLessons(current.lessons, incoming.lessons)
+      if (lessons !== current.lessons) {
+        current = { ...current, ...(lessons ? { lessons } : {}) }
+        mergedCount += 1
+      }
+    }
+    surviving = current
+  } else {
+    const ordered = movedEntries.slice().sort((a, b) =>
+      b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+    let current = ordered[0]
+    for (const incoming of ordered.slice(1)) {
+      const lessons = mergeLessons(current.lessons, incoming.lessons)
+      if (lessons !== current.lessons) {
+        current = { ...current, ...(lessons ? { lessons } : {}) }
+        mergedCount += 1
+      }
+    }
+    surviving = current
+  }
+
+  const sourceIds = new Set(sources.map(node => node.id))
+  document.departments = document.departments.map(node => {
+    if (sourceIds.has(node.id)) {
+      const rest = (node.experience ?? []).filter(entry => entry && entry.taskId !== id)
+      const next: typeof node = { ...node }
+      if (rest.length) next.experience = rest
+      else delete next.experience
+      return next
+    }
+    if (node.id === targetId) {
+      const rest = (Array.isArray(node.experience) ? node.experience : [])
+        .filter(entry => entry && entry.taskId !== id)
+      const experience = sortExperience([surviving, ...rest])
+      const next: typeof node = { ...node }
+      if (experience.length) next.experience = experience
+      else delete next.experience
+      return next
+    }
+    return node
+  })
+
+  return {
+    ok: true,
+    moved: targetExisting ? 0 : 1,
+    deduped: movedEntries.length - (targetExisting ? 0 : 1),
+    merged: mergedCount,
+    changed: true,
+  }
+}
+
+/**
+ * Move a task's existing experience entry to its new owning department in the
+ * live org store. A missing target department (a route naming an id the tree
+ * does not have) is a no-op rather than a deletion, so lessons are never lost
+ * by a bad id. A failed store write reports `ok: false` and leaves the file
+ * untouched; callers treat this as best-effort beside the task write.
+ */
+export function moveTaskExperience(
+  taskId: string,
+  toDepartmentId: string | null | undefined,
+  file?: string | null,
+): ExperienceMoveResult {
+  const empty: ExperienceMoveResult = { ok: true, moved: 0, deduped: 0, merged: 0, changed: false }
+  const id = typeof taskId === 'string' ? taskId : ''
+  const targetId = typeof toDepartmentId === 'string' ? toDepartmentId.trim() : ''
+  if (!id || !targetId) return empty
+  const store = readOrgStore(file)
+  if (store.document.departments.length === 0) return empty
+  const result = moveTaskExperienceInDocument(store.document, id, targetId)
+  if (!result.changed) return result
+  const written = writeOrgStore(store.document, file)
+  return written.ok ? result : { ...result, ok: false, changed: false }
 }
 
 /**

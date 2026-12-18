@@ -82,6 +82,13 @@ const MATERIAL_EXTENSIONS = new Set([
 const MATERIAL_FILLER_WORDS = new Set([
   'draft', 'drafts', 'final', 'finals', 'copy', 'copies', 'version', 'versions',
 ])
+/**
+ * Chinese material names carry the same status words. CJK runs are tokenised
+ * into bigrams, so these are removed from the stem before tokenising rather
+ * than filtered per token (a removed bigram could otherwise survive inside a
+ * longer word). Mirrored by the renderer's suggestion scorer.
+ */
+export const CJK_MATERIAL_FILLER_TERMS = ['草案', '最终版', '副本'] as const
 
 function normalizeText(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -145,12 +152,25 @@ function isMaterialFiller(token: FilingToken): boolean {
 }
 
 /**
+ * Strip the filler words from a material stem. Latin filler words are removed
+ * as tokens after tokenising (so `supplier-contract-final-v2` keeps supplier
+ * and contract); CJK filler terms are removed from the text first because a
+ * CJK run is split into bigrams and a whole term is not a token.
+ */
+function stripMaterialFillers(stem: string): string {
+  let out = stem
+  for (const term of CJK_MATERIAL_FILLER_TERMS) out = out.split(term).join(' ')
+  return out
+}
+
+/**
  * Tokens from a material file name: the format extension and neutral copy /
  * status words are removed before tokenising. Title, brief and label tokens
  * deliberately do not pass through this filter.
  */
 export function materialFilingTokens(name: string): FilingToken[] {
-  return filingTokens(stripMaterialExtension(name)).filter(token => !isMaterialFiller(token))
+  return filingTokens(stripMaterialFillers(stripMaterialExtension(name)))
+    .filter(token => !isMaterialFiller(token))
 }
 
 /** The task's own words, strongest first. Duplicate tokens are dropped. */

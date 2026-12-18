@@ -41,7 +41,7 @@ import {
   type OrganiserTaskBefore,
   type OrgOrganiserState,
 } from './org-organiser-store'
-import { onTaskCompleted } from './experience'
+import { moveTaskExperienceInDocument, onTaskCompleted } from './experience'
 import { filingTokens } from './task-filing'
 import { inheritedDepartmentPersonaId } from './task-agent'
 import type { TaskCompletionListener } from './experience'
@@ -157,7 +157,11 @@ function applyChange(
       routedBy: task.routedBy,
       routingReason: task.routingReason,
     })
-    const result = routeTask(task.id, nodeId, { routedBy: 'auto', reason: change.rationale })
+    const result = routeTask(task.id, nodeId, {
+      routedBy: 'auto',
+      reason: change.rationale,
+      migrateExperience: false,
+    })
     if (result.ok) routed.push(before)
   }
 
@@ -206,6 +210,12 @@ function applyChange(
     },
   }
   document.departments = [...document.departments, node]
+  // The new desk now owns these tasks, so their existing experience entries
+  // move with them inside the same org-store write (never leaving a lesson
+  // behind on the parent/source desk for the next context block to repeat).
+  for (const entry of routed) {
+    moveTaskExperienceInDocument(document, entry.taskId, nodeId)
+  }
   return { node, routed }
 }
 
@@ -228,6 +238,7 @@ function applyCollapse(
   const alive = new Set(document.departments.map(item => item.id))
   const recordById = new Map(readTaskStore().tasks.map(task => [task.id, task]))
   const routed: OrganiserTaskBefore[] = []
+  const moves: Array<{ taskId: string; target: string }> = []
   for (const taskId of change.taskIds) {
     const task = recordById.get(taskId)
     if (!task || task.status === 'archived') continue
@@ -241,8 +252,21 @@ function applyCollapse(
       routedBy: task.routedBy,
       routingReason: task.routingReason,
     })
-    const result = routeTask(task.id, target, { routedBy: 'auto', reason: change.rationale })
-    if (result.ok) routed.push(before)
+    const result = routeTask(task.id, target, {
+      routedBy: 'auto',
+      reason: change.rationale,
+      migrateExperience: false,
+    })
+    if (result.ok) {
+      routed.push(before)
+      moves.push({ taskId: task.id, target })
+    }
+  }
+  // Move experience before dropping the retired desk. `node` is the original
+  // snapshot with its full log, kept on the Undo record; the document's copy
+  // of the desk is replaced immutably, so Undo can restore and dedupe.
+  for (const move of moves) {
+    moveTaskExperienceInDocument(document, move.taskId, move.target)
   }
   document.departments = document.departments.filter(item => item.id !== removedId)
   return { removed: node, routed }
@@ -264,6 +288,7 @@ function rollbackRoutes(entries: readonly OrganiserTaskBefore[]): void {
       routeTask(entry.taskId, entry.departmentId, {
         routedBy: entry.routedBy,
         reason: entry.routingReason,
+        migrateExperience: false,
       })
     } catch {
       // Best effort: an undo that cannot reach one task leaves it filed under
@@ -419,13 +444,27 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
   // not immediately collapse it again.
   const restoredNodes = Array.isArray(change.removed) ? change.removed : []
   const presentIds = new Set(remaining.map(node => node.id))
-  const departments = [
-    ...remaining,
-    ...restoredNodes.filter(node => !presentIds.has(node.id)).map((node): OrgStoreDepartment => ({
-      ...node,
-      ...(node.organiser ? { organiser: { ...node.organiser, pinned: true } } : {}),
-    })),
-  ]
+  const restoredDesks = restoredNodes.filter(node => !presentIds.has(node.id)).map((node): OrgStoreDepartment => ({
+    ...node,
+    ...(node.organiser ? { organiser: { ...node.organiser, pinned: true } } : {}),
+  }))
+  // Experience follows the task back to the desk it is being restored to. The
+  // doomed desks are kept in the working document only for this lookup: their
+  // entries must be read out before the desks are dropped, otherwise Undo
+  // would remove the tasks from a new desk and leave their lessons nowhere.
+  const working: OrgStoreDocument = {
+    ...store.document,
+    departments: [
+      ...remaining,
+      ...restoredDesks,
+      ...store.document.departments.filter(node => doomed.has(node.id)),
+    ],
+  }
+  for (const entry of change.before.tasks) {
+    if (!entry.departmentId) continue
+    moveTaskExperienceInDocument(working, entry.taskId, entry.departmentId)
+  }
+  const departments = working.departments.filter(node => !doomed.has(node.id))
 
   const written = writeOrgStore({ ...store.document, departments })
   if (!written.ok) return { ok: false, restored: 0, failed: change.before.tasks.length, removed: 0 }
