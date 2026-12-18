@@ -1273,6 +1273,27 @@ export interface AutomationHandbookDigestData {
   ageDays?: number
 }
 
+/**
+ * Mirrors main's `AutomationAgentDigest`: which persona played an unattended
+ * run — its bounded id and display name, which precedence source won, and the
+ * reason. Never persona prompt text.
+ */
+export interface AutomationAgentDigestData {
+  source: 'workflow' | 'department' | 'none'
+  personaId?: string
+  personaName?: string
+  reason:
+    | 'job-override'
+    | 'workflow-binding'
+    | 'department-default'
+    | 'explicit-assistant'
+    | 'no-department'
+    | 'department-unknown'
+    | 'department-no-persona'
+    | 'persona-missing'
+    | 'department-unavailable'
+}
+
 /** One org node as the renderer sends it: id, display name, handbook text. */
 export interface DeptHandbookSyncEntryData {
   id: string
@@ -1485,6 +1506,11 @@ export interface AutomationRunRecordData {
    * carried none; absent on older records and on skips.
    */
   handbook?: AutomationHandbookDigestData
+  /**
+   * Which agent played this run, including why no persona played it. Absent on
+   * older records and on skips.
+   */
+  agent?: AutomationAgentDigestData
   /**
    * Which skill this run read, and how much of it was sent. Present only on a
    * run whose action was `kind: 'skill'`; absent on every other run and on

@@ -1125,6 +1125,9 @@ async function startRun(
     // whether it was cut or stale — or the reason nothing was given. A skip
     // never reaches this record at all, so it cannot claim one it never read.
     ...(outcome.handbook ? { handbook: outcome.handbook } : {}),
+    // Which agent played the run, from the same resolution that built the
+    // prompt. Carried on failures too; a skip never reaches this record.
+    ...(outcome.agent ? { agent: outcome.agent } : {}),
     // Which skill this run read, and how much of it was sent. Taken from the
     // resolution that built the prompt rather than from the outcome: the runner
     // never sees the skill as a separate thing — the block *is* the prompt.

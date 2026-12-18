@@ -34,6 +34,7 @@ import { ELLIPSIS } from '../archive/archiveRecord'
 import { approvalClause, approvalTone, approvalTooltip } from './runApproval'
 import { prepareRunActivityInvestigation, prepareRunInvestigation } from './investigateRun'
 import { saveRunAsTask } from './saveRunAsTask'
+import { agentLine } from '../settings/settingsAutomations/automationStatusText'
 import {
   RUN_ACTIVITY_SOURCES,
   RUN_ACTIVITY_STATUSES,
@@ -141,6 +142,7 @@ function RunRow({
   // extra sentence, and it is the stored code translated when the locale knows
   // it.
   const detail = run.status === 'error' && run.error ? errorCodeText(run.error, t) : ''
+  const agent = agentLine(t, run.agent)
   const when = new Date(run.startedAt).toLocaleString(resolvedLocale)
   const sessionId = run.sessionId ?? null
   const openLabel = sessionId
@@ -241,6 +243,9 @@ function RunRow({
           <span style={{ color: 'var(--warning-text)' }} title={t('automation.chain.noteHint')}>
             {t(`automation.chain.note.${run.chain.note}`, { depth: CHAIN_MAX_DEPTH_FALLBACK })}
           </span>
+        )}
+        {agent && (
+          <span title={agent.title}>{agent.text}</span>
         )}
         {duration && <span>{duration}</span>}
         {tokens > 0 && <span>{t('automation.usage.tokens', { count: formatTokens(tokens) })}</span>}

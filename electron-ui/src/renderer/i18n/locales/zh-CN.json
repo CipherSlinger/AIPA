@@ -4692,6 +4692,28 @@
       "hint": "这个任务的每次运行都用这里选的强度。「应用默认」在每次启动时读当前设置，而不是保存任务时的那个；Auto 交给引擎自己决定。需要深入思考的任务调高，每晚跑的小事调低。",
       "row": "强度：{{level}}"
     },
+    "agent": {
+      "line": "代理：{{name}} · {{source}}",
+      "noneLine": "代理：无 · {{reason}}",
+      "hint": "本次运行实际扮演的专家，在启动时解析决定。这里只记录 ID 和显示名，不记录提示词。",
+      "idHint": "专家 ID：{{id}}",
+      "source": {
+        "workflow": "工作流",
+        "department": "部门",
+        "none": "无"
+      },
+      "reason": {
+        "job-override": "任务覆盖",
+        "workflow-binding": "工作流绑定",
+        "department-default": "部门默认",
+        "explicit-assistant": "明确选择普通助手",
+        "no-department": "未归属部门",
+        "department-unknown": "找不到部门",
+        "department-no-persona": "部门没有默认专家",
+        "persona-missing": "专家不存在",
+        "department-unavailable": "部门无法读取"
+      }
+    },
     "handbook": {
       "used": "部门手册：{{name}} · {{chars}}",
       "usedTitle": "任务所属部门的常设规则，取自主进程最近一次从应用收到的快照。这里只记大小，不记正文。",

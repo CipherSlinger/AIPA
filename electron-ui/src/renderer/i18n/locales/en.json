@@ -4692,6 +4692,28 @@
       "hint": "This job's runs use this effort. “App default” follows the current setting each time a run starts, not the one saved with the job; Auto lets the engine decide. Raise it for a job that needs deep reasoning, lower it for a nightly chore.",
       "row": "Effort: {{level}}"
     },
+    "agent": {
+      "line": "agent: {{name}} · {{source}}",
+      "noneLine": "agent: none · {{reason}}",
+      "hint": "The persona that played this run, resolved when it started. Only the id and display name are recorded, never its prompt.",
+      "idHint": "persona id: {{id}}",
+      "source": {
+        "workflow": "workflow",
+        "department": "department",
+        "none": "none"
+      },
+      "reason": {
+        "job-override": "job override",
+        "workflow-binding": "workflow binding",
+        "department-default": "department default",
+        "explicit-assistant": "plain assistant chosen",
+        "no-department": "not filed under a department",
+        "department-unknown": "department not found",
+        "department-no-persona": "department has no default persona",
+        "persona-missing": "persona missing",
+        "department-unavailable": "department unreadable"
+      }
+    },
     "handbook": {
       "used": "handbook: {{name}} · {{chars}}",
       "usedTitle": "The standing rules of the department this job is filed under, as main last received them from the app. Only the size is recorded here, never the text.",

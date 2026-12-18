@@ -116,6 +116,17 @@
       statusSuccess: "OK", statusError: "Failed", statusSkipped: "Skipped", statusRunning: "Running",
       sourceManual: "Manual", sourceScheduled: "Scheduled", sourceWatch: "File watch",
       sourceChain: "Chained", sourceUnrecorded: "Not recorded",
+      agentLabel: "Agent", agentPlain: "Plain assistant", agentRow: "{name} · {source}",
+      agentUnnamed: "Unnamed persona", agentSourceWorkflow: "workflow",
+      agentSourceDepartment: "department", agentSourceNone: "none",
+      agentReasonJobOverride: "job override", agentReasonWorkflowBinding: "workflow binding",
+      agentReasonDepartmentDefault: "department default",
+      agentReasonExplicitAssistant: "plain assistant chosen",
+      agentReasonNoDepartment: "not filed under a department",
+      agentReasonDepartmentUnknown: "department not found",
+      agentReasonDepartmentNoPersona: "department has no default persona",
+      agentReasonPersonaMissing: "persona missing",
+      agentReasonDepartmentUnavailable: "department unreadable",
       triggerCron: "Cron · {expr}", triggerInterval: "Every {n} min", triggerWatch: "Watch · {path}",
       triggerUnknown: "—",
       ageNow: "now", minutesAgo: "{n}m", hoursAgo: "{n}h", daysAgo: "{n}d",
@@ -205,6 +216,17 @@
       statusSuccess: "成功", statusError: "失败", statusSkipped: "已跳过", statusRunning: "运行中",
       sourceManual: "手动", sourceScheduled: "定时", sourceWatch: "文件变更",
       sourceChain: "链式", sourceUnrecorded: "未记录",
+      agentLabel: "代理", agentPlain: "普通助手", agentRow: "{name} · {source}",
+      agentUnnamed: "未命名专家", agentSourceWorkflow: "工作流",
+      agentSourceDepartment: "部门", agentSourceNone: "无",
+      agentReasonJobOverride: "任务覆盖", agentReasonWorkflowBinding: "工作流绑定",
+      agentReasonDepartmentDefault: "部门默认",
+      agentReasonExplicitAssistant: "明确选择普通助手",
+      agentReasonNoDepartment: "未归属部门",
+      agentReasonDepartmentUnknown: "找不到部门",
+      agentReasonDepartmentNoPersona: "部门没有默认专家",
+      agentReasonPersonaMissing: "专家不存在",
+      agentReasonDepartmentUnavailable: "部门无法读取",
       triggerCron: "定时 · {expr}", triggerInterval: "每 {n} 分钟", triggerWatch: "监听 · {path}",
       triggerUnknown: "—",
       ageNow: "刚刚", minutesAgo: "{n} 分", hoursAgo: "{n} 小时", daysAgo: "{n} 天",
@@ -294,6 +316,17 @@
       statusSuccess: "성공", statusError: "실패", statusSkipped: "건너뜀", statusRunning: "실행 중",
       sourceManual: "수동", sourceScheduled: "예약", sourceWatch: "파일 변경",
       sourceChain: "연쇄", sourceUnrecorded: "기록 없음",
+      agentLabel: "에이전트", agentPlain: "일반 어시스턴트", agentRow: "{name} · {source}",
+      agentUnnamed: "이름 없는 페르소나", agentSourceWorkflow: "워크플로",
+      agentSourceDepartment: "부서", agentSourceNone: "없음",
+      agentReasonJobOverride: "작업 재정의", agentReasonWorkflowBinding: "워크플로 바인딩",
+      agentReasonDepartmentDefault: "부서 기본값",
+      agentReasonExplicitAssistant: "일반 어시스턴트 선택",
+      agentReasonNoDepartment: "부서 미지정",
+      agentReasonDepartmentUnknown: "부서를 찾을 수 없음",
+      agentReasonDepartmentNoPersona: "부서 기본 페르소나 없음",
+      agentReasonPersonaMissing: "페르소나 없음",
+      agentReasonDepartmentUnavailable: "부서를 읽을 수 없음",
       triggerCron: "예약 · {expr}", triggerInterval: "{n}분마다", triggerWatch: "감시 · {path}",
       triggerUnknown: "—",
       ageNow: "방금", minutesAgo: "{n}분", hoursAgo: "{n}시간", daysAgo: "{n}일",
@@ -605,6 +638,43 @@
     function normalizeSource(raw) {
       return raw === "manual" || raw === "scheduled" || raw === "watch" || raw === "chain" ? raw : "";
     }
+    // Which source may carry which reason; mirrors main's run-agent receipt so
+    // a malformed or hand-edited digest is dropped rather than shown as a fact.
+    var AGENT_REASON_SOURCE = {
+      "job-override": "workflow",
+      "workflow-binding": "workflow",
+      "department-default": "department",
+      "explicit-assistant": "none",
+      "no-department": "none",
+      "department-unknown": "none",
+      "department-no-persona": "none",
+      "persona-missing": "none",
+      "department-unavailable": "none"
+    };
+    function clippedAgentText(value) {
+      if (typeof value !== "string") return "";
+      var text = value.replace(/\s+/g, " ").trim();
+      return text.length > 200 ? text.slice(0, 200) : text;
+    }
+    function normalizeAgent(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      var source = raw.source;
+      if (source !== "workflow" && source !== "department" && source !== "none") return null;
+      if (typeof raw.reason !== "string" || AGENT_REASON_SOURCE[raw.reason] !== source) return null;
+      var personaId = clippedAgentText(raw.personaId);
+      var personaName = clippedAgentText(raw.personaName);
+      if (source === "department" && (!personaId || !personaName)) return null;
+      if (source === "none") {
+        if (personaName) return null;
+        if (personaId && raw.reason !== "persona-missing") return null;
+      }
+      return {
+        source: source,
+        reason: raw.reason,
+        personaId: personaId,
+        personaName: personaName
+      };
+    }
     function normalizeRun(raw) {
       if (!raw || typeof raw !== "object") return null;
       if (typeof raw.jobId !== "string" || !raw.jobId) return null;
@@ -620,6 +690,7 @@
         durationMs: finite(run.durationMs) && run.durationMs >= 0 ? run.durationMs : null,
         error: typeof run.error === "string" && run.error ? run.error : "",
         source: normalizeSource(run.source),
+        agent: normalizeAgent(run.agent),
         key: ""
       };
     }
@@ -701,6 +772,46 @@
       if (source === "watch") return copy.sourceWatch;
       if (source === "chain") return copy.sourceChain;
       return copy.sourceUnrecorded;
+    }
+    function agentSourceText(source) {
+      var copy = t();
+      if (source === "workflow") return copy.agentSourceWorkflow;
+      if (source === "department") return copy.agentSourceDepartment;
+      return copy.agentSourceNone;
+    }
+    function agentReasonText(reason) {
+      var copy = t();
+      if (reason === "job-override") return copy.agentReasonJobOverride;
+      if (reason === "workflow-binding") return copy.agentReasonWorkflowBinding;
+      if (reason === "department-default") return copy.agentReasonDepartmentDefault;
+      if (reason === "explicit-assistant") return copy.agentReasonExplicitAssistant;
+      if (reason === "no-department") return copy.agentReasonNoDepartment;
+      if (reason === "department-unknown") return copy.agentReasonDepartmentUnknown;
+      if (reason === "department-no-persona") return copy.agentReasonDepartmentNoPersona;
+      if (reason === "persona-missing") return copy.agentReasonPersonaMissing;
+      if (reason === "department-unavailable") return copy.agentReasonDepartmentUnavailable;
+      return String(reason || "");
+    }
+    function agentRowText(agent) {
+      if (!agent || agent.source === "none") return "";
+      var copy = t();
+      var name = agent.personaName || agent.personaId || copy.agentUnnamed;
+      return fmt(copy.agentRow, { name: name, source: agentSourceText(agent.source) });
+    }
+    function agentDetailText(agent) {
+      if (!agent) return "";
+      var copy = t();
+      var source = agentSourceText(agent.source);
+      var reason = agentReasonText(agent.reason);
+      if (agent.source === "none") {
+        var missing = agent.personaId ? " " + agent.personaId : "";
+        return copy.agentPlain + " · " + source + " (" + reason + missing + ")";
+      }
+      var name = agent.personaName || agent.personaId || copy.agentUnnamed;
+      if (agent.source === "workflow" && !agent.personaName && agent.personaId) {
+        name = agent.personaId;
+      }
+      return name + " · " + source + " (" + reason + ")";
     }
     function triggerText(trigger) {
       var copy = t();
@@ -980,6 +1091,11 @@
       meta.appendChild(el("span", null, relativeAge(row.startedAt) || formatWhen(row.startedAt)));
       appendSep(meta);
       meta.appendChild(el("span", "outcome " + statusClass(row.status), statusText(row.status)));
+      var agentLabel = agentRowText(row.agent);
+      if (agentLabel) {
+        appendSep(meta);
+        meta.appendChild(el("span", "agent", agentLabel));
+      }
       var duration = durationText(row.durationMs);
       if (duration) {
         appendSep(meta);
@@ -1065,6 +1181,9 @@
       fields.appendChild(detailField(copy.triggerLabel, job ? triggerText(job.trigger) : copy.triggerUnknown));
       fields.appendChild(detailField(copy.outcomeLabel, statusText(row.status), statusClass(row.status)));
       fields.appendChild(detailField(copy.durationLabel, durationText(row.durationMs) || "—"));
+      if (row.agent) {
+        fields.appendChild(detailField(copy.agentLabel, agentDetailText(row.agent)));
+      }
       detailEl.appendChild(fields);
 
       var section = el("section", "section");

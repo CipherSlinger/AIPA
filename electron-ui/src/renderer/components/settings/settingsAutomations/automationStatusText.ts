@@ -13,6 +13,7 @@ import { isHeldJob } from '../../automation/jobHold'
 import { RUN_APPROVAL_TIMEOUT_MINUTES } from '../../automation/runApproval'
 import { SECONDARY, WARNING } from '../../automation/automationStyles'
 import type {
+  AutomationAgentDigestData,
   AutomationGlobalSpendData,
   AutomationHandbookDigestData,
   AutomationJobData,
@@ -209,6 +210,35 @@ export function handbookLine(
           title: t('automation.handbook.staleHint'),
         }
       : undefined,
+  }
+}
+
+/**
+ * The agent that played an unattended run — its display name and source, or
+ * the recorded reason no persona played it.
+ *
+ * Like the handbook clause, silence is reserved for records written before the
+ * digest existed; every run this build records says which precedence rule won.
+ */
+export function agentLine(
+  t: Translate,
+  agent: AutomationAgentDigestData | undefined,
+): { text: string; title: string } | null {
+  if (!agent) return null
+  const source = t(`automation.agent.source.${agent.source}`)
+  const reason = t(`automation.agent.reason.${agent.reason}`)
+  const notes = [t('automation.agent.hint')]
+  if (agent.personaId) notes.push(t('automation.agent.idHint', { id: agent.personaId }))
+  if (agent.source === 'none') {
+    return {
+      text: t('automation.agent.noneLine', { reason }),
+      title: notes.join('\n'),
+    }
+  }
+  const name = agent.personaName || agent.personaId || ''
+  return {
+    text: t('automation.agent.line', { name, source }),
+    title: notes.join('\n'),
   }
 }
 

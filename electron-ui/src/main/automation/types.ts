@@ -252,6 +252,56 @@ export interface AutomationHandbookDigest {
 }
 
 /**
+ * Which kind of persona played an unattended run.
+ *
+ * `workflow` is an explicit binding (the job's own expert override or the
+ * workflow's bound persona); `department` is the default persona of the desk
+ * the job is filed under; `none` means no persona played — the run used the
+ * plain assistant, the desk had no usable agent, or the requested persona was
+ * gone. The source is a small closed set so a surface can say where the agent
+ * came from without re-deriving the precedence rules.
+ */
+export type AutomationAgentSource = 'workflow' | 'department' | 'none'
+
+/**
+ * Why that source won — never prompt text.
+ *
+ * The two explicit sources name the rule that selected the persona; the
+ * absence reasons mirror the org resolver's own outcomes so "unfiled",
+ * "unknown department", "department has no default persona" and "the named
+ * persona is missing" stay distinguishable after the fact.
+ */
+export type AutomationAgentReason =
+  | 'job-override'
+  | 'workflow-binding'
+  | 'department-default'
+  | 'explicit-assistant'
+  | 'no-department'
+  | 'department-unknown'
+  | 'department-no-persona'
+  | 'persona-missing'
+  | 'department-unavailable'
+
+/**
+ * Which agent played an unattended run — bounded identity only.
+ *
+ * A scheduled run has nobody watching its prompt, so the run record is the only
+ * place the fact can land. Like the handbook/memory digests, this stores only a
+ * few bounded scalars: the persona's id and display name, the source and the
+ * reason. Never the persona prompt or the desk context: those can be long and
+ * are rebuilt from the stores anyway.
+ */
+export interface AutomationAgentDigest {
+  source: AutomationAgentSource
+  /** The persona's id when one was named or resolved; absent for a plain run. */
+  personaId?: string
+  /** The persona's display name as it was when the run started. */
+  personaName?: string
+  /** Why this source won (or why no persona played). */
+  reason: AutomationAgentReason
+}
+
+/**
  * How a file's change was described *by the engine's payload*.
  *
  * `unknown` is deliberate and common: Claude's Edit / Write / MultiEdit inputs
@@ -441,6 +491,12 @@ export interface AutomationRunRecord {
    * skips (a rail refusal never read the handbook). See `AutomationHandbookDigest`.
    */
   handbook?: AutomationHandbookDigest
+  /**
+   * Which agent played this run, including why no persona played it. Absent on
+   * records written before this field existed and on skips (a rail refusal
+   * never resolved an agent). See `AutomationAgentDigest`.
+   */
+  agent?: AutomationAgentDigest
   /**
    * Which skill this run read, and how much of it went into the prompt. Present
    * only on runs whose job action is `kind: 'skill'`; absent on every other run
@@ -1105,6 +1161,11 @@ export interface AutomationRunOutcome {
    * `memory`.
    */
   handbook?: AutomationHandbookDigest
+  /**
+   * Which agent played this run. Carried on failures too, and absent only when
+   * the runner returned before resolving one — the same boundary as `handbook`.
+   */
+  agent?: AutomationAgentDigest
   /**
    * File-editing tool calls observed before the run ended. Present on failures
    * too (the edits happened); absent only when the runner returned before an

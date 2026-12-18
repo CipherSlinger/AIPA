@@ -21,6 +21,7 @@ import type {
   AutomationRunRecordData,
 } from '../../../../preload'
 import {
+  agentLine,
   clipText,
   costText,
   durationText,
@@ -191,6 +192,7 @@ export function AutomationRunHistory({
           // read has nothing to clip and must not imply one.
           const memoryTruncated = record.memory?.state === 'ok' && record.memory.truncated
           const handbook = handbookLine(t, record.handbook)
+          const agent = agentLine(t, record.agent)
           const fileView = viewRunFiles(record.changedFiles)
           // Identity, not position: the panel stays with its run when the
           // filter changes the row numbering.
@@ -288,6 +290,13 @@ export function AutomationRunHistory({
                   {t(`automation.chain.note.${record.chain.note}`, {
                     depth: limits?.chainMaxDepth ?? 4,
                   })}
+                </span>
+              )}
+              {agent && (
+                // Which persona played the run, beside the handbook
+                // it carried. Absent only on records older than the digest.
+                <span title={agent.title}>
+                  {agent.text}
                 </span>
               )}
               {memory && (

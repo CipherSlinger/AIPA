@@ -47,6 +47,7 @@ import { resolveRunHandbook } from './dept-handbook'
 import { readDeptHandbookSnapshot } from './dept-handbook-store'
 import { buildMemoryDigest, failedMemoryDigest } from './memory-digest'
 import { buildPersonaPromptPrefix, filterModelForEngine } from './persona-plan'
+import { hasExplicitRunPersona, resolveRunAgentDigest } from './run-agent'
 import {
   MAX_RUN_APPROVALS_RECORDED,
   clipApprovalSubject,
@@ -832,23 +833,6 @@ function createAdapterRun(
 // ── Department agent ──────────────────────────────────
 
 /**
- * Whether the run request already carries an explicit persona choice.
- *
- * The scheduler resolves a job override (including the reserved plain-assistant
- * override) or a workflow binding into `req.personaId` / `req.systemPrompt` /
- * `req.outputStyle`. A job-level `personaId` is also checked directly so a
- * deleted override or the plain-assistant override — which the scheduler
- * intentionally resolves to no persona — still counts as the user's explicit
- * choice rather than as "no binding, let the department agent play".
- */
-function hasExplicitRunPersona(req: AutomationRunRequest): boolean {
-  const jobPersonaId = typeof req.job?.personaId === 'string' ? req.job.personaId.trim() : ''
-  if (jobPersonaId) return true
-  if (typeof req.personaId === 'string' && req.personaId.trim()) return true
-  return Boolean(buildPersonaPromptPrefix(req.systemPrompt, req.outputStyle).trim())
-}
-
-/**
  * Resolve the department agent for a filed scheduled job through the shared
  * runtime resolver (main org store + persona catalogue), the same one task
  * dispatch and pet chat use. Best-effort: organisation data must never block a
@@ -967,6 +951,9 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
   // copy drives the model choice below and the envelope inside the loop.
   const agent = resolveRunAgent(req)
   const explicitPersona = hasExplicitRunPersona(req)
+  // The same inputs decide the prompt and the persisted receipt: one digest
+  // per run, carried on every outcome that already carries the handbook digest.
+  const agentDigest = resolveRunAgentDigest({ req, agent })
   // A department's persona may name a model; it applies only when no explicit
   // persona chose the run's model and only if this engine can serve it. An
   // explicit workflow/job binding keeps its own model preference (`req.model`).
@@ -1052,6 +1039,7 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
           usage: usage.total(),
           memory: memoryDigest,
           handbook: handbook.digest,
+          agent: agentDigest,
           changedFiles: run.changedFiles(),
           ...(run.approvals() ? { approvals: run.approvals() } : {}),
         }
@@ -1079,6 +1067,7 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
           usage: usage.total(),
           memory: memoryDigest,
           handbook: handbook.digest,
+          agent: agentDigest,
           changedFiles: run.changedFiles(),
           ...(modelFallback ? { modelFallback } : {}),
           ...(run.approvals() ? { approvals: run.approvals() } : {}),
@@ -1100,6 +1089,7 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
       usage: usage.total(),
       memory: memoryDigest,
       handbook: handbook.digest,
+      agent: agentDigest,
       changedFiles: run.changedFiles(),
       ...(modelFallback ? { modelFallback } : {}),
       ...(run.approvals() ? { approvals: run.approvals() } : {}),
@@ -1113,6 +1103,7 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
       usage: usage.total(),
       memory: memoryDigest,
       handbook: handbook.digest,
+      agent: agentDigest,
       changedFiles: run.changedFiles(),
       ...(run.approvals() ? { approvals: run.approvals() } : {}),
     }

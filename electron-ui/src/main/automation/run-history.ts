@@ -24,6 +24,7 @@
  */
 import { normalizeChangedFiles } from './changed-files'
 import { normalizeAutomationHandbookDigest } from './dept-handbook'
+import { normalizeAutomationAgentDigest } from './run-agent'
 import { isChainNote } from './job-chain'
 import { normalizeMemoryDigest } from './memory-digest'
 import { AUTOMATION_RETRY_POLICY } from './retry-policy'
@@ -152,6 +153,9 @@ export function normalizeRunRecord(raw: unknown): AutomationRunRecord | null {
   // record. A record written before this field existed keeps no digest, and the
   // row stays silent rather than claiming the run carried no handbook.
   const handbook = normalizeAutomationHandbookDigest(record.handbook)
+  // The agent receipt follows the same restore rule: a malformed digest is
+  // dropped, never the run; a record written before the field keeps none.
+  const agent = normalizeAutomationAgentDigest(record.agent)
   // Absent stays absent — "not recorded" must survive restore, never collapse
   // into an empty list. A corrupt summary is dropped for the same reason.
   const changedFiles = normalizeChangedFiles(record.changedFiles)
@@ -214,6 +218,7 @@ export function normalizeRunRecord(raw: unknown): AutomationRunRecord | null {
       ...(usage ? { usage } : {}),
       ...(memory ? { memory } : {}),
       ...(handbook ? { handbook } : {}),
+      ...(agent ? { agent } : {}),
       ...(skill ? { skill } : {}),
       ...(changedFiles ? { changedFiles } : {}),
       ...(modelFallback ? { modelFallback } : {}),
@@ -241,6 +246,9 @@ export function normalizeRunRecord(raw: unknown): AutomationRunRecord | null {
     // The handbook was resolved before the first turn, so a failure afterwards
     // still carried (or did not carry) those rules.
     ...(handbook ? { handbook } : {}),
+    // The agent was resolved before the first turn, so the receipt explains a
+    // failure as well as a success.
+    ...(agent ? { agent } : {}),
     // The skill body was read and sent before the engine failed, so the
     // receipt belongs on the failure too.
     ...(skill ? { skill } : {}),
