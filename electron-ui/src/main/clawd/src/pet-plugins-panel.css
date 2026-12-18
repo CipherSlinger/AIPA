@@ -1,10 +1,12 @@
 /* pet-plugins-panel.css — the Plugin Center, hosted in the pet surface.
  *
  * The panel reads the menu's tokens through the shadow boundary: the surface
- * supplies the plate, this file supplies the rows. Two groups, each with a
- * short explanation, then cards. A card is itself the control: click (or
- * Enter / Space) opens it, dragging it out pins it, and a right-click opens a
- * small in-panel menu for the keyboard route.
+ * supplies the plate, this file supplies the cards. The cards are a compact
+ * grid of equal cells that wraps with the 550px plate instead of one
+ * full-width row per plugin: an icon slot, name, meta line and clamped
+ * description, with the pinned tag in the corner. A card is itself the
+ * control: click (or Enter / Space) opens it, dragging it out pins it, and a
+ * right-click opens a small in-panel menu for the keyboard route.
  */
 *,
 *::before,
@@ -166,18 +168,28 @@
   line-height: 1.55;
   color: var(--muted);
 }
+/* The grid: at the 550px plate (530px inside the group's side padding) three
+   148px-minimum cells fit with 7px gaps; narrower lanes step down to two.
+   `grid-auto-rows: 1fr` keeps every row at the same cell height, so a short
+   card or one without a description never breaks the inventory rhythm. */
 .rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(148px, 100%), 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  gap: 7px;
 }
 
 /* ── Cards ───────────────────────────────────────────────────────────────── */
 .card {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 9px;
-  padding: 8px 9px;
+  gap: 6px;
+  min-width: 0;
+  min-height: 104px;
+  padding: 9px 9px 8px;
   border: 1px solid var(--card-line);
   border-radius: 3px;
   background: color-mix(in srgb, var(--row-bg) 88%, transparent);
@@ -193,11 +205,18 @@
   outline-offset: 1px;
 }
 
+/* A small icon slot, the inventory cell's art tile. */
 .card-mark {
   flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
   color: var(--glyph, var(--text));
 }
 .card-mark svg { display: block; width: 100%; height: 100%; }
@@ -205,6 +224,7 @@
 .card-main {
   flex: 1 1 auto;
   min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -219,32 +239,55 @@
   white-space: nowrap;
 }
 .card-meta {
+  min-width: 0;
   font-size: 8.5px;
   line-height: 1.35;
   letter-spacing: 0.04em;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.card.is-invalid .card-meta { color: var(--error); }
+/* An invalid row's meta carries the scan error, which is worth two lines
+   instead of an ellipsis that hides why the card cannot open. */
+.card.is-invalid .card-meta {
+  color: var(--error);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .card-desc {
   font-size: 9.5px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--row-muted, var(--muted));
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .card-note {
-  display: block;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   font-size: 8.5px;
   line-height: 1.4;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
+/* The pinned state is a corner tag on the cell's icon row, never a control. */
 .card-pin-tag {
-  flex: none;
-  align-self: flex-start;
-  margin-top: 1px;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  max-width: calc(100% - 42px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 1px 5px;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: 2px;
@@ -253,7 +296,6 @@
   line-height: 1.3;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  white-space: nowrap;
   color: var(--accent-ink);
 }
 

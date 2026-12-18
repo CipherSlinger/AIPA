@@ -546,6 +546,8 @@
       meta.textContent = valid
         ? version + " · " + source
         : strings.invalid + (row && row.error ? " · " + String(row.error) : "");
+      // The grid cell clamps this line; the full text stays reachable on hover.
+      meta.title = meta.textContent;
       main.appendChild(meta);
       var description = pluginDescription(row);
       if (description) main.appendChild(el("span", "card-desc", description));
