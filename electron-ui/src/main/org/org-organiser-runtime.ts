@@ -19,6 +19,7 @@ import {
   type TaskRecord,
 } from '../tasks/task-store'
 import {
+  normalizeExpertise,
   readOrgStore,
   writeOrgStore,
   type OrgStoreDepartment,
@@ -35,9 +36,12 @@ import {
   type OrganiserTask,
 } from './org-organiser'
 import {
+  historyEntryFromChange,
+  ORG_ORGANISER_HISTORY_MAX,
   readOrgOrganiserState,
   writeOrgOrganiserState,
   type OrganiserChangeRecord,
+  type OrganiserHistoryEntry,
   type OrganiserTaskBefore,
   type OrgOrganiserState,
 } from './org-organiser-store'
@@ -103,10 +107,25 @@ function asOrganiserDepartments(document: OrgStoreDocument): OrganiserDepartment
           ...(Array.isArray(node.organiser.expertise)
             ? { expertise: node.organiser.expertise.slice() }
             : {}),
+          ...(node.organiser.sourceExpertiseBefore && typeof node.organiser.sourceExpertiseBefore === 'object'
+            ? { sourceExpertiseBefore: cloneExpertiseMap(node.organiser.sourceExpertiseBefore) }
+            : {}),
+          ...(node.organiser.sourceExpertiseAfter && typeof node.organiser.sourceExpertiseAfter === 'object'
+            ? { sourceExpertiseAfter: cloneExpertiseMap(node.organiser.sourceExpertiseAfter) }
+            : {}),
           ...(node.organiser.pinned === true ? { pinned: true } : {}),
         }
       : undefined,
   }))
+}
+
+function cloneExpertiseMap(value: Record<string, string[]>): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const [deptId, labels] of Object.entries(value)) {
+    if (typeof deptId !== 'string' || !deptId || !Array.isArray(labels)) continue
+    out[deptId] = labels.filter((label): label is string => typeof label === 'string').slice()
+  }
+  return out
 }
 
 /**
@@ -174,14 +193,22 @@ function applyChange(
 
   // Expertise split: the planner already decided which tags moved with the
   // tasks and which still describe the remaining work. Unknown ids or
-  // malformed lists are ignored rather than guessed at.
+  // malformed lists are ignored rather than guessed at. Remember each changed
+  // source's before/after lists on the new desk so a later collapse can return
+  // exactly the stripped tags and detect a user edit made in between.
+  const sourceExpertiseBefore: Record<string, string[]> = {}
+  const sourceExpertiseAfter: Record<string, string[]> = {}
   if (change.departmentExpertise) {
     for (const [deptId, expertise] of Object.entries(change.departmentExpertise)) {
       if (!deptId || !Array.isArray(expertise)) continue
       const target = document.departments.find(node => node.id === deptId)
       if (!target) continue
+      const beforeLabels = Array.isArray(target.expertise) ? target.expertise.slice() : []
       if (expertise.length) target.expertise = expertise.slice()
       else delete target.expertise
+      const afterLabels = Array.isArray(target.expertise) ? target.expertise.slice() : []
+      sourceExpertiseBefore[deptId] = beforeLabels
+      sourceExpertiseAfter[deptId] = afterLabels
     }
   }
 
@@ -233,6 +260,9 @@ function applyChange(
       sources,
       ...(Object.keys(origins).length ? { origins } : {}),
       ...(change.expertise.length ? { expertise: change.expertise.slice() } : {}),
+      ...(Object.keys(sourceExpertiseBefore).length
+        ? { sourceExpertiseBefore, sourceExpertiseAfter }
+        : {}),
     },
   }
   document.departments = [...document.departments, node]
@@ -300,6 +330,18 @@ function applyCollapse(
   for (const [taskId, target] of Object.entries(change.archivedExperienceTargets ?? {})) {
     if (!target || target === removedId || !alive.has(target)) continue
     moveTaskExperienceInDocument(document, taskId, target)
+  }
+  // Return the moved-only expertise tags the planner matched to each surviving
+  // origin desk (the list is already conservative: untouched snapshots only).
+  if (change.expertiseRestore) {
+    for (const [deptId, expertise] of Object.entries(change.expertiseRestore)) {
+      if (!deptId || deptId === removedId || !alive.has(deptId) || !Array.isArray(expertise)) continue
+      const target = document.departments.find(node => node.id === deptId)
+      if (!target) continue
+      const normalized = normalizeExpertise(expertise)
+      if (normalized.length) target.expertise = normalized
+      else delete target.expertise
+    }
   }
   document.departments = document.departments.filter(item => item.id !== removedId)
   return { removed: node, routed }
@@ -401,10 +443,16 @@ export function runOrgOrganiser(options: { force?: boolean; now?: number } = {})
 
     const changed = createdIds.length > 0 || removedNodes.length > 0
     if (changed) {
+      const changeNames = [...new Set(
+        applied
+          .map(change => change.name)
+          .filter((name): name is string => typeof name === 'string' && !!name.trim()),
+      )].slice(0, 20)
       const record: OrganiserChangeRecord = {
         ...changeRecord(applied[0], beforeTasks, now, () => `org-change-${now}`),
         rationale,
         createdIds,
+        ...(changeNames.length ? { names: changeNames } : {}),
         ...(removedNodes.length ? { removed: removedNodes } : {}),
         before: {
           departments: [...new Map(applied.flatMap(change => change.beforeDepartments).map(item => [item.id, item])).values()],
@@ -412,13 +460,20 @@ export function runOrgOrganiser(options: { force?: boolean; now?: number } = {})
         },
       }
       nextState.lastChange = record
+      // The panel shows a bounded recent-change list; the full Undo snapshot
+      // stays on `lastChange`, while each row carries only its display summary.
+      const historyEntry: OrganiserHistoryEntry = historyEntryFromChange(record)
+      nextState.history = [
+        historyEntry,
+        ...(state.history ?? []).filter(entry => entry.id !== historyEntry.id),
+      ].slice(0, ORG_ORGANISER_HISTORY_MAX)
     }
 
     if (changed) {
       const written = writeOrgStore(document)
       if (!written.ok) {
         rollbackRoutes(beforeTasks)
-        const failed = { ...nextState, lastChange: null }
+        const failed = { ...nextState, lastChange: null, history: state.history }
         writeOrgOrganiserState(failed)
         log.warn('Could not store the organiser structural change:', written.error)
         return { status: 'write-failed', changes: 0, state: failed }
@@ -438,10 +493,14 @@ export function runOrgOrganiser(options: { force?: boolean; now?: number } = {})
   }
 }
 
-/** The one structural change whose Undo is still offered. */
-export function getOrganiserStatus(): { state: OrgOrganiserState; lastChange: OrganiserChangeRecord | null } {
+/** The one structural change whose Undo is still offered, plus recent history. */
+export function getOrganiserStatus(): {
+  state: OrgOrganiserState
+  lastChange: OrganiserChangeRecord | null
+  history: OrganiserHistoryEntry[]
+} {
   const state = readOrgOrganiserState()
-  return { state, lastChange: state.lastChange }
+  return { state, lastChange: state.lastChange, history: state.history }
 }
 
 /**
@@ -551,6 +610,11 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
       name: typeof node.name === 'string' ? node.name : node.id,
     })),
     lastChange: null,
+    // Keep the row in the history list, marked undone, so the panel can show
+    // that the change happened and was reverted.
+    history: (state.history ?? []).map(entry => (
+      entry.id === change.id ? { ...entry, undone: true } : entry
+    )),
   }
   writeOrgOrganiserState(nextState)
   log.info(`Undid the org organiser change; restored ${restored} task(s), ${failed} failed`)

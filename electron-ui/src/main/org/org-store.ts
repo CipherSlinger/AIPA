@@ -104,6 +104,14 @@ export interface OrgStoreOrganiserMeta {
   origins?: Record<string, string>
   /** Expertise the organiser wrote at creation; a user edit pins the desk. */
   expertise?: string[]
+  /**
+   * Per source desk id: the expertise list before and after this desk was
+   * created and moved-only tags were stripped from the source. Collapse uses
+   * the pair to return exactly those tags, and skips a source whose current
+   * expertise no longer matches the post-split snapshot (a later user edit).
+   */
+  sourceExpertiseBefore?: Record<string, string[]>
+  sourceExpertiseAfter?: Record<string, string[]>
   /** Set when the user Undid a collapse: never collapse this desk again. */
   pinned?: boolean
 }
@@ -319,6 +327,8 @@ function normalizeOrganiserMeta(value: unknown): OrgStoreOrganiserMeta | undefin
     }
   }
   const expertise = normalizeExpertise(raw.expertise)
+  const sourceExpertiseBefore = normalizeExpertiseMap(raw.sourceExpertiseBefore)
+  const sourceExpertiseAfter = normalizeExpertiseMap(raw.sourceExpertiseAfter)
   return {
     kind: raw.kind,
     token,
@@ -328,8 +338,28 @@ function normalizeOrganiserMeta(value: unknown): OrgStoreOrganiserMeta | undefin
     sources,
     ...(Object.keys(origins).length ? { origins } : {}),
     ...(expertise.length ? { expertise } : {}),
+    ...(sourceExpertiseBefore ? { sourceExpertiseBefore } : {}),
+    ...(sourceExpertiseAfter ? { sourceExpertiseAfter } : {}),
     ...(raw.pinned === true ? { pinned: true } : {}),
   }
+}
+
+/**
+ * Per-source expertise snapshots for an organiser-created desk. Empty arrays
+ * are kept: a source whose expertise was fully stripped has `after: []`, and
+ * that empty snapshot is exactly what collapse checks before returning tags.
+ */
+function normalizeExpertiseMap(value: unknown): Record<string, string[]> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, string[]> = {}
+  let count = 0
+  for (const [deptId, labels] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= 50) break
+    if (!deptId.trim() || deptId.length > 200 || !Array.isArray(labels)) continue
+    out[deptId] = normalizeExpertise(labels)
+    count += 1
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 /**

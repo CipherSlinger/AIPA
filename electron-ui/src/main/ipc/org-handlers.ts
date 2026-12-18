@@ -34,9 +34,11 @@ export function registerOrgHandlers(): void {
   safeHandle('org:getActive', () => ({ activeDepartmentId: getActiveDepartment() }))
   safeHandle('org:setActive', (_e, id: unknown) => setActiveDepartment(id))
 
-  // The self-organising pass. `run` is exposed for the org panel's manual
-  // button and for harnesses; it still obeys the per-pass bounds. `undo`
-  // restores the newest structural change and its task filings.
+  // The self-organising pass. `status` returns the validated state, the one
+  // undoable change and the bounded recent-change history; `run` is exposed
+  // for the org panel's manual button and for harnesses; it still obeys the
+  // per-pass bounds. `undo` restores the newest structural change and its task
+  // filings and marks its history row undone.
   safeHandle('org:organiserStatus', () => getOrganiserStatus())
   safeHandle('org:organiserRun', () => runOrgOrganiser({ force: true }))
   safeHandle('org:organiserUndo', () => undoLastOrganiserChange())

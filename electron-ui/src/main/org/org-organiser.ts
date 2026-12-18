@@ -75,6 +75,9 @@ export interface OrganiserDepartmentMeta {
   origins?: Record<string, string>
   /** Expertise the organiser wrote at creation; a later user edit pins the desk. */
   expertise?: string[]
+  /** Per-source expertise before and after creation stripped moved-only tags. */
+  sourceExpertiseBefore?: Record<string, string[]>
+  sourceExpertiseAfter?: Record<string, string[]>
   pinned?: boolean
 }
 
@@ -134,6 +137,13 @@ export interface OrganiserChange {
    * and un-filed; only their lesson log follows the same owner rule.
    */
   archivedExperienceTargets?: Record<string, string>
+  /**
+   * Collapse: per surviving destination desk, the full expertise list it
+   * should have after moved-only tags stripped at creation are returned. Only
+   * desks whose list actually changes are listed (and captured in
+   * `beforeDepartments` for Undo).
+   */
+  expertiseRestore?: Record<string, string[]>
 }
 
 export interface OrganiserPlan {
@@ -452,7 +462,20 @@ interface ValidatedOrganiserMeta {
   sources: string[]
   origins?: Record<string, string>
   expertise?: string[]
+  sourceExpertiseBefore?: Record<string, string[]>
+  sourceExpertiseAfter?: Record<string, string[]>
   pinned?: boolean
+}
+
+function labelMap(value: unknown): Record<string, string[]> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, string[]> = {}
+  for (const [deptId, labels] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof deptId !== 'string' || !deptId.trim() || !Array.isArray(labels)) continue
+    if (Object.keys(out).length >= 50) break
+    out[deptId] = normalizeLabels(labels.filter((label): label is string => typeof label === 'string'))
+  }
+  return Object.keys(out).length ? out : undefined
 }
 
 /** Read the organiser marker defensively; absent/malformed means user-owned. */
@@ -478,6 +501,8 @@ function organiserMeta(department: OrganiserDepartment): ValidatedOrganiserMeta 
   const expertise = normalizeLabels(Array.isArray(raw.expertise)
     ? raw.expertise.filter((label): label is string => typeof label === 'string')
     : undefined)
+  const sourceExpertiseBefore = labelMap(raw.sourceExpertiseBefore)
+  const sourceExpertiseAfter = labelMap(raw.sourceExpertiseAfter)
   return {
     kind: raw.kind,
     token,
@@ -486,6 +511,8 @@ function organiserMeta(department: OrganiserDepartment): ValidatedOrganiserMeta 
     sources,
     ...(Object.keys(origins).length ? { origins } : {}),
     ...(expertise.length ? { expertise } : {}),
+    ...(sourceExpertiseBefore ? { sourceExpertiseBefore } : {}),
+    ...(sourceExpertiseAfter ? { sourceExpertiseAfter } : {}),
     ...(raw.pinned === true ? { pinned: true } : {}),
   }
 }
@@ -524,6 +551,149 @@ function overlappingDepartment(
 interface CollapsePlan {
   change: OrganiserChange
   tokenKeys: string[]
+}
+
+function removedExpertiseLabels(before: readonly string[], after: readonly string[]): string[] {
+  const kept = new Set(after.map(label => label.toLowerCase()))
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const label of normalizeLabels(before)) {
+    const key = label.toLowerCase()
+    if (kept.has(key) || seen.has(key)) continue
+    seen.add(key)
+    out.push(label)
+  }
+  return out
+}
+
+function appendExpertiseLabels(base: readonly string[], extra: readonly string[]): string[] {
+  return normalizeLabels([...base, ...extra])
+}
+
+function targetPinned(department: OrganiserDepartment): boolean {
+  return organiserMeta(department)?.pinned === true
+}
+
+/** True when a desk's own marker says a user edited its expertise or pinned it. */
+function ownExpertiseEdited(department: OrganiserDepartment): boolean {
+  const own = organiserMeta(department)
+  if (!own) return false
+  if (own.pinned) return true
+  const expected = own.expertise?.length ? own.expertise : [own.name]
+  return !sameLabels(department.expertise, expected)
+}
+
+interface ExpertiseReturnPlan {
+  restore: Record<string, string[]>
+  before: OrganiserDepartmentBefore[]
+}
+
+/**
+ * Return moved-only expertise tags to the origin desks when a sibling desk is
+ * collapsed. Two cases, both conservative:
+ *
+ *   * A new sibling carries per-source snapshots (`sourceExpertiseBefore` /
+ *     `sourceExpertiseAfter`) written when the tags were stripped. A source
+ *     whose current expertise still equals the post-split snapshot gets its
+ *     exact pre-split list back; a source edited since is left untouched. A
+ *     vanished source's tags are matched against the tasks returning to the
+ *     fallback desk instead. A pinned desk is never rewritten.
+ *   * A legacy sibling marker has only the propagated `organiser.expertise`
+ *     (no snapshots). Its tags are only added to surviving origins whose
+ *     returning tasks mention them, never to a pinned or marker-edited desk.
+ */
+function planExpertiseReturn(
+  node: OrganiserDepartment,
+  meta: ValidatedOrganiserMeta,
+  byId: Map<string, OrganiserDepartment>,
+  survivingSources: readonly string[],
+  fallbackTarget: string,
+  here: readonly OrganiserTask[],
+  targetMap: Record<string, string>,
+): ExpertiseReturnPlan {
+  const restore: Record<string, string[]> = {}
+  const before: OrganiserDepartmentBefore[] = []
+  const returnedByTarget = new Map<string, OrganiserTask[]>()
+  for (const task of here) {
+    const targetId = targetMap[task.id] ?? fallbackTarget
+    if (!targetId || targetId === node.id || !byId.has(targetId)) continue
+    const list = returnedByTarget.get(targetId)
+    if (list) list.push(task)
+    else returnedByTarget.set(targetId, [task])
+  }
+  const currentOf = (id: string): string[] => normalizeLabels(byId.get(id)?.expertise)
+  const desired = new Map<string, string[]>()
+  const beforeSnapshots = meta.sourceExpertiseBefore
+  const afterSnapshots = meta.sourceExpertiseAfter
+  const hasSnapshots = !!beforeSnapshots && !!afterSnapshots
+
+  if (hasSnapshots) {
+    for (const sourceId of meta.sources) {
+      if (sourceId === node.id) continue
+      const beforeLabels = beforeSnapshots[sourceId]
+      const afterLabels = afterSnapshots[sourceId]
+      if (!beforeLabels || !afterLabels) continue
+      const removed = removedExpertiseLabels(beforeLabels, afterLabels)
+      if (removed.length === 0) continue
+      const target = byId.get(sourceId)
+      if (!target || !survivingSources.includes(sourceId)) {
+        // The origin desk is gone: return removed tags the tasks carrying them
+        // are actually coming back to, never to a pinned/re-edited desk.
+        const fallback = byId.get(fallbackTarget)
+        if (!fallback || fallbackTarget === node.id) continue
+        if (targetPinned(fallback)) continue
+        const fallbackAfter = afterSnapshots[fallbackTarget]
+        if (fallbackAfter !== undefined && !sameLabels(fallback.expertise, fallbackAfter)) continue
+        if (fallbackAfter === undefined && ownExpertiseEdited(fallback)) continue
+        const tasks = returnedByTarget.get(fallbackTarget) ?? []
+        if (!tasks.length) continue
+        const keys = taskKeySet(tasks)
+        const matching = removed.filter(label => labelHitsTaskKeys(label, keys))
+        if (!matching.length) continue
+        const base = desired.get(fallbackTarget) ?? currentOf(fallbackTarget)
+        desired.set(fallbackTarget, appendExpertiseLabels(base, matching))
+        continue
+      }
+      // Pinned or user-edited since the split: leave the user's list alone.
+      if (targetPinned(target)) continue
+      if (!sameLabels(currentOf(sourceId), afterLabels)) continue
+      const existing = desired.get(sourceId)
+      desired.set(
+        sourceId,
+        existing ? appendExpertiseLabels(beforeLabels, existing) : normalizeLabels(beforeLabels),
+      )
+    }
+  } else {
+    const candidates = normalizeLabels(meta.expertise)
+    if (candidates.length) {
+      for (const targetId of survivingSources) {
+        if (targetId === node.id) continue
+        const target = byId.get(targetId)
+        if (!target || ownExpertiseEdited(target)) continue
+        const tasks = returnedByTarget.get(targetId) ?? []
+        if (!tasks.length) continue
+        const keys = taskKeySet(tasks)
+        const matching = candidates.filter(label => labelHitsTaskKeys(label, keys))
+        if (!matching.length) continue
+        desired.set(targetId, appendExpertiseLabels(currentOf(targetId), matching))
+      }
+    }
+  }
+
+  for (const [targetId, labels] of desired) {
+    if (targetId === node.id) continue
+    const target = byId.get(targetId)
+    if (!target) continue
+    if (sameLabels(currentOf(targetId), labels)) continue
+    restore[targetId] = normalizeLabels(labels)
+    before.push({
+      id: target.id,
+      name: nameOf(target),
+      ...(target.parentId ? { parentId: target.parentId } : {}),
+      expertise: Array.isArray(target.expertise) ? target.expertise.slice() : [],
+    })
+  }
+  return { restore, before }
 }
 
 /**
@@ -600,6 +770,15 @@ function planCollapse(
     for (const task of here) {
       if (task.status === 'archived') archivedExperienceTargets[task.id] = targetFor(task.id)
     }
+    const expertiseReturn = planExpertiseReturn(
+      node,
+      meta,
+      byId,
+      survivingSources,
+      fallbackTarget,
+      here,
+      { ...archivedExperienceTargets, ...targets },
+    )
 
     const targetNames = [...new Set(
       (linked.length ? Object.values(targets) : [fallbackTarget]).map(id => byId.get(id)).filter(Boolean).map(item => nameOf(item as OrganiserDepartment)),
@@ -632,11 +811,14 @@ function planCollapse(
         expertise: Array.isArray(node.expertise) ? node.expertise.slice() : [],
         taskIds: linked.map(task => task.id),
         rationale,
-        beforeDepartments: [],
+        beforeDepartments: expertiseReturn.before,
         removedId: node.id,
         taskTargets: targets,
         ...(Object.keys(archivedExperienceTargets).length
           ? { archivedExperienceTargets }
+          : {}),
+        ...(Object.keys(expertiseReturn.restore).length
+          ? { expertiseRestore: expertiseReturn.restore }
           : {}),
       },
     })

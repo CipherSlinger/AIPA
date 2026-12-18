@@ -24,13 +24,15 @@
  *   - shows a popup card when a node is hovered or focused;
  *   - surfaces the AI organiser's last adaptive change (what it split, created
  *     or collapsed, its rationale and when) with the one Undo action offered
- *     by `orgPanelAPI.organiserUndo()`, reloading the tree after it succeeds;
+ *     by `orgPanelAPI.organiserUndo()`, a compact list of recent changes from
+ *     the bounded history, and a manual "Run organiser now" button wired to
+ *     `orgPanelAPI.organiserRun()`, reloading the tree after either action;
  *   - closes on Escape (the page shell owns it) or the page's faint ✕.
  *
  * It never edits the tree structure itself: the organiser's Undo is the one
  * structural action and main remains the only writer. The organiser runs in
- * main (a daily pass plus a pass after N completions); this window reflects
- * the tree it wrote, plus one narrow field edit and that Undo.
+ * main (a daily pass, a pass after N completions, or the manual run button);
+ * this window reflects the tree it wrote, plus one narrow field edit and Undo.
  *
  * The panel keeps its own STRINGS table (en/zh/ko) and never reads i18n.js.
  */
@@ -99,6 +101,12 @@
       organiserMinutesAgo: "{n}m ago",
       organiserHoursAgo: "{n}h ago",
       organiserDaysAgo: "{n}d ago",
+      organiserRun: "Run organiser now",
+      organiserRunning: "Running…",
+      organiserRunFailed: "Could not run the organiser.",
+      organiserRunNoChange: "Nothing to change right now.",
+      organiserHistoryTitle: "Recent changes",
+      organiserHistoryUndone: "Undone",
     },
     zh: {
       chartLabel: "组织结构图",
@@ -143,6 +151,12 @@
       organiserMinutesAgo: "{n} 分钟前",
       organiserHoursAgo: "{n} 小时前",
       organiserDaysAgo: "{n} 天前",
+      organiserRun: "立即整理",
+      organiserRunning: "正在整理…",
+      organiserRunFailed: "未能运行整理。",
+      organiserRunNoChange: "目前没有需要调整的地方。",
+      organiserHistoryTitle: "最近变更",
+      organiserHistoryUndone: "已撤销",
     },
     ko: {
       chartLabel: "조직도",
@@ -187,6 +201,12 @@
       organiserMinutesAgo: "{n}분 전",
       organiserHoursAgo: "{n}시간 전",
       organiserDaysAgo: "{n}일 전",
+      organiserRun: "지금 정리 실행",
+      organiserRunning: "정리 중…",
+      organiserRunFailed: "정리를 실행하지 못했습니다.",
+      organiserRunNoChange: "지금은 변경할 내용이 없습니다.",
+      organiserHistoryTitle: "최근 변경",
+      organiserHistoryUndone: "취소됨",
     },
   };
 
@@ -230,11 +250,15 @@
       popupFor: null,
       // The last failed agent edit shown in the popup, keyed by node.
       agentNote: null,
-      // The organiser's newest adaptive change (rationale, kind, when) and the
-      // Undo request state for its strip below the chart.
+      // The organiser's newest adaptive change (rationale, kind, when), the
+      // bounded recent-change history, and the Undo/run request state for its
+      // strip below the chart.
       organiser: null,
+      organiserHistory: [],
       organiserBusy: false,
+      organiserRunning: false,
       organiserError: "",
+      organiserNote: "",
     };
 
     var rootsEl = null;
@@ -516,11 +540,8 @@
     // what was created/removed and when, and offers the one Undo. Every field
     // is shape-checked before it is painted: the strip must never throw on a
     // stale or partial answer.
-    function prepareOrganiser(payload) {
-      var data = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null;
-      var raw = data && data.lastChange && typeof data.lastChange === "object" &&
-        !Array.isArray(data.lastChange) ? data.lastChange : null;
-      if (!raw) return null;
+    function prepareOrganiserChange(raw) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
       var kind = raw.kind === "sub" || raw.kind === "sibling" || raw.kind === "collapse" ? raw.kind : "";
       var rationale = text(raw.rationale);
       if (!kind || !rationale) return null;
@@ -556,6 +577,52 @@
       };
     }
 
+    function prepareOrganiserHistoryEntry(raw) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      var kind = raw.kind === "sub" || raw.kind === "sibling" || raw.kind === "collapse" ? raw.kind : "";
+      var rationale = text(raw.rationale);
+      if (!kind || !rationale) return null;
+      if (rationale.length > 600) rationale = rationale.slice(0, 600);
+      var createdAt = typeof raw.createdAt === "number" && isFinite(raw.createdAt) && raw.createdAt >= 0
+        ? raw.createdAt
+        : 0;
+      var names = asArray(raw.names)
+        .filter(function (name) { return typeof name === "string" && !!name.trim(); })
+        .map(function (name) { return name.trim().slice(0, 200); })
+        .filter(function (name, index, list) { return list.indexOf(name) === index; })
+        .slice(0, 20);
+      var taskCount = typeof raw.taskCount === "number" && isFinite(raw.taskCount) && raw.taskCount >= 0
+        ? Math.floor(raw.taskCount)
+        : 0;
+      return {
+        kind: kind,
+        rationale: rationale,
+        createdAt: createdAt,
+        names: names,
+        taskCount: Math.max(0, Math.min(200, taskCount)),
+        undone: raw.undone === true,
+      };
+    }
+
+    function prepareOrganiser(payload) {
+      var data = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null;
+      if (!data) return null;
+      var lastChange = prepareOrganiserChange(data.lastChange);
+      var rawHistory = data.history;
+      if (!Array.isArray(rawHistory) && data.state && typeof data.state === "object" &&
+          !Array.isArray(data.state) && Array.isArray(data.state.history)) {
+        rawHistory = data.state.history;
+      }
+      var history = [];
+      var list = asArray(rawHistory);
+      for (var i = 0; i < list.length && history.length < 5; i++) {
+        var entry = prepareOrganiserHistoryEntry(list[i]);
+        if (entry) history.push(entry);
+      }
+      if (!lastChange && history.length === 0) return null;
+      return { lastChange: lastChange, history: history };
+    }
+
     function organiserKindText(kind) {
       var copy = t();
       if (kind === "sub") return copy.organiserKindSub;
@@ -589,17 +656,22 @@
     function organiserDetailText(entry) {
       var copy = t();
       var names = [];
-      if (entry.kind === "collapse") {
-        for (var i = 0; i < entry.removed.length; i++) names.push(entry.removed[i].name);
+      if (Array.isArray(entry.names) && entry.names.length) {
+        names = entry.names.slice();
+      } else if (entry.kind === "collapse") {
+        var removed = asArray(entry.removed);
+        for (var i = 0; i < removed.length; i++) names.push(removed[i].name);
       } else {
-        for (var j = 0; j < entry.createdIds.length; j++) {
-          var node = state.byId[entry.createdIds[j]];
-          names.push(node ? nodeName(node) : entry.createdIds[j]);
+        var createdIds = asArray(entry.createdIds);
+        for (var j = 0; j < createdIds.length; j++) {
+          var node = state.byId[createdIds[j]];
+          names.push(node ? nodeName(node) : createdIds[j]);
         }
       }
       names = names.filter(function (name, index, list) {
         return !!name && list.indexOf(name) === index;
       });
+      if (!names.length) return "";
       if (names.length > 4) {
         names = names.slice(0, 4).concat("+" + (names.length - 4));
       }
@@ -617,7 +689,9 @@
       if (!organiserEl) return;
       organiserEl.textContent = "";
       var entry = state.organiser;
-      if (!entry) {
+      var history = state.organiserHistory || [];
+      var canRun = !!api && typeof api.organiserRun === "function";
+      if (!entry && history.length === 0 && !canRun) {
         organiserEl.hidden = true;
         organiserEl.removeAttribute("aria-label");
         return;
@@ -631,52 +705,116 @@
       var title = el("span", "organiser-title");
       title.textContent = copy.organiserTitle;
       line.appendChild(title);
-      var kind = el("span", "organiser-kind");
-      kind.dataset.kind = entry.kind;
-      kind.textContent = organiserKindText(entry.kind);
-      line.appendChild(kind);
-      var when = el("span", "organiser-when");
-      when.textContent = organiserWhenText(entry.createdAt);
-      line.appendChild(when);
+      if (entry) {
+        var kind = el("span", "organiser-kind");
+        kind.dataset.kind = entry.kind;
+        kind.textContent = organiserKindText(entry.kind);
+        line.appendChild(kind);
+        var when = el("span", "organiser-when");
+        when.textContent = organiserWhenText(entry.createdAt);
+        line.appendChild(when);
+      }
       body.appendChild(line);
 
-      var rationale = el("div", "organiser-rationale");
-      rationale.textContent = entry.rationale;
-      body.appendChild(rationale);
+      if (entry) {
+        var rationale = el("div", "organiser-rationale");
+        rationale.textContent = entry.rationale;
+        body.appendChild(rationale);
 
-      var detail = el("div", "organiser-detail");
-      detail.textContent = organiserDetailText(entry);
-      body.appendChild(detail);
+        var detail = el("div", "organiser-detail");
+        detail.textContent = organiserDetailText(entry);
+        body.appendChild(detail);
+      }
 
       if (state.organiserError) {
         var status = el("div", "organiser-status is-error");
         status.textContent = state.organiserError;
         body.appendChild(status);
       }
+      if (state.organiserNote) {
+        var note = el("div", "organiser-status");
+        note.textContent = state.organiserNote;
+        body.appendChild(note);
+      }
+
+      if (history.length) {
+        var historyEl = el("div", "organiser-history");
+        var historyTitle = el("div", "organiser-history-title");
+        historyTitle.textContent = copy.organiserHistoryTitle;
+        historyEl.appendChild(historyTitle);
+        for (var i = 0; i < history.length; i++) {
+          var item = history[i];
+          var row = el("div", "organiser-history-item" + (item.undone ? " is-undone" : ""));
+          var rowLine = el("div", "organiser-history-line");
+          var itemKind = el("span", "organiser-kind");
+          itemKind.dataset.kind = item.kind;
+          itemKind.textContent = organiserKindText(item.kind);
+          rowLine.appendChild(itemKind);
+          if (item.undone) {
+            var undone = el("span", "organiser-history-undone");
+            undone.textContent = copy.organiserHistoryUndone;
+            rowLine.appendChild(undone);
+          }
+          var itemWhen = el("span", "organiser-when");
+          itemWhen.textContent = organiserWhenText(item.createdAt);
+          rowLine.appendChild(itemWhen);
+          row.appendChild(rowLine);
+          var itemRationale = el("div", "organiser-history-rationale");
+          itemRationale.textContent = item.rationale;
+          row.appendChild(itemRationale);
+          var itemDetail = organiserDetailText(item);
+          if (itemDetail) {
+            var itemDetailEl = el("div", "organiser-history-detail");
+            itemDetailEl.textContent = itemDetail;
+            row.appendChild(itemDetailEl);
+          }
+          historyEl.appendChild(row);
+        }
+        body.appendChild(historyEl);
+      }
       organiserEl.appendChild(body);
 
       var actions = el("div", "organiser-actions");
-      var undo = document.createElement("button");
-      undo.type = "button";
-      undo.className = "organiser-undo";
-      undo.textContent = state.organiserBusy ? copy.organiserUndoing : copy.organiserUndo;
-      undo.title = copy.organiserUndo;
-      undo.setAttribute("aria-label", copy.organiserUndo + ": " + entry.rationale);
-      undo.disabled = state.organiserBusy || !api || typeof api.organiserUndo !== "function";
-      undo.addEventListener("click", function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        requestOrganiserUndo();
-      });
-      actions.appendChild(undo);
-      organiserEl.appendChild(actions);
+      if (entry) {
+        var undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "organiser-undo";
+        undo.textContent = state.organiserBusy ? copy.organiserUndoing : copy.organiserUndo;
+        undo.title = copy.organiserUndo;
+        undo.setAttribute("aria-label", copy.organiserUndo + ": " + entry.rationale);
+        undo.disabled = state.organiserBusy || state.organiserRunning ||
+          !api || typeof api.organiserUndo !== "function";
+        undo.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          requestOrganiserUndo();
+        });
+        actions.appendChild(undo);
+      }
+      if (canRun) {
+        var run = document.createElement("button");
+        run.type = "button";
+        run.className = "organiser-run";
+        run.textContent = state.organiserRunning ? copy.organiserRunning : copy.organiserRun;
+        run.title = copy.organiserRun;
+        run.setAttribute("aria-label", copy.organiserRun);
+        run.disabled = state.organiserRunning || state.organiserBusy;
+        run.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          requestOrganiserRun();
+        });
+        actions.appendChild(run);
+      }
+      if (actions.children.length) organiserEl.appendChild(actions);
     }
 
     function requestOrganiserUndo() {
-      if (state.organiserBusy || !state.organiser) return;
+      if (state.organiserBusy || state.organiserRunning || !state.organiser) return;
       if (!api || typeof api.organiserUndo !== "function") return;
       state.organiserBusy = true;
       state.organiserError = "";
+      state.organiserNote = "";
       paintOrganiser();
       reportSize();
       var pending;
@@ -700,6 +838,45 @@
         state.organiserBusy = false;
         if (state.closing) return;
         state.organiserError = t().organiserUndoFailed;
+        paintOrganiser();
+        reportSize();
+      });
+    }
+
+    function requestOrganiserRun() {
+      if (state.organiserRunning || state.organiserBusy) return;
+      if (!api || typeof api.organiserRun !== "function") return;
+      state.organiserRunning = true;
+      state.organiserError = "";
+      state.organiserNote = "";
+      paintOrganiser();
+      reportSize();
+      var pending;
+      try {
+        pending = api.organiserRun();
+      } catch (err) {
+        pending = Promise.reject(err);
+      }
+      Promise.resolve(pending).then(function (result) {
+        state.organiserRunning = false;
+        if (state.closing) return;
+        if (!result || typeof result !== "object" || result.status === "write-failed") {
+          state.organiserError = t().organiserRunFailed;
+          paintOrganiser();
+          reportSize();
+          return;
+        }
+        if (result.status === "nothing" || result.status === "daily-skip") {
+          state.organiserNote = t().organiserRunNoChange;
+        } else {
+          state.organiserNote = "";
+        }
+        // Repaint the tree and the organiser strip from what main wrote.
+        reload();
+      }).catch(function () {
+        state.organiserRunning = false;
+        if (state.closing) return;
+        state.organiserError = t().organiserRunFailed;
         paintOrganiser();
         reportSize();
       });
@@ -1401,7 +1578,9 @@
       if (!api || typeof api.load !== "function") {
         state.personas = [];
         state.organiser = null;
+        state.organiserHistory = [];
         state.organiserError = "";
+        state.organiserNote = "";
         adopt(null);
         paint();
         return;
@@ -1413,7 +1592,9 @@
         if (state.closing) return;
         state.loading = false;
         state.personas = answers[1] || [];
-        state.organiser = answers[2] || null;
+        var organiser = answers[2] || null;
+        state.organiser = organiser ? organiser.lastChange : null;
+        state.organiserHistory = organiser ? organiser.history : [];
         adopt(answers[0]);
         paint();
       }).catch(function () {
@@ -1421,6 +1602,7 @@
         state.loading = false;
         state.personas = [];
         state.organiser = null;
+        state.organiserHistory = [];
         adopt(null);
         paint();
       });

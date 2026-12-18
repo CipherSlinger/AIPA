@@ -22,6 +22,10 @@ export const ORG_ORGANISER_VERSION = 1
 const STORE_FILE = 'org-organiser.json'
 const MAX_TOMBSTONES = 80
 const MAX_KNOWN_DEPARTMENTS = 2000
+/** How many recent structural changes the panel history keeps, newest first. */
+export const ORG_ORGANISER_HISTORY_MAX = 5
+const MAX_HISTORY_NAMES = 20
+const MAX_HISTORY_RATIONALE = 1200
 
 export interface OrganiserDepartmentBefore {
   id: string
@@ -44,6 +48,8 @@ export interface OrganiserChangeRecord {
   /** One line the org panel can show, and the reason recorded on moved tasks. */
   rationale: string
   createdIds: string[]
+  /** Display names of the desks created (or removed) by this change. */
+  names?: string[]
   /**
    * Nodes the organiser removed (a collapse). Stored whole so Undo can restore
    * the desk with its charter, persona, experience log and organiser marker.
@@ -53,6 +59,24 @@ export interface OrganiserChangeRecord {
     departments: OrganiserDepartmentBefore[]
     tasks: OrganiserTaskBefore[]
   }
+}
+
+/**
+ * One row of the panel's bounded recent-change list. It is a flat summary on
+ * purpose: the panel must be able to show past changes after the created desk
+ * has already been collapsed, so display names are stored rather than ids.
+ */
+export interface OrganiserHistoryEntry {
+  id: string
+  createdAt: number
+  kind: 'sub' | 'sibling' | 'collapse'
+  rationale: string
+  /** Desk names created (sub/sibling) or removed (collapse). */
+  names: string[]
+  /** Moved/returned task count at the time of the change. */
+  taskCount: number
+  /** True once Undo has reverted this change. */
+  undone: boolean
 }
 
 export interface KnownDepartment {
@@ -67,6 +91,8 @@ export interface OrgOrganiserState {
   knownDepartments: KnownDepartment[]
   tombstones: string[]
   lastChange: OrganiserChangeRecord | null
+  /** Bounded recent changes, newest first; Undo marks the matching row. */
+  history: OrganiserHistoryEntry[]
 }
 
 export function emptyOrganiserState(): OrgOrganiserState {
@@ -77,6 +103,7 @@ export function emptyOrganiserState(): OrgOrganiserState {
     knownDepartments: [],
     tombstones: [],
     lastChange: null,
+    history: [],
   }
 }
 
@@ -116,6 +143,13 @@ function normalizeChange(raw: unknown): OrganiserChangeRecord | null {
   const rationale = text(record.rationale)
   if (!id || !kind || !rationale) return null
   const createdIds = strings(record.createdIds, 20)
+  const names = Array.isArray(record.names)
+    ? [...new Set(
+        record.names
+          .filter((item): item is string => typeof item === 'string' && !!item.trim())
+          .map(item => item.trim().slice(0, 200)),
+      )].slice(0, MAX_HISTORY_NAMES)
+    : []
   const removed: OrgStoreDepartment[] = Array.isArray(record.removed)
     ? record.removed
         .filter((item): item is Record<string, unknown> => !!item && typeof item === 'object' && !Array.isArray(item))
@@ -159,8 +193,73 @@ function normalizeChange(raw: unknown): OrganiserChangeRecord | null {
     kind,
     rationale,
     createdIds,
+    ...(names.length ? { names } : {}),
     ...(removed.length ? { removed } : {}),
     before: { departments, tasks },
+  }
+}
+
+function normalizeHistoryEntry(raw: unknown): OrganiserHistoryEntry | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const record = raw as Record<string, unknown>
+  const id = text(record.id)
+  const kind = record.kind === 'sub' || record.kind === 'sibling' || record.kind === 'collapse'
+    ? record.kind
+    : null
+  const rationale = text(record.rationale)
+  if (!id || !kind || !rationale) return null
+  const names = Array.isArray(record.names)
+    ? [...new Set(
+        record.names
+          .filter((item): item is string => typeof item === 'string' && !!item.trim())
+          .map(item => item.trim().slice(0, 200)),
+      )].slice(0, MAX_HISTORY_NAMES)
+    : []
+  const taskCount = typeof record.taskCount === 'number' && Number.isFinite(record.taskCount)
+    ? Math.max(0, Math.min(200, Math.floor(record.taskCount)))
+    : 0
+  return {
+    id: id.slice(0, 200),
+    createdAt: number(record.createdAt),
+    kind,
+    rationale: rationale.slice(0, MAX_HISTORY_RATIONALE),
+    names,
+    taskCount,
+    undone: record.undone === true,
+  }
+}
+
+function normalizeHistory(value: unknown): OrganiserHistoryEntry[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const entries: Array<{ entry: OrganiserHistoryEntry; index: number }> = []
+  for (let index = 0; index < value.length; index += 1) {
+    const entry = normalizeHistoryEntry(value[index])
+    if (!entry || seen.has(entry.id)) continue
+    seen.add(entry.id)
+    entries.push({ entry, index })
+  }
+  return entries
+    .sort((a, b) => b.entry.createdAt - a.entry.createdAt || a.index - b.index)
+    .slice(0, ORG_ORGANISER_HISTORY_MAX)
+    .map(item => item.entry)
+}
+
+/** Flat history row for a full change record (also migrating legacy state). */
+export function historyEntryFromChange(record: OrganiserChangeRecord): OrganiserHistoryEntry {
+  const names = record.names?.length
+    ? record.names.slice()
+    : (record.removed ?? []).map(node =>
+        typeof node.name === 'string' && node.name.trim() ? node.name.trim() : node.id)
+  const unique = [...new Set(names.filter(name => typeof name === 'string' && !!name.trim()))]
+  return {
+    id: record.id,
+    createdAt: record.createdAt,
+    kind: record.kind,
+    rationale: record.rationale,
+    names: unique.slice(0, MAX_HISTORY_NAMES),
+    taskCount: Math.max(0, Math.min(200, record.before.tasks.length)),
+    undone: false,
   }
 }
 
@@ -175,13 +274,23 @@ export function normalizeOrganiserState(raw: unknown): OrgOrganiserState {
         .filter(item => !!item.id)
         .slice(-MAX_KNOWN_DEPARTMENTS)
     : []
+  const lastChange = normalizeChange(value.lastChange)
+  let history = normalizeHistory(value.history)
+  // State written before the history list existed keeps its last change
+  // visible; a state where lastChange is still undoable always has a row.
+  if (lastChange && !history.some(entry => entry.id === lastChange.id)) {
+    history = [historyEntryFromChange(lastChange), ...history]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, ORG_ORGANISER_HISTORY_MAX)
+  }
   return {
     version: ORG_ORGANISER_VERSION,
     lastRunAt: number(value.lastRunAt),
     completionsSinceRun: Math.floor(number(value.completionsSinceRun)),
     knownDepartments,
     tombstones: strings(value.tombstones, MAX_TOMBSTONES),
-    lastChange: normalizeChange(value.lastChange),
+    lastChange,
+    history,
   }
 }
 
