@@ -40,11 +40,15 @@ import {
   deleteTask,
   linkTaskSession,
   MAX_TASK_BRIEF_CHARS,
+  updateTask,
   type TaskMaterialSource,
   type TaskView,
 } from './tasks/task-store'
 import { dispatchEngineTurn } from './engines/dispatch'
 import { abortCliTurn } from './ipc/register/cli/register-cli-handlers'
+import { answerInternalRequest, internalRequestsAllowed } from './ipc/register/cli/internal-request-answer'
+import { broadcastToPetSurfaces } from './ipc/pet-surface-push'
+import { refreshClawdTaskBadge } from './clawd-task-badge'
 import { notifyClawdState } from './clawd-bridge'
 import {
   getClawdLanguage,
@@ -52,6 +56,7 @@ import {
   getClawdWindow,
   openClawdTasksRoute,
   showClawdNotice,
+  withExistingClawdMainWindow,
 } from './clawd-integration'
 import type { BridgeSink } from './ipc/register/types'
 import type { IpcMainEvent, IpcMainInvokeEvent, Rectangle } from 'electron'
@@ -100,6 +105,47 @@ function cleanErrorText(error: unknown): string {
 function logWarn(message: string, detail?: unknown): void {
   if (detail === undefined) console.warn(`Clawd: ${message}`)
   else console.warn(`Clawd: ${message}`, detail)
+}
+
+/**
+ * Tell every surface that shows tasks that the store was written here.
+ *
+ * `setTaskStatus` calls `updateTask` directly (not through the `tasks:*` IPC
+ * handler), so no `tasks:changed` broadcast happens on its own. The main
+ * window, the pet's Tasks panel and the needs-you badge each need the bare
+ * signal to re-read the store while the user watches a dispatched job.
+ */
+function notifyTaskChanged(): void {
+  try {
+    withExistingClawdMainWindow(win => {
+      if (!win.webContents.isDestroyed()) win.webContents.send('tasks:changed')
+    })
+  } catch { /* no main window */ }
+  try { broadcastToPetSurfaces('pet-menu-tasks-updated') } catch { /* no pet surface */ }
+  try { refreshClawdTaskBadge() } catch { /* badge not started */ }
+}
+
+/**
+ * Best-effort task status write for a dispatch. The task list is the surface
+ * where the user watches a dispatched job, so it must show whether the job is
+ * running and how it ended; a store failure is logged and never allowed to
+ * abort a turn or skip its notice.
+ */
+function setTaskStatus(
+  taskId: string,
+  status: 'in_progress' | 'done' | 'needs_you' | 'inbox',
+  note?: string,
+): void {
+  try {
+    const result = updateTask(taskId, { status, ...(note ? { note } : {}) })
+    if (!result.ok) {
+      logWarn(`task dispatch status update (${status}) failed:`, result.error)
+      return
+    }
+    notifyTaskChanged()
+  } catch (err) {
+    logWarn(`task dispatch status update (${status}) failed:`, cleanErrorText(err))
+  }
 }
 
 // ── Strings ─────────────────────────────────────────────────────────────────
@@ -717,6 +763,8 @@ function finishTurn(attempt: InFlight, data: Record<string, unknown>): void {
     // line leads so a long answer's 240-char clip cannot cut it away.
     const detail = used ? `${used} — ${text}` : text
     showResultNotice(attempt, 'done', labels.doneTitle, labels.donePill, detail, sessionId)
+    // Also records department experience and notifies the organiser counter.
+    setTaskStatus(attempt.taskId, 'done', 'Dispatched turn completed')
     return
   }
 
@@ -739,13 +787,23 @@ function finishTurn(attempt: InFlight, data: Record<string, unknown>): void {
     } else {
       showResultNotice(attempt, 'error', labels.errorTitle, labels.errorPill, message, sessionId)
     }
+    setTaskStatus(attempt.taskId, 'needs_you', message)
+    return
   }
-  // interrupted/unknown: no card. A stopped turn is not a failed task.
+  // interrupted/unknown: no card. A stopped turn is not a failed task, but it
+  // is not running either; put the row back in the inbox rather than leaving
+  // it claiming in_progress forever. (App quit never reaches here: shutdown
+  // cancels the attempt before the bridge can report a stop.)
+  setTaskStatus(attempt.taskId, 'inbox', 'Dispatch stopped before finishing')
 }
 
-function makeSink(attempt: InFlight): BridgeSink {
+function makeSink(attempt: InFlight, allowRequests: boolean): BridgeSink {
   return (channel, data) => {
     if (attempt.cancelled || attempt.done) return
+    // No renderer can see this turn's approval/elicitation cards, so the sink
+    // answers them itself; an unanswered control request blocks the engine
+    // forever (the dispatched task used to hang on the first Bash approval).
+    if (answerInternalRequest(channel, data, allowRequests, attempt.bridgeId)) return
     if (channel === 'cli:assistantText') {
       const itemId = typeof data.itemId === 'string' && data.itemId ? data.itemId : '__text'
       const text = typeof data.text === 'string' ? data.text : ''
@@ -944,6 +1002,15 @@ async function handleSubmit(raw: unknown): Promise<void> {
   inFlight = attempt
   petState('thinking', attempt.petId)
 
+  // A dispatched task allows tool use even though no renderer can show an
+  // approval card; `plan` mode stays read-only and denies writes instead.
+  const permissionMode = getPref('permissionMode')
+  const allowRequests = internalRequestsAllowed(permissionMode)
+  // Mark the row running before the engine starts so the task list shows a
+  // dispatched job as in progress instead of sitting in the inbox. Best-effort:
+  // a store failure must never stop the dispatch.
+  setTaskStatus(task.id, 'in_progress', 'Dispatch started')
+
   let result: { success: boolean; sessionId?: string; error?: string; code?: string }
   try {
     result = await dispatchEngineTurn(
@@ -951,13 +1018,14 @@ async function handleSubmit(raw: unknown): Promise<void> {
         prompt,
         cwd: task.directory,
         model: getPref('model'),
-        permissionMode: getPref('permissionMode'),
+        permissionMode,
         // Persist the thread: the finished notice opens a real conversation.
         ephemeral: false,
         internalTag: 'task-dispatch',
       },
-      makeSink(attempt),
-      // No renderer-facing stream and no approval surface that cannot answer.
+      makeSink(attempt, allowRequests),
+      // No renderer-facing stream; the sink answers the engine's approval and
+      // elicitation requests itself (see makeSink).
       { internal: true, requireAuth: true },
     )
   } catch (err) {
@@ -972,6 +1040,8 @@ async function handleSubmit(raw: unknown): Promise<void> {
     if (result.success && result.sessionId) {
       try { abortCliTurn(result.sessionId) } catch { /* bridge already gone */ }
     }
+    // Cancelled is app quit: shutdownTaskDispatch already put the row back in
+    // the inbox; never write the store again from here while tearing down.
     return
   }
 
@@ -990,6 +1060,9 @@ async function handleSubmit(raw: unknown): Promise<void> {
     } else {
       showResultNotice(attempt, 'error', labels.errorTitle, labels.errorPill, detail, '')
     }
+    // The turn never started (refused handshake, missing auth, …): the row must
+    // not stay in_progress with nothing running.
+    setTaskStatus(attempt.taskId, 'needs_you', detail)
     return
   }
 
@@ -1115,11 +1188,17 @@ export function initTaskDispatch(): void {
 export function shutdownTaskDispatch(): void {
   close(false)
   if (inFlight) {
-    inFlight.cancelled = true
-    if (inFlight.bridgeId) {
-      try { abortCliTurn(inFlight.bridgeId) } catch { /* already gone */ }
+    const attempt = inFlight
+    attempt.cancelled = true
+    if (attempt.bridgeId) {
+      try { abortCliTurn(attempt.bridgeId) } catch { /* already gone */ }
     }
     inFlight = null
+    // The app is quitting, not the task failing. Put the row back in the inbox
+    // so the next launch does not show a job "in progress" that nobody is
+    // running. updateTask writes synchronously and is best-effort, so it
+    // either lands intact before quit or is dropped harmlessly.
+    if (!attempt.done) setTaskStatus(attempt.taskId, 'inbox', 'Dispatch stopped: app quit')
   }
   if (!ipcReady) return
   ipcReady = false
@@ -1131,3 +1210,29 @@ export function shutdownTaskDispatch(): void {
   ipcMain.removeListener('task-dispatch-open', handleOpenEvent)
   ipcMain.removeHandler('task-dispatch-pick-files')
 }
+
+/**
+ * Scratch-harness seam: drives a synthetic dispatch attempt's private sink and
+ * status writes without a real engine. Not used by the app.
+ */
+export const __test = Object.freeze({
+  createAttempt(taskId: string, taskTitle: string): InFlight {
+    return {
+      cancelled: false,
+      taskId,
+      taskTitle,
+      petId: `task-dispatch-test-${Date.now().toString(36)}`,
+      bridgeId: null,
+      linked: false,
+      purpose: 'dispatch',
+      texts: new Map(),
+      lastTextItem: '',
+      turnError: '',
+      done: false,
+      subtype: '',
+    }
+  },
+  makeSink,
+  finishTurn,
+  setTaskStatus,
+})

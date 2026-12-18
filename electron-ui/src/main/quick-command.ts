@@ -35,6 +35,7 @@ import { getPref } from './config/config-manager'
 import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
 import { dispatchEngineTurn } from './engines/dispatch'
 import { abortCliTurn } from './ipc/register/cli/register-cli-handlers'
+import { answerInternalRequest, internalRequestsAllowed } from './ipc/register/cli/internal-request-answer'
 import { markClawdNoticesRead, recordClawdNotice } from './clawd-notifications'
 import { notifyClawdState } from './clawd-bridge'
 import { resolveQuickCommandTarget, type QuickCommandTarget } from './active-session'
@@ -1046,9 +1047,13 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
    * sink is wired before the await; nothing here depends on the bar still being
    * on screen.
    */
-  function makeSink(attempt: PendingStart): BridgeSink {
+  function makeSink(attempt: PendingStart, allowRequests: boolean): BridgeSink {
     return (channel, data) => {
       if (attempt.cancelled || attempt.done) return
+      // The bar is gone by the time the turn runs and no renderer sees its
+      // cards, so the sink answers approval/elicitation requests itself; an
+      // unanswered control request parked the legacy bridge forever.
+      if (answerInternalRequest(channel, data, allowRequests, attempt.bridgeId)) return
       if (channel === 'cli:assistantText') {
         const itemId = typeof data.itemId === 'string' && data.itemId ? data.itemId : '__text'
         const text = typeof data.text === 'string' ? data.text : ''
@@ -1291,6 +1296,11 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     close(true, true)
     petState('thinking', attempt.petId)
 
+    // The ask allows tool use even though no renderer sees its approval cards;
+    // `plan` mode stays read-only and denies instead.
+    const permissionMode = getPref('permissionMode')
+    const allowRequests = internalRequestsAllowed(permissionMode)
+
     let result: { success: boolean; sessionId?: string; error?: string; code?: string }
     try {
       result = await dispatchEngineTurn(
@@ -1300,7 +1310,7 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           // Only CONTINUE resumes; NEW omits the id exactly as before.
           ...(continueId ? { sessionId: continueId } : {}),
           model: getPref('model'),
-          permissionMode: getPref('permissionMode'),
+          permissionMode,
           // Codex 0.145 accepts `image` UserInputs whose `url` is an inline
           // `data:image/...;base64,` URL. The text part stays first so an
           // image-only turn can never leave the model without the question.
@@ -1316,9 +1326,9 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
           ephemeral: false,
           internalTag: 'quick-command',
         },
-        makeSink(attempt),
-        // Internal: no renderer-facing event stream, no approval/elicitation
-        // surface that cannot be answered. The thread is persisted above.
+        makeSink(attempt, allowRequests),
+        // Internal: no renderer-facing event stream; the sink answers the
+        // engine's approval/elicitation requests itself (see makeSink).
         { internal: true, requireAuth: true },
       )
     } catch (err) {

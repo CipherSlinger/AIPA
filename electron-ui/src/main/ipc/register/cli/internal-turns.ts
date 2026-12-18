@@ -18,6 +18,7 @@ import {
   pickModelForEngine,
 } from './send-message'
 import { dispatchEngineTurn } from '../../../engines/dispatch'
+import { answerInternalRequest } from './internal-request-answer'
 import type { EngineId } from '../../../engines/types'
 import type { BridgeSink } from '../types'
 
@@ -127,15 +128,17 @@ export async function runInternalTurn(
         // ran on the engine default does not claim the equipped model worked.
         if (typeof data.message === 'string' && data.message) modelFallback = data.message
         break
-      case 'cli:permissionRequest': {
-        // Nobody is watching this turn; deny instead of waiting for a reply.
-        const sid = String(data.sessionId ?? '')
-        const requestId = String(data.requestId ?? '')
-        const codex = codexBridgeManager.get(sid)
-        if (codex) codex.respondApproval(requestId, false)
-        streamBridgeManager.get(sid)?.respondPermission(requestId, false)
+      case 'cli:permissionRequest':
+      case 'cli:planApprovalRequest':
+      case 'cli:elicitation':
+      case 'cli:mcpElicitation':
+      case 'cli:hookCallback':
+        // Nobody is watching this turn; deny/decline instead of waiting for a
+        // reply that can never come. Covers every control request the legacy
+        // bridge can raise (a plan approval or elicitation used to hang until
+        // the turn timed out).
+        answerInternalRequest(channel, data, false)
         break
-      }
     }
   }
 
