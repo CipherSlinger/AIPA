@@ -40,6 +40,7 @@ import {
   deleteTask,
   linkTaskSession,
   MAX_TASK_BRIEF_CHARS,
+  refileTaskByExpertise,
   updateTask,
   type TaskMaterialSource,
   type TaskView,
@@ -993,19 +994,25 @@ async function handleSubmit(raw: unknown): Promise<void> {
   if (materials.length) {
     const failures: string[] = []
     // One call per source keeps the provenance honest without a second field
-    // on the store; there are only two user-driven sources.
-    for (const source of ['picker', 'drop'] as const) {
-      const batch = materials.filter(item => item.source === source).map(item => item.path)
-      if (!batch.length) continue
+    // on the store; there are only two user-driven sources. When a submit
+    // carries both, intermediate batches skip refiling and the task is scored
+    // once from all of its materials, never given a transient
+    // routed → reassigned history pair. A single batch lets `addMaterials`
+    // refile in its own write, so the common case stays one write.
+    const batches = (['picker', 'drop'] as const)
+      .map(source => ({
+        source,
+        paths: materials.filter(item => item.source === source).map(item => item.path),
+      }))
+      .filter(batch => batch.paths.length > 0)
+    const deferRefile = batches.length > 1
+    for (const batch of batches) {
       try {
-        const result = addMaterials(task.id, batch, source)
+        const result = addMaterials(task.id, batch.paths, batch.source, { refile: !deferRefile })
         if (!result.ok) {
           const named = result.errors?.map(entry => `${path.basename(entry.path) || entry.path} — ${entry.error}`) ?? []
           failures.push(...(named.length ? named : [result.error]))
         } else {
-          // addMaterials re-scores an unassigned/auto-routed task from the new
-          // material filenames in its own write; keep the latest record so the
-          // department agent resolved below sees the updated filing.
           task = result.task
           failures.push(...result.errors.map(entry => `${path.basename(entry.path) || entry.path} — ${entry.error}`))
         }
@@ -1024,9 +1031,18 @@ async function handleSubmit(raw: unknown): Promise<void> {
       return
     }
     // The attachments are now part of the task record, and their filenames are
-    // filing evidence too. `addMaterials` already re-scored an auto-routed or
-    // unassigned task in its own write and returned the updated record, which
-    // is the one the department agent is resolved from below.
+    // filing evidence too. Multi-batch copies are re-scored once from all
+    // copied materials in one final write; the updated record is the one the
+    // department agent is resolved from below.
+    if (deferRefile) {
+      try {
+        const refiled = refileTaskByExpertise(task.id)
+        if (refiled.ok) task = refiled.task
+        else logWarn('task dispatch material refile failed:', refiled.error)
+      } catch (err) {
+        logWarn('task dispatch material refile failed:', cleanErrorText(err))
+      }
+    }
   }
 
   const agent = resolveDispatchAgent(task)

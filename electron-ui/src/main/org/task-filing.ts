@@ -66,6 +66,23 @@ const CJK_RE = /[㐀-鿿豈-﫿]+/g
 const LATIN_RE = /[a-z0-9]+/g
 const MIN_LATIN_LENGTH = 2
 
+/**
+ * File-level nouns that name a format, not the subject of the work. They are
+ * stripped only from material file names: a material called
+ * `supplier-contract-final-v2.pdf` is Supplier work, not evidence for a desk
+ * whose expertise happens to read "final", "v2" or "pdf".
+ */
+const MATERIAL_EXTENSIONS = new Set([
+  'md', 'markdown', 'txt', 'text', 'rtf',
+  'pdf', 'doc', 'docx', 'odt',
+  'xls', 'xlsx', 'ods', 'csv', 'tsv',
+  'ppt', 'pptx', 'odp',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'tif', 'tiff', 'heic', 'heif', 'ico',
+])
+const MATERIAL_FILLER_WORDS = new Set([
+  'draft', 'drafts', 'final', 'finals', 'copy', 'copies', 'version', 'versions',
+])
+
 function normalizeText(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 }
@@ -113,21 +130,44 @@ export function filingTokens(text: string): FilingToken[] {
   return out
 }
 
+function stripMaterialExtension(name: string): string {
+  const trimmed = name.trim()
+  const dot = trimmed.lastIndexOf('.')
+  if (dot < 0 || dot === trimmed.length - 1) return trimmed
+  const ext = trimmed.slice(dot + 1).toLowerCase()
+  return MATERIAL_EXTENSIONS.has(ext) ? trimmed.slice(0, dot) : trimmed
+}
+
+function isMaterialFiller(token: FilingToken): boolean {
+  return MATERIAL_FILLER_WORDS.has(token.key)
+    || MATERIAL_FILLER_WORDS.has(token.text)
+    || /^v\d+$/.test(token.text)
+}
+
+/**
+ * Tokens from a material file name: the format extension and neutral copy /
+ * status words are removed before tokenising. Title, brief and label tokens
+ * deliberately do not pass through this filter.
+ */
+export function materialFilingTokens(name: string): FilingToken[] {
+  return filingTokens(stripMaterialExtension(name)).filter(token => !isMaterialFiller(token))
+}
+
 /** The task's own words, strongest first. Duplicate tokens are dropped. */
 function queryTokens(input: TaskFilingInput): { tokens: Set<string>; ordered: string[] } {
   const ordered: string[] = []
   const tokens = new Set<string>()
-  const add = (source: string) => {
-    for (const token of filingTokens(source)) {
+  const addTokens = (source: FilingToken[]) => {
+    for (const token of source) {
       if (tokens.has(token.key)) continue
       tokens.add(token.key)
       ordered.push(token.text)
     }
   }
-  add(input.title ?? '')
-  add(input.brief ?? '')
-  for (const label of input.labels ?? []) add(label)
-  for (const name of input.materialNames ?? []) add(name)
+  addTokens(filingTokens(input.title ?? ''))
+  addTokens(filingTokens(input.brief ?? ''))
+  for (const label of input.labels ?? []) addTokens(filingTokens(label))
+  for (const name of input.materialNames ?? []) addTokens(materialFilingTokens(name))
   return { tokens, ordered }
 }
 

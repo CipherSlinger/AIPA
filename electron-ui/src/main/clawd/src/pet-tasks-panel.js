@@ -1805,11 +1805,14 @@
       // Conversations
       var conversations = section(copy.conversationsTitle, String(task.sessions.length));
       if (!task.sessions.length) {
-        if (canStart && task.status === "inbox") {
-          // An inbox task with no conversation is waiting for its first turn.
-          // The sticky header already carries the primary door; repeat it
-          // quietly beside the empty-state sentence so the empty section is
-          // actionable without adding another gesture to the list rows.
+        if (canStart) {
+          // Any open task with no conversation yet — inbox, ready, assigned,
+          // in_progress or needs_you — is waiting for its first turn. The
+          // sticky header already carries the primary door; repeat it quietly
+          // beside the empty-state sentence so the empty section is actionable
+          // without adding another gesture to the list rows. `canStart` is the
+          // same predicate the header uses (not archived, not done, folder
+          // present, start bridge available).
           var emptyConvs = document.createElement("div");
           emptyConvs.className = "conv-empty";
           var emptyText = document.createElement("p");

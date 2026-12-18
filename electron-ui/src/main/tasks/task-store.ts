@@ -1929,6 +1929,17 @@ export function deleteTask(id: unknown, options?: { deleteFiles?: unknown }): Ta
   return { ok: true, mode: 'deleted', ...(trashedTo ? { trashedTo } : {}) }
 }
 
+export interface AddMaterialsOptions {
+  /**
+   * Re-score the task from the new material names in this write (default
+   * true). A caller that appends several batches in one operation — the
+   * dispatch form copies picker files and dropped files separately — passes
+   * `false` for the intermediate batches and calls `refileTaskByExpertise`
+   * once at the end, so the task's history never records a transient filing.
+   */
+  refile?: boolean
+}
+
 /**
  * Copy files into `<task>/materials/`. Every source is validated through the
  * app's allowed-roots gate before it is read. Copies only — never a link and
@@ -1939,6 +1950,7 @@ export function addMaterials(
   id: unknown,
   paths: unknown,
   source: unknown,
+  options?: AddMaterialsOptions,
 ): TaskMaterialImportResult {
   if (typeof id !== 'string' || !id) return failure('invalid_id', 'Unknown task')
   if (!Array.isArray(paths) || paths.length === 0) return failure('invalid_paths', 'No files were given')
@@ -2025,8 +2037,11 @@ export function addMaterials(
   // Material filenames are filing evidence no matter how the file arrived
   // (dispatch, picker, drop, paste). Re-score an unassigned/auto-routed task
   // before the single store write; `refileRecordByExpertise` leaves user or
-  // suggestion filings and unchanged matches untouched.
-  next = refileRecordByExpertise(next, store.tasks)
+  // suggestion filings and unchanged matches untouched. Multi-batch callers
+  // can opt out and refile once after their last batch.
+  if (options?.refile !== false) {
+    next = refileRecordByExpertise(next, store.tasks)
+  }
 
   replaceTask(store, next)
   if (!writeTaskStore(store)) {
