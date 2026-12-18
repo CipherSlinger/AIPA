@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "Pikachu 3D",
   "author": "AIPA",
-  "version": "2.2.0",
-  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 35 varied and lively idle animations (including tail chase, somersault, wink, peekaboo, giggle, grooming and high-five), and 3D-placed spark, bolt, bubble, block, berry, baton, ring, heart and dust effects",
+  "version": "2.3.0",
+  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 40 varied and lively idle animations (including butterfly chase, curious head tilt, belly-down flop, puddle taps, alert listening, tail chase, somersault, wink, peekaboo, giggle, grooming and high-five), and 3D-placed spark, bolt, bubble, block, berry, baton, ring, heart, butterfly, ripple and dust effects",
   "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
   "viewBox": {
     "x": -15,
@@ -225,6 +225,26 @@
     {
       "file": "pikachu-3d-idle-giggle.webp",
       "duration": 2160
+    },
+    {
+      "file": "pikachu-3d-idle-butterfly.webp",
+      "duration": 3120
+    },
+    {
+      "file": "pikachu-3d-idle-curious.webp",
+      "duration": 2730
+    },
+    {
+      "file": "pikachu-3d-idle-flop.webp",
+      "duration": 3360
+    },
+    {
+      "file": "pikachu-3d-idle-puddle.webp",
+      "duration": 2860
+    },
+    {
+      "file": "pikachu-3d-idle-alert.webp",
+      "duration": 2400
     }
   ],
   "displayHintMap": {
@@ -532,6 +552,26 @@
       "out": 220
     },
     "pikachu-3d-idle-giggle.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-butterfly.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-curious.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-flop.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-puddle.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-alert.webp": {
       "in": 220,
       "out": 220
     }
