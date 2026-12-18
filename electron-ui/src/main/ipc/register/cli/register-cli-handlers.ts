@@ -24,7 +24,7 @@ import {
 } from '../../../engines/registry'
 import { getPref, getRawPref } from '../../../config/config-manager'
 import { activeApiKeyEntry } from '../../../config/api-key-pool'
-import { getActiveSessionId } from '../../../active-session'
+import { getActiveSessionId, noteActiveSession } from '../../../active-session'
 import {
   safePath,
   getAllowedFsRoots,
@@ -723,13 +723,20 @@ export function registerCliHandlers(send: SendFn): void {
   // files `session:load` reads; `send` and `abort` are the only mutating paths
   // and both go through the renderer's own send/abort code.
 
-  ipcMain.handle('pet-chat:history', (event) => {
+  ipcMain.handle('pet-chat:history', (event, payload: unknown) => {
     const entry = petChatEntryFor(event)
     if (!entry) {
       return { ok: false, reason: 'forbidden', sessionId: null, messages: [], engine: petChatEngineStatus(), pending: null }
     }
     const state = entry.state
-    let sessionId = getActiveSessionId()
+    // A reveal directive may name exactly one conversation to load in place.
+    // Only the same safe session-id shape the session store accepts is honoured;
+    // anything else falls back to the active pointer as before.
+    const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+    const requested = typeof record.sessionId === 'string' ? record.sessionId.trim() : ''
+    const wanted = requested && requested.length <= 300 && isValidSessionId(requested) ? requested : null
+    if (wanted) noteActiveSession(wanted)
+    let sessionId = wanted ?? getActiveSessionId()
     if (!sessionId || !isValidSessionId(sessionId)) sessionId = null
     state.threadId = sessionId
     state.bridgeId = null

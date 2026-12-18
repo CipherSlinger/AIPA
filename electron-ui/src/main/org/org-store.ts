@@ -436,6 +436,40 @@ export function normalizeOrgDocument(value: unknown): OrgStoreDocument {
 }
 
 /**
+ * Pin every organiser-created desk whose agent choice changed in a user save:
+ * assigning, switching or clearing `defaultPersonaId` means the user has
+ * shaped the desk, so the adaptive collapse rule must leave it alone later.
+ * Renames, charter/expertise edits and Undo are already protected by the
+ * organiser's own equality checks and restored marker; this closes the
+ * remaining path. A node absent from `previous` is newly created, not edited.
+ */
+export function pinOrganiserDefaultPersonaEdits(
+  previous: OrgStoreDocument,
+  next: OrgStoreDocument,
+): boolean {
+  const previousById = new Map(previous.departments.map(node => [node.id, node]))
+  let pinned = false
+  for (const node of next.departments) {
+    const before = previousById.get(node.id)
+    if (!before) continue
+    const organiser = node.organiser
+    if (!organiser || typeof organiser !== 'object' || Array.isArray(organiser)) continue
+    if (organiser.kind !== 'sub' && organiser.kind !== 'sibling') continue
+    if (organiser.pinned === true) continue
+    const beforePersona = typeof before.defaultPersonaId === 'string'
+      ? before.defaultPersonaId.trim()
+      : ''
+    const afterPersona = typeof node.defaultPersonaId === 'string'
+      ? node.defaultPersonaId.trim()
+      : ''
+    if (beforePersona === afterPersona) continue
+    node.organiser = { ...organiser, pinned: true }
+    pinned = true
+  }
+  return pinned
+}
+
+/**
  * Read the document. `exists` distinguishes a fresh install from a store that
  * was deliberately emptied: the renderer may import a legacy localStorage tree
  * only when no file has ever been written, so deleting every department does
@@ -480,6 +514,25 @@ export function writeOrgStore(value: unknown, file?: string | null): OrgStoreWri
     log.warn(`Could not write ${STORE_FILE}:`, err)
     return { ok: false, error: 'write_failed' }
   }
+}
+
+/**
+ * The user-facing whole-document save (`org:save`). Validates like
+ * `writeOrgStore`, and additionally pins an organiser-created desk whose
+ * `defaultPersonaId` the user changed in this save. Internal structural writers
+ * (the organiser runtime, preset backfill) keep using `writeOrgStore` so their
+ * own creations are not mistaken for user edits.
+ */
+export function saveOrgStore(value: unknown, file?: string | null): OrgStoreWriteResult {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, error: 'invalid_document' }
+  }
+  const target = file === undefined ? getOrgStorePath() : file
+  if (!target) return { ok: false, error: 'no_store_path' }
+  const next = normalizeOrgDocument(value)
+  const previous = readOrgStore(target).document
+  pinOrganiserDefaultPersonaEdits(previous, next)
+  return writeOrgStore(next, target)
 }
 
 /**

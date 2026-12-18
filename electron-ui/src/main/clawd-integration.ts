@@ -108,6 +108,13 @@ export interface ClawdPetMenuDirective {
    * the user presses Enter. Bounded by `sanitizePetMenuDirective`.
    */
   prefill?: string
+  /**
+   * Reveal this conversation on an already-open chat surface: the panel loads
+   * that session's history in place instead of keeping a stale draft or the
+   * previous conversation on screen. `openClawdSessionRoute` fills it after
+   * validating the id shape (`sanitizePetMenuDirective` re-checks it).
+   */
+  openSessionId?: string
 }
 
 // Type declarations for global properties shared with clawd-factory.js
@@ -464,11 +471,15 @@ function openPetSurfaceRoute(
 export function openClawdSessionRoute(sessionId: unknown): boolean {
   // The id arrives from a renderer, a notice store or a task record, so it is
   // held to the same shape the session store accepts before it travels on.
-  if (!isValidSessionId(sessionId)) {
+  if (!isValidSessionId(sessionId) || sessionId.length > 300) {
     log.warn('openClawdSessionRoute ignored: not a session id')
     return false
   }
-  if (!openPetSurfaceRoute('chat')) return false
+  // Carry the id as a one-shot directive so a surface that is already open
+  // loads this conversation in place. A first open still uses `noteActiveSession`
+  // below (and the panel also honours the directive on mount).
+  const directive: ClawdPetMenuDirective = { openSessionId: sessionId }
+  if (!openPetSurfaceRoute('chat', directive)) return false
   noteActiveSession(sessionId)
   return true
 }

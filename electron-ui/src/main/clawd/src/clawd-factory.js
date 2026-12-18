@@ -1571,6 +1571,11 @@ let _pendingPetMenuDirective = null;
 // to the store's own alphabet keeps a renderer-supplied string from becoming
 // something that looks like a directory in a later hand-off.
 const PET_DIRECTIVE_TASK_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+// A session id a reveal directive may name. Same safe path-segment alphabet
+// the session store accepts, bounded so a hand-crafted id cannot bloat the
+// payload that crosses into the sandboxed chat page.
+const PET_DIRECTIVE_SESSION_ID_MAX = 300;
+const PET_DIRECTIVE_SESSION_ID_RE = /^[A-Za-z0-9_-]+$/;
 // The chat directive carries the task folder the turn must run in. Main builds
 // it from the task record, but it still crosses into a sandboxed page and back
 // through `pet-chat:send`, so it is bounded here; the send handler runs the
@@ -1602,6 +1607,16 @@ function sanitizePetMenuDirective(directive) {
   if (typeof directive.tab === "string") {
     const tab = directive.tab.trim();
     if (tab && tab.length <= 32 && /^[a-z][a-z0-9-]*$/.test(tab)) out.tab = tab;
+  }
+  // A chat reveal names one conversation to load in place. The id travels to
+  // the sandboxed page and later back through pet-chat:history, so it is held
+  // to the session store's file-name-safe shape here too.
+  if (typeof directive.openSessionId === "string") {
+    const sessionId = directive.openSessionId.trim();
+    if (sessionId && sessionId.length <= PET_DIRECTIVE_SESSION_ID_MAX &&
+      PET_DIRECTIVE_SESSION_ID_RE.test(sessionId)) {
+      out.openSessionId = sessionId;
+    }
   }
   return Object.keys(out).length ? out : null;
 }

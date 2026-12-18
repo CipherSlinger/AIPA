@@ -2241,7 +2241,23 @@ function petChatElicitationResult(result) {
 }
 
 contextBridge.exposeInMainWorld("petChatAPI", {
-  load: () => ipcRenderer.invoke("pet-chat:history"),
+  // The active conversation's history, or one named conversation when a reveal
+  // directive asks to load a session in place. Main re-validates the id and
+  // falls back to the active pointer when none is given.
+  load: (sessionId) => {
+    var id = typeof sessionId === "string" ? sessionId.trim() : "";
+    if (id && !/^[A-Za-z0-9_-]{1,300}$/.test(id)) {
+      return Promise.resolve({
+        ok: false,
+        reason: "invalid_session",
+        sessionId: null,
+        messages: [],
+        engine: { available: true, kind: "codex" },
+        pending: null,
+      });
+    }
+    return ipcRenderer.invoke("pet-chat:history", id ? { sessionId: id } : undefined);
+  },
   send: (prompt, options) => {
     const payload = { prompt: typeof prompt === "string" ? prompt : "" };
     if (options && options.newConversation === true) payload.newConversation = true;

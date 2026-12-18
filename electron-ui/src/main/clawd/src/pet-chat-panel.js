@@ -339,6 +339,9 @@
   // "not shown" line instead of growing without bound.
   var RESULT_PREVIEW_CHARS = 160;
   var RESULT_MAX_LINES = 400;
+  // A reveal directive names one conversation; the same safe id shape main's
+  // directive sanitizer and the session store accept.
+  var SESSION_DIRECTIVE_ID_RE = /^[A-Za-z0-9_-]{1,300}$/;
 
   function mount(host, options) {
     var hostOptions = options || {};
@@ -428,6 +431,10 @@
       // desk reads main's snapshot instead. `collapsed` survives updates
       // within one turn and resets when a new plan opens.
       plan: null,
+      // A reveal can ask for another conversation while a history read is in
+      // flight. The token makes the newest request win and drops stale answers.
+      loadToken: 0,
+      sessionLoading: false,
     };
     var observer = null;
 
@@ -2258,7 +2265,7 @@
       // Approve: it simply declines to start a second turn until the card above
       // is answered.
       if (pendingAnswerCount() > 0) { updateComposer(); return; }
-      if (state.running || state.stopping || !state.booted || !engineAvailable()) return;
+      if (state.running || state.stopping || state.sessionLoading || !state.booted || !engineAvailable()) return;
       var text = input.value.trim();
       if (!text) return;
       var userMessage = { role: "user", text: text };
@@ -2359,6 +2366,8 @@
 
     function newSession() {
       if (state.closing || state.running || state.stopping || pendingAnswerCount() > 0) return;
+      state.loadToken += 1;
+      state.sessionLoading = false;
       state.messages = [];
       state.answers = [];
       state.diffs = [];
@@ -2605,6 +2614,79 @@
       }
     }
 
+    // The conversation a reveal directive names, if it is well-shaped. `fresh`
+    // always wins: a task start must never be redirected by a session id.
+    function directiveSessionId(source) {
+      if (!source || typeof source !== "object" || source.fresh === true) return "";
+      var id = typeof source.openSessionId === "string" ? source.openSessionId.trim() : "";
+      return SESSION_DIRECTIVE_ID_RE.test(id) ? id : "";
+    }
+
+    // Load one conversation's history into the already-mounted panel. This is
+    // the reveal path for a reused chat surface: the same read `boot` uses,
+    // with the same in-flight-turn guard as a fresh task start, and the fresh
+    // task draft state is dropped so the next send continues this session.
+    function loadSessionInPlace(sessionId) {
+      if (state.running || state.stopping || pendingAnswerCount() > 0) {
+        showInfo(t().freshBusy);
+        focusInput();
+        return;
+      }
+      state.loadToken += 1;
+      var token = state.loadToken;
+      state.sessionLoading = true;
+      var pending;
+      try {
+        pending = api && typeof api.load === "function"
+          ? api.load(sessionId)
+          : Promise.reject(new Error("missing bridge"));
+      } catch (err) {
+        pending = Promise.reject(err);
+      }
+      Promise.resolve(pending).then(function (reply) {
+        if (state.closing || token !== state.loadToken) return;
+        state.sessionLoading = false;
+        if (!reply || reply.ok === false) {
+          showError(t().loadFailed);
+          updateComposer();
+          focusInput();
+          return;
+        }
+        state.engine = isObject(reply.engine) ? reply.engine : { available: true, kind: "codex" };
+        state.sessionId = typeof reply.sessionId === "string" && reply.sessionId
+          ? reply.sessionId
+          : sessionId;
+        state.pendingNew = !state.sessionId;
+        // The folder and task identity belong to a fresh task start; an opened
+        // session continues with whatever main recorded for it.
+        state.turnCwd = "";
+        state.turnTaskId = "";
+        state.messages = normalizeHistory(reply.messages);
+        state.pendingSeed = isObject(reply.pending) ? reply.pending : null;
+        state.current = null;
+        state.stopping = false;
+        state.running = !!(state.pendingSeed && state.pendingSeed.stale !== true);
+        state.cancelled = false;
+        state.sawResult = false;
+        clearPlan();
+        state.errorNotice = null;
+        state.infoNotice = null;
+        state.userScrolled = false;
+        // A stale draft from the previous conversation or task must not follow
+        // the user into this session.
+        input.value = "";
+        renderAll();
+        reportHeight();
+        focusInput();
+      }).catch(function () {
+        if (state.closing || token !== state.loadToken) return;
+        state.sessionLoading = false;
+        showError(t().loadFailed);
+        updateComposer();
+        focusInput();
+      });
+    }
+
     // The surface window is reused, so a second "start this task" must reset
     // the panel in place: drop the previous conversation, take the task folder,
     // and fill the composer. Nothing is sent. A turn already in flight is left
@@ -2617,12 +2699,18 @@
         directive = next;
         return;
       }
-      if (next.fresh !== true) return;
+      if (next.fresh !== true) {
+        var openId = directiveSessionId(next);
+        if (openId) loadSessionInPlace(openId);
+        return;
+      }
       if (state.running || state.stopping || pendingAnswerCount() > 0) {
         showInfo(t().freshBusy);
         focusInput();
         return;
       }
+      state.loadToken += 1;
+      state.sessionLoading = false;
       state.messages = [];
       state.answers = [];
       state.diffs = [];
@@ -2670,6 +2758,59 @@
       forceScrollSoon();
     }
 
+    function requestHistory(sessionId) {
+      var pending;
+      try {
+        pending = sessionId ? api.load(sessionId) : api.load();
+      } catch (err) {
+        pending = Promise.reject(err);
+      }
+      return Promise.resolve(pending);
+    }
+
+    function finishBoot(reply, requestedSessionId) {
+      state.booted = true;
+      // The draft is the user's even when the engine needs attention.
+      seedFreshComposer(directive);
+      if (!reply || reply.ok === false) {
+        state.engine = { available: false, kind: "none", reason: "load_failed" };
+        showError(t().loadFailed);
+      } else if (directive && directive.fresh === true) {
+        // 新任务: a fresh conversation, not the tail of the active one. This
+        // is the same local state its 新会话 button sets — the first send
+        // asks main for a new thread. The loaded history and any pending
+        // answer from the previous conversation are deliberately dropped.
+        state.engine = isObject(reply.engine) ? reply.engine : { available: true, kind: "codex" };
+        state.sessionId = "";
+        state.messages = [];
+        state.pendingNew = true;
+        state.pendingSeed = null;
+        state.running = false;
+        state.current = null;
+      } else {
+        state.engine = isObject(reply.engine) ? reply.engine : { available: true, kind: "codex" };
+        state.sessionId = typeof reply.sessionId === "string" && reply.sessionId
+          ? reply.sessionId
+          : (requestedSessionId || "");
+        state.pendingNew = !state.sessionId;
+        // A tab opened on an existing session (e.g. the Tasks panel's
+        // "Continue adjusting") continues that thread: its folder comes from
+        // main's task/session record, never from a stale fresh-task draft.
+        state.turnCwd = "";
+        state.turnTaskId = "";
+        state.messages = normalizeHistory(reply.messages);
+        state.pendingSeed = isObject(reply.pending) ? reply.pending : null;
+        // A fresh replay means the turn is still waiting: show the same Stop
+        // affordance a live request gets. A stale one is not a live turn.
+        if (state.pendingSeed && state.pendingSeed.stale !== true) state.running = true;
+        state.current = null;
+      }
+      renderAll();
+      panel.classList.add("visible");
+      reportHeight();
+      focusInput();
+    }
+
     function boot() {
       if (!api) {
         state.booted = true;
@@ -2688,52 +2829,20 @@
         if (typeof off === "function") state.unsub = off;
       }
       state.engine = { available: true, kind: "codex" };
-      var pending;
-      try {
-        pending = api.load();
-      } catch (err) {
-        pending = Promise.reject(err);
-      }
-      Promise.resolve(pending).then(function (reply) {
+      var bootSessionId = directiveSessionId(directive);
+      requestHistory(bootSessionId).then(function (reply) {
         if (state.closing) return;
-        state.booted = true;
-        // The draft is the user's even when the engine needs attention.
-        seedFreshComposer(directive);
-        if (!reply || reply.ok === false) {
-          state.engine = { available: false, kind: "none", reason: "load_failed" };
-          showError(t().loadFailed);
-        } else if (directive && directive.fresh === true) {
-          // 新任务: a fresh conversation, not the tail of the active one. This
-          // is the same local state its 新会话 button sets — the first send
-          // asks main for a new thread. The loaded history and any pending
-          // answer from the previous conversation are deliberately dropped.
-          state.engine = isObject(reply.engine) ? reply.engine : { available: true, kind: "codex" };
-          state.sessionId = "";
-          state.messages = [];
-          state.pendingNew = true;
-          state.pendingSeed = null;
-          state.running = false;
-          state.current = null;
-        } else {
-          state.engine = isObject(reply.engine) ? reply.engine : { available: true, kind: "codex" };
-          state.sessionId = typeof reply.sessionId === "string" ? reply.sessionId : "";
-          state.pendingNew = !state.sessionId;
-          // A tab opened on an existing session (e.g. the Tasks panel's
-          // "Continue adjusting") continues that thread: its folder comes from
-          // main's task/session record, never from a stale fresh-task draft.
-          state.turnCwd = "";
-          state.turnTaskId = "";
-          state.messages = normalizeHistory(reply.messages);
-          state.pendingSeed = isObject(reply.pending) ? reply.pending : null;
-          // A fresh replay means the turn is still waiting: show the same Stop
-          // affordance a live request gets. A stale one is not a live turn.
-          if (state.pendingSeed && state.pendingSeed.stale !== true) state.running = true;
-          state.current = null;
+        // A reveal directive that arrived while the first read was in flight
+        // names the conversation to show; fetch it before painting.
+        var latestSessionId = directiveSessionId(directive);
+        if (latestSessionId && latestSessionId !== bootSessionId) {
+          bootSessionId = latestSessionId;
+          return requestHistory(latestSessionId).then(function (latest) {
+            if (state.closing) return;
+            finishBoot(latest, latestSessionId);
+          });
         }
-        renderAll();
-        panel.classList.add("visible");
-        reportHeight();
-        focusInput();
+        finishBoot(reply, bootSessionId);
       }).catch(function () {
         if (state.closing) return;
         state.booted = true;

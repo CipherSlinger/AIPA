@@ -661,14 +661,28 @@ function petChatElicitationResult(result) {
 }
 
 contextBridge.exposeInMainWorld("petChatAPI", {
-  // The active conversation's history, through the same session reader the
-  // renderer's own conversation load uses. Returns `{ ok, sessionId, messages,
+  // The active conversation's history, or one named conversation when a reveal
+  // directive asks to load a session in place, through the same session reader
+  // the renderer's own conversation load uses. Returns `{ ok, sessionId, messages,
   // engine, pending }`; `engine.available` being false disables the composer
   // with `engine.reason`. `pending` is main's replay of the answer request it
   // is still holding (or null): `{ kind, stale, receivedAt, payload }`. It is
   // passed through untouched — the panel decides how to draw it, and an answer
   // still goes through the three narrow `respond*` methods below.
-  load: () => ipcRenderer.invoke("pet-chat:history"),
+  load: (sessionId) => {
+    var id = typeof sessionId === "string" ? sessionId.trim() : "";
+    if (id && !/^[A-Za-z0-9_-]{1,300}$/.test(id)) {
+      return Promise.resolve({
+        ok: false,
+        reason: "invalid_session",
+        sessionId: null,
+        messages: [],
+        engine: { available: true, kind: "codex" },
+        pending: null,
+      });
+    }
+    return ipcRenderer.invoke("pet-chat:history", id ? { sessionId: id } : undefined);
+  },
   send: (prompt, options) => {
     const payload = { prompt: typeof prompt === "string" ? prompt : "" };
     if (options && options.newConversation === true) payload.newConversation = true;

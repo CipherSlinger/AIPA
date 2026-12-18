@@ -9,8 +9,8 @@ import { safeHandle } from './register/safe-handle'
 import {
   getActiveDepartment,
   readOrgStore,
+  saveOrgStore,
   setActiveDepartment,
-  writeOrgStore,
 } from '../org/org-store'
 import {
   getOrganiserStatus,
@@ -25,8 +25,9 @@ export function registerOrgHandlers(): void {
   safeHandle('org:load', () => readOrgStore())
 
   // Whole-document save. The tree is small, and replacing the document is the
-  // only write shape the renderer needs; validation happens inside the store.
-  safeHandle('org:save', (_e, document: unknown) => writeOrgStore(document))
+  // only write shape the renderer needs; validation and the user-edit pin for
+  // an organiser-created desk's agent happen inside the store.
+  safeHandle('org:save', (_e, document: unknown) => saveOrgStore(document))
 
   // Narrow read/write of the active department, for callers that do not hold
   // the tree (a future pet-side org panel).
