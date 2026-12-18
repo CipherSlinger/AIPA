@@ -1637,6 +1637,44 @@ export function updateTask(
 }
 
 /**
+ * Re-score an auto-routed task after new filing evidence arrives.
+ *
+ * `createTask` files from the title/brief before the dispatch form's
+ * attachments are copied, so a task whose title does not name its desk can
+ * still be filed once its material filenames arrive. The matcher already reads
+ * `materialNames`; this gives it one fresh look at the finished record.
+ *
+ * Only an unassigned task or one the organiser itself filed is re-evaluated.
+ * A user's assignment and an accepted suggestion are attribution the matcher
+ * must never overwrite. A missing match — or a match that names the same
+ * department for the same reason — writes nothing, so a task cannot churn its
+ * history just because materials were copied. A real change is recorded with
+ * the matcher's own reason and the same `routed`/`reassigned` history row
+ * `fileTaskByExpertise` writes everywhere else.
+ */
+export function refileTaskByExpertise(id: unknown): TaskMutation {
+  if (typeof id !== 'string' || !id) return failure('invalid_id', 'Unknown task')
+  const store = readTaskStore()
+  const current = store.tasks.find(task => task.id === id)
+  if (!current) return failure('not_found', 'Unknown task')
+  // No new evidence, no re-score. This also keeps a direct caller from
+  // re-running the matcher over a record whose material names are unchanged.
+  if (current.materials.length === 0) return { ok: true, task: taskView(current) }
+  // Never override a user/suggestion assignment; only an unassigned task or
+  // an organiser-filed one may be re-scored.
+  if (current.departmentId !== null && current.routedBy !== 'auto') {
+    return { ok: true, task: taskView(current) }
+  }
+  const filed = fileTaskByExpertise(current, store.tasks.filter(task => task.id !== current.id))
+  if (filed === current) return { ok: true, task: taskView(current) }
+
+  replaceTask(store, filed)
+  if (!writeTaskStore(store)) return failure('write_failed', 'The task could not be saved')
+  writeTaskMirror(filed)
+  return { ok: true, task: taskView(filed) }
+}
+
+/**
  * File a task under a department, or clear that filing. Attribution only:
  * the task's `directory` is untouched, and no status changes because a task
  * was routed. `departmentId` is whatever the renderer's org tree calls an id;

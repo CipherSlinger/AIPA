@@ -387,7 +387,8 @@ contextBridge.exposeInMainWorld("taskCaptureAPI", {
 
 // The Tasks panel. Same read-only shape as the hosted slot: `tasks:list` plus
 // the usage ledger, the brief's three reversible row actions, the brief's
-// open hand-offs, the menu's `session:<id>` action and `tasks:reveal`.
+// open hand-offs, the menu's `session:<id>` action, `tasks:reveal` and the
+// narrow `tasks:start` fresh-conversation hand-off.
 function loadTasksPanel() {
   return Promise.all([
     ipcRenderer.invoke("tasks:list"),
@@ -445,6 +446,17 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
     return true;
   },
   reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
+  // Open a fresh conversation for one task in its own folder with the task
+  // brief prefilled — the same route the brief's Start action uses. The
+  // channel accepts only a well-formed task id; main validates the task,
+  // refuses archived or missing-folder records, and opens the pet chat surface.
+  startTask: (taskId) => {
+    var id = typeof taskId === "string" ? taskId : "";
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+      return Promise.resolve({ ok: false, code: "invalid_id", error: "Invalid task" });
+    }
+    return ipcRenderer.invoke("tasks:start", id);
+  },
   // Reassign a task's department by hand. `null` clears it; the reason is the
   // user's assertion, so it overrides any organiser filing.
   route: (taskId, departmentId, reason) => {

@@ -40,6 +40,7 @@ import {
   deleteTask,
   linkTaskSession,
   MAX_TASK_BRIEF_CHARS,
+  refileTaskByExpertise,
   updateTask,
   type TaskMaterialSource,
   type TaskView,
@@ -984,7 +985,7 @@ async function handleSubmit(raw: unknown): Promise<void> {
     return
   }
 
-  const task: TaskView = created.task
+  let task: TaskView = created.task
 
   // Copy the attachments before the turn: a file that cannot be copied must be
   // named where the user wrote the job, not silently dropped. A failed copy
@@ -1018,6 +1019,22 @@ async function handleSubmit(raw: unknown): Promise<void> {
         logWarn('task dispatch could not discard an unusable task:', cleanErrorText(err))
       }
       return
+    }
+    // The attachments are now part of the task record, and their filenames are
+    // filing evidence too. Re-score only an auto-routed or unassigned task:
+    // `refileTaskByExpertise` never overrides a user/suggestion filing, keeps
+    // the current department when the matcher finds no stronger match, and
+    // records any change with its own reason in task history. The updated
+    // record matters here because the department agent is resolved below.
+    try {
+      const refiled = refileTaskByExpertise(task.id)
+      if (refiled.ok) {
+        task = refiled.task
+      } else {
+        logWarn(`task dispatch could not re-file after materials:`, refiled.error)
+      }
+    } catch (err) {
+      logWarn('task dispatch re-file after materials failed:', cleanErrorText(err))
     }
   }
 

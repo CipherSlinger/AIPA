@@ -36,6 +36,7 @@ import {
   type RouteTaskOptions,
 } from '../tasks/task-store'
 import { saveAutomationRunAsTask } from '../tasks/automation-intake'
+import { openClawdStartTaskRoute } from '../clawd-integration'
 
 const log = createLogger('ipc:tasks')
 
@@ -240,5 +241,37 @@ export function registerTaskHandlers(send: Send): void {
       log.warn('tasks:reveal failed:', String(err))
       return { ok: false, code: 'open_failed', error: String(err) }
     }
+  })
+
+  // Start a fresh conversation for one task from the pet's Tasks panel. This
+  // is the same narrow primitive the task brief's Start action uses
+  // (`openClawdStartTaskRoute`: the pet chat surface opens on a fresh thread
+  // rooted in the task folder with its brief prefilled, and nothing is sent).
+  // The channel names only a task id — no path, prompt or target surface — and
+  // refuses anything that is not an existing, non-archived task whose folder
+  // still exists. The route re-checks the folder before opening a surface.
+  safeHandle('tasks:start', (_event, id: unknown) => {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+      return { ok: false, code: 'invalid_id', error: 'Invalid task' }
+    }
+    const task = getTask(id)
+    if (!task) return { ok: false, code: 'not_found', error: 'Unknown task' }
+    if (task.status === 'archived') {
+      return { ok: false, code: 'archived', error: 'Archived tasks cannot start a new conversation' }
+    }
+    if (task.missing || !fs.existsSync(task.directory)) {
+      return { ok: false, code: 'folder_missing', error: "The task's folder is missing" }
+    }
+    let opened = false
+    try {
+      opened = openClawdStartTaskRoute(task.id)
+    } catch (err) {
+      log.warn('tasks:start failed:', String(err))
+      return { ok: false, code: 'open_failed', error: 'Could not open the chat surface' }
+    }
+    if (!opened) {
+      return { ok: false, code: 'open_failed', error: 'Could not open the chat surface' }
+    }
+    return { ok: true, taskId: task.id }
   })
 }

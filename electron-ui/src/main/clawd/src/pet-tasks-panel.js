@@ -7,9 +7,12 @@
  * reach for first — Done and the due-day chooser. Both speak the brief's
  * existing `task-brief:action` shapes (`{ type: 'done' | 'defer' | 'undo', id,
  * dueOn }`) through the preload surface; there is no create, rename, note,
- * material, archive, delete, move, route or link call here or in its preload
- * surface. A conversation opens through the pet chat surface; there is no
- * hand-off to a React window.
+ * material, archive, delete, move or link call here or in its preload surface.
+ * A conversation opens through the pet chat surface. When the latest transcript
+ * cannot be opened (a legacy placeholder or no conversation yet) the primary
+ * header action offers a fresh conversation through the narrow `tasks:start`
+ * hand-off, which opens the same chat surface rooted in the task folder with
+ * the brief prefilled; there is no hand-off to a React window.
  *
  * The second tab mounts the existing Automations panel (`pet-run-panel.js`)
  * unchanged, so job CRUD, run now, approvals, budgets, pause-all and the live
@@ -101,6 +104,7 @@
       active: "Active",
       readOnly: "Done and due day · read-only otherwise",
       detailReadOnly: "Read-only · use Continue adjusting above to continue.",
+      detailReadOnlyStart: "Read-only · use Start new conversation above to continue.",
       departmentTitle: "DEPARTMENT",
       departmentNone: "Inbox (unassigned)",
       departmentInbox: "Inbox",
@@ -187,7 +191,10 @@
       openConversationLabel: "Open conversation {id}",
       continueWork: "Continue adjusting",
       continueWorkHint: "Open the latest conversation and ask for changes in the same context.",
-      continueUnavailable: "The latest conversation cannot be opened. Dispatch the task again or start a new conversation to continue.",
+      continueUnavailable: "The latest conversation cannot be opened. Start a new conversation to continue.",
+      startNewWork: "Start new conversation",
+      startNewWorkHint: "Open a fresh conversation in this task's folder with its brief prefilled. Nothing is sent until you press Enter.",
+      startNewWorkFailed: "Could not open a new conversation. Check that the task's folder still exists.",
       legacyConversation: "Earlier dispatch",
       unknownConversation: "Conversation",
       conversationUnavailable: "Transcript unavailable",
@@ -236,6 +243,7 @@
       active: "进行中",
       readOnly: "完成和截止日 · 其余只读",
       detailReadOnly: "只读 · 用上方的“继续调整”继续。",
+      detailReadOnlyStart: "只读 · 用上方的“重新派发”继续。",
       departmentTitle: "部门",
       departmentNone: "收件箱（未分配）",
       departmentInbox: "收件箱",
@@ -322,7 +330,10 @@
       openConversationLabel: "打开会话 {id}",
       continueWork: "继续调整",
       continueWorkHint: "打开最近一次对话，在同一上下文里继续提修改要求。",
-      continueUnavailable: "无法打开最近一次对话。请重新派发任务或开始新对话后再继续调整。",
+      continueUnavailable: "无法打开最近一次对话。请点击“重新派发”开始新对话后继续调整。",
+      startNewWork: "重新派发",
+      startNewWorkHint: "在这个任务的文件夹里打开新对话，并预填任务说明。按回车前不会发送。",
+      startNewWorkFailed: "无法打开新对话，请确认任务文件夹仍然存在。",
       legacyConversation: "早期派发记录",
       unknownConversation: "对话",
       conversationUnavailable: "对话记录不可用",
@@ -371,6 +382,7 @@
       active: "진행 중",
       readOnly: "완료 및 마감일 · 그 외에는 읽기 전용",
       detailReadOnly: "읽기 전용 · 위의 '계속 편집'으로 계속하세요.",
+      detailReadOnlyStart: "읽기 전용 · 위의 '새 대화 시작'으로 계속하세요.",
       departmentTitle: "부서",
       departmentNone: "받은편지함 (미배정)",
       departmentInbox: "받은편지함",
@@ -457,7 +469,10 @@
       openConversationLabel: "대화 {id} 열기",
       continueWork: "계속 편집",
       continueWorkHint: "가장 최근 대화를 열어 같은 맥락에서 계속 수정하세요.",
-      continueUnavailable: "가장 최근 대화를 열 수 없습니다. 작업을 다시 배정하거나 새 대화를 시작한 뒤 계속 편집하세요.",
+      continueUnavailable: "가장 최근 대화를 열 수 없습니다. '새 대화 시작'으로 새 대화를 연 뒤 계속 편집하세요.",
+      startNewWork: "새 대화 시작",
+      startNewWorkHint: "이 작업 폴더에서 새 대화를 열고 작업 요약을 미리 채웁니다. Enter를 누르기 전에는 전송되지 않습니다.",
+      startNewWorkFailed: "새 대화를 열 수 없습니다. 작업 폴더가 있는지 확인하세요.",
       legacyConversation: "이전 배정 기록",
       unknownConversation: "대화",
       conversationUnavailable: "대화 기록 없음",
@@ -562,6 +577,14 @@
       pendingDone: Object.create(null),
       pendingDoneFocus: "",
       pendingDeferFocus: "",
+      // The task a "Start new conversation" request is in flight for, so a
+      // double click cannot open two chat surfaces.
+      startingId: "",
+      // Latest session ids that failed to open in this panel lifetime. Keyed by
+      // task id; once a latest conversation is known to be unopenable the
+      // primary header action offers the new-conversation fallback instead of
+      // the same dead button again.
+      unopenableLatest: Object.create(null),
     };
     // The surface's one-shot open instruction: reveal this task's row once the
     // first read lands. An older host sends none and boots as before.
@@ -1063,31 +1086,115 @@
     // preload returns false for an id it rejects (a legacy dispatch placeholder
     // or a malformed id); a throw means the host is gone. Either way the user
     // gets one inline line instead of a silent no-op.
-    function openSession(sessionId) {
+    // A failed latest-conversation open remembers the id so the header can
+    // swap "Continue adjusting" for the new-conversation fallback on the next
+    // paint. An older row failing does not change the latest thread's door.
+    function markLatestUnopenable(task, sessionId) {
+      if (!task || !sessionId) return;
+      var latest = latestSession(task.sessions);
+      if (!latest || latest.sessionId !== sessionId) return;
+      if (state.unopenableLatest[task.id] === sessionId) return;
+      state.unopenableLatest[task.id] = sessionId;
+      render(true);
+    }
+
+    // Open one conversation through the preload and report its answer. The
+    // preload returns false for an id it rejects (a legacy dispatch placeholder
+    // or a malformed id); a throw means the host is gone. Either way the user
+    // gets one inline line pointing at the fallback instead of a silent no-op.
+    function openSession(sessionId, task) {
       var copy = t();
       if (!sessionId) return false;
+      function failed() {
+        markLatestUnopenable(task, sessionId);
+        showStatus(copy.continueUnavailable, true);
+        return false;
+      }
       // A legacy dispatch placeholder passes the preload's id regex, so the
       // preload would send a dead action and report success. The placeholder
       // names no transcript; say so before asking anyone to open it.
-      if (isLegacyDispatch(sessionId)) {
-        showStatus(copy.continueUnavailable, true);
-        return false;
-      }
-      if (!api || typeof api.openConversation !== "function") {
-        showStatus(copy.continueUnavailable, true);
-        return false;
-      }
+      if (isLegacyDispatch(sessionId)) return failed();
+      if (!api || typeof api.openConversation !== "function") return failed();
       var opened;
       try {
         opened = api.openConversation(sessionId);
       } catch (err) {
-        showStatus(copy.continueUnavailable, true);
+        return failed();
+      }
+      if (opened === false) return failed();
+      return true;
+    }
+
+    // A task can start a fresh conversation only when it still exists on the
+    // desk, its folder is present, and this host exposes the validated start
+    // bridge. Main re-checks existence, archived state and the folder itself.
+    function canStartNewWork(task) {
+      return !!task && task.status !== "archived" && task.missing !== true &&
+        !!(api && typeof api.startTask === "function");
+    }
+    function latestIsUnopenable(task, latest) {
+      if (!latest) return false;
+      return isLegacyDispatch(latest.sessionId) ||
+        state.unopenableLatest[task.id] === latest.sessionId;
+    }
+    // The header offers Continue when the latest transcript can open; when it
+    // cannot (legacy placeholder, rejected id, failed open) or when an open
+    // desk task has no conversation yet, the primary action becomes a fresh
+    // conversation rooted in the task folder. A finished task with no
+    // conversation stays quiet; a legacy one can still be continued.
+    function shouldOfferStart(task, latest) {
+      if (!canStartNewWork(task)) return false;
+      if (!latest) return task.status !== "done";
+      return latestIsUnopenable(task, latest);
+    }
+    function shouldOfferContinue(task, latest) {
+      return !!latest && !latestIsUnopenable(task, latest);
+    }
+
+    // Ask main to open the chat surface on a fresh conversation for this task
+    // (the task brief, prefilled, never sent). One request at a time; the
+    // button disables until the answer lands so a double click cannot open two
+    // surfaces. A refusal is shown inline with the same honest line every
+    // other action uses — never a silent no-op.
+    function startNewConversation(task, button) {
+      var copy = t();
+      if (!task || !canStartNewWork(task) || state.startingId) return false;
+      if (!api || typeof api.startTask !== "function") {
+        showStatus(copy.startNewWorkFailed, true);
         return false;
       }
-      if (opened === false) {
-        showStatus(copy.continueUnavailable, true);
+      state.startingId = task.id;
+      if (button) button.disabled = true;
+      var answer;
+      try {
+        answer = api.startTask(task.id);
+      } catch (err) {
+        state.startingId = "";
+        if (button) button.disabled = false;
+        showStatus(copy.startNewWorkFailed, true);
         return false;
       }
+      Promise.resolve(answer).then(function (result) {
+        if (result && result.ok === true) {
+          clearStatus();
+          return;
+        }
+        var message = result && result.code === "folder_missing"
+          ? copy.missingFolder
+          : copy.startNewWorkFailed;
+        showStatus(message, true);
+      }).catch(function () {
+        showStatus(copy.startNewWorkFailed, true);
+      }).then(function () {
+        if (state.startingId === task.id) state.startingId = "";
+        if (button && button.isConnected !== false) button.disabled = false;
+        // A `tasks:changed` repaint during the request may have built a fresh
+        // button from the in-flight state; clear that copy too once settled.
+        if (!state.startingId && !detailEl.hidden && state.selectedId === task.id) {
+          var current = detailEl.querySelector("#startConversationBtn");
+          if (current) current.disabled = false;
+        }
+      });
       return true;
     }
 
@@ -1467,9 +1574,15 @@
       // The way back into the latest thread sits in the sticky header next to
       // Back and the status pill, so it is visible without scrolling past
       // department, materials and note. It opens the same session the
-      // conversations list marks as latest (`latestSession`).
+      // conversations list marks as latest (`latestSession`). When that latest
+      // transcript cannot open — a legacy dispatch placeholder, a rejected id,
+      // or a failed open — the primary action becomes "Start new conversation"
+      // instead of a dead Continue button. An open task with no conversation at
+      // all gets the same door.
       var latest = latestSession(task.sessions);
-      if (latest) {
+      var canContinue = shouldOfferContinue(task, latest);
+      var canStart = shouldOfferStart(task, latest);
+      if (canContinue) {
         var continueBtn = document.createElement("button");
         continueBtn.type = "button";
         continueBtn.className = "primary detail-continue";
@@ -1479,9 +1592,23 @@
         continueBtn.setAttribute("aria-label", copy.continueWork);
         continueBtn.addEventListener("click", function (event) {
           event.preventDefault();
-          openSession(latest.sessionId);
+          openSession(latest.sessionId, task);
         });
         head.appendChild(continueBtn);
+      } else if (canStart) {
+        var startBtn = document.createElement("button");
+        startBtn.type = "button";
+        startBtn.className = "primary detail-continue detail-start";
+        startBtn.id = "startConversationBtn";
+        startBtn.textContent = copy.startNewWork;
+        startBtn.title = copy.startNewWorkHint;
+        startBtn.setAttribute("aria-label", copy.startNewWork);
+        startBtn.disabled = state.startingId === task.id;
+        startBtn.addEventListener("click", function (event) {
+          event.preventDefault();
+          startNewConversation(task, startBtn);
+        });
+        head.appendChild(startBtn);
       }
       detailEl.appendChild(head);
 
@@ -1504,6 +1631,16 @@
         meta.appendChild(updated);
       }
       detailEl.appendChild(meta);
+
+      // When the latest transcript is unopenable, say why right under the
+      // record's meta line so the new primary action above has context. The
+      // same sentence is the inline error a failed open shows.
+      if (latest && latestIsUnopenable(task, latest) && canStart) {
+        var legacyNote = document.createElement("p");
+        legacyNote.className = "start-note quiet";
+        legacyNote.textContent = copy.continueUnavailable;
+        detailEl.appendChild(legacyNote);
+      }
 
       // ── The engine's plan, as a checklist ───────────────────────────────
       // The same bounded snapshot the row summarizes, drawn in full with the
@@ -1711,7 +1848,7 @@
             openConv.addEventListener("click", function (event) {
               event.preventDefault();
               event.stopPropagation();
-              openSession(event.currentTarget.dataset.session);
+              openSession(event.currentTarget.dataset.session, task);
             });
             conv.appendChild(convBody);
             conv.appendChild(openConv);
@@ -1806,7 +1943,7 @@
       });
       var note = document.createElement("span");
       note.className = "foot-note";
-      note.textContent = copy.detailReadOnly;
+      note.textContent = canStart ? copy.detailReadOnlyStart : copy.detailReadOnly;
       actions.appendChild(reveal);
       actions.appendChild(note);
       detailEl.appendChild(actions);

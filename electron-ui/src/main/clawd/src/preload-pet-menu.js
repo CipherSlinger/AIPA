@@ -134,6 +134,9 @@ contextBridge.exposeInMainWorld("taskCaptureAPI", {
 //     main window on the task (or on the Tasks view when no id is given);
 //   - openConversation is the menu's own `session:<id>` action, the same path
 //     the RECENT ring uses;
+//   - startTask is the narrow `tasks:start` hand-off: main validates the task,
+//     refuses archived or missing-folder records, and opens the pet chat
+//     surface on a fresh conversation rooted in the task folder;
 //   - reveal uses the existing `tasks:reveal` handler, which only opens the
 //     task folder in the OS file manager.
 // A menu-window push (`pet-menu-tasks-updated`, retargeted from the existing
@@ -214,6 +217,17 @@ contextBridge.exposeInMainWorld("tasksPanelAPI", {
     return true;
   },
   reveal: (taskId) => ipcRenderer.invoke("tasks:reveal", typeof taskId === "string" ? taskId : ""),
+  // Open a fresh conversation for one task in its own folder with the task
+  // brief prefilled — the same route the brief's Start action uses. The
+  // channel accepts only a well-formed task id; main validates the task,
+  // refuses archived or missing-folder records, and opens the pet chat surface.
+  startTask: (taskId) => {
+    var id = typeof taskId === "string" ? taskId : "";
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+      return Promise.resolve({ ok: false, code: "invalid_id", error: "Invalid task" });
+    }
+    return ipcRenderer.invoke("tasks:start", id);
+  },
   route: (taskId, departmentId, reason) => {
     var id = typeof taskId === "string" ? taskId : "";
     if (!id) return Promise.resolve({ ok: false, error: "invalid_id" });
