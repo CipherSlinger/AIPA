@@ -23,10 +23,12 @@
  *     with a readable floor. Below that floor the chart scrolls;
  *   - shows a popup card when a node is hovered or focused;
  *   - surfaces the AI organiser's last adaptive change (what it split, created
- *     or collapsed, its rationale and when) with the one Undo action offered
- *     by `orgPanelAPI.organiserUndo()`, a compact list of recent changes from
- *     the bounded history, and a manual "Run organiser now" button wired to
- *     `orgPanelAPI.organiserRun()`, reloading the tree after either action;
+ *     or collapsed, its rationale, when, and any collapse-restored expertise)
+ *     with the one Undo action offered by `orgPanelAPI.organiserUndo()`, a
+ *     compact list of recent changes from the bounded history (Undo sits on
+ *     the newest undoable row; older rows are static), and a manual "Run
+ *     organiser now" button wired to `orgPanelAPI.organiserRun()`, reloading
+ *     the tree after either action;
  *   - closes on Escape (the page shell owns it) or the page's faint ✕.
  *
  * It never edits the tree structure itself: the organiser's Undo is the one
@@ -107,6 +109,8 @@
       organiserRunNoChange: "Nothing to change right now.",
       organiserHistoryTitle: "Recent changes",
       organiserHistoryUndone: "Undone",
+      organiserHistoryStatic: "Only the latest change can be undone",
+      organiserRestoredExpertise: "Restored expertise: {items}",
     },
     zh: {
       chartLabel: "组织结构图",
@@ -157,6 +161,8 @@
       organiserRunNoChange: "目前没有需要调整的地方。",
       organiserHistoryTitle: "最近变更",
       organiserHistoryUndone: "已撤销",
+      organiserHistoryStatic: "仅可撤销最近一次变更",
+      organiserRestoredExpertise: "已恢复专长：{items}",
     },
     ko: {
       chartLabel: "조직도",
@@ -207,6 +213,8 @@
       organiserRunNoChange: "지금은 변경할 내용이 없습니다.",
       organiserHistoryTitle: "최근 변경",
       organiserHistoryUndone: "취소됨",
+      organiserHistoryStatic: "최신 변경만 실행 취소할 수 있습니다",
+      organiserRestoredExpertise: "전문 분야 복원: {items}",
     },
   };
 
@@ -540,8 +548,35 @@
     // what was created/removed and when, and offers the one Undo. Every field
     // is shape-checked before it is painted: the strip must never throw on a
     // stale or partial answer.
+    function prepareOrganiserRestore(raw) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      var out = {};
+      var keys = Object.keys(raw);
+      var count = 0;
+      for (var i = 0; i < keys.length && count < 50; i++) {
+        var deptId = text(keys[i]);
+        if (!deptId || deptId.length > 200 || !Array.isArray(raw[keys[i]])) continue;
+        var labels = [];
+        var seen = {};
+        var list = raw[keys[i]];
+        for (var j = 0; j < list.length && labels.length < 12; j++) {
+          var label = text(list[j]);
+          if (!label) continue;
+          label = label.slice(0, 40);
+          var key = label.toLowerCase();
+          if (seen[key]) continue;
+          seen[key] = true;
+          labels.push(label);
+        }
+        out[deptId] = labels;
+        count += 1;
+      }
+      return count ? out : null;
+    }
+
     function prepareOrganiserChange(raw) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      var id = text(raw.id).slice(0, 200);
       var kind = raw.kind === "sub" || raw.kind === "sibling" || raw.kind === "collapse" ? raw.kind : "";
       var rationale = text(raw.rationale);
       if (!kind || !rationale) return null;
@@ -568,17 +603,20 @@
         taskCount = raw.before.tasks.length;
       }
       return {
+        id: id,
         kind: kind,
         rationale: rationale,
         createdAt: createdAt,
         createdIds: createdIds,
         removed: removed,
         taskCount: Math.max(0, Math.min(200, taskCount)),
+        expertiseRestore: prepareOrganiserRestore(raw.expertiseRestore),
       };
     }
 
     function prepareOrganiserHistoryEntry(raw) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      var id = text(raw.id).slice(0, 200);
       var kind = raw.kind === "sub" || raw.kind === "sibling" || raw.kind === "collapse" ? raw.kind : "";
       var rationale = text(raw.rationale);
       if (!kind || !rationale) return null;
@@ -595,11 +633,13 @@
         ? Math.floor(raw.taskCount)
         : 0;
       return {
+        id: id,
         kind: kind,
         rationale: rationale,
         createdAt: createdAt,
         names: names,
         taskCount: Math.max(0, Math.min(200, taskCount)),
+        expertiseRestore: prepareOrganiserRestore(raw.expertiseRestore),
         undone: raw.undone === true,
       };
     }
@@ -685,6 +725,30 @@
       return fmt(copy.organiserSummarySub, { names: shown, n: entry.taskCount });
     }
 
+    // Collapse audit: the per-desk expertise returned to surviving origins.
+    // Bounded to four desk entries and four labels each, with a +n tail.
+    function organiserRestoreText(restore) {
+      if (!restore || typeof restore !== "object" || Array.isArray(restore)) return "";
+      var ids = Object.keys(restore);
+      var parts = [];
+      var total = 0;
+      for (var i = 0; i < ids.length; i++) {
+        var labels = asArray(restore[ids[i]])
+          .filter(function (label) { return typeof label === "string" && !!label.trim(); });
+        if (!labels.length) continue;
+        total += 1;
+        if (parts.length >= 4) continue;
+        var node = state.byId[ids[i]];
+        var name = node ? nodeName(node) : ids[i];
+        var shown = labels.slice(0, 4).join(", ");
+        if (labels.length > 4) shown += " +" + (labels.length - 4);
+        parts.push(name + ": " + shown);
+      }
+      if (!parts.length) return "";
+      if (total > parts.length) parts.push("+" + (total - parts.length));
+      return fmt(t().organiserRestoredExpertise, { items: parts.join("; ") });
+    }
+
     function paintOrganiser() {
       if (!organiserEl) return;
       organiserEl.textContent = "";
@@ -724,6 +788,13 @@
         var detail = el("div", "organiser-detail");
         detail.textContent = organiserDetailText(entry);
         body.appendChild(detail);
+
+        var restored = organiserRestoreText(entry.expertiseRestore);
+        if (restored) {
+          var restoredEl = el("div", "organiser-detail organiser-restored");
+          restoredEl.textContent = restored;
+          body.appendChild(restoredEl);
+        }
       }
 
       if (state.organiserError) {
@@ -737,6 +808,21 @@
         body.appendChild(note);
       }
 
+      // Only the newest structural change has a full Undo record in main, so
+      // only its history row is undoable. When that row is in the list the
+      // Undo lives on the row itself; older rows are plain, non-interactive
+      // log lines (with a hint) and never pretend to be clickable.
+      var canUndo = !!entry && !!api && typeof api.organiserUndo === "function";
+      var undoableRowId = "";
+      if (canUndo && entry.id) {
+        for (var u = 0; u < history.length; u++) {
+          if (history[u].id === entry.id && !history[u].undone) {
+            undoableRowId = entry.id;
+            break;
+          }
+        }
+      }
+
       if (history.length) {
         var historyEl = el("div", "organiser-history");
         var historyTitle = el("div", "organiser-history-title");
@@ -744,7 +830,13 @@
         historyEl.appendChild(historyTitle);
         for (var i = 0; i < history.length; i++) {
           var item = history[i];
-          var row = el("div", "organiser-history-item" + (item.undone ? " is-undone" : ""));
+          var isUndoable = !!undoableRowId && item.id === undoableRowId;
+          var row = el(
+            "div",
+            "organiser-history-item" + (item.undone ? " is-undone" : "") +
+              (isUndoable ? " is-undoable" : " is-static"),
+          );
+          if (!isUndoable && !item.undone) row.title = copy.organiserHistoryStatic;
           var rowLine = el("div", "organiser-history-line");
           var itemKind = el("span", "organiser-kind");
           itemKind.dataset.kind = item.kind;
@@ -758,6 +850,21 @@
           var itemWhen = el("span", "organiser-when");
           itemWhen.textContent = organiserWhenText(item.createdAt);
           rowLine.appendChild(itemWhen);
+          if (isUndoable) {
+            var rowUndo = document.createElement("button");
+            rowUndo.type = "button";
+            rowUndo.className = "organiser-undo organiser-history-undo";
+            rowUndo.textContent = state.organiserBusy ? copy.organiserUndoing : copy.organiserUndo;
+            rowUndo.title = copy.organiserUndo;
+            rowUndo.setAttribute("aria-label", copy.organiserUndo + ": " + item.rationale);
+            rowUndo.disabled = state.organiserBusy || state.organiserRunning;
+            rowUndo.addEventListener("click", function (event) {
+              event.preventDefault();
+              event.stopPropagation();
+              requestOrganiserUndo();
+            });
+            rowLine.appendChild(rowUndo);
+          }
           row.appendChild(rowLine);
           var itemRationale = el("div", "organiser-history-rationale");
           itemRationale.textContent = item.rationale;
@@ -768,6 +875,12 @@
             itemDetailEl.textContent = itemDetail;
             row.appendChild(itemDetailEl);
           }
+          var itemRestored = organiserRestoreText(item.expertiseRestore);
+          if (itemRestored) {
+            var itemRestoredEl = el("div", "organiser-history-detail organiser-restored");
+            itemRestoredEl.textContent = itemRestored;
+            row.appendChild(itemRestoredEl);
+          }
           historyEl.appendChild(row);
         }
         body.appendChild(historyEl);
@@ -775,15 +888,14 @@
       organiserEl.appendChild(body);
 
       var actions = el("div", "organiser-actions");
-      if (entry) {
+      if (entry && !undoableRowId) {
         var undo = document.createElement("button");
         undo.type = "button";
         undo.className = "organiser-undo";
         undo.textContent = state.organiserBusy ? copy.organiserUndoing : copy.organiserUndo;
         undo.title = copy.organiserUndo;
         undo.setAttribute("aria-label", copy.organiserUndo + ": " + entry.rationale);
-        undo.disabled = state.organiserBusy || state.organiserRunning ||
-          !api || typeof api.organiserUndo !== "function";
+        undo.disabled = state.organiserBusy || state.organiserRunning || !canUndo;
         undo.addEventListener("click", function (event) {
           event.preventDefault();
           event.stopPropagation();

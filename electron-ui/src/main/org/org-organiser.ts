@@ -982,18 +982,42 @@ export function taskBefore(task: OrganiserTask): OrganiserTaskBefore {
   }
 }
 
+// Bounds the collapse's restored-expertise audit map the same way org-store
+// bounds persisted maps; the store re-validates on read/write either way.
+const MAX_RESTORE_DEPARTMENTS = 50
+const MAX_DEPARTMENT_ID_CHARS = 200
+
+function restoreMapForRecord(
+  value: Record<string, string[]> | undefined,
+): Record<string, string[]> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, string[]> = {}
+  let count = 0
+  for (const [deptId, labels] of Object.entries(value)) {
+    if (count >= MAX_RESTORE_DEPARTMENTS) break
+    if (typeof deptId !== 'string' || !Array.isArray(labels)) continue
+    const id = deptId.trim()
+    if (!id || id.length > MAX_DEPARTMENT_ID_CHARS) continue
+    out[id] = normalizeLabels(labels)
+    count += 1
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 export function changeRecord(
   change: OrganiserChange,
   beforeTasks: OrganiserTaskBefore[],
   now: number,
   makeId: () => string,
 ): OrganiserChangeRecord {
+  const expertiseRestore = restoreMapForRecord(change.expertiseRestore)
   return {
     id: makeId(),
     createdAt: now,
     kind: change.kind,
     rationale: change.rationale,
     createdIds: [], // filled by the runtime once the node id exists
+    ...(expertiseRestore ? { expertiseRestore } : {}),
     before: {
       departments: change.beforeDepartments,
       tasks: beforeTasks,

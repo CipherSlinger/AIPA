@@ -3,7 +3,9 @@
  *
  * The pass must remember four things across launches: when it last ran, how
  * many completions have accumulated, which names the user deleted (never grow
- * them back) and the one structural change whose Undo is still offered.
+ * them back) and the one structural change whose Undo is still offered. Each
+ * change record and history row also keeps the bounded collapse audit map of
+ * expertise returned to surviving desks (when a collapse restored any).
  *
  * This is a separate file from `org-chart.json` on purpose. The tree changes
  * when the user edits it; the organiser's memory changes when work finishes.
@@ -26,6 +28,11 @@ const MAX_KNOWN_DEPARTMENTS = 2000
 export const ORG_ORGANISER_HISTORY_MAX = 5
 const MAX_HISTORY_NAMES = 20
 const MAX_HISTORY_RATIONALE = 1200
+/** Bounds for the collapse's restored-expertise audit map. */
+const MAX_RESTORE_DEPARTMENTS = 50
+const MAX_RESTORE_LABELS = 12
+const MAX_RESTORE_LABEL_CHARS = 40
+const MAX_DEPARTMENT_ID_CHARS = 200
 
 export interface OrganiserDepartmentBefore {
   id: string
@@ -55,6 +62,13 @@ export interface OrganiserChangeRecord {
    * the desk with its charter, persona, experience log and organiser marker.
    */
   removed?: OrgStoreDepartment[]
+  /**
+   * Collapse: per destination desk id, the expertise list returned to it
+   * (exactly the map applied to the tree), kept for audit and diagnostics.
+   * Bounded and normalized on read and write; absent on creation records and
+   * legacy records.
+   */
+  expertiseRestore?: Record<string, string[]>
   before: {
     departments: OrganiserDepartmentBefore[]
     tasks: OrganiserTaskBefore[]
@@ -75,6 +89,11 @@ export interface OrganiserHistoryEntry {
   names: string[]
   /** Moved/returned task count at the time of the change. */
   taskCount: number
+  /**
+   * Collapse: per destination desk id, the expertise list returned to it.
+   * Absent on creation changes and legacy rows.
+   */
+  expertiseRestore?: Record<string, string[]>
   /** True once Undo has reverted this change. */
   undone: boolean
 }
@@ -133,6 +152,44 @@ function strings(value: unknown, cap: number): string[] {
     .slice(-cap)
 }
 
+/** Trimmed, deduped, bounded expertise labels (same shape as org-store). */
+function normalizeLabels(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const label = item.trim().slice(0, MAX_RESTORE_LABEL_CHARS).trim()
+    if (!label) continue
+    const key = label.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(label)
+    if (out.length >= MAX_RESTORE_LABELS) break
+  }
+  return out
+}
+
+/**
+ * Validate the collapse's restored-expertise audit map. Malformed keys or
+ * non-array values are dropped; keys and lists are bounded like every other
+ * persisted field. Empty arrays are kept (the store can express clearing).
+ */
+function normalizeExpertiseRestore(value: unknown): Record<string, string[]> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const out: Record<string, string[]> = {}
+  let count = 0
+  for (const [deptId, labels] of Object.entries(value as Record<string, unknown>)) {
+    if (count >= MAX_RESTORE_DEPARTMENTS) break
+    if (typeof deptId !== 'string' || !Array.isArray(labels)) continue
+    const id = deptId.trim()
+    if (!id || id.length > MAX_DEPARTMENT_ID_CHARS) continue
+    out[id] = normalizeLabels(labels)
+    count += 1
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 function normalizeChange(raw: unknown): OrganiserChangeRecord | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const record = raw as Record<string, unknown>
@@ -157,6 +214,7 @@ function normalizeChange(raw: unknown): OrganiserChangeRecord | null {
         .slice(0, 20)
         .map(item => ({ ...item, id: item.id as string } as OrgStoreDepartment))
     : []
+  const expertiseRestore = normalizeExpertiseRestore(record.expertiseRestore)
   if (createdIds.length === 0 && removed.length === 0) return null
   const beforeRaw = record.before && typeof record.before === 'object' && !Array.isArray(record.before)
     ? record.before as Record<string, unknown>
@@ -195,6 +253,7 @@ function normalizeChange(raw: unknown): OrganiserChangeRecord | null {
     createdIds,
     ...(names.length ? { names } : {}),
     ...(removed.length ? { removed } : {}),
+    ...(expertiseRestore ? { expertiseRestore } : {}),
     before: { departments, tasks },
   }
 }
@@ -218,6 +277,7 @@ function normalizeHistoryEntry(raw: unknown): OrganiserHistoryEntry | null {
   const taskCount = typeof record.taskCount === 'number' && Number.isFinite(record.taskCount)
     ? Math.max(0, Math.min(200, Math.floor(record.taskCount)))
     : 0
+  const expertiseRestore = normalizeExpertiseRestore(record.expertiseRestore)
   return {
     id: id.slice(0, 200),
     createdAt: number(record.createdAt),
@@ -225,6 +285,7 @@ function normalizeHistoryEntry(raw: unknown): OrganiserHistoryEntry | null {
     rationale: rationale.slice(0, MAX_HISTORY_RATIONALE),
     names,
     taskCount,
+    ...(expertiseRestore ? { expertiseRestore } : {}),
     undone: record.undone === true,
   }
 }
@@ -252,6 +313,7 @@ export function historyEntryFromChange(record: OrganiserChangeRecord): Organiser
     : (record.removed ?? []).map(node =>
         typeof node.name === 'string' && node.name.trim() ? node.name.trim() : node.id)
   const unique = [...new Set(names.filter(name => typeof name === 'string' && !!name.trim()))]
+  const expertiseRestore = normalizeExpertiseRestore(record.expertiseRestore)
   return {
     id: record.id,
     createdAt: record.createdAt,
@@ -259,6 +321,7 @@ export function historyEntryFromChange(record: OrganiserChangeRecord): Organiser
     rationale: record.rationale,
     names: unique.slice(0, MAX_HISTORY_NAMES),
     taskCount: Math.max(0, Math.min(200, record.before.tasks.length)),
+    ...(expertiseRestore ? { expertiseRestore } : {}),
     undone: false,
   }
 }

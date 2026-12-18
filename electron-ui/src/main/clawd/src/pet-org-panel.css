@@ -401,6 +401,9 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+.organiser-restored {
+  color: color-mix(in srgb, var(--accent-ink) 72%, var(--muted));
+}
 .organiser-status {
   font-size: 9px;
   line-height: 1.4;
@@ -475,8 +478,16 @@
   flex-direction: column;
   gap: 1px;
   padding: 2px 0;
+  cursor: default;
 }
 .organiser-history-item.is-undone { opacity: 0.62; }
+/* The Undo control only exists on the latest undoable row; older rows are
+   informational log lines and carry no hover/click affordance. */
+.organiser-history-undo {
+  flex: none;
+  padding: 2px 7px;
+  font-size: 8px;
+}
 .organiser-history-line {
   display: flex;
   align-items: center;
