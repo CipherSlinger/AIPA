@@ -5545,6 +5545,8 @@
     "dispatchHint": "Opens the chat with this brief already in the composer. Nothing is sent until you press send there.",
     "dispatchFollowupHint": "Opens a new conversation in the same task folder, with the brief in the composer. The earlier conversation stays below.",
     "dispatchFollowupNew": "This follow-up starts a new conversation in the task folder; it does not resume the earlier one.",
+    "continueWork": "Continue adjusting",
+    "continueWorkHint": "Open the latest conversation and ask for changes in the same context.",
     "dispatchBlockedMissing": "The task folder is missing. A conversation cannot run in it until the folder is back.",
     "dispatchDepartmentOptional": "You can dispatch without a department. A department is a label on the task, not the folder the work runs in.",
     "briefPreview": "What will be filled in",

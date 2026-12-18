@@ -962,6 +962,14 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+/* The section-level primary action (currently Continue adjusting) sits on the
+   heading row's trailing edge without changing the heading's baseline. */
+.section-head .section-action {
+  margin-left: auto;
+  align-self: center;
+  flex: none;
+  white-space: nowrap;
+}
 .quiet {
   font-size: 9px;
   line-height: 14px;

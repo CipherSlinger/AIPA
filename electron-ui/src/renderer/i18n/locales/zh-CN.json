@@ -5545,6 +5545,8 @@
     "dispatchHint": "打开聊天，并把这段说明预填到输入框。在你按下发送之前，不会发送任何内容。",
     "dispatchFollowupHint": "在同一个任务文件夹中开启新对话，并把说明预填到输入框。之前的对话仍保留在下方。",
     "dispatchFollowupNew": "这次继续派发会开启新对话，不会接着之前的对话。",
+    "continueWork": "继续调整",
+    "continueWorkHint": "打开最近一次对话，在同一上下文里继续提修改要求。",
     "dispatchBlockedMissing": "任务文件夹缺失。在文件夹恢复之前，对话无法在其中运行。",
     "dispatchDepartmentOptional": "不选部门也可以派发。部门只是任务上的标注，不是工作运行所在的文件夹。",
     "briefPreview": "将填入输入框的内容",

@@ -19,6 +19,7 @@ import {
   History,
   Loader2,
   MessageSquare,
+  MessageSquarePlus,
   Paperclip,
   Plus,
   RotateCcw,
@@ -295,6 +296,16 @@ export default function TaskDetail({ task, onBack, onRequestDelete }: TaskDetail
   const usageEntries = useUsageEntries(usageSessionIds)
   const spend = summarizeTaskSpend(usageSessionIds, usageEntries)
 
+  // Same rule as `openTaskById`: the array order is the link order, so the
+  // latest conversation is the one with the newest `startedAt`.
+  const latestSession = useMemo(
+    () => task.sessions.reduce<TaskSessionRefData | undefined>(
+      (best, item) => (!best || item.startedAt >= best.startedAt ? item : best),
+      undefined,
+    ),
+    [task.sessions],
+  )
+
   const setDepartment = async (departmentId: string) => {
     setRouting(true)
     const result = await routeTask(task.id, departmentId || null)
@@ -317,15 +328,28 @@ export default function TaskDetail({ task, onBack, onRequestDelete }: TaskDetail
     if (!result.ok) addToast('error', result.error)
   }
 
-  const openConversation = async (ref: TaskSessionRefData) => {
-    if (presence[ref.sessionId] !== 'present') return
+  const openConversation = async (ref: TaskSessionRefData): Promise<boolean> => {
+    if (presence[ref.sessionId] !== 'present') return false
     const listed: SessionListItem | undefined = sessionList.find(session => session.sessionId === ref.sessionId)
     const result = await openTaskConversation(
       task,
       ref,
       listed ?? sessionListItemFor(ref.sessionId, task.title),
     )
-    if (!result.ok) addToast('error', result.error || t('tasks.error.openConversation'))
+    if (!result.ok) {
+      addToast('error', result.error || t('tasks.error.openConversation'))
+      return false
+    }
+    return true
+  }
+
+  // Resume the latest conversation in the same task chat tab and land the caret
+  // in the composer, so the user can type the change straight away. The
+  // "dispatch" card below still starts a *new* conversation.
+  const continueWork = async () => {
+    if (!latestSession) return
+    const opened = await openConversation(latestSession)
+    if (opened) useUiStore.getState().requestInputFocus()
   }
 
   const commitTitle = async () => {
@@ -511,6 +535,7 @@ export default function TaskDetail({ task, onBack, onRequestDelete }: TaskDetail
   const unlistedRepeatLabel = repeatUnlisted ? repeatLabel(t, task.repeat, repeatEvery) : null
 
   const archived = task.status === 'archived'
+  const latestOpenable = latestSession ? presence[latestSession.sessionId] === 'present' : false
   const purpose = taskDispatchPurpose(task)
   const brief = buildTaskBrief(task, purpose, t, resolvedLocale)
   // Only a task that is still waiting has a reason worth showing. The engine
@@ -1206,6 +1231,28 @@ export default function TaskDetail({ task, onBack, onRequestDelete }: TaskDetail
                       {task.sessions.length}
                     </span>
                   </span>
+                  {task.sessions.length > 0 && latestSession && (
+                    <button
+                      type="button"
+                      onClick={() => { void continueWork() }}
+                      disabled={!latestOpenable}
+                      title={t('tasks.continueWorkHint')}
+                      aria-label={t('tasks.continueWork')}
+                      data-task-continue
+                      style={{
+                        marginLeft: 'auto', display: 'inline-flex', alignItems: 'center',
+                        gap: 5, height: 26, padding: '0 10px', borderRadius: 8,
+                        border: '1px solid var(--accent-border)', background: 'var(--accent-bg)',
+                        color: 'var(--accent-text)', fontSize: 11, fontWeight: 700,
+                        cursor: latestOpenable ? 'pointer' : 'default',
+                        opacity: latestOpenable ? 1 : 0.5,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <MessageSquarePlus size={12} />
+                      {t('tasks.continueWork')}
+                    </button>
+                  )}
                 </div>
                 {task.sessions.length === 0 ? (
                   <div style={{

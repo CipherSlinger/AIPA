@@ -100,7 +100,7 @@
       archived: "Archived",
       active: "Active",
       readOnly: "Done and due day · read-only otherwise",
-      detailReadOnly: "Read-only · open a conversation above to continue.",
+      detailReadOnly: "Read-only · use Continue adjusting above to continue.",
       departmentTitle: "DEPARTMENT",
       departmentNone: "Inbox (unassigned)",
       departmentInbox: "Inbox",
@@ -185,6 +185,8 @@
       reveal: "Reveal folder",
       openConversation: "Open",
       openConversationLabel: "Open conversation {id}",
+      continueWork: "Continue adjusting",
+      continueWorkHint: "Open the latest conversation and ask for changes in the same context.",
       missingFolder: "This task's folder is missing.",
       folderMissingError: "The folder could not be opened.",
       purposeDispatch: "Dispatch",
@@ -229,7 +231,7 @@
       archived: "已归档",
       active: "进行中",
       readOnly: "完成和截止日 · 其余只读",
-      detailReadOnly: "只读 · 在上方打开对话继续。",
+      detailReadOnly: "只读 · 用上方的“继续调整”继续。",
       departmentTitle: "部门",
       departmentNone: "收件箱（未分配）",
       departmentInbox: "收件箱",
@@ -314,6 +316,8 @@
       reveal: "打开文件夹",
       openConversation: "打开",
       openConversationLabel: "打开会话 {id}",
+      continueWork: "继续调整",
+      continueWorkHint: "打开最近一次对话，在同一上下文里继续提修改要求。",
       missingFolder: "这个任务的文件夹不见了。",
       folderMissingError: "无法打开文件夹。",
       purposeDispatch: "派发",
@@ -358,7 +362,7 @@
       archived: "보관됨",
       active: "진행 중",
       readOnly: "완료 및 마감일 · 그 외에는 읽기 전용",
-      detailReadOnly: "읽기 전용 · 위에서 대화를 열어 계속하세요.",
+      detailReadOnly: "읽기 전용 · 위의 '계속 편집'으로 계속하세요.",
       departmentTitle: "부서",
       departmentNone: "받은편지함 (미배정)",
       departmentInbox: "받은편지함",
@@ -443,6 +447,8 @@
       reveal: "폴더 열기",
       openConversation: "열기",
       openConversationLabel: "대화 {id} 열기",
+      continueWork: "계속 편집",
+      continueWorkHint: "가장 최근 대화를 열어 같은 맥락에서 계속 수정하세요.",
       missingFolder: "이 작업의 폴더를 찾을 수 없습니다.",
       folderMissingError: "폴더를 열 수 없습니다.",
       purposeDispatch: "배정",
@@ -1313,6 +1319,15 @@
       return "";
     }
 
+    // The last conversation that ran, same rule as `openTaskById` in
+    // src/renderer/lib/taskDispatch.ts: the array order is the link order, and
+    // a reused task can be re-linked out of order.
+    function latestSession(sessions) {
+      return sessions.reduce(function (best, item) {
+        return !best || item.startedAt >= best.startedAt ? item : best;
+      }, null);
+    }
+
     function usageFor(task) {
       var result = { entries: [], turns: 0, outputTokens: 0, costUsd: null, costPartial: false, known: false };
       for (var i = 0; i < task.sessions.length; i++) {
@@ -1559,6 +1574,26 @@
         noConvs.textContent = copy.noConversations;
         conversations.appendChild(noConvs);
       } else {
+        // Primary way back into the latest thread: it sits in the heading row,
+        // above the list, so it is visible without scrolling to the bottom.
+        var latest = latestSession(task.sessions);
+        if (latest) {
+          var continueBtn = document.createElement("button");
+          continueBtn.type = "button";
+          continueBtn.className = "primary section-action";
+          continueBtn.id = "continueWorkBtn";
+          continueBtn.textContent = copy.continueWork;
+          continueBtn.title = copy.continueWorkHint;
+          continueBtn.setAttribute("aria-label", copy.continueWork);
+          continueBtn.addEventListener("click", function (event) {
+            event.preventDefault();
+            if (api && typeof api.openConversation === "function") {
+              api.openConversation(latest.sessionId);
+            }
+          });
+          var convHead = conversations.querySelector(".section-head");
+          if (convHead) convHead.appendChild(continueBtn);
+        }
         var convList = document.createElement("ul");
         convList.className = "plain-list convs";
         for (var c = 0; c < task.sessions.length; c++) {
