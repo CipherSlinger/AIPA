@@ -27,10 +27,10 @@
  * (`ephemeral: false`) and linked to the task so the finished notice can open a
  * real conversation.
  */
-import { BrowserWindow, dialog, ipcMain, nativeTheme, screen } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen } from 'electron'
 import fs from 'fs'
 import path from 'path'
-import { getPref } from './config/config-manager'
+import { getPref, getRawPref } from './config/config-manager'
 import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
 import { registerAllowedRoot } from './utils/allowed-roots'
 import {
@@ -44,6 +44,10 @@ import {
   type TaskMaterialSource,
   type TaskView,
 } from './tasks/task-store'
+import { resolveTaskAgent, type TaskAgent } from './org/task-agent'
+import { readOrgStore } from './org/org-store'
+import { modelFamilyOf } from './engines/model-family'
+import { getSelectedEngineId } from './engines/registry'
 import { dispatchEngineTurn } from './engines/dispatch'
 import { abortCliTurn } from './ipc/register/cli/register-cli-handlers'
 import { answerInternalRequest, internalRequestsAllowed } from './ipc/register/cli/internal-request-answer'
@@ -59,6 +63,7 @@ import {
   withExistingClawdMainWindow,
 } from './clawd-integration'
 import type { BridgeSink } from './ipc/register/types'
+import type { StoredPersona } from './automation/persona-plan'
 import type { IpcMainEvent, IpcMainInvokeEvent, Rectangle } from 'electron'
 
 const WIDTH = 520
@@ -335,6 +340,70 @@ export function extractUsedLine(text: string): string {
   return match ? 'Used: ' + match[1].trim() : ''
 }
 
+// ── Department agent ────────────────────────────────────────────────────────
+
+/**
+ * The locale the interface is showing, matching the startup resolver: an
+ * explicit pref wins, `'system'` (or anything else) asks the OS.
+ */
+function dispatchUiLocale(): 'en' | 'zh-CN' {
+  let stored: unknown
+  try { stored = getRawPref('language') } catch { stored = undefined }
+  if (stored === 'en' || stored === 'zh-CN') return stored
+  let systemLocale = ''
+  try { systemLocale = app.getLocale() } catch { /* app not ready */ }
+  return systemLocale.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
+}
+
+/**
+ * The department agent and desk context for a dispatched task. Read from the
+ * main org store and the persona catalogue; best-effort, because organisation
+ * data must never block a dispatch. An unfiled task resolves to an empty prefix
+ * and keeps the pre-existing plain-assistant behaviour.
+ */
+function resolveDispatchAgent(task: Pick<TaskView, 'departmentId' | 'routingReason' | 'routedBy'>): TaskAgent {
+  try {
+    const rawPersonas = getRawPref('personas')
+    const personas: StoredPersona[] = Array.isArray(rawPersonas)
+      ? rawPersonas.filter((item): item is StoredPersona => !!item && typeof item === 'object')
+      : []
+    const agent = resolveTaskAgent({
+      departmentId: task.departmentId,
+      routingReason: task.routingReason,
+      departments: readOrgStore().document.departments,
+      personas,
+      locale: dispatchUiLocale(),
+      now: Date.now(),
+    })
+    if (agent.missingPersonaId) {
+      logWarn(`task dispatch department agent ${agent.missingPersonaId} is missing; running the desk without that persona`)
+    }
+    return agent
+  } catch (err) {
+    logWarn('task dispatch could not resolve the department agent:', cleanErrorText(err))
+    return resolveTaskAgent({
+      departments: [],
+      personas: [],
+      locale: 'en',
+    })
+  }
+}
+
+/**
+ * Model precedence for a dispatch: the acting persona's preferred model wins
+ * over the equipped model only when it belongs to the selected engine's family;
+ * a preset Claude id must not be sent to Codex just because a desk chose it.
+ */
+function dispatchModel(agent: TaskAgent): string {
+  const fallback = getPref('model')
+  const preferred = agent.persona?.model
+  if (!preferred) return fallback
+  try {
+    if (modelFamilyOf(preferred) === getSelectedEngineId()) return preferred
+  } catch { /* keep the equipped model */ }
+  return fallback
+}
+
 /**
  * Split the answer's `Used: …` line from the prose. The provenance goes to the
  * notice detail; the material keeps the answer without that one line.
@@ -359,6 +428,8 @@ interface InFlight {
   /** One session row per dispatch, even if both the sink and the promise see it. */
   linked: boolean
   purpose: 'dispatch' | 'followup'
+  /** The department agent persona that played the dispatch, when one resolved. */
+  personaId: string | null
   texts: Map<string, string>
   lastTextItem: string
   turnError: string
@@ -661,6 +732,7 @@ function linkAttempt(attempt: InFlight, sessionId: string): void {
     const result = linkTaskSession(attempt.taskId, {
       sessionId,
       purpose: attempt.purpose,
+      ...(attempt.personaId ? { personaId: attempt.personaId } : {}),
     })
     if (!result.ok) logWarn(`task dispatch could not link session ${sessionId}:`, result.error)
   } catch (err) {
@@ -920,8 +992,6 @@ async function handleSubmit(raw: unknown): Promise<void> {
     return
   }
 
-  const prompt = buildTaskDispatchPrompt(goal)
-
   submitting = true
   send('task-dispatch-state', { state: 'dispatching' })
 
@@ -985,6 +1055,10 @@ async function handleSubmit(raw: unknown): Promise<void> {
     }
   }
 
+  const agent = resolveDispatchAgent(task)
+  const basePrompt = buildTaskDispatchPrompt(goal)
+  const prompt = agent.promptPrefix ? agent.promptPrefix + basePrompt : basePrompt
+
   const attempt: InFlight = {
     cancelled: false,
     taskId: task.id,
@@ -993,6 +1067,7 @@ async function handleSubmit(raw: unknown): Promise<void> {
     bridgeId: null,
     linked: false,
     purpose: 'dispatch',
+    personaId: agent.persona?.id ?? null,
     texts: new Map(),
     lastTextItem: '',
     turnError: '',
@@ -1016,8 +1091,9 @@ async function handleSubmit(raw: unknown): Promise<void> {
     result = await dispatchEngineTurn(
       {
         prompt,
+        ...(agent.promptPrefix ? { systemPrefix: agent.promptPrefix } : {}),
         cwd: task.directory,
-        model: getPref('model'),
+        model: dispatchModel(agent),
         permissionMode,
         // Persist the thread: the finished notice opens a real conversation.
         ephemeral: false,
@@ -1026,7 +1102,11 @@ async function handleSubmit(raw: unknown): Promise<void> {
       makeSink(attempt, allowRequests),
       // No renderer-facing stream; the sink answers the engine's approval and
       // elicitation requests itself (see makeSink).
-      { internal: true, requireAuth: true },
+      {
+        internal: true,
+        requireAuth: true,
+        ...(agent.promptPrefix ? { systemPrefix: agent.promptPrefix } : {}),
+      },
     )
   } catch (err) {
     result = { success: false, error: cleanErrorText(err) }
@@ -1225,6 +1305,7 @@ export const __test = Object.freeze({
       bridgeId: null,
       linked: false,
       purpose: 'dispatch',
+      personaId: null,
       texts: new Map(),
       lastTextItem: '',
       turnError: '',

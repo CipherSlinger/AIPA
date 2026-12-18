@@ -51,6 +51,8 @@ export const MAX_EXPERIENCE_TITLE_CHARS = 200
 export const MAX_EXPERIENCE_TASK_ID_CHARS = 200
 /** The optional desk charter: a short statement of what this desk is for. */
 export const MAX_CHARTER_CHARS = 600
+/** The persona (agent) this desk is played by; a reference into prefs.personas. */
+export const MAX_DEFAULT_PERSONA_ID_CHARS = 200
 
 /**
  * A node as it survives validation. The renderer owns the real Department
@@ -90,6 +92,8 @@ export interface OrgStoreDepartment {
   experience?: OrgStoreExperienceEntry[]
   /** Optional short statement of what the desk is for. */
   charter?: string
+  /** The agent persona (id in prefs.personas) that plays this desk. */
+  defaultPersonaId?: string
   positions?: OrgStorePosition[]
   [key: string]: unknown
 }
@@ -287,6 +291,11 @@ function normalizeDepartment(value: unknown): OrgStoreDepartment | null {
     const charter = boundedText(raw.charter, MAX_CHARTER_CHARS)
     if (charter) node.charter = charter
     else delete node.charter
+  }
+  if (raw.defaultPersonaId !== undefined) {
+    const personaId = boundedText(raw.defaultPersonaId, MAX_DEFAULT_PERSONA_ID_CHARS)
+    if (personaId) node.defaultPersonaId = personaId
+    else delete node.defaultPersonaId
   }
   return node as OrgStoreDepartment
 }

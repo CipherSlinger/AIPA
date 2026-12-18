@@ -13,7 +13,7 @@
 // successful task turn turns into a `sessions[]` row.
 import type { TaskRecordData, TaskSessionRefData, TaskStatusData } from '../../preload'
 import type { SessionListItem } from '../types/app.types'
-import { useChatStore, useTaskStore, useUiStore } from '../store'
+import { useChatStore, useDepartmentStore, usePrefsStore, useTaskStore, useUiStore } from '../store'
 import { getResolvedLocale, getT } from '../i18n'
 import { formatDueDate } from '../components/tasks/taskUi'
 import { openSessionCore, type TaskSessionContext } from '../components/departments/openSessionCore'
@@ -21,6 +21,52 @@ import { openSessionCore, type TaskSessionContext } from '../components/departme
 export type TaskTurnPurpose = 'dispatch' | 'followup'
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
+
+/** The desk and agent a task is filed under, for the visible brief. */
+export interface TaskBriefContext {
+  departmentName?: string
+  agentName?: string
+}
+
+/**
+ * Resolve the task's department and its default agent from the renderer's
+ * stores. Names are resolved here, never guessed: a deleted department or
+ * persona simply contributes no line to the brief.
+ */
+export function taskBriefContext(
+  task: Pick<TaskRecordData, 'departmentId'>,
+  resolvedLocale: 'en' | 'zh-CN',
+): TaskBriefContext {
+  const departmentId = typeof task.departmentId === 'string' ? task.departmentId : ''
+  if (!departmentId) return {}
+  const dept = useDepartmentStore.getState().departments.find(item => item && item.id === departmentId)
+  if (!dept) return {}
+  const preset = dept.presetName
+  const localized = preset ? (resolvedLocale === 'zh-CN' ? preset.zh : preset.en) : ''
+  const departmentName = (typeof localized === 'string' && localized.trim() ? localized : dept.name).trim()
+  const personaId = typeof dept.defaultPersonaId === 'string' ? dept.defaultPersonaId : ''
+  const personas = usePrefsStore.getState().prefs.personas ?? []
+  const persona = personaId ? personas.find(item => item && item.id === personaId) : undefined
+  return {
+    ...(departmentName ? { departmentName } : {}),
+    ...(persona?.name ? { agentName: persona.name } : {}),
+  }
+}
+
+function briefAssignmentLines(
+  task: Pick<TaskRecordData, 'routingReason'>,
+  context: TaskBriefContext | undefined,
+  t: Translate,
+): string[] {
+  const out: string[] = []
+  const departmentName = context?.departmentName?.trim()
+  if (departmentName) out.push(t('tasks.briefDepartment', { name: departmentName }))
+  const agentName = context?.agentName?.trim()
+  if (agentName) out.push(t('tasks.briefAgent', { name: agentName }))
+  const reason = typeof task.routingReason === 'string' ? task.routingReason.trim() : ''
+  if (reason) out.push(t('tasks.briefFiledBecause', { reason }))
+  return out
+}
 
 /** The task's first conversation is a dispatch; every later one is a follow-up. */
 export function taskDispatchPurpose(task: TaskRecordData): TaskTurnPurpose {
@@ -54,13 +100,18 @@ export function buildTaskBrief(
   purpose: TaskTurnPurpose,
   t: Translate,
   resolvedLocale: 'en' | 'zh-CN',
+  context?: TaskBriefContext,
 ): string {
   const lines: string[] = [
     t('tasks.briefHeading', { title: task.title }),
+  ]
+  const assignment = briefAssignmentLines(task, context, t)
+  if (assignment.length) lines.push('', ...assignment)
+  lines.push(
     '',
     t('tasks.briefFolder', { directory: task.directory }),
     '',
-  ]
+  )
   if (task.materials.length === 0) {
     lines.push(t('tasks.briefMaterialsNone'))
   } else {
@@ -142,7 +193,10 @@ export function dispatchTask(task: TaskRecordData, t: Translate): TaskDispatchOu
   useChatStore.getState().setTabCwd(tabId, task.directory)
   useUiStore.getState().setFromDepartment(false)
   useUiStore.getState().setActiveNavItem('chat')
-  useUiStore.getState().prefillComposer(buildTaskBrief(task, purpose, t, getResolvedLocale()))
+  const resolvedLocale = getResolvedLocale()
+  useUiStore.getState().prefillComposer(
+    buildTaskBrief(task, purpose, t, resolvedLocale, taskBriefContext(task, resolvedLocale)),
+  )
   useUiStore.getState().requestInputFocus()
   return { ok: true, tabId, purpose }
 }

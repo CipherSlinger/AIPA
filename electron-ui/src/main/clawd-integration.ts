@@ -8,7 +8,7 @@
 
 import { BrowserWindow, app, MenuItemConstructorOptions } from 'electron'
 import * as path from 'path'
-import { getPref, setPref } from './config/config-manager'
+import { getPref, getRawPref, setPref } from './config/config-manager'
 import {
   clearClawdNotices,
   listClawdNotices,
@@ -36,8 +36,11 @@ import { createLogger } from './utils/logger'
 import { isValidSessionId } from './utils/validate'
 import { noteActiveSession } from './active-session'
 import { getTask, type TaskView } from './tasks/task-store'
+import { readOrgStore } from './org/org-store'
+import { resolveTaskAgent } from './org/task-agent'
 import { loadLocale } from './automation/workflow-plan'
 import { currentUiLocale } from './turns/turn-context'
+import type { StoredPersona } from './automation/persona-plan'
 import type { PetActivity } from './pet-activity'
 
 // One switch for where the four panels live. See the module for the rollback.
@@ -504,6 +507,9 @@ export function openClawdTasksRoute(taskId?: unknown): boolean {
 /** English fallback for a build whose locale files are unavailable. */
 const TASK_BRIEF_FALLBACK_EN: Record<string, string> = {
   'tasks.briefHeading': 'Task: {{title}}',
+  'tasks.briefDepartment': 'Department: {{name}}',
+  'tasks.briefAgent': 'Agent: {{name}}',
+  'tasks.briefFiledBecause': 'Filed because: {{reason}}',
   'tasks.briefFolder': "Work inside this task's folder — this conversation's working directory:\n{{directory}}",
   'tasks.briefMaterialsHeading': 'Materials in this task (copies inside materials/):',
   'tasks.briefMaterialsNone': 'This task has no materials yet. Do not assume any file exists in materials/.',
@@ -548,6 +554,30 @@ function briefDueDate(dueOn: string, locale: 'en' | 'zh-CN'): string {
   }
 }
 
+/** The desk and acting agent a task carries into its visible brief. */
+function taskBriefAgent(task: TaskView, locale: 'en' | 'zh-CN'): { departmentName?: string; agentName?: string } {
+  if (!task.departmentId) return {}
+  try {
+    const rawPersonas = getRawPref('personas')
+    const personas: StoredPersona[] = Array.isArray(rawPersonas)
+      ? rawPersonas.filter((item): item is StoredPersona => !!item && typeof item === 'object')
+      : []
+    const agent = resolveTaskAgent({
+      departmentId: task.departmentId,
+      routingReason: task.routingReason,
+      departments: readOrgStore().document.departments,
+      personas,
+      locale,
+    })
+    return {
+      ...(agent.department?.name ? { departmentName: agent.department.name } : {}),
+      ...(agent.persona?.name ? { agentName: agent.persona.name } : {}),
+    }
+  } catch {
+    return {}
+  }
+}
+
 /** The exact brief `dispatchTask` would put in the composer for this task. */
 export function buildClawdTaskBrief(task: TaskView): string {
   let locale: 'en' | 'zh-CN' = 'en'
@@ -558,10 +588,15 @@ export function buildClawdTaskBrief(task: TaskView): string {
   const line = (key: string, params?: Record<string, string>) => briefString(locale, key, params)
   const lines: string[] = [
     line('tasks.briefHeading', { title: task.title }),
-    '',
-    line('tasks.briefFolder', { directory: task.directory }),
-    '',
   ]
+  const assignment: string[] = []
+  const context = taskBriefAgent(task, locale)
+  if (context.departmentName) assignment.push(line('tasks.briefDepartment', { name: context.departmentName }))
+  if (context.agentName) assignment.push(line('tasks.briefAgent', { name: context.agentName }))
+  const reason = typeof task.routingReason === 'string' ? task.routingReason.trim() : ''
+  if (reason) assignment.push(line('tasks.briefFiledBecause', { reason }))
+  if (assignment.length) lines.push('', ...assignment)
+  lines.push('', line('tasks.briefFolder', { directory: task.directory }), '')
   if (task.materials.length === 0) {
     lines.push(line('tasks.briefMaterialsNone'))
   } else {

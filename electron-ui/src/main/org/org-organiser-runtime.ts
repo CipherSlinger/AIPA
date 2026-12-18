@@ -43,6 +43,7 @@ import {
 } from './org-organiser-store'
 import { onTaskCompleted } from './experience'
 import { filingTokens } from './task-filing'
+import { inheritedDepartmentPersonaId } from './task-agent'
 import type { TaskCompletionListener } from './experience'
 
 const log = createLogger('org-organiser-runtime')
@@ -79,8 +80,12 @@ function asOrganiserDepartments(document: OrgStoreDocument): OrganiserDepartment
     parentId: typeof node.parentId === 'string' ? node.parentId : undefined,
     kind: typeof node.kind === 'string' ? node.kind : undefined,
     expertise: Array.isArray(node.expertise) ? node.expertise : undefined,
+    defaultPersonaId: typeof node.defaultPersonaId === 'string' ? node.defaultPersonaId : undefined,
     positions: Array.isArray(node.positions)
-      ? node.positions.map(position => ({ title: position.title }))
+      ? node.positions.map(position => ({
+          title: position.title,
+          ...(typeof position.personaId === 'string' ? { personaId: position.personaId } : {}),
+        }))
       : undefined,
   }))
 }
@@ -129,6 +134,16 @@ function applyChange(
 
   if (routed.length === 0) return null
 
+  // A desk created by the organiser is staffed from its first task when the
+  // desks it came from name an agent: a sub-department takes its parent's
+  // persona, and a sibling takes the one persona every source shares.
+  const departments = asOrganiserDepartments(document)
+  const inheritedPersonaId = inheritedDepartmentPersonaId({
+    kind: change.kind,
+    parentId: change.parentId,
+    involvedIds: change.beforeDepartments.map(item => item.id),
+    departments,
+  })
   const node: OrgStoreDepartment = {
     id: nodeId,
     name: change.name,
@@ -138,6 +153,7 @@ function applyChange(
     expertise: change.expertise.slice(),
     charter: change.rationale,
     ...(change.parentId ? { parentId: change.parentId } : {}),
+    ...(inheritedPersonaId ? { defaultPersonaId: inheritedPersonaId } : {}),
   }
   document.departments = [...document.departments, node]
   return { node, routed }

@@ -45,6 +45,7 @@ import {
   dispatchTask,
   openTaskConversation,
   sessionListItemFor,
+  taskBriefContext,
   taskConversationTitle,
   taskDispatchPurpose,
 } from '../../lib/taskDispatch'
@@ -537,7 +538,7 @@ export default function TaskDetail({ task, onBack, onRequestDelete }: TaskDetail
   const archived = task.status === 'archived'
   const latestOpenable = latestSession ? presence[latestSession.sessionId] === 'present' : false
   const purpose = taskDispatchPurpose(task)
-  const brief = buildTaskBrief(task, purpose, t, resolvedLocale)
+  const brief = buildTaskBrief(task, purpose, t, resolvedLocale, taskBriefContext(task, resolvedLocale))
   // Only a task that is still waiting has a reason worth showing. The engine
   // failed its last turn, so this is a decision waiting on the user, not a
   // mistake the user made: the banner stays quiet and names the engine's text.

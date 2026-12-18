@@ -57,7 +57,8 @@ export interface OrganiserDepartment {
   parentId?: string
   kind?: string
   expertise?: string[]
-  positions?: Array<{ title?: string }>
+  defaultPersonaId?: string
+  positions?: Array<{ title?: string; personaId?: string }>
 }
 
 export interface OrganiserTask {
