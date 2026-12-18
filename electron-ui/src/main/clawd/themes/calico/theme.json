@@ -1,225 +1,362 @@
 {
   "schemaVersion": 1,
-  "name": "Calico",
-  "author": "rullerzhou",
+  "name": "Calico 3D",
+  "author": "AIPA",
   "version": "1.0.0",
-  "description": "A calico cat desk pet — AI-generated APNG animations",
+  "description": "Animated 3D CG calico kitten built procedurally in three.js (no external model): a chubby cream-and-orange calico with glossy brown eyes, pink nose, blush, whiskers and a striped fluffy tail, driven by a hierarchical rig (body, head, ears, eyelids, paws, tail chain) and baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 12 varied idle animations, cat-specific acting including a scruff pick-up drag reaction, and 3D-placed bubbles, sparkles, blocks, yarn balls, fish, baton, rings, dust and bolts",
   "license": "MIT",
-
-  "viewBox": { "x": 0, "y": 0, "width": 266, "height": 200 },
-
+  "viewBox": {
+    "x": -15,
+    "y": -25,
+    "width": 45,
+    "height": 45
+  },
   "layout": {
-    "contentBox": { "x": 36, "y": 10, "width": 194, "height": 160 },
-    "centerX": 133,
-    "baselineY": 170,
-    "visibleHeightRatio": 0.35,
+    "contentBox": {
+      "x": -6.82,
+      "y": -13,
+      "width": 28.64,
+      "height": 29
+    },
+    "centerX": 7.5,
+    "baselineY": 16,
+    "visibleHeightRatio": 0.58,
     "baselineBottomRatio": 0.05
   },
-
-  "eyeTracking": {
-    "enabled": true,
-    "states": ["idle"],
-    "eyeRatioX": 0.48,
-    "eyeRatioY": 0.38,
-    "maxOffset": 20,
-    "trackingLayers": {
-      "eyes": {
-        "ids": ["eye-sockets", "eye-pupils", "eye-highlights"],
-        "maxOffset": 20,
-        "ease": 0.2
-      },
-      "head": {
-        "ids": ["outline-head", "base-head", "patch-head-right", "patch-head-left", "cheek-right", "cheek-left", "mouth", "whiskers-right", "ears-inner", "ear-inner-right", "ear-inner-left"],
-        "classes": ["ear-anim"],
-        "maxOffset": 12,
-        "ease": 0.12
-      },
-      "body": {
-        "ids": ["outline-body", "chest-head"],
-        "maxOffset": 3,
-        "ease": 0.07
-      }
-    }
-  },
-
   "states": {
-    "idle":         ["calico-idle-follow.svg"],
-    "yawning":      ["calico-yawning.apng"],
-    "dozing":       ["calico-dozing.apng"],
-    "collapsing":   ["calico-collapsing.apng"],
-    "thinking":     ["calico-thinking.apng"],
-    "working":      ["calico-working-typing.apng"],
-    "juggling":     ["calico-working-juggling.apng"],
-    "sweeping":     ["calico-working-sweeping.apng"],
-    "error":        ["calico-error.apng"],
-    "attention":    ["calico-happy.apng"],
-    "notification": ["calico-notification.apng"],
-    "carrying":     ["calico-working-carrying.apng"],
-    "sleeping":     ["calico-sleeping.apng"],
-    "waking":       ["calico-waking.apng"]
+    "idle": [
+      "calico-3d-idle.webp"
+    ],
+    "thinking": [
+      "calico-3d-thinking.webp"
+    ],
+    "working": [
+      "calico-3d-working-typing.webp"
+    ],
+    "juggling": [
+      "calico-3d-working-juggling.webp"
+    ],
+    "sweeping": [
+      "calico-3d-working-sweeping.webp"
+    ],
+    "error": [
+      "calico-3d-error.webp"
+    ],
+    "attention": [
+      "calico-3d-happy.webp"
+    ],
+    "notification": [
+      "calico-3d-notification.webp"
+    ],
+    "carrying": [
+      "calico-3d-working-carrying.webp"
+    ],
+    "sleeping": [
+      "calico-3d-sleeping.webp"
+    ],
+    "waking": [
+      "calico-3d-waking.webp"
+    ]
   },
-
+  "sleepSequence": {
+    "mode": "direct"
+  },
   "workingTiers": [
-    { "minSessions": 3, "file": "calico-working-building.apng" },
-    { "minSessions": 2, "file": "calico-working-juggling.apng" },
-    { "minSessions": 1, "file": "calico-working-typing.apng" }
+    {
+      "minSessions": 3,
+      "file": "calico-3d-working-building.webp"
+    },
+    {
+      "minSessions": 2,
+      "file": "calico-3d-working-juggling.webp"
+    },
+    {
+      "minSessions": 1,
+      "file": "calico-3d-working-typing.webp"
+    }
   ],
-
   "jugglingTiers": [
-    { "minSessions": 2, "file": "calico-working-conducting.apng" },
-    { "minSessions": 1, "file": "calico-working-juggling.apng" }
+    {
+      "minSessions": 2,
+      "file": "calico-3d-working-conducting.webp"
+    },
+    {
+      "minSessions": 1,
+      "file": "calico-3d-working-juggling.webp"
+    }
   ],
-
   "idleAnimations": [
-    { "file": "calico-idle.apng", "duration": 5200 }
+    {
+      "file": "calico-3d-idle-ear-twitch.webp",
+      "duration": 2640
+    },
+    {
+      "file": "calico-3d-idle-look.webp",
+      "duration": 3120
+    },
+    {
+      "file": "calico-3d-idle-tail-swish.webp",
+      "duration": 2520
+    },
+    {
+      "file": "calico-3d-idle-hop.webp",
+      "duration": 2400
+    },
+    {
+      "file": "calico-3d-idle-stretch.webp",
+      "duration": 3120
+    },
+    {
+      "file": "calico-3d-idle-wave.webp",
+      "duration": 2640
+    },
+    {
+      "file": "calico-3d-idle-spin.webp",
+      "duration": 2520
+    },
+    {
+      "file": "calico-3d-idle-sway.webp",
+      "duration": 2760
+    },
+    {
+      "file": "calico-3d-idle-sniff.webp",
+      "duration": 2760
+    },
+    {
+      "file": "calico-3d-idle-groom.webp",
+      "duration": 3120
+    },
+    {
+      "file": "calico-3d-idle-curl.webp",
+      "duration": 3120
+    },
+    {
+      "file": "calico-3d-idle-peek.webp",
+      "duration": 3250
+    }
   ],
-
   "displayHintMap": {
-    "clawd-working-building.svg": "calico-working-building.apng",
-    "clawd-working-typing.svg":   "calico-working-typing.apng",
-    "clawd-working-juggling.svg": "calico-working-juggling.apng",
-    "clawd-working-conducting.svg": "calico-working-conducting.apng",
-    "clawd-working-thinking.svg": "calico-thinking.apng"
+    "clawd-working-building.svg": "calico-3d-working-building.webp",
+    "clawd-working-typing.svg": "calico-3d-working-typing.webp",
+    "clawd-working-juggling.svg": "calico-3d-working-juggling.webp",
+    "clawd-working-conducting.svg": "calico-3d-working-conducting.webp",
+    "clawd-working-sweeping.svg": "calico-3d-working-sweeping.webp",
+    "clawd-working-carrying.svg": "calico-3d-working-carrying.webp",
+    "clawd-working-debugger.svg": "calico-3d-working-building.webp",
+    "clawd-working-thinking.svg": "calico-3d-thinking.webp",
+    "clawd-idle-reading.svg": "calico-3d-idle-look.webp"
   },
-
   "timings": {
     "minDisplay": {
-      "attention": 5000,
+      "attention": 4000,
       "error": 5000,
       "sweeping": 5500,
-      "notification": 5200,
+      "notification": 2500,
       "carrying": 3000,
       "working": 1000,
       "thinking": 1000
     },
     "autoReturn": {
-      "attention": 5000,
+      "attention": 4000,
       "error": 5000,
       "sweeping": 300000,
-      "notification": 5200,
+      "notification": 2500,
       "carrying": 3000
     },
-    "dndSkipYawn": true,
-    "collapseDuration": 5200,
-    "yawnDuration": 8000,
-    "wakeDuration": 5800,
+    "yawnDuration": 3000,
+    "wakeDuration": 1500,
     "deepSleepTimeout": 600000,
-    "mouseIdleTimeout": 20000,
+    "mouseIdleTimeout": 10000,
     "mouseSleepTimeout": 60000
   },
-
   "hitBoxes": {
-    "default":  { "x": 80, "y": 30, "w": 106, "h": 140 },
-    "sleeping": { "x": 60, "y": 60, "w": 146, "h": 100 },
-    "wide":     { "x": 50, "y": 20, "w": 166, "h": 160 }
+    "default": {
+      "x": -7.2,
+      "y": -13.4,
+      "w": 29.5,
+      "h": 29.6
+    },
+    "sleeping": {
+      "x": -8,
+      "y": -11.6,
+      "w": 31,
+      "h": 28
+    },
+    "wide": {
+      "x": -13,
+      "y": -17,
+      "w": 40,
+      "h": 37
+    }
   },
-  "wideHitboxFiles": ["calico-error.apng", "calico-notification.apng", "calico-working-conducting.apng"],
-  "sleepingHitboxFiles": ["calico-sleeping.apng", "calico-collapsing.apng"],
-
+  "wideHitboxFiles": [
+    "calico-3d-error.webp",
+    "calico-3d-notification.webp",
+    "calico-3d-working-conducting.webp",
+    "calico-3d-working-juggling.webp",
+    "calico-3d-working-sweeping.webp",
+    "calico-3d-happy.webp",
+    "calico-3d-thinking.webp",
+    "calico-3d-react-left.webp",
+    "calico-3d-react-right.webp",
+    "calico-3d-react-double.webp",
+    "calico-3d-react-drag.webp",
+    "calico-3d-waking.webp",
+    "calico-3d-idle-peek.webp",
+    "calico-3d-idle-hop.webp",
+    "calico-3d-idle-stretch.webp"
+  ],
+  "sleepingHitboxFiles": [
+    "calico-3d-sleeping.webp"
+  ],
   "reactions": {
-    "drag":       { "file": "calico-react-drag.apng" },
-    "clickLeft":  { "file": "calico-react-poke.apng", "duration": 2500 },
-    "clickRight": { "file": "calico-react-poke.apng", "duration": 2500 }
-  },
-
-  "miniMode": {
-    "supported": true,
-    "flipAssets": true,
-    "offsetRatio": 0.4,
-    "states": {
-      "mini-idle":        ["calico-mini-idle.apng"],
-      "mini-alert":       ["calico-mini-alert.apng"],
-      "mini-happy":       ["calico-mini-happy.apng"],
-      "mini-enter":       ["calico-mini-enter.apng"],
-      "mini-peek":        ["calico-mini-peek.apng"],
-      "mini-crabwalk":    ["calico-mini-crabwalk.apng"],
-      "mini-enter-sleep": ["calico-mini-sleep.apng"],
-      "mini-sleep":       ["calico-mini-sleep.apng"]
+    "drag": {
+      "file": "calico-3d-react-drag.webp"
     },
-    "timings": {
-      "minDisplay": { "mini-alert": 4000, "mini-happy": 4000, "mini-peek": 1500 },
-      "autoReturn": { "mini-alert": 4000, "mini-happy": 4000, "mini-peek": 1500 }
+    "clickLeft": {
+      "file": "calico-3d-react-left.webp",
+      "duration": 2500
     },
-    "glyphFlips": {}
+    "clickRight": {
+      "file": "calico-3d-react-right.webp",
+      "duration": 2500
+    },
+    "double": {
+      "files": [
+        "calico-3d-react-double.webp"
+      ],
+      "duration": 3500
+    }
   },
-
-  "transitions": {
-    "calico-idle.apng":         { "out": 800 },
-    "calico-notification.apng": { "in": 300, "out": 1200 },
-    "calico-happy.apng":        { "out": 1500 },
-    "calico-yawning.apng":      { "in": 500 },
-    "calico-waking.apng":       { "out": 300 },
-    "calico-collapsing.apng":   { "in": 600 }
-  },
-
   "sounds": {
     "complete": "complete.mp3",
-    "confirm":  "confirm.mp3"
+    "confirm": "confirm.mp3"
   },
-
+  "miniMode": {
+    "supported": false
+  },
   "objectScale": {
-    "widthRatio":  0.58,
-    "heightRatio": 0.44,
-    "imgWidthRatio": 0.6,
-    "objBottom":   0.05,
-    "imgBottom":   0.05,
-    "offsetX":     0.21,
-    "offsetY":     0.28,
-    "fileScales": {
-      "calico-idle-follow.svg": 1.015,
-      "calico-idle.apng": 1.05,
-      "calico-thinking.apng": 1.2,
-      "calico-working-typing.apng": 1.2,
-      "calico-working-juggling.apng": 1.2,
-      "calico-working-building.apng": 1.25,
-      "calico-working-conducting.apng": 1.2,
-      "calico-working-sweeping.apng": 1.25,
-      "calico-working-carrying.apng": 1.4,
-      "calico-notification.apng": 1.02,
-      "calico-error.apng": 1.25,
-      "calico-happy.apng": 1.2,
-      "calico-yawning.apng": 1.15,
-      "calico-dozing.apng": 0.86,
-      "calico-collapsing.apng": 1.05,
-      "calico-sleeping.apng": 1.05,
-      "calico-waking.apng": 1.05,
-      "calico-react-poke.apng": 1.05,
-      "calico-react-drag.apng": 1.1,
-      "calico-mini-idle.apng": 1.15,
-      "calico-mini-alert.apng": 1.15,
-      "calico-mini-happy.apng": 1.15,
-      "calico-mini-enter.apng": 1.15,
-      "calico-mini-peek.apng": 1.15,
-      "calico-mini-crabwalk.apng": 1.05,
-      "calico-mini-sleep.apng": 1.15
+    "widthRatio": 1.9,
+    "heightRatio": 1.3,
+    "offsetX": -0.45,
+    "offsetY": -0.25
+  },
+  "transitions": {
+    "calico-3d-idle.webp": {
+      "in": 220,
+      "out": 220
     },
-    "fileOffsets": {
-      "calico-idle-follow.svg": { "x": 0, "y": 0 },
-      "calico-idle.apng": { "x": 10, "y": 0 },
-      "calico-thinking.apng": { "x": 0, "y": 13 },
-      "calico-working-typing.apng": { "x": -3, "y": -5 },
-      "calico-working-juggling.apng": { "x": 0, "y": -5 },
-      "calico-working-building.apng": { "x": 0, "y": -5 },
-      "calico-working-conducting.apng": { "x": 0, "y": -5 },
-      "calico-working-sweeping.apng": { "x": -16, "y": 6 },
-      "calico-working-carrying.apng": { "x": -24, "y": 10 },
-      "calico-notification.apng": { "x": 9, "y": 0 },
-      "calico-error.apng": { "x": 0, "y": 7 },
-      "calico-happy.apng": { "x": 5, "y": 6 },
-      "calico-yawning.apng": { "x": 8, "y": 8 },
-      "calico-dozing.apng": { "x": 7, "y": 4 },
-      "calico-collapsing.apng": { "x": 10, "y": 0 },
-      "calico-sleeping.apng": { "x": 10, "y": 0 },
-      "calico-waking.apng": { "x": 10, "y": 0 },
-      "calico-react-poke.apng": { "x": 10, "y": 0 },
-      "calico-react-drag.apng": { "x": 0, "y": 6 },
-      "calico-mini-idle.apng":     { "x": 0, "y": 65 },
-      "calico-mini-alert.apng":    { "x": 0, "y": 65 },
-      "calico-mini-happy.apng":    { "x": 0, "y": 65 },
-      "calico-mini-enter.apng":    { "x": 0, "y": 65 },
-      "calico-mini-peek.apng":     { "x": 0, "y": 65 },
-      "calico-mini-crabwalk.apng": { "x": 0, "y": 65 },
-      "calico-mini-sleep.apng":    { "x": 0, "y": 65 }
+    "calico-3d-thinking.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-working-typing.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-working-building.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-working-juggling.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-working-conducting.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-working-sweeping.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-working-carrying.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-error.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-happy.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-notification.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-sleeping.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-waking.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-react-drag.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "calico-3d-react-left.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "calico-3d-react-right.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "calico-3d-react-double.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "calico-3d-idle-ear-twitch.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-look.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-tail-swish.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-hop.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-stretch.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-wave.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-spin.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-sway.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-sniff.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-groom.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-curl.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "calico-3d-idle-peek.webp": {
+      "in": 220,
+      "out": 220
     }
   }
 }

@@ -497,58 +497,9 @@ function registerClawdSettingsBridge(deps = {}) {
     return runtime && typeof runtime.forget === "function" ? runtime.forget() : unavailable("error", "runtime-unavailable");
   });
 
-  // ── Themes: official catalog, user zip, Codex pets ──────────────────────
-  // These delegate to the managers the factory may already own. When it does
-  // not, the shaped answer is what the tab's empty state expects.
-  handle("settings:list-official-themes", async () => {
-    const manager = deps.officialThemeMain;
-    if (!manager || typeof manager.listOfficialThemes !== "function") {
-      return { status: "error", catalogStatus: "invalid", catalogVersion: null,
-        checkedAt: null, themes: [], message: "official themes are unavailable" };
-    }
-    try {
-      if (typeof manager.refreshCatalog === "function") await manager.refreshCatalog();
-      return await manager.listOfficialThemes({ catalogReady: true });
-    } catch (err) {
-      return { status: "error", catalogStatus: "offline", catalogVersion: null,
-        checkedAt: null, themes: [], message: (err && err.message) || String(err) };
-    }
-  });
-  handle("settings:install-official-theme", async (_event, themeId) => {
-    const manager = deps.officialThemeMain;
-    if (!manager || typeof manager.installTheme !== "function") return unavailable("error", "official-themes-unavailable");
-    if (typeof themeId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(themeId)) {
-      return { status: "error", message: "invalid official theme id" };
-    }
-    return manager.installTheme(themeId);
-  });
-  handle("settings:cancel-official-theme-install", () => {
-    const manager = deps.officialThemeMain;
-    return manager && typeof manager.cancelInstall === "function"
-      ? manager.cancelInstall()
-      : unavailable("error", "official-themes-unavailable");
-  });
-  handle("settings:uninstall-official-theme", async (_event, themeId) => {
-    if (typeof themeId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(themeId)) {
-      return { status: "error", message: "invalid official theme id" };
-    }
-    return settingsController.applyCommand("officialTheme.uninstall", { themeId });
-  });
-  handle("settings:confirm-uninstall-official-theme", async (event, themeId) => {
-    if (!dialog || typeof themeId !== "string" || !themeId) return { confirmed: false };
-    try {
-      const { response } = await dialog.showMessageBox(dialogParent(event), {
-        type: "warning", buttons: ["Uninstall", "Cancel"], defaultId: 1, cancelId: 1,
-        message: `Uninstall theme "${themeId}"?`,
-        detail: "The theme's files will be removed from disk.",
-        noLink: true,
-      });
-      return { confirmed: response === 0 };
-    } catch {
-      return { confirmed: false };
-    }
-  });
-
+  // ── Themes: user zip, Codex pets ────────────────────────────────────────
+  // Official-catalog channels were removed with the theme page's catalog
+  // section; these delegate to the managers the factory may already own.
   handle("settings:open-user-themes-dir", async () => {
     if (!themeLoader || typeof themeLoader.ensureUserThemesDir !== "function" || !shell) {
       return unavailable();

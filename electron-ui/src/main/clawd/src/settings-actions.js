@@ -179,7 +179,6 @@ const {
   validateTelegramApproval,
   validateTelegramBotToken,
 } = require("./telegram-approval-settings");
-const { validateDiscordPresence } = require("./discord-presence-settings");
 const {
   normalizeFeishuApproval,
   validateFeishuApproval,
@@ -866,9 +865,6 @@ const updateRegistry = {
   },
   tgApproval(value) {
     return validateTelegramApproval(value);
-  },
-  discordPresence(value) {
-    return validateDiscordPresence(value);
   },
   feishuApproval: {
     validate: validateFeishuApprovalUpdate,

@@ -53,7 +53,6 @@
       sectionPet: "Pet",
       sectionAnimations: "Animation & sound",
       sectionRecap: "Footprints data",
-      sectionDiscord: "Discord presence",
       sectionMobile: "Phone pairing",
     },
     zh: {
@@ -71,7 +70,6 @@
       sectionPet: "桌宠",
       sectionAnimations: "动画与声音",
       sectionRecap: "足迹数据",
-      sectionDiscord: "Discord 状态",
       sectionMobile: "手机配对",
     },
     ko: {
@@ -89,7 +87,6 @@
       sectionPet: "펫",
       sectionAnimations: "애니메이션 및 소리",
       sectionRecap: "발자취 데이터",
-      sectionDiscord: "Discord 상태",
       sectionMobile: "휴대폰 페어링",
     },
   };

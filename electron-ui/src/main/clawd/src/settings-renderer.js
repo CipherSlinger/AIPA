@@ -55,7 +55,6 @@ const SIDEBAR_TABS = [
     iconId: "remote-ssh",
     parts: [
       { kind: "fork", tab: "remote-ssh" },
-      { kind: "fork", tab: "discord-presence", sectionLabel: "sectionDiscord" },
       { kind: "mobile", sectionLabel: "sectionMobile" },
     ],
   },
@@ -81,7 +80,6 @@ const TAB_ALIASES = {
   extensions: "aipa-extensions",
   animOverrides: "theme",
   recap: "sessions",
-  "discord-presence": "remote-ssh",
   mobile: "remote-ssh",
   connectivity: "remote-ssh",
   about: "aipa-about",
@@ -243,7 +241,6 @@ globalThis.ClawdSettingsTabAnimMap.init(core);
 globalThis.ClawdSettingsTabAnimOverrides.init(core);
 globalThis.ClawdSettingsTabShortcuts.init(core);
 if (globalThis.ClawdSettingsTabTelegramApproval) globalThis.ClawdSettingsTabTelegramApproval.init(core);
-if (globalThis.ClawdSettingsTabDiscordPresence) globalThis.ClawdSettingsTabDiscordPresence.init(core);
 if (globalThis.ClawdSettingsTabRecap) globalThis.ClawdSettingsTabRecap.init(core);
 // The fork's About tab is no longer mounted: AIPA's own About page (aipa-about)
 // is the only one, and every old route resolves there.
@@ -408,10 +405,6 @@ if (window.settingsAPI && typeof window.settingsAPI.onUpdateCheckStatus === "fun
       tab.applyUpdateCheckStatus(snapshot || { state: "idle" });
     }
   });
-}
-
-if (window.settingsAPI && typeof window.settingsAPI.onOfficialThemeProgress === "function") {
-  window.settingsAPI.onOfficialThemeProgress((progress) => core.ops.applyOfficialThemeProgress(progress));
 }
 
 if (window.settingsAPI && typeof window.settingsAPI.getShortcutFailures === "function") {

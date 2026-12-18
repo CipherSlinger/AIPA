@@ -139,8 +139,6 @@ const { isPassiveNotifyEntry } = require("./passive-notify-entry");
 const { registerPermissionIpc } = initPermission;
 const telegramApprovalSettings = require("./telegram-approval-settings");
 const { sanitizeTelegramApprovalLogMeta } = require("./telegram-approval-log-meta");
-const discordPresenceSettings = require("./discord-presence-settings");
-const { createDiscordPresenceBridge } = require("./discord-presence-rpc");
 const { resolveAgentDisplayName } = require("./agent-display-name");
 const {
   FeishuApprovalClient,
@@ -530,11 +528,6 @@ const trayBalloonOwner = createTrayBalloonOwner();
 let telegramNativeRunner = null;
 let telegramCompanion = null;
 let telegramDirectSend = null;
-let discordPresenceBridge = null;
-// Renderer-visible state animations can diverge from state.currentSvg (idle
-// rotation and reactions). Presence is fed only after the renderer confirms
-// what is actually on screen.
-let lastDiscordPresenceVisual = null;
 let displayedVisualProjection = null;
 let lastAppliedVisualGeneration = 0;
 let suppressTelegramMigrationReconcile = 0;
@@ -963,7 +956,6 @@ const settingsWindowRuntime = createSettingsWindowRuntime({
   isWin,
   nativeTheme,
   path,
-  discordDefaultAppIdPresent: !!discordPresenceSettings.DEFAULT_CLAWD_DISCORD_APP_ID,
   getPetWindowBounds: () => getPetWindowBounds(),
   getNearestWorkArea: (cx, cy) => getNearestWorkArea(cx, cy),
   getTextScale: (bounds) => effectiveTextScaleForKey(
@@ -1710,7 +1702,6 @@ function resetDisplayedVisualProjection(detail = "projection-reset", options = {
   });
   if (options.preserveCommitted !== true) {
     lastAppliedVisualGeneration = 0;
-    lastDiscordPresenceVisual = null;
   }
   return true;
 }
@@ -2657,9 +2648,6 @@ const _stateCtx = {
     // Slack completion pings ride the same fanout; the client dedupes internally
     // and fires sends async, so this never throws or blocks the broadcast.
     try { getSlackNotifyClient().onSnapshot(snapshot); } catch {}
-    if (discordPresenceBridge) {
-      try { discordPresenceBridge.onSnapshot(snapshot); } catch {}
-    }
     if (_lanWss) { try { _lanWss.onSnapshot(); } catch {} }
   },
   // Phase 3b: 读 prefs.themeOverrides 判断某个 oneshot state 是否被用户禁用。
@@ -2725,21 +2713,6 @@ displayedVisualProjection = createDisplayedVisualProjection({
   onCommit: (visual) => {
     syncDisplayedVisualGeometry();
     try { repositionAnchoredFloatingSurfaces(); } catch {}
-    if (visual.source === "reaction") return;
-    lastDiscordPresenceVisual = {
-      state: visual.displayState,
-      svg: visual.file,
-      themeId: visual.themeId,
-    };
-    if (discordPresenceBridge) {
-      try {
-        discordPresenceBridge.onVisual(
-          lastDiscordPresenceVisual.state,
-          lastDiscordPresenceVisual.svg,
-          lastDiscordPresenceVisual.themeId
-        );
-      } catch {}
-    }
   },
   onRendererUnresponsive: () => {
     if (!win || win.isDestroyed()) return;
@@ -4794,58 +4767,6 @@ async function initTelegramMigrationController() {
   return _telegramMigrationController;
 }
 
-// In-process IPC bridge fed by the session-snapshot subscription.
-function startDiscordPresence() {
-  const config = _settingsController.getSnapshot().discordPresence;
-  const ready = discordPresenceSettings.readiness(config);
-  if (!ready.ready) return false;
-  if (!discordPresenceBridge) {
-    discordPresenceBridge = createDiscordPresenceBridge({
-      getConfig: () => _settingsController.getSnapshot().discordPresence,
-      // Development-only seam: committed GIF URLs intentionally point at main,
-      // so pre-merge real-device QA may opt into a public test ref/host. A
-      // packaged build always ignores the environment and uses the stable URL.
-      gifBaseUrl: app.isPackaged ? "" : process.env.CLAWD_DISCORD_GIF_BASE_URL,
-      log: (level, msg) => {
-        try { sessionLog(`[discord-presence] ${level}: ${msg}`); } catch {}
-        // Surface warnings (e.g. wrong App ID) on the house channel; the debug
-        // log alone is invisible to an ordinary user.
-        if (level === "warn") { try { console.warn(`Clawd: discord presence: ${msg}`); } catch {} }
-      },
-    });
-  }
-  discordPresenceBridge.start();
-  // Prime from the last renderer-visible animation (including tick.js idle
-  // rotation), falling back only before the first state-change was observed.
-  const activeTheme = getActiveTheme();
-  const visual = lastDiscordPresenceVisual
-    ? {
-        ...lastDiscordPresenceVisual,
-        themeId: lastDiscordPresenceVisual.themeId || (activeTheme && activeTheme._id),
-      }
-    : {
-        state: _state.getCurrentState(),
-        svg: _state.getCurrentSvg(),
-        themeId: activeTheme && activeTheme._id,
-      };
-  try { discordPresenceBridge.onVisual(visual.state, visual.svg, visual.themeId); } catch {}
-  // Force a replay; the broadcast is otherwise change-gated.
-  try { _state.emitSessionSnapshot({ force: true }); } catch {}
-  return true;
-}
-
-function syncDiscordPresence(reason = "settings") {
-  const config = _settingsController.getSnapshot().discordPresence;
-  const ready = discordPresenceSettings.readiness(config);
-  if (!ready.ready) {
-    if (discordPresenceBridge) discordPresenceBridge.stop();
-    try { sessionLog(`[discord-presence] sync ${reason}: off (${ready.reason})`); } catch {}
-    return false;
-  }
-  try { sessionLog(`[discord-presence] sync ${reason}: on`); } catch {}
-  return startDiscordPresence();
-}
-
 function telegramApprovalUnavailableMessage(status) {
   if (status && status.message) return status.message;
   if (status && status.reason === "disabled") return translate("telegramApprovalDisabledMessage");
@@ -5402,9 +5323,6 @@ _settingsController.subscribeKey("tgApproval", (value) => {
     && typeof _telegramMigrationController.reconcileConfiguration === "function") {
     void _telegramMigrationController.reconcileConfiguration({ identityChanged: true });
   }
-});
-_settingsController.subscribeKey("discordPresence", () => {
-  syncDiscordPresence("settings");
 });
 _settingsController.subscribeKey("feishuApproval", () => {
   prepareFeishuSessionAutomationRouteChange(buildFeishuSessionAutomationRouteSignature(
@@ -6610,8 +6528,6 @@ if (!gotTheLock) {
       console.warn("Clawd: migration controller init failed:", err && err.message);
       return null;
     });
-    try { syncDiscordPresence("startup"); }
-    catch (err) { console.warn("Clawd: discord presence startup failed:", err && err.message); }
     queueFeishuApprovalSync("startup");
     createWindow();
     try { recapRuntime.start(); }
@@ -6787,7 +6703,6 @@ if (!gotTheLock) {
       && typeof _telegramMigrationController.dispose === "function") {
       void _telegramMigrationController.dispose();
     }
-    if (discordPresenceBridge) discordPresenceBridge.stop();
     stopFeishuApprovalClient();
     if (_codexRemoteFallbackNotice) _codexRemoteFallbackNotice.dispose();
     claudeTurnAskReminder.dispose();

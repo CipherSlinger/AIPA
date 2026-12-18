@@ -95,7 +95,6 @@ function createSettingsWindowRuntime(options = {}) {
   const panelPreloadPath = options.panelPreloadPath
     || path.join(__dirname, "preload-pet-settings.js");
   const electronSession = options.session || null;
-  const discordDefaultAppIdPresent = !!options.discordDefaultAppIdPresent;
   // "dark" | "light" | undefined. Undefined resolves from the OS, which is what
   // the standalone pet has always done; AIPA passes its theme mapping so the
   // window follows `light` / `vscode` / `system` exactly as the ring does.
@@ -148,7 +147,6 @@ const TAB_ALIASES = {
   "extensions": "aipa-extensions",
   "animOverrides": "theme",
   "recap": "sessions",
-  "discord-presence": "remote-ssh",
   "mobile": "remote-ssh",
   "connectivity": "remote-ssh",
   "about": "aipa-about",
@@ -578,7 +576,6 @@ function normalizeRequestedTab(value) {
         contextIsolation: true,
         // Sandboxed preloads can't require app modules; pass build-time flags by value.
         additionalArguments: [
-          `--discord-default-app-id-present=${discordDefaultAppIdPresent ? "1" : "0"}`,
           `--settings-mode=${mode}`,
         ],
       },

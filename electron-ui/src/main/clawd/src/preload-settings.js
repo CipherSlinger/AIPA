@@ -4,8 +4,6 @@
 //
 // Surface: window.settingsAPI
 //
-//   discordDefaultAppIdPresent          boolean — a default Discord App ID is
-//                                       hardcoded (maintainer-shipped)
 //   getSnapshot()                       Promise<snapshot>
 //   getPetTintOptions()                 Promise<Array<{id, labelKey}>>
 //   getPetAccessoryOptions()            Promise<Array<{id, labelKey}>>
@@ -32,18 +30,12 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 // A sandboxed preload (Electron's default since 20) may only require "electron"
-// plus a few Node builtins — never an app module. The "is a default Discord App
-// ID baked in?" flag is therefore injected by value from main, via
-// webPreferences.additionalArguments, and read off process.argv here.
-const DISCORD_DEFAULT_APP_ID_FLAG = "--discord-default-app-id-present=";
-const discordDefaultAppIdArg = process.argv.find((a) => a.startsWith(DISCORD_DEFAULT_APP_ID_FLAG));
-const discordDefaultAppIdPresent =
-  !!discordDefaultAppIdArg && discordDefaultAppIdArg.slice(DISCORD_DEFAULT_APP_ID_FLAG.length) === "1";
-
-// The window's dark/light mode is resolved in main (AIPA's theme id, or the OS
-// in the standalone pet) and passed by value, like the Discord flag. The page
-// keys its palette on `document.documentElement.dataset.mode`, so the first
-// paint is already in the right skin instead of flashing the other one.
+// plus a few Node builtins — never an app module. The window's dark/light mode
+// is resolved in main (AIPA's theme id, or the OS in the standalone pet) and
+// passed by value from main, via webPreferences.additionalArguments, and read
+// off process.argv here. The page keys its palette on
+// `document.documentElement.dataset.mode`, so the first paint is already in the
+// right skin instead of flashing the other one.
 const SETTINGS_MODE_FLAG = "--settings-mode=";
 const settingsModeArg = process.argv.find((a) => a.startsWith(SETTINGS_MODE_FLAG));
 const initialMode = settingsModeArg && settingsModeArg.slice(SETTINGS_MODE_FLAG.length) === "light"
@@ -64,7 +56,6 @@ const deepseekBalanceStatusListeners = new Set();
 const recapChangedListeners = new Set();
 const updateCheckStatusListeners = new Set();
 const requestedTabListeners = new Set();
-const officialThemeProgressListeners = new Set();
 const modeChangedListeners = new Set();
 let pendingRequestedTab = null;
 ipcRenderer.on("settings-changed", (_event, payload) => {
@@ -142,11 +133,6 @@ ipcRenderer.on("settings:select-tab", (_event, tab) => {
     try { cb(tab); } catch (err) { console.warn("settings requested-tab listener threw:", err); }
   }
 });
-ipcRenderer.on("officialTheme:progress", (_event, payload) => {
-  for (const cb of officialThemeProgressListeners) {
-    try { cb(payload); } catch (err) { console.warn("official theme progress listener threw:", err); }
-  }
-});
 ipcRenderer.on("settings:mode-changed", (_event, mode) => {
   if (mode !== "light" && mode !== "dark") return;
   for (const cb of modeChangedListeners) {
@@ -158,9 +144,6 @@ contextBridge.exposeInMainWorld("settingsAPI", {
   // The resolved skin ("dark" | "light") the window was created in. The page
   // applies it to `<html data-mode>` before the renderer paints.
   initialMode,
-  // Capability flag: true when a default Discord App ID is hardcoded (maintainer-
-  // shipped), so the presence enable switch can be ready without a user-saved App ID.
-  discordDefaultAppIdPresent,
   getSnapshot: () => ipcRenderer.invoke("settings:get-snapshot"),
   queryRecap: (period) => ipcRenderer.invoke("settings:recap-query", period),
   clearRecap: () => ipcRenderer.invoke("settings:recap-clear"),
@@ -248,17 +231,6 @@ contextBridge.exposeInMainWorld("settingsAPI", {
   getStartupRenderState: () => ipcRenderer.invoke("settings:get-startup-render-state"),
   openExternal: (url) => ipcRenderer.invoke("settings:open-external", url),
   listThemes: () => ipcRenderer.invoke("settings:list-themes"),
-  listOfficialThemes: () => ipcRenderer.invoke("settings:list-official-themes"),
-  installOfficialTheme: (themeId) => ipcRenderer.invoke("settings:install-official-theme", themeId),
-  cancelOfficialThemeInstall: () => ipcRenderer.invoke("settings:cancel-official-theme-install"),
-  uninstallOfficialTheme: (themeId) => ipcRenderer.invoke("settings:uninstall-official-theme", themeId),
-  confirmUninstallOfficialTheme: (themeId) =>
-    ipcRenderer.invoke("settings:confirm-uninstall-official-theme", themeId),
-  onOfficialThemeProgress: (cb) => {
-    if (typeof cb !== "function") return () => {};
-    officialThemeProgressListeners.add(cb);
-    return () => officialThemeProgressListeners.delete(cb);
-  },
   openUserThemesDir: () => ipcRenderer.invoke("settings:open-user-themes-dir"),
   importUserThemeZip: () => ipcRenderer.invoke("settings:import-user-theme-zip"),
   refreshCodexPets: () => ipcRenderer.invoke("settings:refresh-codex-pets"),

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "Pikachu 3D",
   "author": "AIPA",
-  "version": "2.0.0",
-  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 16 varied idle animations, and 3D-placed spark, bolt, bubble, block, berry, baton, ring and dust effects",
+  "version": "2.1.0",
+  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 24 varied idle animations, and 3D-placed spark, bolt, bubble, block, berry, baton, ring and dust effects",
   "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
   "viewBox": {
     "x": -15,
@@ -149,6 +149,38 @@
     {
       "file": "pikachu-3d-idle-sit.webp",
       "duration": 3380
+    },
+    {
+      "file": "pikachu-3d-idle-yawn.webp",
+      "duration": 2600
+    },
+    {
+      "file": "pikachu-3d-idle-pounce.webp",
+      "duration": 2600
+    },
+    {
+      "file": "pikachu-3d-idle-scratch.webp",
+      "duration": 2400
+    },
+    {
+      "file": "pikachu-3d-idle-sneeze.webp",
+      "duration": 2600
+    },
+    {
+      "file": "pikachu-3d-idle-charge.webp",
+      "duration": 2640
+    },
+    {
+      "file": "pikachu-3d-idle-bow.webp",
+      "duration": 2600
+    },
+    {
+      "file": "pikachu-3d-idle-lookback.webp",
+      "duration": 2600
+    },
+    {
+      "file": "pikachu-3d-idle-tiptoe.webp",
+      "duration": 2730
     }
   ],
   "displayHintMap": {
@@ -382,6 +414,38 @@
     "pikachu-3d-react-double.webp": {
       "in": 120,
       "out": 200
+    },
+    "pikachu-3d-idle-yawn.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-pounce.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-scratch.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-sneeze.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-charge.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-bow.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-lookback.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-tiptoe.webp": {
+      "in": 220,
+      "out": 220
     }
   }
 }
