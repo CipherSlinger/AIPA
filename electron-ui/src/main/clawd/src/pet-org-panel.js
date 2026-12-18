@@ -22,11 +22,15 @@
  *   - scales the chart down to fit when the window is smaller than the tree,
  *     with a readable floor. Below that floor the chart scrolls;
  *   - shows a popup card when a node is hovered or focused;
+ *   - surfaces the AI organiser's last adaptive change (what it split, created
+ *     or collapsed, its rationale and when) with the one Undo action offered
+ *     by `orgPanelAPI.organiserUndo()`, reloading the tree after it succeeds;
  *   - closes on Escape (the page shell owns it) or the page's faint ✕.
  *
- * It never changes the tree structure: no organiser undo, no task opening.
- * The organiser runs in main (a daily pass plus a pass after N completions);
- * this window only reflects the tree it wrote, plus one narrow field edit.
+ * It never edits the tree structure itself: the organiser's Undo is the one
+ * structural action and main remains the only writer. The organiser runs in
+ * main (a daily pass plus a pass after N completions); this window reflects
+ * the tree it wrote, plus one narrow field edit and that Undo.
  *
  * The panel keeps its own STRINGS table (en/zh/ko) and never reads i18n.js.
  */
@@ -47,6 +51,7 @@
   <div class="panel" id="panel" role="group" tabindex="-1">
     <div class="chart" id="chart" role="group"></div>
     <div class="empty" id="empty" hidden></div>
+    <div class="organiser" id="organiser" hidden></div>
     <div class="org-popup" id="popup" role="tooltip" hidden></div>
   </div>`;
 
@@ -80,6 +85,20 @@
       positionMany: "{n} positions",
       emptyTitle: "The org is empty",
       emptySub: "The AI organiser will shape it as work completes.",
+      organiserTitle: "AI organiser",
+      organiserKindSub: "Split",
+      organiserKindSibling: "Sibling desk",
+      organiserKindCollapse: "Collapsed",
+      organiserSummarySub: "Created {names} · {n} task(s) moved",
+      organiserSummarySibling: "Created {names} · {n} task(s) moved",
+      organiserSummaryCollapse: "Removed {names} · {n} task(s) returned",
+      organiserUndo: "Undo",
+      organiserUndoing: "Undoing…",
+      organiserUndoFailed: "Could not undo the last organiser change.",
+      organiserWhenNow: "just now",
+      organiserMinutesAgo: "{n}m ago",
+      organiserHoursAgo: "{n}h ago",
+      organiserDaysAgo: "{n}d ago",
     },
     zh: {
       chartLabel: "组织结构图",
@@ -110,6 +129,20 @@
       positionMany: "{n} 个岗位",
       emptyTitle: "组织结构还是空的",
       emptySub: "AI 会在任务完成后自动整理组织结构。",
+      organiserTitle: "AI 整理",
+      organiserKindSub: "拆分",
+      organiserKindSibling: "新建同级部门",
+      organiserKindCollapse: "合并取消",
+      organiserSummarySub: "创建 {names} · 移动 {n} 个任务",
+      organiserSummarySibling: "创建 {names} · 移动 {n} 个任务",
+      organiserSummaryCollapse: "移除 {names} · 归还 {n} 个任务",
+      organiserUndo: "撤销",
+      organiserUndoing: "正在撤销…",
+      organiserUndoFailed: "未能撤销上一次整理。",
+      organiserWhenNow: "刚刚",
+      organiserMinutesAgo: "{n} 分钟前",
+      organiserHoursAgo: "{n} 小时前",
+      organiserDaysAgo: "{n} 天前",
     },
     ko: {
       chartLabel: "조직도",
@@ -140,6 +173,20 @@
       positionMany: "직책 {n}개",
       emptyTitle: "조직이 비어 있습니다",
       emptySub: "작업이 완료되면 AI가 조직을 자동으로 정리합니다.",
+      organiserTitle: "AI 정리",
+      organiserKindSub: "분할",
+      organiserKindSibling: "형제 부서",
+      organiserKindCollapse: "통합 해제",
+      organiserSummarySub: "{names} 생성 · 작업 {n}개 이동",
+      organiserSummarySibling: "{names} 생성 · 작업 {n}개 이동",
+      organiserSummaryCollapse: "{names} 제거 · 작업 {n}개 반환",
+      organiserUndo: "실행 취소",
+      organiserUndoing: "취소 중…",
+      organiserUndoFailed: "마지막 정리 작업을 취소하지 못했습니다.",
+      organiserWhenNow: "방금",
+      organiserMinutesAgo: "{n}분 전",
+      organiserHoursAgo: "{n}시간 전",
+      organiserDaysAgo: "{n}일 전",
     },
   };
 
@@ -160,6 +207,7 @@
     var panel = sh.getElementById("panel");
     var chartEl = sh.getElementById("chart");
     var emptyEl = sh.getElementById("empty");
+    var organiserEl = sh.getElementById("organiser");
     var popup = sh.getElementById("popup");
 
     var state = {
@@ -182,6 +230,11 @@
       popupFor: null,
       // The last failed agent edit shown in the popup, keyed by node.
       agentNote: null,
+      // The organiser's newest adaptive change (rationale, kind, when) and the
+      // Undo request state for its strip below the chart.
+      organiser: null,
+      organiserBusy: false,
+      organiserError: "",
     };
 
     var rootsEl = null;
@@ -457,6 +510,201 @@
       return agentNameText(node, agent);
     }
 
+    // ── AI organiser strip ──────────────────────────────────────────────────
+    // Main is the only structural writer. Its last adaptive change comes back
+    // from `orgPanelAPI.organiserStatus()`; this panel shows the rationale,
+    // what was created/removed and when, and offers the one Undo. Every field
+    // is shape-checked before it is painted: the strip must never throw on a
+    // stale or partial answer.
+    function prepareOrganiser(payload) {
+      var data = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null;
+      var raw = data && data.lastChange && typeof data.lastChange === "object" &&
+        !Array.isArray(data.lastChange) ? data.lastChange : null;
+      if (!raw) return null;
+      var kind = raw.kind === "sub" || raw.kind === "sibling" || raw.kind === "collapse" ? raw.kind : "";
+      var rationale = text(raw.rationale);
+      if (!kind || !rationale) return null;
+      if (rationale.length > 600) rationale = rationale.slice(0, 600);
+      var createdAt = typeof raw.createdAt === "number" && isFinite(raw.createdAt) && raw.createdAt >= 0
+        ? raw.createdAt
+        : 0;
+      var createdIds = asArray(raw.createdIds)
+        .filter(function (id) { return typeof id === "string" && !!id.trim(); })
+        .map(function (id) { return id.trim(); })
+        .slice(0, 20);
+      var removed = asArray(raw.removed)
+        .map(function (item) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+          var id = text(item.id);
+          if (!id) return null;
+          return { id: id, name: text(item.name) || id };
+        })
+        .filter(function (item) { return item !== null; })
+        .slice(0, 20);
+      var taskCount = 0;
+      if (raw.before && typeof raw.before === "object" && !Array.isArray(raw.before) &&
+          Array.isArray(raw.before.tasks)) {
+        taskCount = raw.before.tasks.length;
+      }
+      return {
+        kind: kind,
+        rationale: rationale,
+        createdAt: createdAt,
+        createdIds: createdIds,
+        removed: removed,
+        taskCount: Math.max(0, Math.min(200, taskCount)),
+      };
+    }
+
+    function organiserKindText(kind) {
+      var copy = t();
+      if (kind === "sub") return copy.organiserKindSub;
+      if (kind === "sibling") return copy.organiserKindSibling;
+      if (kind === "collapse") return copy.organiserKindCollapse;
+      return "";
+    }
+
+    function organiserWhenText(createdAt) {
+      if (!createdAt) return "";
+      var diff = Math.max(0, Date.now() - createdAt);
+      var copy = t();
+      if (diff < 60 * 1000) return copy.organiserWhenNow;
+      if (diff < 60 * 60 * 1000) {
+        return fmt(copy.organiserMinutesAgo, { n: Math.floor(diff / (60 * 1000)) });
+      }
+      if (diff < 24 * 60 * 60 * 1000) {
+        return fmt(copy.organiserHoursAgo, { n: Math.floor(diff / (60 * 60 * 1000)) });
+      }
+      if (diff < 7 * 24 * 60 * 60 * 1000) {
+        return fmt(copy.organiserDaysAgo, { n: Math.floor(diff / (24 * 60 * 60 * 1000)) });
+      }
+      try {
+        var locale = lang() === "zh" ? "zh-CN" : lang() === "ko" ? "ko-KR" : "en-US";
+        return new Date(createdAt).toLocaleDateString(locale, { month: "short", day: "numeric" });
+      } catch (err) {
+        return "";
+      }
+    }
+
+    function organiserDetailText(entry) {
+      var copy = t();
+      var names = [];
+      if (entry.kind === "collapse") {
+        for (var i = 0; i < entry.removed.length; i++) names.push(entry.removed[i].name);
+      } else {
+        for (var j = 0; j < entry.createdIds.length; j++) {
+          var node = state.byId[entry.createdIds[j]];
+          names.push(node ? nodeName(node) : entry.createdIds[j]);
+        }
+      }
+      names = names.filter(function (name, index, list) {
+        return !!name && list.indexOf(name) === index;
+      });
+      if (names.length > 4) {
+        names = names.slice(0, 4).concat("+" + (names.length - 4));
+      }
+      var shown = names.join(", ");
+      if (entry.kind === "collapse") {
+        return fmt(copy.organiserSummaryCollapse, { names: shown, n: entry.taskCount });
+      }
+      if (entry.kind === "sibling") {
+        return fmt(copy.organiserSummarySibling, { names: shown, n: entry.taskCount });
+      }
+      return fmt(copy.organiserSummarySub, { names: shown, n: entry.taskCount });
+    }
+
+    function paintOrganiser() {
+      if (!organiserEl) return;
+      organiserEl.textContent = "";
+      var entry = state.organiser;
+      if (!entry) {
+        organiserEl.hidden = true;
+        organiserEl.removeAttribute("aria-label");
+        return;
+      }
+      var copy = t();
+      organiserEl.hidden = false;
+      organiserEl.setAttribute("aria-label", copy.organiserTitle);
+
+      var body = el("div", "organiser-body");
+      var line = el("div", "organiser-line");
+      var title = el("span", "organiser-title");
+      title.textContent = copy.organiserTitle;
+      line.appendChild(title);
+      var kind = el("span", "organiser-kind");
+      kind.dataset.kind = entry.kind;
+      kind.textContent = organiserKindText(entry.kind);
+      line.appendChild(kind);
+      var when = el("span", "organiser-when");
+      when.textContent = organiserWhenText(entry.createdAt);
+      line.appendChild(when);
+      body.appendChild(line);
+
+      var rationale = el("div", "organiser-rationale");
+      rationale.textContent = entry.rationale;
+      body.appendChild(rationale);
+
+      var detail = el("div", "organiser-detail");
+      detail.textContent = organiserDetailText(entry);
+      body.appendChild(detail);
+
+      if (state.organiserError) {
+        var status = el("div", "organiser-status is-error");
+        status.textContent = state.organiserError;
+        body.appendChild(status);
+      }
+      organiserEl.appendChild(body);
+
+      var actions = el("div", "organiser-actions");
+      var undo = document.createElement("button");
+      undo.type = "button";
+      undo.className = "organiser-undo";
+      undo.textContent = state.organiserBusy ? copy.organiserUndoing : copy.organiserUndo;
+      undo.title = copy.organiserUndo;
+      undo.setAttribute("aria-label", copy.organiserUndo + ": " + entry.rationale);
+      undo.disabled = state.organiserBusy || !api || typeof api.organiserUndo !== "function";
+      undo.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        requestOrganiserUndo();
+      });
+      actions.appendChild(undo);
+      organiserEl.appendChild(actions);
+    }
+
+    function requestOrganiserUndo() {
+      if (state.organiserBusy || !state.organiser) return;
+      if (!api || typeof api.organiserUndo !== "function") return;
+      state.organiserBusy = true;
+      state.organiserError = "";
+      paintOrganiser();
+      reportSize();
+      var pending;
+      try {
+        pending = api.organiserUndo();
+      } catch (err) {
+        pending = Promise.reject(err);
+      }
+      Promise.resolve(pending).then(function (result) {
+        state.organiserBusy = false;
+        if (state.closing) return;
+        if (!result || result.ok !== true) {
+          state.organiserError = t().organiserUndoFailed;
+          paintOrganiser();
+          reportSize();
+          return;
+        }
+        state.organiserError = "";
+        reload();
+      }).catch(function () {
+        state.organiserBusy = false;
+        if (state.closing) return;
+        state.organiserError = t().organiserUndoFailed;
+        paintOrganiser();
+        reportSize();
+      });
+    }
+
     // ── Chart ───────────────────────────────────────────────────────────────
     // A classic org chart: a row of boxes per level, an elbow connector from
     // each parent down to its children's shared horizontal bus. The tree is
@@ -589,6 +837,7 @@
       scalerEl = null;
       chartEl.setAttribute("aria-label", t().chartLabel);
       panel.setAttribute("aria-label", t().chartLabel);
+      paintOrganiser();
 
       if (!state.nodes.length) {
         chartEl.hidden = true;
@@ -691,9 +940,10 @@
     function naturalSize() {
       if (!rootsEl) return null;
       var pad = paddingOf(chartEl);
+      var organiserHeight = organiserEl && !organiserEl.hidden ? organiserEl.offsetHeight : 0;
       return {
         w: Math.ceil(rootsEl.offsetWidth + pad.x),
-        h: Math.ceil(rootsEl.offsetHeight + pad.y),
+        h: Math.ceil(rootsEl.offsetHeight + pad.y + organiserHeight),
       };
     }
 
@@ -704,8 +954,9 @@
         state.heightFrame = null;
         if (typeof hostOptions.reportHeight !== "function") return;
         var natural = naturalSize();
+        var organiserHeight = organiserEl && !organiserEl.hidden ? organiserEl.offsetHeight : 0;
         var w = natural ? natural.w : 640;
-        var h = natural ? natural.h : 440;
+        var h = natural ? natural.h : 440 + organiserHeight;
         if (w === state.reportedW && h === state.reportedH) return;
         state.reportedW = w;
         state.reportedH = h;
@@ -1136,10 +1387,21 @@
       return Promise.resolve(pending).then(normalizePersonas).catch(function () { return []; });
     }
 
+    function loadOrganiser() {
+      if (!api || typeof api.organiserStatus !== "function") return Promise.resolve(null);
+      var pending;
+      try { pending = api.organiserStatus(); } catch (err) { pending = Promise.resolve(null); }
+      return Promise.resolve(pending)
+        .then(function (answer) { return prepareOrganiser(answer); })
+        .catch(function () { return null; });
+    }
+
     function reload() {
       if (state.closing) return;
       if (!api || typeof api.load !== "function") {
         state.personas = [];
+        state.organiser = null;
+        state.organiserError = "";
         adopt(null);
         paint();
         return;
@@ -1147,16 +1409,18 @@
       state.loading = true;
       var loadDocument;
       try { loadDocument = Promise.resolve(api.load()); } catch (err) { loadDocument = Promise.reject(err); }
-      Promise.all([loadDocument, loadPersonas()]).then(function (answers) {
+      Promise.all([loadDocument, loadPersonas(), loadOrganiser()]).then(function (answers) {
         if (state.closing) return;
         state.loading = false;
         state.personas = answers[1] || [];
+        state.organiser = answers[2] || null;
         adopt(answers[0]);
         paint();
       }).catch(function () {
         if (state.closing) return;
         state.loading = false;
         state.personas = [];
+        state.organiser = null;
         adopt(null);
         paint();
       });

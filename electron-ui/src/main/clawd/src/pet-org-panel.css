@@ -1,11 +1,11 @@
-/* pet-org-panel.css — the organisation surface, chart + agent popup.
+/* pet-org-panel.css — the organisation surface, chart + organiser strip.
  *
- * The window is the chart. There is no header, tools row, footer or dialog:
- * only node boxes and their connectors, over a fully transparent window, plus
- * the node popup card (agent summary + persona picker). The whole empty area is
- * a drag region (the page sets the frame and this stylesheet opts every box and
- * the popup back out), and the only close is the shell's Escape or the page's
- * faint ✕.
+ * The window is the chart. There is no header or tools row: only node boxes and
+ * their connectors, over a fully transparent window, plus the node popup card
+ * (agent summary + persona picker) and a quiet strip for the AI organiser's
+ * last adaptive change with its Undo. The whole empty area is a drag region
+ * (the page sets the frame and this stylesheet opts every box and the popup
+ * back out), and the only close is the shell's Escape or the page's faint ✕.
  *
  * The tree is drawn as a real org chart, not an indented list: a row of boxes
  * per level, connected by elbow lines (a stem from each parent, a horizontal
@@ -318,6 +318,125 @@
   font-size: 10.5px;
   line-height: 1.5;
   color: var(--muted);
+}
+
+/* ── AI organiser strip ───────────────────────────────────────────────────── */
+/* The last adaptive change sits below the chart as a quiet status band: what
+   kind of change, its rationale, what moved and when, plus the one Undo. The
+   chart reports the strip's height too, so the window grows to fit it. */
+.organiser {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 12px 8px;
+  border-top: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--head-bg) 90%, transparent);
+  color: var(--text);
+  -webkit-app-region: no-drag;
+}
+.organiser-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.organiser-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.organiser-title {
+  flex: none;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  white-space: nowrap;
+}
+.organiser-kind {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--kind-department) 48%, transparent);
+  border-radius: 1px;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--kind-department);
+  white-space: nowrap;
+}
+.organiser-kind[data-kind="sibling"] {
+  border-color: color-mix(in srgb, var(--kind-team) 52%, transparent);
+  color: var(--kind-team);
+}
+.organiser-kind[data-kind="collapse"] {
+  border-color: color-mix(in srgb, var(--kind-company) 52%, transparent);
+  color: var(--kind-company);
+}
+.organiser-when {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 8.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.organiser-rationale {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.organiser-detail {
+  font-size: 9px;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.organiser-status {
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.organiser-status.is-error { color: #e07a7a; }
+.organiser-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.organiser-undo {
+  appearance: none;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 52%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 9.5px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+.organiser-undo:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.organiser-undo:focus-visible {
+  outline: 1px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+.organiser-undo:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* ── Hover popup ──────────────────────────────────────────────────────────── */

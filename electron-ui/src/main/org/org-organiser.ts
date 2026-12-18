@@ -73,6 +73,8 @@ export interface OrganiserDepartmentMeta {
   createdAt?: number
   sources?: string[]
   origins?: Record<string, string>
+  /** Expertise the organiser wrote at creation; a later user edit pins the desk. */
+  expertise?: string[]
   pinned?: boolean
 }
 
@@ -114,6 +116,12 @@ export interface OrganiserChange {
   beforeDepartments: OrganiserDepartmentBefore[]
   /** Creation: source department ids, stamped on the new node's marker. */
   sources?: string[]
+  /**
+   * Creation: expertise left on parent/source desks after the split. Only
+   * desks whose tags actually changed are listed; an empty list means the
+   * desk has no remaining tag and the store drops the property.
+   */
+  departmentExpertise?: Record<string, string[]>
   /** Creation: original department per moved task, for a later collapse. */
   taskOrigins?: Record<string, string>
   /** Collapse: the organiser-created node to remove. */
@@ -255,12 +263,168 @@ function beforeFor(department: OrganiserDepartment): OrganiserDepartmentBefore {
   }
 }
 
+// Mirrors org-store's per-node bounds without importing it (this module stays
+// Electron-free). The store re-validates on write either way.
+const MAX_EXPERTISE_LABELS = 12
+const MAX_EXPERTISE_LABEL_CHARS = 40
+
+function normalizeLabels(values: readonly string[] | undefined): string[] {
+  if (!Array.isArray(values)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    const label = value.trim().slice(0, MAX_EXPERTISE_LABEL_CHARS).trim()
+    if (!label) continue
+    const key = label.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(label)
+    if (out.length >= MAX_EXPERTISE_LABELS) break
+  }
+  return out
+}
+
+function taskKeySet(tasks: readonly OrganiserTask[]): Set<string> {
+  const keys = new Set<string>()
+  for (const task of tasks) {
+    for (const key of taskKeys(task)) keys.add(key)
+  }
+  return keys
+}
+
+function labelHitsTaskKeys(label: string, keys: ReadonlySet<string>): boolean {
+  if (keys.size === 0) return false
+  return filingTokens(label).some(token => keys.has(token.key))
+}
+
+/**
+ * Split a desk's expertise tags against the tasks moving out and the tasks
+ * staying. A tag that covers a moved task goes to the child; a tag that still
+ * covers a remaining task (or covers nothing we can see) stays on the parent.
+ * Shared tags stay on both; only a tag that describes moved work exclusively
+ * is removed from the parent.
+ */
+function classifyExpertiseTags(
+  tags: readonly string[],
+  movedKeys: ReadonlySet<string>,
+  remainingKeys: ReadonlySet<string>,
+): { child: string[]; kept: string[]; dropped: boolean } {
+  const child: string[] = []
+  const kept: string[] = []
+  let dropped = false
+  for (const tag of tags) {
+    const hitsMoved = labelHitsTaskKeys(tag, movedKeys)
+    const hitsRemaining = labelHitsTaskKeys(tag, remainingKeys)
+    if (hitsMoved) child.push(tag)
+    if (hitsRemaining || !hitsMoved) kept.push(tag)
+    else dropped = true
+  }
+  return { child, kept, dropped }
+}
+
+function subExpertise(
+  department: OrganiserDepartment,
+  movedTasks: readonly OrganiserTask[],
+  remainingTasks: readonly OrganiserTask[],
+  fallbackDisplay: string,
+): { expertise: string[]; departmentExpertise?: Record<string, string[]> } {
+  const sourceTags = normalizeLabels(department.expertise)
+  if (sourceTags.length === 0) return { expertise: [fallbackDisplay] }
+  const split = classifyExpertiseTags(
+    sourceTags,
+    taskKeySet(movedTasks),
+    taskKeySet(remainingTasks),
+  )
+  // No parent tag describes the moved tasks: inheritance is more useful than
+  // inventing a tag, so the child keeps the parent's vocabulary.
+  const expertise = split.child.length ? split.child : sourceTags
+  return {
+    expertise,
+    ...(split.dropped ? { departmentExpertise: { [department.id]: split.kept } } : {}),
+  }
+}
+
+function siblingExpertise(
+  involved: readonly OrganiserDepartment[],
+  tasks: readonly OrganiserTask[],
+  movedTaskIds: ReadonlySet<string>,
+  fallbackDisplay: string,
+): { expertise: string[]; departmentExpertise?: Record<string, string[]> } {
+  const tagCounts = new Map<string, number>()
+  const tagSpelling = new Map<string, string>()
+  const tagOrder: string[] = []
+  const matchingTags: string[] = []
+  const matchingSeen = new Set<string>()
+  const departmentExpertise: Record<string, string[]> = {}
+  let anyChanged = false
+
+  for (const department of involved) {
+    const sourceTags = normalizeLabels(department.expertise)
+    if (sourceTags.length === 0) continue
+    const movedTasks = tasks.filter(task =>
+      movedTaskIds.has(task.id) && task.departmentId === department.id)
+    const remainingTasks = tasks.filter(task =>
+      task.departmentId === department.id
+      && task.status !== 'archived'
+      && !movedTaskIds.has(task.id))
+    const split = classifyExpertiseTags(
+      sourceTags,
+      taskKeySet(movedTasks),
+      taskKeySet(remainingTasks),
+    )
+    if (split.dropped) {
+      departmentExpertise[department.id] = split.kept
+      anyChanged = true
+    }
+    for (const tag of sourceTags) {
+      const key = tag.toLowerCase()
+      if (!tagCounts.has(key)) {
+        tagCounts.set(key, 0)
+        tagSpelling.set(key, tag)
+        tagOrder.push(key)
+      }
+      tagCounts.set(key, (tagCounts.get(key) ?? 0) + 1)
+    }
+    for (const tag of split.child) {
+      const key = tag.toLowerCase()
+      if (matchingSeen.has(key)) continue
+      matchingSeen.add(key)
+      matchingTags.push(tag)
+    }
+  }
+
+  const movedKeys = taskKeySet(tasks.filter(task => movedTaskIds.has(task.id)))
+  // Shared tags (present on at least two source desks) are the clearest
+  // signal the sibling really owns that kind; otherwise fall back to source
+  // tags that describe the moved tasks, then to the new desk's name.
+  const shared = tagOrder
+    .filter(key => (tagCounts.get(key) ?? 0) >= 2)
+    .map(key => tagSpelling.get(key) as string)
+    .filter(label => labelHitsTaskKeys(label, movedKeys))
+  const expertise = normalizeLabels(
+    shared.length ? shared : matchingTags.length ? matchingTags : [fallbackDisplay],
+  )
+  return {
+    expertise,
+    ...(anyChanged ? { departmentExpertise } : {}),
+  }
+}
+
 function subChange(
   department: OrganiserDepartment,
   cluster: Cluster,
   blocked: Set<string>,
+  tasks: readonly OrganiserTask[],
 ): OrganiserChange | null {
   if (blocked.has(cluster.key)) return null
+  const movedTasks = tasks.filter(task =>
+    cluster.taskIds.has(task.id) && task.departmentId === department.id)
+  const remainingTasks = tasks.filter(task =>
+    task.departmentId === department.id
+    && task.status !== 'archived'
+    && !cluster.taskIds.has(task.id))
+  const planned = subExpertise(department, movedTasks, remainingTasks, cluster.display)
   // A child may not reuse the parent's own name; a sibling name must not exist
   // anywhere. The blocked set carries both the existing tree and tombstones.
   return {
@@ -268,11 +432,12 @@ function subChange(
     parentId: department.id,
     name: cluster.display,
     token: cluster.key,
-    expertise: [cluster.display],
+    expertise: planned.expertise,
     taskIds: [...cluster.taskIds],
     rationale: `${nameOf(department)} split into ${cluster.display}: ${cluster.taskIds.size} tasks share the kind “${cluster.display}”.`,
     beforeDepartments: [beforeFor(department)],
     sources: [department.id],
+    ...(planned.departmentExpertise ? { departmentExpertise: planned.departmentExpertise } : {}),
     taskOrigins: Object.fromEntries([...cluster.taskIds].map(taskId => [taskId, department.id])),
   }
 }
@@ -286,6 +451,7 @@ interface ValidatedOrganiserMeta {
   rationale: string
   sources: string[]
   origins?: Record<string, string>
+  expertise?: string[]
   pinned?: boolean
 }
 
@@ -309,6 +475,9 @@ function organiserMeta(department: OrganiserDepartment): ValidatedOrganiserMeta 
       }
     }
   }
+  const expertise = normalizeLabels(Array.isArray(raw.expertise)
+    ? raw.expertise.filter((label): label is string => typeof label === 'string')
+    : undefined)
   return {
     kind: raw.kind,
     token,
@@ -316,6 +485,7 @@ function organiserMeta(department: OrganiserDepartment): ValidatedOrganiserMeta 
     rationale,
     sources,
     ...(Object.keys(origins).length ? { origins } : {}),
+    ...(expertise.length ? { expertise } : {}),
     ...(raw.pinned === true ? { pinned: true } : {}),
   }
 }
@@ -390,7 +560,10 @@ function planCollapse(
     // A user edit pins the desk: never collapse a node the user has shaped.
     if (nameOf(node) !== meta.name) continue
     if ((node.charter ?? '').trim() !== meta.rationale) continue
-    if (!sameLabels(node.expertise, [meta.name])) continue
+    // Creation now records the propagated expertise; older markers fall back
+    // to the name they were created with.
+    const expectedExpertise = meta.expertise?.length ? meta.expertise : [meta.name]
+    if (!sameLabels(node.expertise, expectedExpertise)) continue
     if ((node.positions?.length ?? 0) > 0) continue
     if (typeof node.handbook === 'string' && node.handbook.trim()) continue
     if (departments.some(other => other.parentId === node.id)) continue
@@ -534,7 +707,7 @@ export function planOrgChanges(input: {
     }
   }
   if (bestSub) {
-    const change = subChange(bestSub.department, bestSub.cluster, blocked)
+    const change = subChange(bestSub.department, bestSub.cluster, blocked, input.tasks)
     if (change) {
       changes.push(change)
       blocked.add(change.token)
@@ -587,16 +760,18 @@ export function planOrgChanges(input: {
         taskOrigins[task.id] = sourceId
         originCount += 1
       }
+      const planned = siblingExpertise(involved, input.tasks, chosen.tasks, chosen.display)
       changes.push({
         kind: 'sibling',
         parentId,
         name: chosen.display,
         token: chosen.key,
-        expertise: [chosen.display],
+        expertise: planned.expertise,
         taskIds: [...chosen.tasks],
         rationale: `Recurring ${chosen.display} work across ${involved.map(nameOf).join(', ')}: ${chosen.tasks.size} tasks had no dedicated desk.`,
         beforeDepartments: involved.map(beforeFor),
         sources: involved.map(department => department.id),
+        ...(planned.departmentExpertise ? { departmentExpertise: planned.departmentExpertise } : {}),
         taskOrigins,
       })
       blocked.add(chosen.key)

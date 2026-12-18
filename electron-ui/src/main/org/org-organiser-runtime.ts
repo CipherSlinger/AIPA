@@ -100,6 +100,9 @@ function asOrganiserDepartments(document: OrgStoreDocument): OrganiserDepartment
           ...(node.organiser.origins && typeof node.organiser.origins === 'object'
             ? { origins: { ...node.organiser.origins } }
             : {}),
+          ...(Array.isArray(node.organiser.expertise)
+            ? { expertise: node.organiser.expertise.slice() }
+            : {}),
           ...(node.organiser.pinned === true ? { pinned: true } : {}),
         }
       : undefined,
@@ -169,6 +172,19 @@ function applyChange(
 
   if (routed.length === 0) return null
 
+  // Expertise split: the planner already decided which tags moved with the
+  // tasks and which still describe the remaining work. Unknown ids or
+  // malformed lists are ignored rather than guessed at.
+  if (change.departmentExpertise) {
+    for (const [deptId, expertise] of Object.entries(change.departmentExpertise)) {
+      if (!deptId || !Array.isArray(expertise)) continue
+      const target = document.departments.find(node => node.id === deptId)
+      if (!target) continue
+      if (expertise.length) target.expertise = expertise.slice()
+      else delete target.expertise
+    }
+  }
+
   // A desk created by the organiser is staffed from its first task when the
   // desks it came from name an agent: a sub-department takes its parent's
   // persona, and a sibling takes the one persona every source shares.
@@ -216,6 +232,7 @@ function applyChange(
       createdAt: now,
       sources,
       ...(Object.keys(origins).length ? { origins } : {}),
+      ...(change.expertise.length ? { expertise: change.expertise.slice() } : {}),
     },
   }
   document.departments = [...document.departments, node]

@@ -102,6 +102,8 @@ export interface OrgStoreOrganiserMeta {
   sources: string[]
   /** Original department per moved task, for returning work on collapse. */
   origins?: Record<string, string>
+  /** Expertise the organiser wrote at creation; a user edit pins the desk. */
+  expertise?: string[]
   /** Set when the user Undid a collapse: never collapse this desk again. */
   pinned?: boolean
 }
@@ -316,6 +318,7 @@ function normalizeOrganiserMeta(value: unknown): OrgStoreOrganiserMeta | undefin
       count += 1
     }
   }
+  const expertise = normalizeExpertise(raw.expertise)
   return {
     kind: raw.kind,
     token,
@@ -324,6 +327,7 @@ function normalizeOrganiserMeta(value: unknown): OrgStoreOrganiserMeta | undefin
     createdAt,
     sources,
     ...(Object.keys(origins).length ? { origins } : {}),
+    ...(expertise.length ? { expertise } : {}),
     ...(raw.pinned === true ? { pinned: true } : {}),
   }
 }
