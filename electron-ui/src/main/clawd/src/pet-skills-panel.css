@@ -359,6 +359,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  perspective: 560px;
 }
 .figure-grid {
   position: absolute;
@@ -368,6 +369,28 @@
     linear-gradient(90deg, transparent 49.4%, color-mix(in srgb, var(--accent) 12%, transparent) 49.4% 50.6%, transparent 50.6%),
     linear-gradient(0deg, transparent 49.4%, color-mix(in srgb, var(--accent) 12%, transparent) 49.4% 50.6%, transparent 50.6%);
   pointer-events: none;
+}
+/* The turn wrapper is what the long-press drag rotates: it fills the figure
+   so the pointer can grab anywhere over the portrait, and returns smoothly to
+   the front when released. */
+.figure-turn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotateY(var(--figure-angle, 0deg));
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+.figure-turn.is-rotating {
+  cursor: grabbing;
+  transition: none;
 }
 .figure-portrait {
   /* Out of flow: the sprite is scaled past the plate and clipped, so it must
@@ -385,10 +408,21 @@
   max-height: none;
   object-fit: contain;
   transform: translate(-50%, -67%);
+  pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35))
     drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 22%, transparent));
+}
+/* Theme portraits (512px WebP) use the theme's own layout geometry: the panel
+   sets --figure-width from previewContentRatio so the character content fills
+   roughly 104px, and --figure-offset-* recentres the content box. */
+.figure-portrait.is-theme-figure {
+  width: var(--figure-width, 168px);
+  transform:
+    translate(-50%, -50%)
+    translate(var(--figure-offset-x, 0%), var(--figure-offset-y, 0%));
+  will-change: transform;
 }
 .figure-caption {
   position: absolute;
@@ -403,6 +437,7 @@
   text-transform: uppercase;
   color: var(--muted);
   opacity: 0.8;
+  pointer-events: none;
 }
 
 /* ── Slots ────────────────────────────────────────────────────────────────── */

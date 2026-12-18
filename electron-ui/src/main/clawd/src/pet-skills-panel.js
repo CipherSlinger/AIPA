@@ -172,9 +172,11 @@
     <div class="body" id="body">
       <section class="doll-wrap" id="dollWrap">
         <div class="doll" id="doll" aria-label="Equipment slots">
-          <div class="figure" aria-hidden="true">
+          <div class="figure" id="figure" aria-hidden="true">
             <span class="figure-grid"></span>
-            <img class="figure-portrait" src="../assets/svg/clawd-idle-follow.svg" alt="" draggable="false" aria-hidden="true">
+            <div class="figure-turn" id="figureTurn">
+              <img class="figure-portrait" id="figurePortrait" src="../assets/svg/clawd-idle-follow.svg" alt="" draggable="false" aria-hidden="true">
+            </div>
             <span class="figure-caption" id="figureCaption">CLAWD</span>
           </div>
           <button class="slot slot-engine" id="slotEngine" type="button" data-slot="engine" data-focus-key="slot:engine" data-accept="engine"></button>
@@ -191,9 +193,9 @@
         </div>
         <div class="segmented inv-tabs" id="invTabs" role="tablist" aria-label="Inventory">
           <button class="seg inv-tab is-active" type="button" role="tab" id="invTab-engine" data-kind="engine" aria-selected="true" aria-controls="invPanel"></button>
+          <button class="seg inv-tab" type="button" role="tab" id="invTab-key" data-kind="key" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-model" data-kind="model" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-skill" data-kind="skill" aria-selected="false" aria-controls="invPanel"></button>
-          <button class="seg inv-tab" type="button" role="tab" id="invTab-key" data-kind="key" aria-selected="false" aria-controls="invPanel"></button>
           <button class="seg inv-tab" type="button" role="tab" id="invTab-mcp" data-kind="mcp" aria-selected="false" aria-controls="invPanel"></button>
         </div>
         <p class="inv-capacity" id="invCapacity" role="status"></p>
@@ -218,6 +220,7 @@
       searchPlaceholder: "Search inventory",
       searchLabel: "Search inventory",
       clearSearch: "Clear search",
+      figureHint: "Hold and drag left/right to rotate",
       filterGroup: "Scope",
       filterAll: "All",
       filterPersonal: "Personal",
@@ -637,6 +640,7 @@
       searchPlaceholder: "搜索背包",
       searchLabel: "搜索背包",
       clearSearch: "清除搜索",
+      figureHint: "长按左右拖动可旋转",
       filterGroup: "范围",
       filterAll: "全部",
       filterPersonal: "个人",
@@ -1053,6 +1057,7 @@
       searchPlaceholder: "인벤토리 검색",
       searchLabel: "인벤토리 검색",
       clearSearch: "검색 지우기",
+      figureHint: "길게 누른 채 좌우로 드래그해 회전",
       filterGroup: "범위",
       filterAll: "전체",
       filterPersonal: "개인",
@@ -1759,6 +1764,8 @@
     var bodyEl = sh.getElementById("body");
     var dollEl = sh.getElementById("doll");
     var figureCaption = sh.getElementById("figureCaption");
+    var figureTurn = sh.getElementById("figureTurn");
+    var figurePortrait = sh.getElementById("figurePortrait");
     var inventoryEl = sh.getElementById("inventory");
     var invTitleEl = sh.getElementById("invTitle");
     var invCountEl = sh.getElementById("invCount");
@@ -1819,6 +1826,12 @@
       // The active backpack tab. Engine is the default so the plate's primary
       // slot and the first inventory lane agree on open.
       invTab: "engine",
+      // The figure mirrors the active pet theme's standing image. The name is
+      // what the caption prints; `stage` tracks which URL the <img> is on so a
+      // failed load falls back once and then to the 2D sprite.
+      figureName: "CLAWD",
+      figureStage: "default",
+      figureFallbackSrc: "",
       // The engine card the last pointer click selected. Hover never sets it;
       // a click selects (and explains) a card, and only a click on the already
       // selected engine card equips it.
@@ -2499,8 +2512,186 @@
       if (searchInput.value !== state.query) searchInput.value = state.query;
       invTitleEl.textContent = copy.inventory;
       invTabsEl.setAttribute("aria-label", copy.inventory);
-      figureCaption.textContent = "CLAWD";
+      figureCaption.textContent = state.figureName || "CLAWD";
+      if (figureTurn) figureTurn.title = copy.figureHint;
       paintFoot();
+    }
+
+    // ── Figure: active pet theme ───────────────────────────────────────────
+    // The portrait mirrors the active theme's standing image (states.idle[0]
+    // via the theme list) instead of a fixed 2D sprite. Framing comes from the
+    // theme's own layout geometry; when anything is missing or fails to load,
+    // the panel stays on the 2D Clawd fallback.
+    var DEFAULT_FIGURE_SRC = "../assets/svg/clawd-idle-follow.svg";
+    var FIGURE_TARGET_CONTENT_PX = 104;
+
+    function resetFigure() {
+      state.figureName = "CLAWD";
+      state.figureStage = "default";
+      state.figureFallbackSrc = "";
+      if (figureCaption) figureCaption.textContent = state.figureName;
+      if (!figurePortrait) return;
+      figurePortrait.classList.remove("is-theme-figure");
+      figurePortrait.style.removeProperty("--figure-width");
+      figurePortrait.style.removeProperty("--figure-offset-x");
+      figurePortrait.style.removeProperty("--figure-offset-y");
+      if (figurePortrait.getAttribute("src") !== DEFAULT_FIGURE_SRC) {
+        figurePortrait.src = DEFAULT_FIGURE_SRC;
+      }
+    }
+
+    function applyPetFigure(fig) {
+      if (!fig || typeof fig !== "object" || !figurePortrait) return;
+      var src = typeof fig.src === "string" ? fig.src : "";
+      if (!src) return;
+      var fallback = typeof fig.fallbackSrc === "string" ? fig.fallbackSrc : "";
+      var name = typeof fig.name === "string" ? fig.name.trim() : "";
+      state.figureName = name || "CLAWD";
+      state.figureFallbackSrc = fallback && fallback !== src ? fallback : "";
+      state.figureStage = "primary";
+      if (figureCaption) figureCaption.textContent = state.figureName;
+      var ratio = Number(fig.contentRatio);
+      var width = Number.isFinite(ratio) && ratio > 0
+        ? Math.max(96, Math.min(320, FIGURE_TARGET_CONTENT_PX / ratio))
+        : 0;
+      if (width) figurePortrait.style.setProperty("--figure-width", width.toFixed(1) + "px");
+      else figurePortrait.style.removeProperty("--figure-width");
+      var offset = fig.contentOffsetPct;
+      if (offset && Number.isFinite(offset.x) && Number.isFinite(offset.y)) {
+        figurePortrait.style.setProperty("--figure-offset-x", offset.x.toFixed(2) + "%");
+        figurePortrait.style.setProperty("--figure-offset-y", offset.y.toFixed(2) + "%");
+      } else {
+        figurePortrait.style.removeProperty("--figure-offset-x");
+        figurePortrait.style.removeProperty("--figure-offset-y");
+      }
+      figurePortrait.classList.add("is-theme-figure");
+      figurePortrait.src = src;
+    }
+
+    function loadPetFigure() {
+      if (!api || typeof api.getPetFigure !== "function") return;
+      var pending;
+      try { pending = api.getPetFigure(); } catch (err) { return; }
+      Promise.resolve(pending).then(function (fig) {
+        if (state.closing) return;
+        if (fig) applyPetFigure(fig);
+      }).catch(function () { /* keep the 2D fallback */ });
+    }
+
+    if (figurePortrait) {
+      figurePortrait.addEventListener("error", function () {
+        if (state.figureStage === "primary" && state.figureFallbackSrc) {
+          state.figureStage = "fallback";
+          figurePortrait.src = state.figureFallbackSrc;
+          return;
+        }
+        if (state.figureStage === "default") return;
+        resetFigure();
+      });
+      figurePortrait.addEventListener("dragstart", function (event) { event.preventDefault(); });
+    }
+
+    // ── Figure rotation ────────────────────────────────────────────────────
+    // Long-press arms rotation; dragging left/right then turns the standing
+    // figure around its vertical axis with CSS 3D. A click, a short move or a
+    // vertical scroll never arms it, and releasing eases back to the front.
+    var FIGURE_HOLD_MS = 240;
+    var FIGURE_SLOP_PX = 6;
+    var FIGURE_DEG_PER_PX = 0.8;
+    var figureDrag = {
+      pointerId: null,
+      timer: null,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      angle: 0,
+      active: false,
+    };
+
+    function clearFigureHold() {
+      if (figureDrag.timer) {
+        clearTimeout(figureDrag.timer);
+        figureDrag.timer = null;
+      }
+    }
+
+    function setFigureAngle(deg) {
+      if (!figureTurn) return;
+      figureTurn.style.setProperty("--figure-angle", deg.toFixed(2) + "deg");
+    }
+
+    function armFigureRotation() {
+      figureDrag.timer = null;
+      if (figureDrag.pointerId === null || !figureTurn) return;
+      figureDrag.active = true;
+      figureTurn.classList.add("is-rotating");
+    }
+
+    function releaseFigureRotation(pointerId) {
+      clearFigureHold();
+      if (figureDrag.pointerId === null) return;
+      if (pointerId !== undefined && pointerId !== figureDrag.pointerId) return;
+      var pid = figureDrag.pointerId;
+      var wasActive = figureDrag.active;
+      figureDrag.pointerId = null;
+      figureDrag.active = false;
+      figureDrag.angle = 0;
+      if (figureTurn && figureTurn.hasPointerCapture && figureTurn.hasPointerCapture(pid)) {
+        try { figureTurn.releasePointerCapture(pid); } catch (err) { /* already released */ }
+      }
+      if (figureTurn && wasActive) {
+        figureTurn.classList.remove("is-rotating");
+        // Flush the restored transition before snapping so the return animates.
+        var turnWidth = figureTurn.offsetWidth;
+        if (turnWidth >= 0) setFigureAngle(0);
+      }
+    }
+
+    if (figureTurn) {
+      figureTurn.addEventListener("pointerdown", function (event) {
+        if (figureDrag.pointerId !== null) return;
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        if (event.isPrimary === false) return;
+        figureDrag.pointerId = event.pointerId;
+        figureDrag.startX = event.clientX;
+        figureDrag.startY = event.clientY;
+        figureDrag.lastX = event.clientX;
+        figureDrag.angle = 0;
+        figureDrag.active = false;
+        setFigureAngle(0);
+        try { figureTurn.setPointerCapture(event.pointerId); } catch (err) { /* synthetic pointer */ }
+        clearFigureHold();
+        figureDrag.timer = setTimeout(armFigureRotation, FIGURE_HOLD_MS);
+      });
+      figureTurn.addEventListener("pointermove", function (event) {
+        if (figureDrag.pointerId !== event.pointerId) return;
+        if (!figureDrag.active) {
+          var movedX = event.clientX - figureDrag.startX;
+          var movedY = event.clientY - figureDrag.startY;
+          if (Math.abs(movedX) > FIGURE_SLOP_PX || Math.abs(movedY) > FIGURE_SLOP_PX) {
+            releaseFigureRotation(event.pointerId);
+            return;
+          }
+          figureDrag.lastX = event.clientX;
+          return;
+        }
+        var dx = event.clientX - figureDrag.lastX;
+        figureDrag.lastX = event.clientX;
+        figureDrag.angle += dx * FIGURE_DEG_PER_PX;
+        setFigureAngle(figureDrag.angle);
+        if (event.cancelable) event.preventDefault();
+      });
+      figureTurn.addEventListener("pointerup", function (event) {
+        releaseFigureRotation(event.pointerId);
+      });
+      figureTurn.addEventListener("pointercancel", function (event) {
+        releaseFigureRotation(event.pointerId);
+      });
+      figureTurn.addEventListener("lostpointercapture", function (event) {
+        if (figureDrag.pointerId === event.pointerId) releaseFigureRotation(event.pointerId);
+      });
+      figureTurn.addEventListener("dragstart", function (event) { event.preventDefault(); });
+      figureTurn.addEventListener("selectstart", function (event) { event.preventDefault(); });
     }
 
     // ── Doll and slots ────────────────────────────────────────────────────
@@ -3538,7 +3729,7 @@
     // The backpack's five lanes, in the order the tabs show them. Workflows
     // and experts have no lane of their own: they are equipped skills now, so
     // they share the Skill lane and keep only their card badge and row badge.
-    var INVENTORY_TABS = ["engine", "model", "skill", "key", "mcp"];
+    var INVENTORY_TABS = ["engine", "key", "model", "skill", "mcp"];
     // Must match the pool bound in the surface preload; the local check only
     // saves a round trip and the bridge still enforces it.
     var KEY_POOL_MAX = 50;
@@ -7153,6 +7344,7 @@
     function start() {
       if (cssReady) return;
       cssReady = true;
+      loadPetFigure();
       reload();
     }
     var cssLink = sh.querySelector("link");

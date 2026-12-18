@@ -1539,12 +1539,76 @@ function skillPoolDeleteApiKey(args) {
   });
 }
 
+// The active pet theme's standing figure, read from the same read-only
+// settings:list-themes list the Settings window uses. Only a bounded view
+// crosses the bridge: a relative asset path for builtin themes (same file://
+// origin as this page, so img-src 'self' accepts it), the absolute file URL as
+// a fallback for user themes, and the theme's framing geometry. Any failure
+// answers null and the panel keeps its 2D fallback.
+var PET_FIGURE_ID_RE = /^[A-Za-z0-9._-]+$/;
+function petFigureFileUrl(value) {
+  if (typeof value !== "string" || !value || value.length > 2000) return "";
+  try {
+    var url = new URL(value);
+    return url.protocol === "file:" ? url.href : "";
+  } catch (err) {
+    return "";
+  }
+}
+function petFigureRelativeSrc(id, fileUrl) {
+  if (typeof id !== "string" || !PET_FIGURE_ID_RE.test(id) || id === "." || id === "..") return "";
+  var url;
+  try { url = new URL(fileUrl); } catch (err) { return ""; }
+  if (url.protocol !== "file:") return "";
+  var parts = url.pathname.split("/");
+  var n = parts.length;
+  if (n < 4) return "";
+  if (parts[n - 4] !== "themes" || parts[n - 3] !== id || parts[n - 2] !== "assets") return "";
+  var file = parts[n - 1];
+  if (!file || file === "." || file === ".." || /%2f|%5c/i.test(file)) return "";
+  return "../themes/" + encodeURIComponent(id) + "/assets/" + file;
+}
+function petFigureAnswer(rows) {
+  var list = Array.isArray(rows) ? rows : [];
+  var active = null;
+  for (var i = 0; i < list.length; i += 1) {
+    var row = list[i];
+    if (row && typeof row === "object" && row.active === true) { active = row; break; }
+  }
+  if (!active) return null;
+  var id = typeof active.id === "string" ? active.id.trim().slice(0, 120) : "";
+  if (!PET_FIGURE_ID_RE.test(id) || id === "." || id === "..") return null;
+  var name = typeof active.name === "string" && active.name.trim()
+    ? active.name.trim().slice(0, 80)
+    : "";
+  var fallback = petFigureFileUrl(active.previewFileUrl);
+  var src = active.builtin === true ? petFigureRelativeSrc(id, fallback) : "";
+  if (!src) src = fallback;
+  if (!src) return null;
+  var ratio = Number(active.previewContentRatio);
+  var offset = active.previewContentOffsetPct && typeof active.previewContentOffsetPct === "object"
+    ? { x: Number(active.previewContentOffsetPct.x), y: Number(active.previewContentOffsetPct.y) }
+    : null;
+  if (offset && (!Number.isFinite(offset.x) || !Number.isFinite(offset.y))) offset = null;
+  return {
+    id: id,
+    name: name,
+    src: src,
+    fallbackSrc: fallback,
+    contentRatio: Number.isFinite(ratio) && ratio > 0 ? ratio : null,
+    contentOffsetPct: offset,
+  };
+}
+
 contextBridge.exposeInMainWorld("skillsPanelAPI", {
   list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
     return Array.isArray(rows) ? rows : [];
   }).catch(function () {
     return [];
   }),
+  getPetFigure: () => ipcRenderer.invoke("settings:list-themes")
+    .then(petFigureAnswer)
+    .catch(function () { return null; }),
   loadLoadout: () => ipcRenderer.invoke("skills:loadout:load").then(function (result) {
     if (!result || result.ok !== true || !result.loadout) {
       return {
