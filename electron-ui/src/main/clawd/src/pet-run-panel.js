@@ -127,6 +127,8 @@
       agentReasonDepartmentNoPersona: "department has no default persona",
       agentReasonPersonaMissing: "persona missing",
       agentReasonDepartmentUnavailable: "department unreadable",
+      agentDegraded: "no agent: {reason}",
+      agentDegradedHint: "The job names a department or persona that could not be resolved when the run started, so the run went ahead as the plain assistant. Check the job's department and expert settings to see what is missing.",
       triggerCron: "Cron · {expr}", triggerInterval: "Every {n} min", triggerWatch: "Watch · {path}",
       triggerUnknown: "—",
       ageNow: "now", minutesAgo: "{n}m", hoursAgo: "{n}h", daysAgo: "{n}d",
@@ -227,6 +229,8 @@
       agentReasonDepartmentNoPersona: "部门没有默认专家",
       agentReasonPersonaMissing: "专家不存在",
       agentReasonDepartmentUnavailable: "部门无法读取",
+      agentDegraded: "没有代理：{reason}",
+      agentDegradedHint: "任务指定的部门或专家在启动时没能解析出来，所以这次运行以普通助手继续。检查任务的部门和专家设置即可看到缺了什么。",
       triggerCron: "定时 · {expr}", triggerInterval: "每 {n} 分钟", triggerWatch: "监听 · {path}",
       triggerUnknown: "—",
       ageNow: "刚刚", minutesAgo: "{n} 分", hoursAgo: "{n} 小时", daysAgo: "{n} 天",
@@ -327,6 +331,8 @@
       agentReasonDepartmentNoPersona: "부서 기본 페르소나 없음",
       agentReasonPersonaMissing: "페르소나 없음",
       agentReasonDepartmentUnavailable: "부서를 읽을 수 없음",
+      agentDegraded: "에이전트 없음: {reason}",
+      agentDegradedHint: "작업이 지정한 부서나 페르소나를 실행 시작 시 확인하지 못해 일반 어시스턴트로 진행했습니다. 작업의 부서 및 전문가 설정에서 누락된 항목을 확인하세요.",
       triggerCron: "예약 · {expr}", triggerInterval: "{n}분마다", triggerWatch: "감시 · {path}",
       triggerUnknown: "—",
       ageNow: "방금", minutesAgo: "{n}분", hoursAgo: "{n}시간", daysAgo: "{n}일",
@@ -575,6 +581,8 @@
         name: textOf(raw.name, raw.id),
         enabled: raw.enabled === true,
         running: raw.running === true,
+        // Derived live state: the agent the running job resolved at start.
+        runningAgent: normalizeAgent(raw.runningAgent),
         pausedAll: raw.pausedAll === true,
         actionMissing: raw.actionMissing === true,
         failureStreak: finite(raw.failureStreak) ? raw.failureStreak : 0,
@@ -674,6 +682,21 @@
         personaId: personaId,
         personaName: personaName
       };
+    }
+    // Reasons where the agent was lost (missing/unknown department or persona)
+    // rather than deliberately absent. Mirrors the renderer's warning set.
+    var AGENT_DEGRADED_REASONS = {
+      "department-unknown": true,
+      "department-no-persona": true,
+      "persona-missing": true,
+      "department-unavailable": true
+    };
+    function isDegradedAgent(agent) {
+      return !!agent && agent.source === "none" && AGENT_DEGRADED_REASONS[agent.reason] === true;
+    }
+    function agentDegradedText(agent) {
+      var copy = t();
+      return fmt(copy.agentDegraded, { reason: agentReasonText(agent.reason) });
     }
     function normalizeRun(raw) {
       if (!raw || typeof raw !== "object") return null;
@@ -1062,8 +1085,9 @@
       var row = el("div", "live-row");
       row.setAttribute("role", "listitem");
       row.dataset.id = job.id;
-      row.appendChild(el("span", "live-dot"));
-      row.lastChild.setAttribute("aria-hidden", "true");
+      var dot = el("span", "live-dot");
+      dot.setAttribute("aria-hidden", "true");
+      row.appendChild(dot);
       var body = el("span", "live-body");
       body.appendChild(el("span", "live-name", job.name));
       var meta = el("span", "live-meta");
@@ -1071,6 +1095,16 @@
       if (age) {
         meta.appendChild(document.createTextNode(age));
         appendSep(meta);
+      }
+      var agentLabel = agentRowText(job.runningAgent);
+      if (agentLabel) {
+        appendSep(meta);
+        meta.appendChild(el("span", "agent", agentLabel));
+      } else if (isDegradedAgent(job.runningAgent)) {
+        appendSep(meta);
+        var liveWarn = el("span", "agent is-warn", agentDegradedText(job.runningAgent));
+        liveWarn.title = copy.agentDegradedHint;
+        meta.appendChild(liveWarn);
       }
       meta.appendChild(el("span", null, statusText("running")));
       body.appendChild(meta);
@@ -1095,6 +1129,11 @@
       if (agentLabel) {
         appendSep(meta);
         meta.appendChild(el("span", "agent", agentLabel));
+      } else if (isDegradedAgent(row.agent)) {
+        appendSep(meta);
+        var warn = el("span", "agent is-warn", agentDegradedText(row.agent));
+        warn.title = t().agentDegradedHint;
+        meta.appendChild(warn);
       }
       var duration = durationText(row.durationMs);
       if (duration) {
@@ -1136,10 +1175,12 @@
       }
       for (var i = 0; i < runs.length; i++) listEl.appendChild(makeRunRow(runs[i]));
     }
-    function detailField(labelText, valueText, className) {
+    function detailField(labelText, valueText, className, titleText) {
       var field = el("div", "detail-field");
       field.appendChild(el("span", "detail-field-label", labelText));
-      field.appendChild(el("span", "detail-field-value" + (className ? " " + className : ""), valueText));
+      var value = el("span", "detail-field-value" + (className ? " " + className : ""), valueText);
+      if (titleText) value.title = titleText;
+      field.appendChild(value);
       return field;
     }
     function paintRunDetail(row) {
@@ -1182,7 +1223,13 @@
       fields.appendChild(detailField(copy.outcomeLabel, statusText(row.status), statusClass(row.status)));
       fields.appendChild(detailField(copy.durationLabel, durationText(row.durationMs) || "—"));
       if (row.agent) {
-        fields.appendChild(detailField(copy.agentLabel, agentDetailText(row.agent)));
+        var degradedAgent = isDegradedAgent(row.agent);
+        fields.appendChild(detailField(
+          copy.agentLabel,
+          agentDetailText(row.agent),
+          degradedAgent ? "is-warn" : undefined,
+          degradedAgent ? copy.agentDegradedHint : undefined
+        ));
       }
       detailEl.appendChild(fields);
 

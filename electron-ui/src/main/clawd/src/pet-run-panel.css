@@ -477,6 +477,10 @@
 .outcome.is-ok { color: var(--ok); }
 .outcome.is-failed { color: var(--failed); }
 .outcome.is-skipped { color: var(--skipped); }
+/* A missing/unknown department or persona is a quiet warning, not an alarm:
+   the run continued, but the user should see the agent was lost. Same amber
+   ink as a skip, never the failure red. */
+.agent.is-warn { color: var(--skipped); }
 
 /* ── Empty ────────────────────────────────────────────────────────────────── */
 .empty {
@@ -642,6 +646,7 @@
 .detail-field-value.is-ok { color: var(--ok); }
 .detail-field-value.is-failed { color: var(--failed); }
 .detail-field-value.is-skipped { color: var(--skipped); }
+.detail-field-value.is-warn { color: var(--skipped); }
 
 .section { margin-top: 13px; }
 .section-title {

@@ -953,6 +953,13 @@ export interface AutomationJobView extends AutomationJob {
   /** A run is in flight right now (not persisted). */
   running: boolean
   /**
+   * The agent digest of the run in flight, reported by the runner as soon as it
+   * resolves one at start time. Derived live state, never persisted and absent
+   * when no run is in flight or the runner has not resolved the agent yet. A
+   * live row can therefore name the acting agent before the run finishes.
+   */
+  runningAgent?: AutomationAgentDigest
+  /**
    * The global pause is on: scheduled runs are suspended even though this
    * job's own `enabled` switch may still be on. Carried per row so a surface
    * that only reads the job list (the menu/tray) can tell a global pause apart
@@ -1134,6 +1141,15 @@ export interface AutomationRunRequest {
    * never break the run, which is why the runner guards the call.
    */
   onApprovalWait?: (wait: AutomationWaitingApproval | null) => void
+  /**
+   * Reports the bounded agent digest the runner resolved for this run, once,
+   * before the first turn starts. The scheduler owns the live row and the
+   * broadcast; the runner owns the resolution, so the live row and the stored
+   * record can never disagree about which agent played the run. Optional and
+   * guarded by the runner: a surface or test that does not care ignores it, and
+   * a throwing callback must never break the run.
+   */
+  onAgentResolved?: (agent: AutomationAgentDigest) => void
 }
 
 export interface AutomationRunOutcome {

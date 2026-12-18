@@ -214,22 +214,50 @@ export function handbookLine(
 }
 
 /**
+ * Reasons that mean the agent could not be resolved at all, rather than a
+ * deliberate plain-assistant run: the department or persona the job names is
+ * missing or unreadable. Those rows get a quiet warning tone, like the
+ * unknown-department handbook clause, so a silently degraded run is visible.
+ */
+const DEGRADED_AGENT_REASONS: ReadonlySet<string> = new Set([
+  'department-unknown',
+  'department-no-persona',
+  'persona-missing',
+  'department-unavailable',
+])
+
+export function isDegradedAgentReason(reason: string): boolean {
+  return DEGRADED_AGENT_REASONS.has(reason)
+}
+
+/**
  * The agent that played an unattended run — its display name and source, or
  * the recorded reason no persona played it.
  *
  * Like the handbook clause, silence is reserved for records written before the
  * digest existed; every run this build records says which precedence rule won.
+ * A degraded absence (`department-unknown`, `department-no-persona`,
+ * `persona-missing`, `department-unavailable`) is warning-toned rather than
+ * alarm-toned: the run continued, but the user should see the agent was lost.
  */
 export function agentLine(
   t: Translate,
   agent: AutomationAgentDigestData | undefined,
-): { text: string; title: string } | null {
+): { text: string; title: string; color?: string } | null {
   if (!agent) return null
   const source = t(`automation.agent.source.${agent.source}`)
   const reason = t(`automation.agent.reason.${agent.reason}`)
   const notes = [t('automation.agent.hint')]
   if (agent.personaId) notes.push(t('automation.agent.idHint', { id: agent.personaId }))
   if (agent.source === 'none') {
+    if (isDegradedAgentReason(agent.reason)) {
+      notes.push(t('automation.agent.degradedHint'))
+      return {
+        text: t('automation.agent.degradedLine', { reason }),
+        title: notes.join('\n'),
+        color: WARNING,
+      }
+    }
     return {
       text: t('automation.agent.noneLine', { reason }),
       title: notes.join('\n'),

@@ -33,6 +33,7 @@ import {
   workflowNameOf,
 } from './automationRowFacts'
 import {
+  agentLine,
   clipText,
   spendLimitLine,
   statusLine,
@@ -120,6 +121,10 @@ export function AutomationJobRow({
   savingRunKey: string | null
 }) {
   const status = statusLine(t, job, locale)
+  // The live run's resolved agent, reported at start; shown while the run is in
+  // flight beside the status sentence, with the same quiet warning tone for a
+  // degraded absence as the history row.
+  const runningAgent = job.running ? agentLine(t, job.runningAgent) : null
   // A job whose requests keep being refused is pointed at its own
   // configuration, never told it is broken (see `approvalPattern`).
   const repeatedAsking = deriveRepeatedAsking(job)
@@ -287,6 +292,14 @@ export function AutomationJobRow({
           <span title={status.title} style={status.title ? { cursor: 'help' } : undefined}>
             {status.text}
           </span>
+          {runningAgent && (
+            <span
+              title={runningAgent.title}
+              style={{ color: runningAgent.color ?? SECONDARY }}
+            >
+              {` · ${runningAgent.text}`}
+            </span>
+          )}
           {job.failureStreak >= 2 && (
             // Only an unattended job that keeps failing owes its owner
             // this sentence; a single failure is already on the line.

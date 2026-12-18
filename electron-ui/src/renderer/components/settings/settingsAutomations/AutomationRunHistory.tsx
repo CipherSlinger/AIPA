@@ -294,8 +294,13 @@ export function AutomationRunHistory({
               )}
               {agent && (
                 // Which persona played the run, beside the handbook
-                // it carried. Absent only on records older than the digest.
-                <span title={agent.title}>
+                // it carried. Absent only on records older than the digest;
+                // a missing/unknown department or persona is warning-toned
+                // like the unknown-department handbook clause.
+                <span
+                  style={agent.color ? { color: agent.color } : undefined}
+                  title={agent.title}
+                >
                   {agent.text}
                 </span>
               )}

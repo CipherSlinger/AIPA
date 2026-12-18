@@ -45,6 +45,7 @@ import { MISSED_RUN_GRACE_MS, normalizeMissedRunPolicy, shouldSkipMissedRun } fr
 import { nextRunAfter } from './next-run'
 import { AUTOMATION_RETRY_POLICY, isPendingRetryExpired, nextRetryAfterFailure } from './retry-policy'
 import { appendRunRecord, countFailureStreak, createSkipRecord, MAX_RUN_ERROR_CHARS } from './run-history'
+import { normalizeAutomationAgentDigest } from './run-agent'
 import { flattenRunActivity } from './run-activity'
 import type { AutomationRunActivity } from './run-activity'
 import { addToLifetimeTotals } from './run-usage'
@@ -71,6 +72,7 @@ import {
 import type {
   AutomationAction,
   AutomationAlertPolicy,
+  AutomationAgentDigest,
   AutomationDeptBudget,
   AutomationDeptBudgetReport,
   AutomationInput,
@@ -156,7 +158,13 @@ interface SchedulerContext {
 
 let ctx: SchedulerContext | null = null
 let jobs: AutomationJob[] = []
-const running = new Map<string, { startedAt: number }>()
+/**
+ * The run in flight per job: when it started, and the agent digest the runner
+ * reported at start time. Neither field is persisted — the map is live state
+ * for the current process only, and `lastStatus: 'running'` is the only thing
+ * a restart can see (which launch repair turns into an interrupted run).
+ */
+const running = new Map<string, { startedAt: number; agent?: AutomationAgentDigest }>()
 let timer: NodeJS.Timeout | null = null
 /** Global pause: scheduled runs are suspended; per-job `enabled` is untouched. */
 let pausedAll = false
@@ -540,14 +548,18 @@ function isActionMissing(action: AutomationAction): boolean {
 
 function toView(job: AutomationJob): AutomationJobView {
   const { waitingApproval, ...rest } = job
+  const active = running.get(job.id)
   return {
     ...rest,
     // A stored wait only means something while this process actually owns the
     // run. Anything else is a leftover (a crash, a restored trashed job) and
     // must not put an unanswerable row in front of the user.
-    ...(waitingApproval && running.has(job.id) ? { waitingApproval } : {}),
+    ...(waitingApproval && active ? { waitingApproval } : {}),
     actionMissing: isActionMissing(job.action),
-    running: running.has(job.id),
+    running: active !== undefined,
+    // The agent the live run resolved at start time; derived and absent until
+    // the runner reports it (and absent on every job between runs).
+    ...(active?.agent ? { runningAgent: active.agent } : {}),
     // Derived, so a surface reading the list alone can tell that this enabled
     // job is waiting on the global pause rather than on its own schedule.
     pausedAll,
@@ -1052,6 +1064,18 @@ async function startRun(
         } else {
           resolveAttention({ kind: 'approval', bridgeId })
         }
+      },
+      // The live row's agent receipt. Normalized again before it reaches the
+      // view so a hand-crafted or future digest cannot carry anything the
+      // history validator would reject. Derived live state: broadcast only,
+      // never persisted.
+      onAgentResolved: (digest: AutomationAgentDigest) => {
+        const active = running.get(job.id)
+        if (!active) return
+        const normalized = normalizeAutomationAgentDigest(digest)
+        if (!normalized) return
+        active.agent = normalized
+        broadcastChanged()
       },
     })
   } catch (err) {

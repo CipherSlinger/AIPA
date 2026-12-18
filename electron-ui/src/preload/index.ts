@@ -1813,6 +1813,13 @@ export interface AutomationJobData {
   /** A run is in flight right now. */
   running: boolean
   /**
+   * The agent digest of the run in flight, resolved at start time and reported
+   * by the runner. Derived live state: absent when no run is running or before
+   * the runner has resolved one, and never present on a persisted job or a
+   * trashed entry.
+   */
+  runningAgent?: AutomationAgentDigestData
+  /**
    * The global pause is on, so this job's scheduled runs are suspended even
    * when its own `enabled` switch is still on. Lets a job-only surface tell a
    * global pause apart from an individually paused job.
@@ -1837,7 +1844,7 @@ export interface AutomationJobData {
 export interface TrashedJobEntryData {
   /** The trash row's own id; the job's id lives inside `job`. */
   id: string
-  job: Omit<AutomationJobData, 'running' | 'pausedAll' | 'actionMissing' | 'failureStreak' | 'spendWindow'>
+  job: Omit<AutomationJobData, 'running' | 'runningAgent' | 'pausedAll' | 'actionMissing' | 'failureStreak' | 'spendWindow'>
   deletedAt: number
 }
 

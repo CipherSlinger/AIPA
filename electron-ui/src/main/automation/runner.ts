@@ -954,6 +954,14 @@ export async function runAutomation(req: AutomationRunRequest): Promise<Automati
   // The same inputs decide the prompt and the persisted receipt: one digest
   // per run, carried on every outcome that already carries the handbook digest.
   const agentDigest = resolveRunAgentDigest({ req, agent })
+  // Tell the scheduler's live row which agent won, before the first turn. The
+  // digest is already bounded and carries no prompt text; a callback failure is
+  // the scheduler's problem, never a reason to fail the run.
+  try {
+    req.onAgentResolved?.(agentDigest)
+  } catch (err) {
+    log.warn('Could not report the resolved automation agent:', err)
+  }
   // A department's persona may name a model; it applies only when no explicit
   // persona chose the run's model and only if this engine can serve it. An
   // explicit workflow/job binding keeps its own model preference (`req.model`).

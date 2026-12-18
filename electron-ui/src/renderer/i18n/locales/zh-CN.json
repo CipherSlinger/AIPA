@@ -4695,6 +4695,8 @@
     "agent": {
       "line": "代理：{{name}} · {{source}}",
       "noneLine": "代理：无 · {{reason}}",
+      "degradedLine": "没有代理：{{reason}}",
+      "degradedHint": "任务指定的部门或专家在启动时没能解析出来，所以这次运行以普通助手继续。检查任务的部门和专家设置即可看到缺了什么。",
       "hint": "本次运行实际扮演的专家，在启动时解析决定。这里只记录 ID 和显示名，不记录提示词。",
       "idHint": "专家 ID：{{id}}",
       "source": {

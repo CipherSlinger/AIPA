@@ -245,7 +245,12 @@ function RunRow({
           </span>
         )}
         {agent && (
-          <span title={agent.title}>{agent.text}</span>
+          <span
+            style={agent.color ? { color: agent.color } : undefined}
+            title={agent.title}
+          >
+            {agent.text}
+          </span>
         )}
         {duration && <span>{duration}</span>}
         {tokens > 0 && <span>{t('automation.usage.tokens', { count: formatTokens(tokens) })}</span>}

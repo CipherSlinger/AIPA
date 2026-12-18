@@ -4695,6 +4695,8 @@
     "agent": {
       "line": "agent: {{name}} · {{source}}",
       "noneLine": "agent: none · {{reason}}",
+      "degradedLine": "no agent: {{reason}}",
+      "degradedHint": "The job names a department or persona that could not be resolved when the run started, so the run went ahead as the plain assistant. Check the job's department and expert settings to see what is missing.",
       "hint": "The persona that played this run, resolved when it started. Only the id and display name are recorded, never its prompt.",
       "idHint": "persona id: {{id}}",
       "source": {
