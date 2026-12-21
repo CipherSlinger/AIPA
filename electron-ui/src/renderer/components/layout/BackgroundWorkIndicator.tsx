@@ -21,7 +21,7 @@ import { useT } from '../../i18n'
 import { pushEscapeHandler } from '../ui/escapeStack'
 import type { AutomationJobData, AutomationLimitsData } from '../../../preload'
 import BackgroundWorkPopover from './BackgroundWorkPopover'
-import { agentLine } from '../settings/settingsAutomations/automationStatusText'
+import { agentLine, isDegradedAgentReason } from '../settings/settingsAutomations/automationStatusText'
 import {
   appWatermarkStorage,
   deriveUnseenFailures,
@@ -307,18 +307,25 @@ export default function BackgroundWorkIndicator() {
   // The visible count stays short; who is actually running belongs in the
   // tooltip and accessible name. Running jobs with a resolved live agent are
   // worded by the same `agentLine` the popover and Settings rows use, so a
-  // degraded resolution is named in the same words here too.
+  // degraded resolution is named in the same words here too. The tooltip is a
+  // plain native title string, so a degraded agent gets a subtle warning mark
+  // in the clause rather than a colour; the visible count label is untouched.
   const agentLines: string[] = []
   const seenAgents = new Set<string>()
+  let degradedAgent = false
   for (const job of running) {
     if (!job.running) continue
     const line = agentLine(t, job.runningAgent)
     if (!line || seenAgents.has(line.text)) continue
     seenAgents.add(line.text)
     agentLines.push(line.text)
+    if (job.runningAgent?.source === 'none' && isDegradedAgentReason(job.runningAgent.reason)) {
+      degradedAgent = true
+    }
   }
   const agentClause = agentLines.join(' · ')
-  const title = agentClause ? `${ariaLabel} · ${agentClause}` : ariaLabel
+  const agentClauseTone = degradedAgent ? `⚠ ${agentClause}` : agentClause
+  const title = agentClauseTone ? `${ariaLabel} · ${agentClauseTone}` : ariaLabel
 
   const toggle = () => {
     if (open) {
