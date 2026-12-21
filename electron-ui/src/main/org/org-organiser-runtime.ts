@@ -347,13 +347,15 @@ function applyCollapse(
   return { removed: node, routed }
 }
 
-/** Tombstone keys for a removed desk: its organiser token and its name tokens. */
+/** Tombstone keys for a removed desk: its organiser token, marker name and current name. */
 function removedTombstoneKeys(node: OrgStoreDepartment): string[] {
   const name = typeof node.name === 'string' && node.name.trim() ? node.name : node.id
   const token = node.organiser && typeof node.organiser.token === 'string' ? node.organiser.token : ''
+  const markedName = node.organiser && typeof node.organiser.name === 'string' ? node.organiser.name : ''
   return [...new Set([
     ...(token ? [token] : []),
     ...filingTokens(name).map(item => item.key),
+    ...(markedName ? filingTokens(markedName).map(item => item.key) : []),
   ])]
 }
 
@@ -506,7 +508,8 @@ export function getOrganiserStatus(): {
 /**
  * Undo the newest structural change: remove the nodes it created, restore the
  * task filings it moved and tombstone the names so the next pass does not
- * immediately recreate them. Other tree edits are left alone.
+ * immediately recreate them. Other tree edits — including later user edits to
+ * names, expertise or task filings — are left alone.
  */
 export function undoLastOrganiserChange(): { ok: boolean; restored: number; failed: number; removed: number } {
   const state = readOrgOrganiserState()
@@ -515,20 +518,54 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
 
   const store = readOrgStore()
   const doomed = new Set(change.createdIds)
-  const removedNames = store.document.departments
-    .filter(node => doomed.has(node.id))
-    .map(node => (typeof node.name === 'string' ? node.name : node.id))
+  const doomedNodes = store.document.departments.filter(node => doomed.has(node.id))
   const byId = new Map(change.before.departments.map(item => [item.id, item]))
+  // The expertise the organiser left on each surviving desk, keyed by id. A
+  // user edit made after the organiser's pass pins that desk: Undo restores the
+  // pre-change list only when the desk still holds exactly the organiser's
+  // list, so a later rename or expertise change is never clobbered.
+  const organiserExpertiseAfter = new Map<string, string[]>()
+  for (const node of doomedNodes) {
+    const after = node.organiser?.sourceExpertiseAfter
+    if (!after || typeof after !== 'object' || Array.isArray(after)) continue
+    for (const [deptId, labels] of Object.entries(after)) {
+      if (!deptId || !Array.isArray(labels)) continue
+      organiserExpertiseAfter.set(
+        deptId,
+        labels.filter((label): label is string => typeof label === 'string'),
+      )
+    }
+  }
+  if (change.kind === 'collapse' && change.expertiseRestore && typeof change.expertiseRestore === 'object') {
+    for (const [deptId, labels] of Object.entries(change.expertiseRestore)) {
+      if (!deptId || !Array.isArray(labels)) continue
+      organiserExpertiseAfter.set(
+        deptId,
+        labels.filter((label): label is string => typeof label === 'string'),
+      )
+    }
+  }
+  const sameExpertise = (current: unknown, expected: readonly string[]): boolean => {
+    const left = (Array.isArray(current) ? current : [])
+      .filter((label): label is string => typeof label === 'string')
+      .map(label => label.trim().toLowerCase())
+      .filter(Boolean)
+      .sort()
+    const right = expected
+      .map(label => label.trim().toLowerCase())
+      .filter(Boolean)
+      .sort()
+    return left.length === right.length && left.every((label, index) => label === right[index])
+  }
   const remaining = store.document.departments
     .filter(node => !doomed.has(node.id))
     .map(node => {
       const before = byId.get(node.id)
-      if (!before) return node
+      if (!before || before.expertise === undefined) return node
+      const after = organiserExpertiseAfter.get(node.id)
+      if (after === undefined || !sameExpertise(node.expertise, after)) return node
       const next: OrgStoreDepartment = { ...node }
-      if (before.name !== undefined) next.name = before.name
-      if (before.parentId !== undefined) next.parentId = before.parentId
-      else delete next.parentId
-      if (before.expertise !== undefined) next.expertise = before.expertise.slice()
+      next.expertise = before.expertise.slice()
       return next
     })
   // A collapse's Undo restores the removed desk (charter, persona, experience
@@ -573,7 +610,30 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
 
   let restored = 0
   let failed = 0
+  let skipped = 0
+  const currentTasks = new Map(readTaskStore().tasks.map(task => [task.id, task]))
   for (const entry of change.before.tasks) {
+    const current = currentTasks.get(entry.taskId)
+    if (current) {
+      // A task the user (or an accepted suggestion) filed differently after the
+      // organiser's pass is theirs: Undo must not move it back.
+      if (current.routedBy === 'user' || current.routedBy === 'suggestion') {
+        skipped += 1
+        continue
+      }
+      if (change.kind === 'collapse') {
+        const removedId = Array.isArray(change.removed) && change.removed[0] ? change.removed[0].id : ''
+        if (!current.departmentId || (removedId && current.departmentId === removedId)) {
+          skipped += 1
+          continue
+        }
+      } else if (change.createdIds.length > 0) {
+        if (typeof current.departmentId !== 'string' || !change.createdIds.includes(current.departmentId)) {
+          skipped += 1
+          continue
+        }
+      }
+    }
     try {
       const result = routeTask(entry.taskId, entry.departmentId, {
         routedBy: entry.routedBy,
@@ -586,7 +646,9 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
     }
   }
 
-  const tombstoneKeys = removedNames.flatMap(name => filingTokens(name).map(token => token.key))
+  // Tombstone the original creation name/token as well as the current name, so
+  // a desk the user renamed before Undo cannot be grown back under its old name.
+  const tombstoneKeys = [...new Set(doomedNodes.flatMap(removedTombstoneKeys))]
   // A restored desk is live again, so its name must not stay tombstoned (the
   // next pass would otherwise treat a live name as dead until reconcile).
   const liveNameKeys = new Set(departments.flatMap(node => {
@@ -617,7 +679,7 @@ export function undoLastOrganiserChange(): { ok: boolean; restored: number; fail
     )),
   }
   writeOrgOrganiserState(nextState)
-  log.info(`Undid the org organiser change; restored ${restored} task(s), ${failed} failed`)
+  log.info(`Undid the org organiser change; restored ${restored} task(s), ${failed} failed, ${skipped} left as edited by the user`)
   return { ok: failed === 0, restored, failed, removed: doomed.size }
 }
 

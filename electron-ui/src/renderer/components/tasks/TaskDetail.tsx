@@ -1454,7 +1454,16 @@ export default function TaskDetail({ task, onBack, onRequestDelete }: TaskDetail
                   </div>
                 )}
 
-                {task.missing ? (
+                {archived ? (
+                  <div style={{
+                    display: 'flex', alignItems: 'center', gap: 6, padding: '7px 9px',
+                    borderRadius: 7, background: 'rgba(251,191,36,0.08)',
+                    color: 'var(--warning)', fontSize: 10.5,
+                  }}>
+                    <AlertTriangle size={12} />
+                    {t('tasks.dispatchBlockedArchived')}
+                  </div>
+                ) : task.missing ? (
                   <div style={{
                     display: 'flex', alignItems: 'center', gap: 6, padding: '7px 9px',
                     borderRadius: 7, background: 'rgba(251,191,36,0.08)',

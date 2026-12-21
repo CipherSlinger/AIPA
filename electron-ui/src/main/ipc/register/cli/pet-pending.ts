@@ -103,6 +103,16 @@ export function notePetBridgeTurn(sessionId: string, running: boolean): void {
   else runningBridges.delete(sessionId)
 }
 
+/** True while the bridge still has a turn in flight (set on start, cleared on end). */
+export function petBridgeRunning(sessionId: string | null | undefined): boolean {
+  return typeof sessionId === 'string' && !!sessionId && runningBridges.has(sessionId)
+}
+
+/** The bridges currently tracked as having a turn in flight, oldest first. */
+export function petRunningBridges(): string[] {
+  return [...runningBridges]
+}
+
 /** The bridge is gone; nothing about it is replayable. */
 export function forgetPetPendingBridge(sessionId: string): void {
   pendingByBridge.delete(sessionId)

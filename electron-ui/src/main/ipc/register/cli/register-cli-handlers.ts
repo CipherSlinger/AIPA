@@ -53,7 +53,9 @@ import {
   clearPetPendingForBridge,
   clearPetPendingRequest,
   notePetBridgeTurn,
+  petBridgeRunning,
   petPendingForSession,
+  petRunningBridges,
   rememberPetPendingRequest,
   type PetPendingKind,
 } from './pet-pending'
@@ -84,6 +86,7 @@ export function abortCliTurn(sessionId: string): boolean {
   clearAttentionForBridge(sessionId)
   // Nothing may replay a request from a turn the user just stopped.
   clearPetPendingForBridge(sessionId)
+  notePetBridgeTurn(sessionId, false)
   // Release the dream pass's "turn in flight" gate even if the bridge never
   // reports an exit; a stopped turn is not consolidated.
   dreamNoteTurnCancelled(sessionId)
@@ -726,7 +729,7 @@ export function registerCliHandlers(send: SendFn): void {
   ipcMain.handle('pet-chat:history', (event, payload: unknown) => {
     const entry = petChatEntryFor(event)
     if (!entry) {
-      return { ok: false, reason: 'forbidden', sessionId: null, messages: [], engine: petChatEngineStatus(), pending: null }
+      return { ok: false, reason: 'forbidden', sessionId: null, messages: [], engine: petChatEngineStatus(), pending: null, running: false }
     }
     const state = entry.state
     // A reveal directive may name exactly one conversation to load in place.
@@ -747,6 +750,18 @@ export function registerCliHandlers(send: SendFn): void {
     if (sessionId) {
       const live = codexBridgeManager.findByThreadId(sessionId)
       if (live) state.bridgeId = live.bridgeId
+      // Non-Codex bridges map thread → bridge in bridge-state once a resumed
+      // turn starts; adopt a running one so a reopened panel can still stream
+      // and stop the turn it was opened on.
+      if (!state.bridgeId) {
+        for (const bridgeId of petRunningBridges()) {
+          if (bridgeId.startsWith('internal-')) continue
+          if (sessionForBridge(bridgeId) === sessionId) {
+            state.bridgeId = bridgeId
+            break
+          }
+        }
+      }
     }
     let messages: unknown[] = []
     if (sessionId) {
@@ -771,7 +786,11 @@ export function registerCliHandlers(send: SendFn): void {
         pending.stale = true
       }
     }
-    return { ok: true, sessionId, messages, engine: petChatEngineStatus(), pending }
+    // A turn in flight without a pending request still has to reopen as
+    // running: otherwise the reopened panel hides Stop and allows a second
+    // send on the same thread.
+    const running = petBridgeRunning(state.bridgeId)
+    return { ok: true, sessionId, messages, engine: petChatEngineStatus(), pending, running }
   })
 
   ipcMain.handle('pet-chat:send', async (event, payload: unknown) => {
@@ -944,6 +963,11 @@ export function registerCliHandlers(send: SendFn): void {
       if (!result.success) state.pendingTaskLink = null
       if (result.success && typeof result.sessionId === 'string' && result.sessionId) {
         state.bridgeId = result.sessionId
+        // A turn that has not reported its result yet is running on this
+        // bridge; remember it so a panel reopened on this thread shows Stop
+        // and refuses a second send until the result/exit clears it. A fast
+        // turn whose result already arrived must not be re-marked running.
+        if (!state.sawResult) notePetBridgeTurn(result.sessionId, true)
         // Stop was pressed while the app-server was starting; nothing the user
         // cancelled may keep running.
         if (state.cancelRequested) {

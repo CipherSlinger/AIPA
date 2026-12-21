@@ -638,6 +638,10 @@ export function openClawdStartTaskRoute(taskId: unknown): boolean {
     log.warn(`openClawdStartTaskRoute ignored: task ${taskId} is gone`)
     return false
   }
+  if (task.status === 'archived') {
+    log.warn(`openClawdStartTaskRoute ignored: task ${taskId} is archived`)
+    return false
+  }
   if (task.missing) {
     log.warn(`openClawdStartTaskRoute ignored: the folder for task ${taskId} is missing`)
     return false

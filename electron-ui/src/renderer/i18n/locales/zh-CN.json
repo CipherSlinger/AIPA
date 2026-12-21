@@ -5572,6 +5572,7 @@
     "continueWork": "继续调整",
     "continueWorkHint": "打开最近一次对话，在同一上下文里继续提修改要求。",
     "dispatchBlockedMissing": "任务文件夹缺失。在文件夹恢复之前，对话无法在其中运行。",
+    "dispatchBlockedArchived": "任务已归档。请先恢复任务，再开始新的对话。",
     "dispatchDepartmentOptional": "不选部门也可以派发。部门只是任务上的标注，不是工作运行所在的文件夹。",
     "briefPreview": "将填入输入框的内容",
     "briefHeading": "任务：{{title}}",
@@ -5668,6 +5669,7 @@
       "linkSession": "对话已完成，但未能加入任务。再次发送即可重试，或检查任务文件是否可写。",
       "openConversation": "无法打开对话。",
       "dispatchMissing": "任务文件夹缺失，无法派发。",
+      "dispatchArchived": "任务已归档，无法派发。请先恢复任务。",
       "tabLimit": "打开的标签页太多。请关闭一个后重试。"
     }
   }

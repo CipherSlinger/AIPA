@@ -5572,6 +5572,7 @@
     "continueWork": "Continue adjusting",
     "continueWorkHint": "Open the latest conversation and ask for changes in the same context.",
     "dispatchBlockedMissing": "The task folder is missing. A conversation cannot run in it until the folder is back.",
+    "dispatchBlockedArchived": "This task is archived. Restore it before starting a new conversation.",
     "dispatchDepartmentOptional": "You can dispatch without a department. A department is a label on the task, not the folder the work runs in.",
     "briefPreview": "What will be filled in",
     "briefHeading": "Task: {{title}}",
@@ -5668,6 +5669,7 @@
       "linkSession": "The conversation finished but could not be added to the task. Send again to retry, or check that the task file is writable.",
       "openConversation": "The conversation could not be opened.",
       "dispatchMissing": "The task folder is missing, so it cannot be dispatched.",
+      "dispatchArchived": "This task is archived, so it cannot be dispatched. Restore it first.",
       "tabLimit": "Too many tabs are open. Close one and try again."
     }
   }

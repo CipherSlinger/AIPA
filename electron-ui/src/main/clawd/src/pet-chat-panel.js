@@ -2665,7 +2665,8 @@
         state.pendingSeed = isObject(reply.pending) ? reply.pending : null;
         state.current = null;
         state.stopping = false;
-        state.running = !!(state.pendingSeed && state.pendingSeed.stale !== true);
+        state.running = reply.running === true ||
+          !!(state.pendingSeed && state.pendingSeed.stale !== true);
         state.cancelled = false;
         state.sawResult = false;
         clearPlan();
@@ -2801,8 +2802,12 @@
         state.messages = normalizeHistory(reply.messages);
         state.pendingSeed = isObject(reply.pending) ? reply.pending : null;
         // A fresh replay means the turn is still waiting: show the same Stop
-        // affordance a live request gets. A stale one is not a live turn.
-        if (state.pendingSeed && state.pendingSeed.stale !== true) state.running = true;
+        // affordance a live request gets. A turn in flight without a pending
+        // request (a reopened panel on a streaming conversation) is also
+        // running, so Stop is available and a second send is refused. A stale
+        // replay is not a live turn.
+        state.running = reply.running === true ||
+          !!(state.pendingSeed && state.pendingSeed.stale !== true);
         state.current = null;
       }
       renderAll();

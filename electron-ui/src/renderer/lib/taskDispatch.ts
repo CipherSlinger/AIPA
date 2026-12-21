@@ -163,7 +163,7 @@ export function noteTaskTurnStarted(taskId: string): void {
 
 export type TaskDispatchOutcome =
   | { ok: true; tabId: string; purpose: TaskTurnPurpose }
-  | { ok: false; code: 'folder_missing' | 'tab_limit'; error: string }
+  | { ok: false; code: 'archived' | 'folder_missing' | 'tab_limit'; error: string }
 
 /**
  * Open the task's chat tab and fill the composer. Deliberately does not send.
@@ -175,6 +175,9 @@ export type TaskDispatchOutcome =
  * stays reachable from the task detail.
  */
 export function dispatchTask(task: TaskRecordData, t: Translate): TaskDispatchOutcome {
+  if (task.status === 'archived') {
+    return { ok: false, code: 'archived', error: t('tasks.error.dispatchArchived') }
+  }
   if (task.missing) {
     return { ok: false, code: 'folder_missing', error: t('tasks.error.dispatchMissing') }
   }
