@@ -26,6 +26,11 @@
 // scheduler rather than taken from the render that showed the button: a hold
 // can clear between arming and confirming, and a cleared job must not start.
 //
+// Wave 15B shows the live run's resolved agent beside each "Running now" row,
+// through the same `agentLine` the Settings row and run history use. A
+// degraded resolution (missing department or persona) keeps its warning tone
+// and tooltip here too, instead of reading as an ordinary named agent.
+//
 // `now` comes from the parent, which ticks only while this panel is open.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -41,6 +46,7 @@ import { errorCodeText, relativeTimeText } from '../workflows/scheduleSummary'
 import { failureStreakText, type UnseenFailure } from './automationFailures'
 import { prepareRunInvestigation } from '../automation/investigateRun'
 import { buildJobDepartmentOptions, resolveJobDepartment } from '../automation/jobDepartment'
+import { agentLine } from '../settings/settingsAutomations/automationStatusText'
 import type { HeldJobs, JobHold } from '../automation/jobHold'
 import {
   HELD_BATCH_ARM_MS,
@@ -271,31 +277,58 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
+/** The resolved-agent clause `agentLine` returns, or null when unresolved. */
+type AgentClause = NonNullable<ReturnType<typeof agentLine>>
+
 interface RowData {
   key: string
   label: string
   detail: string | null
+  /**
+   * Present only for a running row whose runner has reported the live agent.
+   * Kept out of the detail slot so the elapsed time stays on the same line as
+   * the job name and the agent sits beside the run as its own compact clause.
+   */
+  agent?: AgentClause | null
 }
 
 // No explicit aria-label: the accessible name should keep the visible time
 // ("Morning briefing for 2m"), which an override would drop.
 function Row({ item, title, onClick }: { item: RowData; title: string; onClick: () => void }) {
+  const agent = item.agent ?? null
   return (
     <button
       type="button"
       onClick={onClick}
       title={title}
-      style={ROW}
+      style={agent ? { ...ROW, flexDirection: 'column', alignItems: 'stretch', gap: 2 } : ROW}
       onMouseEnter={event => { event.currentTarget.style.background = 'var(--bg-hover)' }}
       onMouseLeave={event => { event.currentTarget.style.background = 'transparent' }}
     >
-      <span style={ELLIPSIS}>{item.label}</span>
-      {item.detail && (
-        <span style={{
-          flexShrink: 0, color: 'var(--text-muted)',
-          fontVariantNumeric: 'tabular-nums', fontFeatureSettings: '"tnum"',
-        }}>
-          {item.detail}
+      <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, width: '100%', minWidth: 0 }}>
+        <span style={ELLIPSIS}>{item.label}</span>
+        {item.detail && (
+          <span style={{
+            flexShrink: 0, color: 'var(--text-muted)',
+            fontVariantNumeric: 'tabular-nums', fontFeatureSettings: '"tnum"',
+          }}>
+            {item.detail}
+          </span>
+        )}
+      </span>
+      {agent && (
+        // Same wording and warning tone as the Settings job row and the run
+        // history; `overflow: hidden` keeps a long persona name inside the
+        // popover instead of widening it.
+        <span
+          title={agent.title}
+          style={{
+            minWidth: 0, fontSize: 10, lineHeight: 1.35, textAlign: 'left',
+            color: agent.color ?? 'var(--text-muted)',
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}
+        >
+          {agent.text}
         </span>
       )}
     </button>
@@ -963,18 +996,27 @@ export default function BackgroundWorkPopover({
   const openRunLabel = t('statusBar.background.openRun')
 
   // One row shape for the state groups: name on the left, the one time fact
-  // that matters for that state on the right.
-  const row = (job: AutomationJobData, detail: string | null): RowData => ({
-    key: job.id, label: job.name, detail,
+  // that matters for that state on the right, and — for a live run — the
+  // resolved agent beneath it.
+  const row = (
+    job: AutomationJobData,
+    detail: string | null,
+    agent: AgentClause | null = null,
+  ): RowData => ({
+    key: job.id, label: job.name, detail, ...(agent ? { agent } : {}),
   })
   const groups = [
     {
       title: t('statusBar.background.runningNow'),
       rows: running.map(job => {
         const startedAt = runStartedAt(job)
-        return row(job, startedAt === null ? null : t('statusBar.background.runningFor', {
-          time: formatDuration(Math.max(0, now - startedAt)),
-        }))
+        return row(
+          job,
+          startedAt === null ? null : t('statusBar.background.runningFor', {
+            time: formatDuration(Math.max(0, now - startedAt)),
+          }),
+          job.running ? agentLine(t, job.runningAgent) : null,
+        )
       }),
     },
     {
