@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "name": "Pikachu 3D",
   "author": "AIPA",
-  "version": "2.9.0",
-  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 65 varied and lively idle animations (including lit 3D props with real cast shadows and ground contact — a persistent flowering plant that blooms on a sniff, a lit 3D spotted mushroom whose cap boings on a sniff while a butterfly perches on it, a glowing 3D firefly that flutters in, dodges two gentle paw taps and lands on the offered paw pad, an autumn leaf-pile crunch with real 3D leaves that tumble and scatter 3D leaf flecks, a glossy bouncy rubber ball with squash-and-stretch bounces, a rolling-ball paw trap, two stacked river pebbles, a rolling pebble, a tossed and caught autumn leaf, a dangling leafy twig to bat, an acorn buried in a dug soil mound, wind-swept 3D grass tufts and a sunbeam with drifting dust motes — plus a soft viewer acknowledgement with head tilts, tail curl and slow blinks, a curled cat-like nap with ear twitches and an overhead stretch-and-yawn, a butterfly that lands on the nose, a two-paw viewer greeting, a tail-curtain peek-around, a quiet breathing sigh, a passing rain shower with ear drops and a wet-dog shake, a falling-leaf pat-and-sniff, berry scooping and nibbling, a bee shoo, a raindrop on the nose, butterfly chase, curious head tilt, belly-down flop, puddle taps, alert listening, tail chase, somersault, wink, peekaboo, giggle, grooming and high-five), and 3D-placed spark, bolt, bubble, block, berry, baton, ring, heart, butterfly, ripple, leaf, pebble, twig, acorn, soil, grass, flower, petal, mushroom, firefly, rubber ball, sunbeam, breath, question and dust effects",
+  "version": "2.10.0",
+  "description": "Animated 3D CG Pikachu rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, sleep) layered with procedural bone acting on ears, head, arms, tail, eyelids and jaw, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 70 varied and lively idle animations (including lit 3D props with real cast shadows and ground contact — a wooden-and-brass wind chime that swings and rings on two gentle paw taps while Pikachu tilts its head to listen, a floating dandelion seed that hovers at the nose and is blown away in a burst of pappus tufts, a garden snail that creeps forward on a damp leaf while Pikachu leans in nose-to-antennae, a pinecone poked so it tips over and rolls across the ground, a snow flurry over a snowdrift with flakes landing on the nose and raised paw pad, a persistent flowering plant that blooms on a sniff, a lit 3D spotted mushroom whose cap boings on a sniff while a butterfly perches on it, a glowing 3D firefly that flutters in, dodges two gentle paw taps and lands on the offered paw pad, an autumn leaf-pile crunch with real 3D leaves that tumble and scatter 3D leaf flecks, a glossy bouncy rubber ball with squash-and-stretch bounces, a rolling-ball paw trap, two stacked river pebbles, a rolling pebble, a tossed and caught autumn leaf, a dangling leafy twig to bat, an acorn buried in a dug soil mound, wind-swept 3D grass tufts and a sunbeam with drifting dust motes — plus a soft viewer acknowledgement with head tilts, tail curl and slow blinks, a curled cat-like nap with ear twitches and an overhead stretch-and-yawn, a butterfly that lands on the nose, a two-paw viewer greeting, a tail-curtain peek-around, a quiet breathing sigh, a passing rain shower with ear drops and a wet-dog shake, a falling-leaf pat-and-sniff, berry scooping and nibbling, a bee shoo, a raindrop on the nose, butterfly chase, curious head tilt, belly-down flop, puddle taps, alert listening, tail chase, somersault, wink, peekaboo, giggle, grooming and high-five), and 3D-placed spark, bolt, bubble, block, berry, baton, ring, heart, butterfly, ripple, leaf, pebble, twig, acorn, soil, grass, flower, petal, mushroom, firefly, rubber ball, sunbeam, breath, question, snowflake, pappus, chime wave and dust effects",
   "license": "Used with user-asserted authorization for Pikachu (see ASSETS.md)",
   "viewBox": {
     "x": -15,
@@ -345,6 +345,26 @@
     {
       "file": "pikachu-3d-idle-crunch.webp",
       "duration": 3300
+    },
+    {
+      "file": "pikachu-3d-idle-chime.webp",
+      "duration": 3400
+    },
+    {
+      "file": "pikachu-3d-idle-dandelion.webp",
+      "duration": 3300
+    },
+    {
+      "file": "pikachu-3d-idle-snail.webp",
+      "duration": 3380
+    },
+    {
+      "file": "pikachu-3d-idle-pinecone.webp",
+      "duration": 3380
+    },
+    {
+      "file": "pikachu-3d-idle-flurry.webp",
+      "duration": 3264
     }
   ],
   "displayHintMap": {
@@ -772,6 +792,26 @@
       "out": 220
     },
     "pikachu-3d-idle-crunch.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-chime.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-dandelion.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-snail.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-pinecone.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "pikachu-3d-idle-flurry.webp": {
       "in": 220,
       "out": 220
     }
