@@ -1210,6 +1210,41 @@
   gap: 8px;
 }
 .key-toggle-row .switch { flex: none; }
+/* Per-key quota lookup in the key edit dialog: label, live status line and a
+   small check button on one row; the hint sits underneath. */
+.key-quota-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+.key-quota-row .config-label { grid-column: 1; }
+.key-quota-row .key-quota-status { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
+.key-quota-row .key-quota-status.is-error { color: var(--error); }
+.key-quota-row .key-quota-check {
+  grid-column: 3;
+  appearance: none;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 52%, transparent);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.key-quota-row .key-quota-check:hover,
+.key-quota-row .key-quota-check:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.key-quota-row .key-quota-check:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.key-quota-row .key-quota-check:disabled { opacity: 0.55; cursor: default; }
+.key-quota-row > .config-status:last-child { grid-column: 1 / -1; }
 
 /* ── Agent section in the engine dialog ──────────────────────────────────── */
 /* The coding-agent switchboard that used to be Settings → Agents. It reuses
@@ -1590,6 +1625,27 @@
   padding-top: 5px;
   border-top: 1px solid var(--key-border);
   color: var(--muted);
+}
+/* Tiny quota badge on a key card's cell. It sits at the card's bottom edge
+   (the gear owns top-left, the equipped diamond top-right) and clips with an
+   ellipsis inside the 83px cell; the full line lives in its title and the
+   hover tooltip. */
+.card-quota {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 3px;
+  z-index: 2;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 6.5px;
+  font-weight: 700;
+  line-height: 9px;
+  letter-spacing: 0.02em;
+  color: var(--good);
+  pointer-events: none;
 }
 
 /* ── Footer ───────────────────────────────────────────────────────────────── */

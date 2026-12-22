@@ -416,6 +416,28 @@
       keyPoolErrorFailed: "Could not save the key.",
       keyPoolErrorMissing: "That key is no longer in the pool.",
       keyPoolEditAria: "Edit {name}",
+      // Per-key quota lookup (official DeepSeek / Kimi endpoints only)
+      keyQuotaTitle: "QUOTA",
+      keyQuotaCheck: "Check quota",
+      keyQuotaChecking: "Checking quota…",
+      keyQuotaHint: "Uses the stored key to query the provider's official quota endpoint.",
+      keyQuotaBalanceLine: "Balance {amount}",
+      keyQuotaFiveHour: "5h used {percent}%",
+      keyQuotaFiveHourReset: "5h used {percent}% (resets {time})",
+      keyQuotaWeekly: "Weekly used {percent}%",
+      keyQuotaWeeklyReset: "Weekly used {percent}% (resets {time})",
+      keyQuotaUnsupported: "This provider does not support quota lookup.",
+      keyQuotaErrInvalidKey: "That key cannot be used.",
+      keyQuotaErrRejected: "The key was rejected. Check that it is valid for this provider.",
+      keyQuotaErrPayment: "This account needs payment or an active membership.",
+      keyQuotaErrRate: "Too many requests. Try again shortly.",
+      keyQuotaErrForbidden: "The provider refused access (region or permissions).",
+      keyQuotaErrTimeout: "The request timed out.",
+      keyQuotaErrNetwork: "Network error. Check your connection.",
+      keyQuotaErrMalformed: "The provider returned an unexpected response.",
+      keyQuotaErrHttp: "Quota lookup failed.",
+      keyQuotaNoKey: "This key has no value. Replace it from the card's gear.",
+      keyQuotaMissing: "That key is no longer in the pool.",
       // MCP
       mcp: "MCP",
       mcps: "MCP SERVERS",
@@ -834,6 +856,28 @@
       keyPoolErrorFailed: "无法保存密钥。",
       keyPoolErrorMissing: "该密钥已不在密钥池中。",
       keyPoolEditAria: "编辑 {name}",
+      // Per-key quota lookup (official DeepSeek / Kimi endpoints only)
+      keyQuotaTitle: "额度",
+      keyQuotaCheck: "查询额度",
+      keyQuotaChecking: "正在查询额度…",
+      keyQuotaHint: "使用已存储的密钥查询服务商的官方额度端点。",
+      keyQuotaBalanceLine: "余额 {amount}",
+      keyQuotaFiveHour: "5 小时已用 {percent}%",
+      keyQuotaFiveHourReset: "5 小时已用 {percent}%（重置 {time}）",
+      keyQuotaWeekly: "每周已用 {percent}%",
+      keyQuotaWeeklyReset: "每周已用 {percent}%（重置 {time}）",
+      keyQuotaUnsupported: "该服务商不支持查询额度。",
+      keyQuotaErrInvalidKey: "该密钥无法使用。",
+      keyQuotaErrRejected: "密钥被拒绝，请检查它是否适用于该服务商。",
+      keyQuotaErrPayment: "该账户需要付费或有效的会员。",
+      keyQuotaErrRate: "请求过于频繁，请稍后再试。",
+      keyQuotaErrForbidden: "服务商拒绝访问（地区或权限限制）。",
+      keyQuotaErrTimeout: "请求超时。",
+      keyQuotaErrNetwork: "网络错误，请检查网络连接。",
+      keyQuotaErrMalformed: "服务商返回了无法识别的响应。",
+      keyQuotaErrHttp: "查询额度失败。",
+      keyQuotaNoKey: "该密钥没有值。请在卡片齿轮中替换。",
+      keyQuotaMissing: "该密钥已不在密钥池中。",
       // MCP
       mcp: "MCP",
       mcps: "MCP 服务器",
@@ -1251,6 +1295,28 @@
       keyPoolErrorFailed: "키를 저장하지 못했습니다.",
       keyPoolErrorMissing: "해당 키가 더 이상 키 풀에 없습니다.",
       keyPoolEditAria: "{name} 편집",
+      // Per-key quota lookup (official DeepSeek / Kimi endpoints only)
+      keyQuotaTitle: "할당량",
+      keyQuotaCheck: "할당량 확인",
+      keyQuotaChecking: "할당량 확인 중…",
+      keyQuotaHint: "저장된 키로 서비스 제공자의 공식 할당량 엔드포인트를 조회합니다.",
+      keyQuotaBalanceLine: "잔액 {amount}",
+      keyQuotaFiveHour: "5시간 사용량 {percent}%",
+      keyQuotaFiveHourReset: "5시간 사용량 {percent}% ({time} 초기화)",
+      keyQuotaWeekly: "주간 사용량 {percent}%",
+      keyQuotaWeeklyReset: "주간 사용량 {percent}% ({time} 초기화)",
+      keyQuotaUnsupported: "이 서비스 제공자는 할당량 조회를 지원하지 않습니다.",
+      keyQuotaErrInvalidKey: "이 키는 사용할 수 없습니다.",
+      keyQuotaErrRejected: "키가 거부되었습니다. 이 서비스 제공자에 유효한지 확인하세요.",
+      keyQuotaErrPayment: "이 계정은 결제 또는 활성 멤버십이 필요합니다.",
+      keyQuotaErrRate: "요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+      keyQuotaErrForbidden: "서비스 제공자가 접근을 거부했습니다(지역 또는 권한).",
+      keyQuotaErrTimeout: "요청 시간이 초과되었습니다.",
+      keyQuotaErrNetwork: "네트워크 오류입니다. 연결을 확인하세요.",
+      keyQuotaErrMalformed: "서비스 제공자가 예상치 못한 응답을 반환했습니다.",
+      keyQuotaErrHttp: "할당량 조회에 실패했습니다.",
+      keyQuotaNoKey: "이 키에 값이 없습니다. 카드의 톱니에서 교체하세요.",
+      keyQuotaMissing: "해당 키가 더 이상 키 풀에 없습니다.",
       // MCP
       mcp: "MCP",
       mcps: "MCP 서버",
@@ -1809,6 +1875,12 @@
       experts: [],
       keys: [],
       keyActiveId: "",
+      // Per-key quota lookups, keyed by pool entry id. A record stores the
+      // entry's baseUrl so an edited endpoint invalidates it, plus the last
+      // sanitized answer from main. Never contains a key.
+      keyQuota: Object.create(null),
+      keyQuotaBusy: Object.create(null),
+      keyQuotaSeq: Object.create(null),
       mcpServers: [],
       mcpEngine: "",
       mcpConfigPath: "",
@@ -1973,6 +2045,204 @@
       if (!card.enabled) return t().keyDisabled;
       if (card.exhausted) return t().keyExhausted;
       return t().keyEnabled;
+    }
+
+    // ── Per-key quota (DeepSeek balance / Kimi usage) ─────────────────────
+    // The answer from `skills:keyQuota` is sanitized before it is painted, so
+    // an older or malformed bridge cannot render junk. Only an amount, two
+    // buckets and a reason code ever travel back; no key material is present.
+    function normalizeKeyQuotaBucket(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      var used = Number(raw.usedPercent);
+      if (!isFinite(used)) return null;
+      var resetAt = Number(raw.resetAt);
+      var windowMinutes = Number(raw.windowMinutes);
+      return {
+        usedPercent: Math.max(0, Math.min(100, Math.round(used))),
+        resetAt: isFinite(resetAt) && resetAt > 0 ? Math.round(resetAt) : null,
+        windowMinutes: isFinite(windowMinutes) && windowMinutes > 0 ? Math.round(windowMinutes) : null,
+      };
+    }
+
+    function normalizeKeyQuotaResult(raw) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return { ok: false, code: "provider_error", reason: "unknown-error" };
+      }
+      if (raw.ok === true) {
+        if (raw.supported !== true) return { ok: true, supported: false, provider: "unknown" };
+        if (raw.provider === "deepseek") {
+          var balance = raw.balance && typeof raw.balance === "object" ? raw.balance : {};
+          var amount = Number(balance.amount);
+          if (!isFinite(amount)) return { ok: false, code: "provider_error", reason: "malformed-response" };
+          return {
+            ok: true,
+            supported: true,
+            provider: "deepseek",
+            capturedAt: Number(raw.capturedAt) || 0,
+            balance: { amount: amount, currency: balance.currency === "USD" ? "USD" : "CNY" },
+          };
+        }
+        if (raw.provider === "kimi") {
+          var source = raw.buckets && typeof raw.buckets === "object" ? raw.buckets : {};
+          var buckets = {
+            fiveHour: normalizeKeyQuotaBucket(source.fiveHour),
+            weekly: normalizeKeyQuotaBucket(source.weekly),
+          };
+          if (!buckets.fiveHour && !buckets.weekly) {
+            return { ok: false, code: "provider_error", reason: "malformed-response" };
+          }
+          return {
+            ok: true,
+            supported: true,
+            provider: "kimi",
+            capturedAt: Number(raw.capturedAt) || 0,
+            buckets: buckets,
+          };
+        }
+        return { ok: true, supported: false, provider: "unknown" };
+      }
+      var code = raw.code === "invalid_key" || raw.code === "unknown_key" || raw.code === "no_key"
+        ? raw.code
+        : "provider_error";
+      return {
+        ok: false,
+        code: code,
+        reason: typeof raw.reason === "string" ? raw.reason.slice(0, 40) : "unknown-error",
+      };
+    }
+
+    function keyQuotaEntry(id) {
+      if (!id) return null;
+      return Object.prototype.hasOwnProperty.call(state.keyQuota, id) ? state.keyQuota[id] : null;
+    }
+
+    function keyQuotaResult(id) {
+      var entry = keyQuotaEntry(id);
+      return entry ? entry.result : null;
+    }
+
+    function clearKeyQuota(id) {
+      if (id) {
+        if (Object.prototype.hasOwnProperty.call(state.keyQuota, id)) delete state.keyQuota[id];
+        if (Object.prototype.hasOwnProperty.call(state.keyQuotaBusy, id)) delete state.keyQuotaBusy[id];
+        state.keyQuotaSeq[id] = (state.keyQuotaSeq[id] || 0) + 1;
+        return;
+      }
+      state.keyQuota = Object.create(null);
+      state.keyQuotaBusy = Object.create(null);
+      state.keyQuotaSeq = Object.create(null);
+    }
+
+    /** Drop quota records whose key is gone or whose endpoint changed. */
+    function pruneKeyQuota(keys) {
+      var live = Object.create(null);
+      for (var i = 0; i < keys.length; i += 1) live[keys[i].id] = keys[i].baseUrl || "";
+      var ids = Object.keys(state.keyQuota);
+      for (var j = 0; j < ids.length; j += 1) {
+        var id = ids[j];
+        var entry = state.keyQuota[id];
+        if (!Object.prototype.hasOwnProperty.call(live, id) || live[id] !== entry.baseUrl) {
+          clearKeyQuota(id);
+        }
+      }
+      var busyIds = Object.keys(state.keyQuotaBusy);
+      for (var k = 0; k < busyIds.length; k += 1) {
+        if (!Object.prototype.hasOwnProperty.call(live, busyIds[k])) clearKeyQuota(busyIds[k]);
+      }
+    }
+
+    function keyQuotaMoney(balance) {
+      if (!balance) return "";
+      var amount = Number(balance.amount);
+      if (!isFinite(amount)) return "";
+      var symbol = balance.currency === "USD" ? "$" : "¥";
+      return symbol + amount.toFixed(2);
+    }
+
+    function keyQuotaResetLabel(resetAt) {
+      var ms = Number(resetAt);
+      if (!isFinite(ms) || ms <= 0) return "";
+      var date = new Date(ms);
+      if (isNaN(date.getTime())) return "";
+      function pad(n) { return (n < 10 ? "0" : "") + n; }
+      var clock = pad(date.getHours()) + ":" + pad(date.getMinutes());
+      var nowDate = new Date();
+      var sameDay = date.getFullYear() === nowDate.getFullYear() &&
+        date.getMonth() === nowDate.getMonth() &&
+        date.getDate() === nowDate.getDate();
+      return sameDay ? clock : pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + " " + clock;
+    }
+
+    /**
+     * One answer as display lines. `error` drives the red state; `supported`
+     * is false for a relay/unknown provider (an honest neutral state, not an
+     * error) and for a malformed supported answer.
+     */
+    function keyQuotaView(result) {
+      var copy = t();
+      if (!result) return { lines: [], error: false, supported: false };
+      if (result.ok === true) {
+        if (result.supported !== true) {
+          return { lines: [copy.keyQuotaUnsupported], error: false, supported: false };
+        }
+        if (result.provider === "deepseek") {
+          return {
+            lines: [fmt(copy.keyQuotaBalanceLine, { amount: keyQuotaMoney(result.balance) })],
+            error: false,
+            supported: true,
+          };
+        }
+        if (result.provider === "kimi") {
+          var lines = [];
+          var buckets = result.buckets || {};
+          if (buckets.fiveHour) {
+            var reset = keyQuotaResetLabel(buckets.fiveHour.resetAt);
+            lines.push(reset
+              ? fmt(copy.keyQuotaFiveHourReset, { percent: buckets.fiveHour.usedPercent, time: reset })
+              : fmt(copy.keyQuotaFiveHour, { percent: buckets.fiveHour.usedPercent }));
+          }
+          if (buckets.weekly) {
+            lines.push(fmt(copy.keyQuotaWeekly, { percent: buckets.weekly.usedPercent }));
+          }
+          if (!lines.length) return { lines: [copy.keyQuotaErrMalformed], error: true, supported: false };
+          return { lines: lines, error: false, supported: true };
+        }
+        return { lines: [copy.keyQuotaUnsupported], error: false, supported: false };
+      }
+      return { lines: [keyQuotaErrorText(result)], error: true, supported: false };
+    }
+
+    function keyQuotaErrorText(result) {
+      var copy = t();
+      if (!result) return copy.keyQuotaErrHttp;
+      if (result.code === "invalid_key") return copy.keyQuotaErrInvalidKey;
+      if (result.code === "no_key") return copy.keyQuotaNoKey;
+      if (result.code === "unknown_key") return copy.keyQuotaMissing;
+      var reason = result.reason || "";
+      if (reason === "credential-rejected") return copy.keyQuotaErrRejected;
+      if (reason === "invalid-key") return copy.keyQuotaErrInvalidKey;
+      if (reason === "payment-required") return copy.keyQuotaErrPayment;
+      if (reason === "rate-limited") return copy.keyQuotaErrRate;
+      if (reason === "forbidden") return copy.keyQuotaErrForbidden;
+      if (reason === "timeout") return copy.keyQuotaErrTimeout;
+      if (reason === "network-error") return copy.keyQuotaErrNetwork;
+      if (reason === "malformed-response" || reason === "response-too-large") {
+        return copy.keyQuotaErrMalformed;
+      }
+      return copy.keyQuotaErrHttp;
+    }
+
+    /** Compact badge for the square key card; '' when there is nothing honest to show. */
+    function keyQuotaBadge(result) {
+      if (!result || result.ok !== true || result.supported !== true) return "";
+      if (result.provider === "deepseek") return keyQuotaMoney(result.balance);
+      if (result.provider === "kimi" && result.buckets) {
+        var parts = [];
+        if (result.buckets.fiveHour) parts.push("5h " + result.buckets.fiveHour.usedPercent + "%");
+        if (result.buckets.weekly) parts.push("7d " + result.buckets.weekly.usedPercent + "%");
+        return parts.join(" · ");
+      }
+      return "";
     }
 
     // A key/MCP card's status line: the equipped flag plus its own state, so
@@ -2386,6 +2656,8 @@
         if (!key.enabled) lockText = t().keyLockedDisabled;
         else if (key.exhausted) lockText = t().keyLockedExhausted;
         else if (!key.hasKey) lockText = t().keyLockedNoKey;
+        var quota = keyQuotaResult(key.id);
+        var quotaView = quota ? keyQuotaView(quota) : null;
         return {
           kind: "key",
           id: key.id,
@@ -2402,6 +2674,10 @@
           locked: !!lockText,
           lockText: lockText,
           rarity: rarityOf("key:" + key.id),
+          quota: quota,
+          quotaView: quotaView,
+          quotaBadge: keyQuotaBadge(quota),
+          quotaBusy: state.keyQuotaBusy[key.id] === true,
         };
       });
     }
@@ -3158,6 +3434,12 @@
       // STATE, not the "Enabled" label: the value is the state itself.
       note(t().keyState, keyStateLine(card));
       note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
+      if (card.quotaBusy) {
+        note(t().keyQuotaTitle, t().keyQuotaChecking);
+      } else if (card.quotaView && card.quotaView.lines.length) {
+        note(t().keyQuotaTitle, card.quotaView.lines.join(" · "),
+          card.quotaView.error ? "is-locked" : card.quotaView.supported ? "is-good" : "");
+      }
       if (card.locked) {
         var lock = makeEl("div", "tip-note is-locked");
         lock.textContent = cardLockText(card);
@@ -3569,6 +3851,17 @@
           openEditKeyDialog(card);
         });
         el.appendChild(keyConfigBtn);
+        // A tiny quota badge on the cell, when an answer is cached for this
+        // key. The square cell clips it safely; the full text is in `title`
+        // and the hover tooltip. An unsupported/unknown provider shows none.
+        if (card.quotaBadge) {
+          var quotaBadge = document.createElement("span");
+          quotaBadge.className = "card-quota";
+          quotaBadge.textContent = card.quotaBadge;
+          quotaBadge.title = card.quotaView ? card.quotaView.lines.join(" · ") : card.quotaBadge;
+          quotaBadge.setAttribute("aria-hidden", "true");
+          el.appendChild(quotaBadge);
+        }
       }
       var desc = document.createElement("span");
       desc.className = "card-desc";
@@ -3947,6 +4240,50 @@
         refreshTooltip();
         reportHeight();
       }).catch(function () { /* the last painted cards stand */ });
+    }
+
+    /**
+     * Query one pool entry's quota through the narrow bridge. Only `{ id }`
+     * travels; the answer is sanitized and cached against the entry's current
+     * baseUrl so a later edit invalidates it. Returns the normalized answer
+     * (or null when the bridge is missing), never throws.
+     */
+    function checkKeyQuota(id) {
+      if (!id) return Promise.resolve(null);
+      var key = null;
+      for (var i = 0; i < state.keys.length; i += 1) {
+        if (state.keys[i].id === id) { key = state.keys[i]; break; }
+      }
+      var api = window.skillsPanelAPI || null;
+      if (!api || typeof api.checkKeyQuota !== "function") {
+        var unavailable = { ok: false, code: "provider_error", reason: "unknown-error" };
+        state.keyQuota[id] = { baseUrl: key ? (key.baseUrl || "") : "", result: unavailable };
+        return Promise.resolve(unavailable);
+      }
+      state.keyQuotaSeq[id] = (state.keyQuotaSeq[id] || 0) + 1;
+      var seq = state.keyQuotaSeq[id];
+      state.keyQuotaBusy[id] = true;
+      paintInventory();
+      refreshTooltip();
+      return Promise.resolve(api.checkKeyQuota({ id: id })).then(function (raw) {
+        var result = normalizeKeyQuotaResult(raw);
+        if (state.closing || state.keyQuotaSeq[id] !== seq) return result;
+        delete state.keyQuotaBusy[id];
+        state.keyQuota[id] = { baseUrl: key ? (key.baseUrl || "") : "", result: result };
+        paintInventory();
+        refreshTooltip();
+        reportHeight();
+        return result;
+      }, function () {
+        var failed = { ok: false, code: "provider_error", reason: "network-error" };
+        if (state.closing || state.keyQuotaSeq[id] !== seq) return failed;
+        delete state.keyQuotaBusy[id];
+        state.keyQuota[id] = { baseUrl: key ? (key.baseUrl || "") : "", result: failed };
+        paintInventory();
+        refreshTooltip();
+        reportHeight();
+        return failed;
+      });
     }
 
     function sealSlot(kind, index) {
@@ -6438,6 +6775,7 @@
           state.pendingFocus = typeof result.addedId === "string" && result.addedId
             ? "card:key:" + result.addedId
             : "card-add:key";
+          if (typeof result.addedId === "string" && result.addedId) clearKeyQuota(result.addedId);
           refreshEquipment();
           showStatus(copy.keyPoolAdded, false);
         }, function () {
@@ -6473,6 +6811,63 @@
       urlHint.textContent = copy.keyPoolBaseUrlHint;
       urlField.row.appendChild(urlHint);
       var enabled = keyDialogSwitch(frame.fieldsHost, copy.keyPoolEnabled, card.enabled);
+
+      // Per-key quota lookup: a button beside the fields that calls the narrow
+      // bridge with `{ id }` and paints loading / result / unsupported / error.
+      // The key is never displayed; the stored masked preview stays above.
+      var quotaRow = makeEl("div", "config-field key-quota-row");
+      var quotaLabel = makeEl("span", "config-label");
+      quotaLabel.textContent = copy.keyQuotaTitle;
+      var quotaLine = makeEl("span", "config-status key-quota-status");
+      quotaLine.id = "skillKeyPoolQuotaStatus";
+      quotaLine.setAttribute("role", "status");
+      quotaLine.setAttribute("aria-live", "polite");
+      var quotaBtn = makeEl("button", "btn key-quota-check");
+      quotaBtn.type = "button";
+      quotaBtn.id = "skillKeyDialogQuota";
+      quotaBtn.textContent = copy.keyQuotaCheck;
+      quotaRow.appendChild(quotaLabel);
+      quotaRow.appendChild(quotaLine);
+      quotaRow.appendChild(quotaBtn);
+      frame.fieldsHost.appendChild(quotaRow);
+      var quotaHint = makeEl("span", "config-status");
+      quotaHint.textContent = copy.keyQuotaHint;
+      quotaRow.appendChild(quotaHint);
+
+      var quotaSeq = 0;
+      function paintQuota(result, busyState) {
+        quotaLine.classList.remove("is-ok", "is-error");
+        if (busyState) {
+          quotaLine.textContent = copy.keyQuotaChecking;
+          quotaBtn.disabled = true;
+          return;
+        }
+        quotaBtn.disabled = false;
+        if (!result) {
+          quotaLine.textContent = "";
+          return;
+        }
+        var view = keyQuotaView(result);
+        quotaLine.textContent = view.lines.join(" · ");
+        if (view.error) quotaLine.classList.add("is-error");
+        else if (view.supported) quotaLine.classList.add("is-ok");
+      }
+
+      function onCheckQuota() {
+        quotaSeq += 1;
+        var seq = quotaSeq;
+        paintQuota(null, true);
+        checkKeyQuota(card.id).then(function (result) {
+          if (state.closing || seq !== quotaSeq) return;
+          paintQuota(result, false);
+        });
+      }
+      quotaBtn.addEventListener("click", function (event) {
+        event.preventDefault();
+        onCheckQuota();
+      });
+      var existingQuota = keyQuotaResult(card.id);
+      if (existingQuota) paintQuota(existingQuota, false);
 
       var busy = false;
       var deleteArmed = false;
@@ -6517,6 +6912,7 @@
           }
           frame.close(true);
           state.pendingFocus = "card-add:key";
+          clearKeyQuota(card.id);
           refreshEquipment();
           showStatus(copy.keyPoolDeleted, false);
         }, function () {
@@ -6575,6 +6971,7 @@
           if (!result || result.ok !== true) { fail(keyPoolErrorFor(result)); return; }
           frame.close(true);
           state.pendingFocus = "card:key:" + card.id;
+          clearKeyQuota(card.id);
           refreshEquipment();
           showStatus(copy.keyPoolUpdated, false);
         }, function () {
@@ -7235,6 +7632,7 @@
         readsMcp = answer.engineReadsMcp === true;
       }
       state.keys = keys;
+      pruneKeyQuota(keys);
       state.keyActiveId = keyActiveId;
       state.mcpServers = mcps;
       state.workflows = workflows;

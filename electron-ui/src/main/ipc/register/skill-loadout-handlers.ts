@@ -1,12 +1,16 @@
 /**
  * IPC for the Skills equipment screen.
  *
- * Two channels, both narrow:
+ * Three channels, all narrow:
  *
  *   skills:loadout:load  read the loadout plus the catalogues the surface needs
  *                        (models, API-key pool summary, MCP servers, runtime
  *                        status, engine flags).
  *   skills:loadout:save  validate a whole loadout and write it atomically.
+ *   skills:keyQuota      look up one pool entry's provider quota by id. Main
+ *                        reads the stored key and calls the provider's official
+ *                        endpoint; the answer never carries key material and a
+ *                        relay/unknown host answers `supported: false`.
  *
  * The surface never sends a path or a preference key. A skill id must name a
  * row the live catalogue still has; a model id is accepted on shape alone
@@ -74,6 +78,7 @@ import {
   type WorkflowCatalogueEntry,
 } from '../../skills/loadout-catalogues'
 import { safeHandle } from './safe-handle'
+import { checkKeyQuotaRequest, type KeyQuotaAnswer } from '../../skills/key-quota'
 import {
   engineUsesBaseUrl,
   getEngineBaseUrl,
@@ -339,7 +344,7 @@ function liveExpertCatalogue(): ExpertCatalogueEntry[] {
 
 // ── API key pool (summary only) ────────────────────────────────────────────
 
-interface RawPoolEntry {
+export interface RawPoolEntry {
   id: string
   label: string
   apiKey: string
@@ -352,8 +357,10 @@ interface RawPoolEntry {
  * Read and shape the pool. The stored entry's `apiKey` stays in this function
  * and never travels: the caller gets an entry without it. A malformed store
  * answers an empty pool rather than throwing, so the screen still opens.
+ * `skills:keyQuota` reads the pool through this same function so the two
+ * channels can never disagree about which entries exist.
  */
-function readPoolEntries(): RawPoolEntry[] {
+export function readPoolEntries(): RawPoolEntry[] {
   let raw: unknown
   try {
     raw = getRawPref('apiKeyPool')
@@ -972,5 +979,16 @@ export function registerSkillLoadoutHandlers(): void {
     // A key/URL/model change can flip availability (key_missing), so the
     // panel gets the fresh registry statuses in the same answer.
     return { ...result, engines: listEngineStatuses() }
+  })
+  // Per-key quota lookup. The payload is `{ id }` only; the stored key is read
+  // in main and sent to the provider's official endpoint, and never returned.
+  // Relays / unknown hosts answer `{ ok: true, supported: false }` instead of
+  // calling an endpoint they do not own.
+  safeHandle('skills:keyQuota', (_event, raw: unknown): Promise<KeyQuotaAnswer> => {
+    return checkKeyQuotaRequest(raw, () => readPoolEntries().map(entry => ({
+      id: entry.id,
+      apiKey: entry.apiKey,
+      baseUrl: entry.baseUrl,
+    })))
   })
 }
