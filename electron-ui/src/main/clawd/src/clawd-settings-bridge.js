@@ -816,12 +816,21 @@ function registerClawdSettingsBridge(deps = {}) {
   }
 
   // ── Dashboard (a fire-and-forget send in the preload) ──────────────────
-  // The pet dashboard is a standalone surface AIPA does not mount. The
-  // preload sends `settings:open-dashboard` without an answer, so there is
-  // nothing to return; a listener that logs once keeps the missing surface
-  // diagnosable from the main log instead of vanishing silently.
+  // The preload sends `settings:open-dashboard` without an answer. The embedded
+  // factory supplies `deps.openDashboard` for the nearest AIPA-native surface
+  // (the Library's Conversations tab); when the callback is absent or reports
+  // it could not open anything, log once instead of failing silently.
   let dashboardRequestedLogged = false;
   function onOpenDashboard() {
+    if (typeof deps.openDashboard === "function") {
+      let opened = false;
+      try {
+        opened = deps.openDashboard() === true;
+      } catch (err) {
+        logWarn("Clawd: settings:open-dashboard callback failed:", err && err.message);
+      }
+      if (opened) return;
+    }
     if (dashboardRequestedLogged) return;
     dashboardRequestedLogged = true;
     logWarn("Clawd: Settings asked for the pet dashboard, which AIPA does not mount");

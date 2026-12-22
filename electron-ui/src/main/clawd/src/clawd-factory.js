@@ -4187,11 +4187,21 @@ function getSettingsSizeContext() {
   );
 }
 
+// The Settings "Sessions dashboard" row asks for the standalone pet's
+// dashboard, which AIPA does not mount. The nearest real AIPA surface is the
+// Library's Conversations tab, opened through the same `openPetSurface` router
+// every other route uses. `openPetSurface` is a hoisted function declaration
+// in this module, so the reference is valid at registration time.
+function openSettingsDashboard() {
+  return openPetSurface("library", { tab: "conversations" }) === true;
+}
+
 // The Settings bridge. Quota numbers come from the embedded runtimes above
 // (AIPA userData); Claude/Codex bucket sinks stay absent, so those provider
 // rows hide themselves rather than claiming connectivity.
 const _clawdSettingsBridge = registerClawdSettingsBridge({
   ipcMain, app, dialog, shell, BrowserWindow,
+  openDashboard: openSettingsDashboard,
   // The hook server exists in the embedded build, which is all doctor-ipc
   // needs for its local-server and agent-integration checks.
   server: _server,
