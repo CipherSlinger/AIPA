@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Shield, Plus, X, AlertTriangle, Info, CheckCircle2, XCircle, Clock } from 'lucide-react'
+import { Shield, Plus, X, Info, CheckCircle2, XCircle, Clock } from 'lucide-react'
 import { useT } from '../../i18n'
 import { useChatStore } from '../../store/chatStore'
 import { PermissionMessage } from '../../types/app.types'
@@ -8,23 +8,14 @@ import AllowedFoldersSection from './AllowedFoldersSection'
 type PermissionDefaultMode = 'default' | 'acceptEdits' | 'autoEdit' | 'autoReview' | 'plan' | 'dontAsk' | 'bypassPermissions'
 
 interface CLIPermissions {
-  allow?: string[]
-  deny?: string[]
-  ask?: string[]
   defaultMode?: PermissionDefaultMode
   additionalDirectories?: string[]
 }
 
 export default function PermissionsSettingsPanel() {
   const t = useT()
-  const [permissions, setPermissions] = useState<CLIPermissions>({ allow: [], deny: [], ask: [], defaultMode: 'default', additionalDirectories: [] })
+  const [permissions, setPermissions] = useState<CLIPermissions>({ defaultMode: 'default', additionalDirectories: [] })
   const [loading, setLoading] = useState(true)
-  const [addingAllow, setAddingAllow] = useState(false)
-  const [addingDeny, setAddingDeny] = useState(false)
-  const [addingAsk, setAddingAsk] = useState(false)
-  const [allowInput, setAllowInput] = useState('')
-  const [denyInput, setDenyInput] = useState('')
-  const [askInput, setAskInput] = useState('')
   const [toast, setToast] = useState<string | null>(null)
 
   // Mine permission messages from the current chat session
@@ -53,9 +44,6 @@ export default function PermissionsSettingsPanel() {
         if (appMode === 'autoReview') defaultMode = 'autoReview'
       } catch { /* the CLI settings value remains authoritative */ }
       setPermissions({
-        allow: Array.isArray(perms.allow) ? perms.allow : [],
-        deny: Array.isArray(perms.deny) ? perms.deny : [],
-        ask: Array.isArray(perms.ask) ? perms.ask : [],
         defaultMode,
         additionalDirectories: Array.isArray(perms.additionalDirectories) ? perms.additionalDirectories : [],
       })
@@ -69,66 +57,29 @@ export default function PermissionsSettingsPanel() {
   useEffect(() => { loadPermissions() }, [loadPermissions])
 
   const savePermissions = useCallback(async (updated: CLIPermissions) => {
+    // `configWriteCLISettings` replaces the whole `permissions` object, so
+    // merge the two fields this panel owns into what is already on disk.
+    // Existing allow/deny/ask rules (written by "Always allow" prompts) and
+    // any unknown keys survive.
+    let current: Record<string, unknown> = {}
+    try {
+      const settings = await window.electronAPI.configReadCLISettings()
+      const perms = settings.permissions
+      if (perms && typeof perms === 'object' && !Array.isArray(perms)) {
+        current = perms as Record<string, unknown>
+      }
+    } catch { /* a missing document becomes a fresh permissions object */ }
     const result = await window.electronAPI.configWriteCLISettings({
-      permissions: updated,
+      permissions: {
+        ...current,
+        ...(updated.defaultMode !== undefined ? { defaultMode: updated.defaultMode } : {}),
+        ...(updated.additionalDirectories !== undefined ? { additionalDirectories: updated.additionalDirectories } : {}),
+      },
     })
     if (result.error) {
       showToast(t('permissions.saveFailed'))
     }
   }, [showToast, t])
-
-  const addRule = useCallback(async (type: 'allow' | 'deny' | 'ask', rule: string) => {
-    const trimmed = rule.trim()
-    if (!trimmed) return
-
-    const list = type === 'allow'
-      ? (permissions.allow || [])
-      : type === 'deny'
-        ? (permissions.deny || [])
-        : (permissions.ask || [])
-
-    if (list.includes(trimmed)) {
-      showToast(t('permissions.ruleExists'))
-      return
-    }
-
-    const updated: CLIPermissions = {
-      ...permissions,
-      [type]: [...list, trimmed],
-    }
-    setPermissions(updated)
-    await savePermissions(updated)
-    showToast(t('permissions.ruleAdded', { rule: trimmed }))
-
-    if (type === 'allow') {
-      setAllowInput('')
-      setAddingAllow(false)
-    } else if (type === 'deny') {
-      setDenyInput('')
-      setAddingDeny(false)
-    } else {
-      setAskInput('')
-      setAddingAsk(false)
-    }
-  }, [permissions, savePermissions, showToast, t])
-
-  const removeRule = useCallback(async (type: 'allow' | 'deny' | 'ask', index: number) => {
-    const list = type === 'allow'
-      ? [...(permissions.allow || [])]
-      : type === 'deny'
-        ? [...(permissions.deny || [])]
-        : [...(permissions.ask || [])]
-    const removed = list.splice(index, 1)[0]
-    const updated: CLIPermissions = { ...permissions, [type]: list }
-    setPermissions(updated)
-    await savePermissions(updated)
-    showToast(t('permissions.ruleRemoved', { rule: removed }))
-  }, [permissions, savePermissions, showToast, t])
-
-  const hasConflict = useCallback((rule: string, type: 'allow' | 'deny') => {
-    const otherList = type === 'allow' ? (permissions.deny || []) : (permissions.allow || [])
-    return otherList.includes(rule)
-  }, [permissions])
 
   const addDir = useCallback(async (dirPath: string) => {
     const trimmed = dirPath.trim()
@@ -191,11 +142,7 @@ export default function PermissionsSettingsPanel() {
     )
   }
 
-  const allowList = permissions.allow || []
-  const denyList = permissions.deny || []
-  const askList = permissions.ask || []
   const dirList = permissions.additionalDirectories || []
-  const isEmpty = allowList.length === 0 && denyList.length === 0 && askList.length === 0
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -219,92 +166,14 @@ export default function PermissionsSettingsPanel() {
       )}
 
       {/* Folders the file-system gate in main may read. A different list from
-          the Claude CLI rules below: those govern tool calls, this one decides
-          whether AIPA can open the folder at all. */}
+          the CLI additional directories below: this one decides whether AIPA
+          can open the folder at all. */}
       <AllowedFoldersSection />
 
       {/* Default Mode Selector */}
       <DefaultModeSelector
         value={permissions.defaultMode || 'default'}
         onChange={saveDefaultMode}
-        t={t}
-      />
-
-      {/* Empty state */}
-      {isEmpty && !addingAllow && !addingDeny && !addingAsk && (
-        <div style={{
-          textAlign: 'center', padding: '32px 16px',
-          background: 'var(--glass-bg-low)',
-          border: '1px dashed var(--glass-border-md)',
-          borderRadius: 12,
-        }}>
-          <Shield size={32} color="var(--text-muted)" style={{ marginBottom: 12 }} />
-          <div style={{
-            fontSize: 13, color: 'var(--text-faint)',
-            fontWeight: 500, marginBottom: 4,
-          }}>
-            {t('permissions.emptyState')}
-          </div>
-        </div>
-      )}
-
-      {/* Allow Rules */}
-      <RuleSection
-        title={t('permissions.allowRules')}
-        rules={allowList}
-        type="allow"
-        color="var(--success-text)"
-        bgColor="rgba(74,222,128,0.10)"
-        borderColor="rgba(74,222,128,0.20)"
-        badgeBg="rgba(34,197,94,0.12)"
-        badgeBorder="rgba(34,197,94,0.28)"
-        adding={addingAllow}
-        inputValue={allowInput}
-        onInputChange={setAllowInput}
-        onToggleAdd={() => setAddingAllow(v => !v)}
-        onAdd={(rule) => addRule('allow', rule)}
-        onRemove={(idx) => removeRule('allow', idx)}
-        hasConflict={(rule) => hasConflict(rule, 'allow')}
-        t={t}
-      />
-
-      {/* Deny Rules */}
-      <RuleSection
-        title={t('permissions.denyRules')}
-        rules={denyList}
-        type="deny"
-        color="var(--danger-text)"
-        bgColor="rgba(239,68,68,0.10)"
-        borderColor="rgba(239,68,68,0.20)"
-        badgeBg="rgba(239,68,68,0.12)"
-        badgeBorder="rgba(239,68,68,0.25)"
-        adding={addingDeny}
-        inputValue={denyInput}
-        onInputChange={setDenyInput}
-        onToggleAdd={() => setAddingDeny(v => !v)}
-        onAdd={(rule) => addRule('deny', rule)}
-        onRemove={(idx) => removeRule('deny', idx)}
-        hasConflict={(rule) => hasConflict(rule, 'deny')}
-        t={t}
-      />
-
-      {/* Ask Rules */}
-      <RuleSection
-        title={t('permissions.askRules')}
-        rules={askList}
-        type="ask"
-        color="var(--warning-text)"
-        bgColor="rgba(251,191,36,0.10)"
-        borderColor="rgba(251,191,36,0.22)"
-        badgeBg="rgba(245,158,11,0.12)"
-        badgeBorder="rgba(245,158,11,0.28)"
-        adding={addingAsk}
-        inputValue={askInput}
-        onInputChange={setAskInput}
-        onToggleAdd={() => setAddingAsk(v => !v)}
-        onAdd={(rule) => addRule('ask', rule)}
-        onRemove={(idx) => removeRule('ask', idx)}
-        hasConflict={() => false}
         t={t}
       />
 
@@ -316,7 +185,9 @@ export default function PermissionsSettingsPanel() {
         t={t}
       />
 
-      {/* Format help */}
+      {/* Rule help. Standing rules are no longer edited here: choosing
+          "Always allow" on a permission prompt writes the rule for the active
+          engine (Claude permissions.allow, Codex execpolicy / session). */}
       <div style={{
         display: 'flex', alignItems: 'flex-start', gap: 10,
         background: 'var(--glass-bg-low)',
@@ -549,174 +420,6 @@ function SessionPermissionHistory({ permissionHistory }: SessionPermissionHistor
               </div>
             )
           })}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// -- RuleSection sub-component --
-
-interface RuleSectionProps {
-  title: string
-  rules: string[]
-  type: 'allow' | 'deny' | 'ask'
-  color: string
-  bgColor: string
-  borderColor: string
-  badgeBg: string
-  badgeBorder: string
-  adding: boolean
-  inputValue: string
-  onInputChange: (v: string) => void
-  onToggleAdd: () => void
-  onAdd: (rule: string) => void
-  onRemove: (index: number) => void
-  hasConflict: (rule: string) => boolean
-  t: (key: string, params?: Record<string, string>) => string
-}
-
-function RuleSection({
-  title, rules, type, color, bgColor, borderColor, badgeBg, badgeBorder,
-  adding, inputValue, onInputChange,
-  onToggleAdd, onAdd, onRemove, hasConflict, t,
-}: RuleSectionProps) {
-  return (
-    <div style={{
-      background: 'var(--glass-bg-low)',
-      border: '1px solid var(--glass-border)',
-      borderRadius: 12,
-      padding: '14px 16px',
-    }}>
-      <div style={{
-        display: 'flex', alignItems: 'center',
-        justifyContent: 'space-between', marginBottom: 12,
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-            {title}
-          </span>
-          <span style={{
-            background: badgeBg,
-            border: `1px solid ${badgeBorder}`,
-            color,
-            borderRadius: 20, padding: '1px 8px',
-            fontSize: 10, fontWeight: 700,
-            fontVariantNumeric: 'tabular-nums',
-          }}>
-            {rules.length}
-          </span>
-        </div>
-        <button
-          onClick={onToggleAdd}
-          style={{
-            display: 'flex', alignItems: 'center', gap: 4,
-            background: adding ? 'var(--glass-border-md)' : 'var(--bg-input)',
-            border: '1px solid var(--glass-border-md)',
-            borderRadius: 6, padding: '4px 10px',
-            cursor: 'pointer', fontSize: 11, fontWeight: 500,
-            color: 'var(--text-secondary)',
-            transition: 'all 0.15s ease',
-          }}
-          onMouseEnter={e => {
-            e.currentTarget.style.background = 'var(--glass-border-md)'
-            e.currentTarget.style.color = 'var(--text-primary)'
-            e.currentTarget.style.borderColor = 'var(--glass-border-md)'
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.background = adding ? 'var(--glass-border-md)' : 'var(--bg-input)'
-            e.currentTarget.style.color = 'var(--text-secondary)'
-            e.currentTarget.style.borderColor = 'var(--glass-border-md)'
-          }}
-          aria-label={t('permissions.addRule')}
-        >
-          <Plus size={12} /> {t('permissions.addRule')}
-        </button>
-      </div>
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, minHeight: 28 }}>
-        {rules.map((rule, idx) => (
-          <span
-            key={`${type}-${idx}`}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              background: bgColor, color,
-              border: `1px solid ${borderColor}`,
-              borderRadius: 6, padding: '4px 10px',
-              fontSize: 12, fontWeight: 500, fontFamily: 'monospace',
-            }}
-          >
-            {hasConflict(rule) && (
-              <span title={t('permissions.conflictHint')} style={{ display: 'inline-flex' }}>
-                <AlertTriangle size={11} color="var(--warning-text)" />
-              </span>
-            )}
-            {rule}
-            <button
-              onClick={() => onRemove(idx)}
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                padding: 0, display: 'inline-flex',
-                color: 'inherit', opacity: 0.55,
-                transition: 'opacity 0.15s ease',
-              }}
-              onMouseEnter={e => { e.currentTarget.style.opacity = '1' }}
-              onMouseLeave={e => { e.currentTarget.style.opacity = '0.55' }}
-              aria-label={t('common.remove')}
-            >
-              <X size={11} />
-            </button>
-          </span>
-        ))}
-        {rules.length === 0 && !adding && (
-          <span style={{
-            fontSize: 11, color: 'var(--text-faint)',
-            fontStyle: 'italic', padding: '4px 0',
-          }}>
-            {t('permissions.noRules')}
-          </span>
-        )}
-      </div>
-
-      {adding && (
-        <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-          <input
-            autoFocus
-            value={inputValue}
-            onChange={(e) => onInputChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') onAdd(inputValue)
-              if (e.key === 'Escape') onToggleAdd()
-            }}
-            placeholder={t('permissions.rulePlaceholder')}
-            style={{
-              flex: 1, padding: '7px 10px', fontSize: 13,
-              background: 'var(--bg-input)',
-              border: '1px solid var(--glass-border-md)',
-              borderRadius: 7, color: 'var(--text-primary)',
-              fontFamily: 'monospace', outline: 'none',
-              transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
-            }}
-            onFocus={e => { e.currentTarget.style.borderColor = 'rgba(99,102,241,0.40)'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(99,102,241,0.10)' }}
-            onBlur={e => { e.currentTarget.style.borderColor = 'var(--glass-border-md)'; e.currentTarget.style.boxShadow = 'none' }}
-          />
-          <button
-            onClick={() => onAdd(inputValue)}
-            disabled={!inputValue.trim()}
-            style={{
-              padding: '7px 14px', fontSize: 12, fontWeight: 600,
-              background: inputValue.trim()
-                ? 'linear-gradient(135deg, rgba(99,102,241,0.88), rgba(139,92,246,0.88))'
-                : 'var(--bg-input)',
-              border: inputValue.trim() ? 'none' : '1px solid var(--glass-border-md)',
-              borderRadius: 7,
-              color: inputValue.trim() ? 'var(--text-bright)' : 'var(--text-faint)',
-              cursor: inputValue.trim() ? 'pointer' : 'not-allowed',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            {t('common.add')}
-          </button>
         </div>
       )}
     </div>

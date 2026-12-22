@@ -40,6 +40,7 @@ import { normalizeTurnCompleted } from './turn-outcome'
 import { normalizeHookRun } from './hook-runs'
 import { normalizeHookList, type CodexHookListGroup } from './hook-list'
 import { readCodexMcpServers } from '../config/codex-config-manager'
+import { appendCodexPrefixRule, ensureCodexProjectTrusted } from '../permissions/allow-rule'
 import { createLogger } from '../utils/logger'
 
 // The hook normalizers live in dependency-free modules so the harness can test
@@ -1368,6 +1369,11 @@ export class CodexBridge extends EventEmitter {
   // Server approval responses use different decision enums per method.
   private pendingApprovalKinds = new Map<string, 'command' | 'fileChange' | 'permissions' | 'legacy'>()
   private pendingPermissionProfiles = new Map<string, unknown>()
+  // Always-allow inputs remembered per request so respondApproval can answer
+  // with the engine's standing-allow shape (`acceptWithExecpolicyAmendment`,
+  // `acceptForSession`) and persist the matching rule.
+  private pendingExecpolicyAmendments = new Map<string, string[]>()
+  private pendingApprovalCwds = new Map<string, string>()
   // Every server→client request that is waiting on the user. Entries are
   // removed when answered, resolved by the server, timed out, or interrupted.
   private pendingServerRequests = new Map<string, PendingServerRequest>()
@@ -1599,8 +1605,18 @@ export class CodexBridge extends EventEmitter {
   /**
    * Respond to an item/approval/request from the server.
    * Replaces StreamBridge.respondPermission().
+   *
+   * `always` uses the engine's standing-allow decision for each kind:
+   *   - command: `acceptWithExecpolicyAmendment` when the server proposed an
+   *     execpolicy amendment (its token array is also persisted to
+   *     `$CODEX_HOME/rules/default.rules` so a new session honors it);
+   *     `acceptForSession` otherwise.
+   *   - fileChange: `acceptForSession`, plus project trust for the request's
+   *     cwd in `$CODEX_HOME/config.toml` so the approval survives a new session.
+   *   - permissions: profile granted with scope `session`.
+   *   - legacy: `approved_for_session`.
    */
-  respondApproval(requestId: string | number, approved: boolean): void {
+  respondApproval(requestId: string | number, approved: boolean, opts: { always?: boolean } = {}): void {
     if (!this.proc?.stdin) return
     const key = String(requestId)
     const pending = this.pendingServerRequests.get(key)
@@ -1617,19 +1633,58 @@ export class CodexBridge extends EventEmitter {
       log.debug(`Ignoring approval response for a ${pending.kind} request ${key}`)
       return
     }
+    const always = opts.always === true && approved
     const kind = this.pendingApprovalKinds.get(key)
+    const amendment = this.pendingExecpolicyAmendments.get(key)
+    const cwd = this.pendingApprovalCwds.get(key)
     let result: Record<string, unknown>
-    if (kind === 'command' || kind === 'fileChange') {
-      // v2 approvals use accept/decline; "approved"/"denied" are only valid on
-      // the legacy execCommandApproval/applyPatchApproval methods.
-      result = { decision: approved ? 'accept' : 'decline' }
+    if (kind === 'command') {
+      if (approved && always && amendment && amendment.length > 0) {
+        result = {
+          decision: { acceptWithExecpolicyAmendment: { execpolicy_amendment: amendment } },
+        }
+        // Persist only the model-proposed prefix; never invent a broader rule.
+        // Best-effort — the response below must go out regardless.
+        try { appendCodexPrefixRule(amendment) } catch (err) {
+          log.warn('appendCodexPrefixRule failed:', String(err))
+        }
+      } else {
+        // v2 approvals use accept/decline; "approved"/"denied" are only valid on
+        // the legacy execCommandApproval/applyPatchApproval methods.
+        result = { decision: approved ? (always ? 'acceptForSession' : 'accept') : 'decline' }
+      }
+    } else if (kind === 'fileChange') {
+      if (approved && always) {
+        result = { decision: 'acceptForSession' }
+        const trustCwd = cwd || this.currentCwd || ''
+        if (trustCwd) {
+          try { ensureCodexProjectTrusted(trustCwd) } catch (err) {
+            log.warn('ensureCodexProjectTrusted failed:', String(err))
+          }
+        }
+      } else {
+        result = { decision: approved ? 'accept' : 'decline' }
+      }
     } else if (kind === 'permissions') {
-      result = { permissions: approved ? (this.pendingPermissionProfiles.get(key) ?? {}) : {}, scope: 'turn' }
+      result = approved
+        ? {
+            permissions: this.pendingPermissionProfiles.get(key) ?? {},
+            scope: always ? 'session' : 'turn',
+          }
+        : { permissions: {}, scope: 'turn' }
     } else {
       // Legacy ReviewDecision has no "denied" string: a denial is an object
-      // carrying the rejection text.
+      // carrying the rejection text. Its standing-allow spelling is
+      // `approved_for_session`.
       result = {
-        decision: approved ? 'approved' : { denied: { rejection: 'Denied by user' } },
+        decision: approved
+          ? (always ? 'approved_for_session' : 'approved')
+          : { denied: { rejection: 'Denied by user' } },
+      }
+      if (approved && always && amendment && amendment.length > 0) {
+        try { appendCodexPrefixRule(amendment) } catch (err) {
+          log.warn('appendCodexPrefixRule failed:', String(err))
+        }
       }
     }
     // RequestId may be a string; use the id the server actually sent.
@@ -2517,8 +2572,13 @@ export class CodexBridge extends EventEmitter {
     switch (method) {
       // v2 approval surface. Responding with the legacy "approved" enum makes
       // serde reject the response, so the kind is remembered for respondApproval.
-      case 'item/commandExecution/requestApproval':
+      case 'item/commandExecution/requestApproval': {
         this.pendingApprovalKinds.set(requestId, 'command')
+        const proposed = Array.isArray(params.proposedExecpolicyAmendment)
+          ? (params.proposedExecpolicyAmendment as unknown[]).filter((t): t is string => typeof t === 'string' && t.length > 0)
+          : []
+        if (proposed.length > 0) this.pendingExecpolicyAmendments.set(requestId, proposed)
+        if (typeof params.cwd === 'string' && params.cwd) this.pendingApprovalCwds.set(requestId, params.cwd)
         this._trackServerRequest(wireId, method, 'approval')
         request(
           'Bash',
@@ -2526,14 +2586,17 @@ export class CodexBridge extends EventEmitter {
             command: params.command ?? '',
             cwd: params.cwd ?? '',
             reason: params.reason ?? '',
+            ...(proposed.length > 0 ? { proposedExecpolicyAmendment: proposed } : {}),
           },
           'Command approval',
           (params.reason as string) || undefined,
         )
         break
+      }
 
       case 'item/fileChange/requestApproval':
         this.pendingApprovalKinds.set(requestId, 'fileChange')
+        if (typeof params.cwd === 'string' && params.cwd) this.pendingApprovalCwds.set(requestId, params.cwd)
         this._trackServerRequest(wireId, method, 'approval')
         request(
           'Edit',
@@ -2546,6 +2609,7 @@ export class CodexBridge extends EventEmitter {
       case 'item/permissions/requestApproval':
         this.pendingApprovalKinds.set(requestId, 'permissions')
         this.pendingPermissionProfiles.set(requestId, params.permissions ?? {})
+        if (typeof params.cwd === 'string' && params.cwd) this.pendingApprovalCwds.set(requestId, params.cwd)
         this._trackServerRequest(wireId, method, 'permissions')
         request(
           'Permissions',
@@ -2561,8 +2625,16 @@ export class CodexBridge extends EventEmitter {
 
       // Legacy approval methods (still emitted by some Codex builds).
       case 'execCommandApproval':
-      case 'applyPatchApproval':
+      case 'applyPatchApproval': {
         this.pendingApprovalKinds.set(requestId, 'legacy')
+        // Legacy ExecCommandApprovalParams carries the command as a token
+        // array; keep it as a proposed prefix so always-allow can answer with
+        // `approved_for_session` / an amendment and persist the rule.
+        if (method === 'execCommandApproval' && Array.isArray(params.command)) {
+          const tokens = (params.command as unknown[]).filter((t): t is string => typeof t === 'string' && t.length > 0)
+          if (tokens.length > 0) this.pendingExecpolicyAmendments.set(requestId, tokens)
+        }
+        if (typeof params.cwd === 'string' && params.cwd) this.pendingApprovalCwds.set(requestId, params.cwd)
         this._trackServerRequest(wireId, method, 'legacy')
         request(
           method === 'applyPatchApproval' ? 'Edit' : 'Bash',
@@ -2570,6 +2642,7 @@ export class CodexBridge extends EventEmitter {
           method === 'applyPatchApproval' ? 'File change approval' : 'Command approval',
         )
         break
+      }
 
       // Older protocol revision used by the first AIPA integration.
       case 'item/approval/request':
@@ -2700,6 +2773,8 @@ export class CodexBridge extends EventEmitter {
     }
     this.pendingApprovalKinds.delete(key)
     this.pendingPermissionProfiles.delete(key)
+    this.pendingExecpolicyAmendments.delete(key)
+    this.pendingApprovalCwds.delete(key)
   }
 
   /**
@@ -2713,6 +2788,8 @@ export class CodexBridge extends EventEmitter {
       this._writeServerError(pending.id, -32001, reason, { method: pending.method })
       this.pendingApprovalKinds.delete(key)
       this.pendingPermissionProfiles.delete(key)
+      this.pendingExecpolicyAmendments.delete(key)
+      this.pendingApprovalCwds.delete(key)
     }
     this.pendingServerRequests.clear()
   }
@@ -2723,6 +2800,8 @@ export class CodexBridge extends EventEmitter {
     this.pendingServerRequests.clear()
     this.pendingApprovalKinds.clear()
     this.pendingPermissionProfiles.clear()
+    this.pendingExecpolicyAmendments.clear()
+    this.pendingApprovalCwds.clear()
   }
 
   /**
@@ -3805,6 +3884,8 @@ export class CodexBridge extends EventEmitter {
     this.errorTurnId = null
     this.pendingApprovalKinds.clear()
     this.pendingPermissionProfiles.clear()
+    this.pendingExecpolicyAmendments.clear()
+    this.pendingApprovalCwds.clear()
     this.toolProgressLastAt.clear()
     this.planDeltaBuffers.clear()
     this.planDeltaLastEmit.clear()

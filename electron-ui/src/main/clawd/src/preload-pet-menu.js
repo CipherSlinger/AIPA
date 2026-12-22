@@ -582,6 +582,23 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
     }).catch(function () {
       return { ok: false, code: "write_failed" };
     }),
+  // Per-key quota lookup, the same narrow bridge the standalone surface has:
+  // only `{ id }` travels, main resolves the stored key and never returns it.
+  checkKeyQuota: (args) => {
+    var record = args && typeof args === "object" ? args : {};
+    var id = typeof record.id === "string" ? record.id.trim() : "";
+    if (!id || id.length > SKILL_POOL_ID_MAX || /[\u0000-\u001F\u007F]/.test(id)) {
+      return Promise.resolve({ ok: false, code: "invalid_key" });
+    }
+    return ipcRenderer.invoke("skills:keyQuota", { id: id }).then(function (result) {
+      if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
+        return { ok: false, code: "provider_error", reason: "unknown-error" };
+      }
+      return result;
+    }).catch(function () {
+      return { ok: false, code: "provider_error", reason: "unknown-error" };
+    });
+  },
   read: (dirPath) => {
     var target = typeof dirPath === "string" ? dirPath : "";
     if (!target) return Promise.resolve({ ok: false, error: "no_path" });
@@ -628,10 +645,11 @@ contextBridge.exposeInMainWorld("workflowsPanelAPI", {
 // the renderer's `cli:sendMessage` / `cli:abort` reach, and `onEvent` only
 // carries the handful of events the panel draws (text, turn boundaries,
 // one-line tools, errors/results, permission/question/plan requests, their
-// server-side resolution notices, process exit). The three `respond*` methods
-// are the ONLY answer path and each invokes the renderer's own handler with the
-// renderer's own argument shape; there is no generic `cli:*` invoke here and no
-// other channel can cross this surface. `openInMain` remains the hand-off for
+// server-side resolution notices, process exit). The `respond*` methods
+// (respondPermission, respondPermissionAlways, respondElicitation,
+// respondPlanApproval) are the ONLY answer path and each invokes main's own
+// handler with a narrowed argument shape; there is no generic `cli:*` invoke
+// here and no other channel can cross this surface. `openInMain` remains the hand-off for
 // everything the panel does not do (diffs, tool cards, terminal, settings).
 function petChatString(value, max) {
   if (typeof value !== "string") return "";
@@ -674,6 +692,43 @@ function petChatElicitationResult(result) {
   return out;
 }
 
+// The permission card's tool identity, reduced to plain bounded values before
+// it reaches main's rule writer. Nested objects/arrays are kept one level deep
+// and bounded so a malformed payload cannot become an arbitrary object.
+function petChatToolInput(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  var out = {};
+  var keys = Object.keys(input).slice(0, 30);
+  for (var i = 0; i < keys.length; i++) {
+    var key = petChatString(keys[i], 80);
+    if (!key || key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    var value = input[keys[i]];
+    if (typeof value === "string") out[key] = value.slice(0, 4000);
+    else if (typeof value === "number" || typeof value === "boolean") out[key] = value;
+    else if (Array.isArray(value)) {
+      var list = [];
+      for (var j = 0; j < value.length && list.length < 30; j++) {
+        var item = value[j];
+        if (typeof item === "string") list.push(item.slice(0, 1000));
+        else if (typeof item === "number" || typeof item === "boolean") list.push(item);
+      }
+      out[key] = list;
+    } else if (value && typeof value === "object") {
+      var nested = {};
+      var nkeys = Object.keys(value).slice(0, 20);
+      for (var k = 0; k < nkeys.length; k++) {
+        var nk = petChatString(nkeys[k], 80);
+        if (!nk || nk === "__proto__" || nk === "constructor" || nk === "prototype") continue;
+        var nv = value[nkeys[k]];
+        if (typeof nv === "string") nested[nk] = nv.slice(0, 1000);
+        else if (typeof nv === "number" || typeof nv === "boolean") nested[nk] = nv;
+      }
+      out[key] = nested;
+    }
+  }
+  return out;
+}
+
 contextBridge.exposeInMainWorld("petChatAPI", {
   // The active conversation's history, or one named conversation when a reveal
   // directive asks to load a session in place, through the same session reader
@@ -682,7 +737,7 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   // with `engine.reason`. `pending` is main's replay of the answer request it
   // is still holding (or null): `{ kind, stale, receivedAt, payload }`. It is
   // passed through untouched — the panel decides how to draw it, and an answer
-  // still goes through the three narrow `respond*` methods below.
+  // still goes through the narrow `respond*` methods below.
   load: (sessionId) => {
     var id = typeof sessionId === "string" ? sessionId.trim() : "";
     if (id && !/^[A-Za-z0-9_-]{1,300}$/.test(id)) {
@@ -712,7 +767,7 @@ contextBridge.exposeInMainWorld("petChatAPI", {
   },
   abort: () => ipcRenderer.invoke("pet-chat:abort"),
   onEvent: (cb) => subscribe("pet-chat:event", cb),
-  // The three answer channels, and only these three. Each carries the same
+  // The answer channels, and only these. Each carries the same
   // argument object the renderer's own preload would send to the same handler.
   respondPermission: (args) => {
     const record = args && typeof args === "object" ? args : {};
@@ -723,6 +778,23 @@ contextBridge.exposeInMainWorld("petChatAPI", {
       sessionId: sessionId,
       requestId: requestId,
       allowed: record.allowed === true,
+    });
+  },
+  // "Always allow/deny": the same handler answers the request with the
+  // engine's standing decision and writes the rule in main. Only the bounded
+  // tool identity crosses the bridge; main re-validates every piece.
+  respondPermissionAlways: (args) => {
+    const record = args && typeof args === "object" ? args : {};
+    const sessionId = petChatString(record.sessionId, 300);
+    const requestId = petChatString(record.requestId, 300);
+    if (!sessionId || !requestId) return Promise.resolve(false);
+    return ipcRenderer.invoke("cli:respondPermission", {
+      sessionId: sessionId,
+      requestId: requestId,
+      allowed: record.allowed === true,
+      always: true,
+      toolName: petChatString(record.toolName, 120),
+      toolInput: petChatToolInput(record.toolInput),
     });
   },
   respondElicitation: (args) => {

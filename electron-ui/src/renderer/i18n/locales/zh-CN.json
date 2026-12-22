@@ -1554,7 +1554,7 @@
     "noRules": "暂无规则",
     "emptyState": "暂无权限规则。规则可以自动允许或拒绝特定工具操作。",
     "rulePlaceholder": "例如 Bash(git *), Read, Write(**/*.ts)",
-    "formatHelp": "格式: 工具名 或 工具名(模式)。示例: Bash(git *), Read(**/*.ts), Write",
+    "formatHelp": "这里不再手动编辑规则。在授权提示中选择“始终允许”，系统会为当前引擎记住该工具或命令。",
     "ruleExists": "规则已存在",
     "ruleAdded": "规则已添加: {{rule}}",
     "ruleRemoved": "规则已移除: {{rule}}",

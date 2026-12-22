@@ -221,18 +221,6 @@
       poolMissing: "That key is no longer in the pool.",
       poolMalformed: "The saved pool could not be read safely; no change was made.",
       permissionsFolders: "Permissions & folders",
-      allowRules: "Allow rules",
-      denyRules: "Deny rules",
-      askRules: "Ask rules",
-      noRules: "None",
-      addRule: "Add rule",
-      rulePlaceholder: "e.g. Bash(git status)",
-      ruleHelpHint: "Rule format: Tool or Tool(pattern). Examples: Bash(git status) allows only that exact command; Bash(npm test:*) allows npm test with any arguments; Edit(src/**) matches paths; Read, Write, WebFetch match the whole tool. * is a wildcard.",
-      ruleExists: "That rule is already listed.",
-      ruleInvalid: "Enter a rule.",
-      ruleTitleAllow: "Add allow rule",
-      ruleTitleDeny: "Add deny rule",
-      ruleTitleAsk: "Add ask rule",
       extraDirectories: "Extra directories",
       addDirectory: "Add folder",
       dirPlaceholder: "Absolute path",
@@ -248,12 +236,11 @@
       folderRemoved: "Folder removed.",
       removeFolderTitle: "Remove this folder?",
       removeFolderBody: "AIPA will no longer read \"{path}\". No files are deleted.",
-      removeRuleAria: "Remove rule {rule}",
       removeFolderAria: "Remove folder {folder}",
       removeDirAria: "Remove directory {dir}",
       permissionsLoadFailed: "Could not read permission settings.",
       foldersLoadFailed: "Could not read the allowed folders.",
-      permissionsHint: "These rules and the default mode are written to the Claude CLI settings file; other settings there are left untouched. A rule entry is a tool name or Tool(pattern), e.g. Bash(git status) or Edit(src/**).",
+      permissionsHint: "Extra directories are written to the Claude CLI settings file; other settings there are left untouched. Standing rules are not edited here: choosing \"Always allow\" on a permission prompt remembers that tool or command for you.",
       confirmDelete: "Delete",
       confirmRemove: "Remove",
       tabsLabel: "Settings sections",
@@ -264,7 +251,7 @@
       navPool: "Keys",
       navFolder: "Folder",
       navBehavior: "Behavior",
-      navPermissions: "Rules",
+      navPermissions: "Permissions",
       navPet: "Pet",
       navAppearance: "Look",
       navPlugins: "Widgets",
@@ -465,18 +452,6 @@
       poolMissing: "该密钥已不在池中。",
       poolMalformed: "无法安全读取已保存的密钥池；未做任何更改。",
       permissionsFolders: "权限与文件夹",
-      allowRules: "允许规则",
-      denyRules: "拒绝规则",
-      askRules: "询问规则",
-      noRules: "无",
-      addRule: "添加规则",
-      rulePlaceholder: "例如 Bash(git status)",
-      ruleHelpHint: "规则格式：工具名 或 工具名(匹配内容)。例如 Bash(git status) 只允许这一条命令；Bash(npm test:*) 允许 npm test 加任意参数；Edit(src/**) 匹配路径；Read、Write、WebFetch 直接匹配整个工具。* 表示通配。",
-      ruleExists: "该规则已存在。",
-      ruleInvalid: "请输入规则。",
-      ruleTitleAllow: "添加允许规则",
-      ruleTitleDeny: "添加拒绝规则",
-      ruleTitleAsk: "添加询问规则",
       extraDirectories: "额外目录",
       addDirectory: "添加文件夹",
       dirPlaceholder: "绝对路径",
@@ -492,12 +467,11 @@
       folderRemoved: "文件夹已移除。",
       removeFolderTitle: "移除此文件夹？",
       removeFolderBody: "AIPA 将不再读取“{path}”。不会删除任何文件。",
-      removeRuleAria: "移除规则 {rule}",
       removeFolderAria: "移除文件夹 {folder}",
       removeDirAria: "移除目录 {dir}",
       permissionsLoadFailed: "无法读取权限设置。",
       foldersLoadFailed: "无法读取已授权文件夹。",
-      permissionsHint: "这些规则和默认模式会写入 Claude CLI 设置文件，其中其他设置保持不变。规则写法是“工具名”或“工具名(匹配内容)”，例如 Bash(git status)、Edit(src/**)。",
+      permissionsHint: "额外目录会写入 Claude CLI 设置文件，其中其他设置保持不变。这里不再手动编辑规则：在授权提示中选择“始终允许”，系统会自动记住该工具或命令。",
       confirmDelete: "删除",
       confirmRemove: "移除",
       tabsLabel: "设置分区",
@@ -508,7 +482,7 @@
       navPool: "密钥",
       navFolder: "文件夹",
       navBehavior: "行为",
-      navPermissions: "规则",
+      navPermissions: "权限",
       navPet: "桌宠",
       navAppearance: "外观",
       navPlugins: "组件",
@@ -709,18 +683,6 @@
       poolMissing: "해당 키가 더 이상 풀에 없습니다.",
       poolMalformed: "저장된 키 풀을 안전하게 읽을 수 없어 변경하지 않았습니다.",
       permissionsFolders: "권한 및 폴더",
-      allowRules: "허용 규칙",
-      denyRules: "거부 규칙",
-      askRules: "질문 규칙",
-      noRules: "없음",
-      addRule: "규칙 추가",
-      rulePlaceholder: "예: Bash(git status)",
-      ruleHelpHint: "규칙 형식: 도구 또는 도구(패턴). 예: Bash(git status)는 해당 명령만 허용, Bash(npm test:*)는 모든 인수를 허용, Edit(src/**)는 경로 일치, Read/Write/WebFetch는 도구 전체와 일치합니다. *는 와일드카드입니다.",
-      ruleExists: "이미 있는 규칙입니다.",
-      ruleInvalid: "규칙을 입력하세요.",
-      ruleTitleAllow: "허용 규칙 추가",
-      ruleTitleDeny: "거부 규칙 추가",
-      ruleTitleAsk: "질문 규칙 추가",
       extraDirectories: "추가 디렉터리",
       addDirectory: "폴더 추가",
       dirPlaceholder: "절대 경로",
@@ -736,12 +698,11 @@
       folderRemoved: "폴더를 제거했습니다.",
       removeFolderTitle: "이 폴더를 제거할까요?",
       removeFolderBody: "AIPA가 \"{path}\"을(를) 더 이상 읽지 않습니다. 파일은 삭제되지 않습니다.",
-      removeRuleAria: "규칙 {rule} 제거",
       removeFolderAria: "폴더 {folder} 제거",
       removeDirAria: "디렉터리 {dir} 제거",
       permissionsLoadFailed: "권한 설정을 읽지 못했습니다.",
       foldersLoadFailed: "허용된 폴더를 읽지 못했습니다.",
-      permissionsHint: "이 규칙과 기본 모드는 Claude CLI 설정 파일에 기록되며, 그 밖의 설정은 그대로 유지됩니다. 규칙은 도구 이름 또는 도구(패턴) 형식입니다. 예: Bash(git status), Edit(src/**).",
+      permissionsHint: "추가 디렉터리는 Claude CLI 설정 파일에 기록되며, 그 밖의 설정은 그대로 유지됩니다. 규칙은 여기서 편집하지 않습니다. 권한 요청에서 \"항상 허용\"을 선택하면 해당 도구/명령이 자동으로 기억됩니다.",
       confirmDelete: "삭제",
       confirmRemove: "제거",
       tabsLabel: "설정 섹션",
@@ -752,7 +713,7 @@
       navPool: "키",
       navFolder: "폴더",
       navBehavior: "동작",
-      navPermissions: "규칙",
+      navPermissions: "권한",
       navPet: "펫",
       navAppearance: "모양",
       navPlugins: "위젯",
@@ -1138,9 +1099,6 @@
 
     function emptyPermissions() {
       return {
-        allow: [],
-        deny: [],
-        ask: [],
         additionalDirectories: [],
         defaultMode: "default",
       };
@@ -1165,9 +1123,6 @@
       var source = raw && typeof raw === "object" ? raw : {};
       var mode = textValue(source.defaultMode);
       return {
-        allow: normalizeRuleList(source.allow),
-        deny: normalizeRuleList(source.deny),
-        ask: normalizeRuleList(source.ask),
         additionalDirectories: normalizeRuleList(source.additionalDirectories),
         defaultMode: CLI_PERMISSION_MODES.indexOf(mode) !== -1 ? mode : "default",
       };
@@ -2066,62 +2021,6 @@
     }
 
     // ── Permissions & folder rows ────────────────────────────────────────────
-    function ruleRow(type, rule, index) {
-      var copy = t();
-      var row = document.createElement("div");
-      row.className = "rule-row";
-      var text = document.createElement("span");
-      text.className = "rule-text";
-      text.textContent = rule;
-      var remove = smallButton("rule-" + type + "-" + index, "✕", "is-icon", function () {
-        var next = Object.assign({}, state.permissions);
-        var list = (state.permissions[type] || []).slice();
-        list.splice(index, 1);
-        next[type] = list;
-        savePermissions(next, "rule-" + type + "-add");
-      });
-      remove.disabled = !canPermissionsWrite();
-      remove.setAttribute("aria-label",
-        fill(copy.removeRuleAria, { rule: rule }));
-      remove.title = fill(copy.removeRuleAria, { rule: rule });
-      row.appendChild(text);
-      row.appendChild(remove);
-      return row;
-    }
-
-    function ruleListRow(title, type, addLabel) {
-      var copy = t();
-      var made = makeRow(title);
-      if (!state.permissionsLoaded) {
-        made.control.appendChild(readOnlyValue(
-          state.permissionsError || copy.missing,
-          { missing: true, title: state.permissionsError }));
-        return made.row;
-      }
-      var list = state.permissions[type] || [];
-      var wrap = document.createElement("div");
-      wrap.className = "rule-list";
-      if (!list.length) {
-        wrap.appendChild(noteNode(copy.noRules, ""));
-      } else {
-        for (var i = 0; i < list.length; i++) {
-          wrap.appendChild(ruleRow(type, list[i], i));
-        }
-      }
-      made.control.appendChild(wrap);
-      var add = smallButton("rule-" + type + "-add", addLabel, "", function () {
-        openDialog({
-          kind: "add-rule",
-          type: type,
-          value: "",
-          error: "",
-        }, "dialog-rule");
-      });
-      add.disabled = !canPermissionsWrite();
-      made.control.appendChild(add);
-      return made.row;
-    }
-
     function dirListRow() {
       var copy = t();
       var made = makeRow(copy.extraDirectories);
@@ -3154,11 +3053,6 @@
       if (dlg.kind === "edit-key") return copy.editKeyTitle;
       if (dlg.kind === "delete-key") return copy.deleteKeyTitle;
       if (dlg.kind === "remove-folder") return copy.removeFolderTitle;
-      if (dlg.kind === "add-rule") {
-        if (dlg.type === "deny") return copy.ruleTitleDeny;
-        if (dlg.type === "ask") return copy.ruleTitleAsk;
-        return copy.ruleTitleAllow;
-      }
       if (dlg.kind === "add-dir") return copy.addDirectory;
       if (dlg.kind === "delete-plugin") return copy.pluginUninstallTitle;
       if (dlg.kind === "remove-mcp") return copy.mcpRemoveTitle;
@@ -3268,10 +3162,6 @@
         dialogFieldsEl.appendChild(dialogField(copy.keyValueField,
           dialogTextInput("dialog-key", dlg.apiKey, copy.keyValueField, "password",
             function (value) { dlg.apiKey = value; }), copy.keyKeepHint));
-      } else if (dlg.kind === "add-rule") {
-        dialogFieldsEl.appendChild(dialogField(copy.addRule,
-          dialogTextInput("dialog-rule", dlg.value, copy.rulePlaceholder, "text",
-            function (value) { dlg.value = value; }), copy.ruleHelpHint));
       } else if (dlg.kind === "add-dir") {
         dialogFieldsEl.appendChild(dialogField(copy.extraDirectories,
           dialogTextInput("dialog-dir", dlg.value, copy.dirPlaceholder, "text",
@@ -3378,7 +3268,6 @@
       if (!dlg) return;
       if (dlg.kind === "delete-key") confirmDeleteKey(dlg);
       else if (dlg.kind === "edit-key") confirmEditKey(dlg);
-      else if (dlg.kind === "add-rule") confirmAddRule(dlg);
       else if (dlg.kind === "add-dir") confirmAddDir(dlg);
       else if (dlg.kind === "remove-folder") confirmRemoveFolder(dlg);
       else if (dlg.kind === "delete-plugin") confirmDeletePlugin(dlg);
@@ -3549,40 +3438,6 @@
         }
         if (result && result.ok === true && onDone) onDone(result, "");
         render();
-      });
-    }
-
-    function confirmAddRule(dlg) {
-      var copy = t();
-      var rule = String(dlg.value || "").trim();
-      if (!rule) {
-        dlg.error = copy.ruleInvalid;
-        render();
-        return;
-      }
-      if (rule.length > 400 || /[\u0000-\u001F\u007F]/.test(rule)) {
-        dlg.error = copy.ruleInvalid;
-        render();
-        return;
-      }
-      var list = state.permissions[dlg.type] || [];
-      if (list.indexOf(rule) !== -1) {
-        dlg.error = copy.ruleExists;
-        render();
-        return;
-      }
-      var next = Object.assign({}, state.permissions);
-      next[dlg.type] = list.concat([rule]);
-      savePermissions(next, "rule-" + dlg.type + "-add", function (result) {
-        if (result && result.ok === true) {
-          if (state.dialog === dlg) {
-            state.dialog = null;
-            state.focusKey = "rule-" + dlg.type + "-add";
-            state.dialogReturn = "";
-          }
-        } else {
-          dlg.error = permissionsErrorText(result);
-        }
       });
     }
 
@@ -4084,7 +3939,6 @@
       ["key-", "general"],
       ["fontSize-", "pet"],
       ["permission-", "general"],
-      ["rule-", "general"],
       ["dir-remove-", "general"],
       ["folder-", "general"],
       ["petSize-", "pet"],
@@ -4155,15 +4009,12 @@
           // edited here any more; the page starts at where work happens.
           { key: "folder", title: copy.workingDir, rows: [dirRow()] },
           {
-            // Keys, working folder, permission mode and the allow/deny lists
-            // all describe one thing: what the assistant may use and where it
-            // may work. One page means a user never has to guess which of the
-            // two holds the switch they are looking for.
+            // Permission mode, extra directories and allowed folders all
+            // describe what the assistant may use and where it may work.
+            // Standing rules are no longer edited here: the backend writes
+            // one when the user picks "Always allow" on a permission prompt.
             key: "permissions", title: copy.permissionsFolders, rows: [
               permissionRow(),
-              ruleListRow(copy.allowRules, "allow", copy.addRule),
-              ruleListRow(copy.denyRules, "deny", copy.addRule),
-              ruleListRow(copy.askRules, "ask", copy.addRule),
               dirListRow(),
               allowedFoldersRow(),
             ],

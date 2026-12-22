@@ -2577,8 +2577,23 @@ const electronAPI = {
   // ── CLI stream-json ───────────────────────
   cliSendMessage: (args: CliSendMessageArgsData) => ipcRenderer.invoke('cli:sendMessage', args),
   cliAbort: (sessionId: string) => ipcRenderer.invoke('cli:abort', sessionId),
-  cliRespondPermission: (args: { sessionId: string; requestId: string; allowed: boolean }) =>
-    ipcRenderer.invoke('cli:respondPermission', args),
+  cliRespondPermission: (args: {
+    sessionId: string
+    requestId: string
+    allowed: boolean
+    /** Write a standing allow/deny rule and use the engine's standing decision. */
+    always?: boolean
+    toolName?: string
+    toolInput?: Record<string, unknown>
+  }) => ipcRenderer.invoke('cli:respondPermission', args),
+  /** Write one Claude Code permission rule (allow/deny) to the CLI settings file. */
+  cliWritePermissionRule: (args: {
+    type: 'allow' | 'deny'
+    toolName?: string
+    toolInput?: Record<string, unknown>
+    /** Pre-built rule (e.g. a CLI-suggested rule) written verbatim. */
+    rule?: string
+  }) => ipcRenderer.invoke('cli:writePermissionRule', args) as Promise<{ ok: boolean; rule?: string; error?: string }>,
   cliEndSession: (sessionId: string) =>
     ipcRenderer.invoke('cli:endSession', sessionId),
   cliGenerateSuggestion: (context: string) =>

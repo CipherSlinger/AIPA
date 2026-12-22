@@ -1554,7 +1554,7 @@
     "noRules": "No rules configured",
     "emptyState": "No permission rules configured. Rules let you auto-allow or deny specific tool actions.",
     "rulePlaceholder": "e.g. Bash(git *), Read, Write(**/*.ts)",
-    "formatHelp": "Format: ToolName or ToolName(pattern). Examples: Bash(git *), Read(**/*.ts), Write",
+    "formatHelp": "Standing rules are not edited here. Choosing \"Always allow\" on a permission prompt remembers that tool or command for the active engine.",
     "ruleExists": "Rule already exists",
     "ruleAdded": "Rule added: {{rule}}",
     "ruleRemoved": "Rule removed: {{rule}}",

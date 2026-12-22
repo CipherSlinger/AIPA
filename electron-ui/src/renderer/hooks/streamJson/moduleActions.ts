@@ -59,29 +59,28 @@ export function runCodexErrorAction(action: CodexErrorAction): void {
   useUiStore.getState().openSettingsAt('permissions')
 }
 
-// Build a CLI permission rule string from tool name + input
-function buildPermissionRule(toolName: string, toolInput: Record<string, unknown>): string {
-  if ((toolName === 'Bash' || toolName === 'computer') && toolInput.command) {
-    const cmd = String(toolInput.command).trim()
-    const firstWord = cmd.split(/\s+/)[0]
-    if (firstWord) return `Bash(${firstWord} *)`
-  }
-  return toolName
-}
-
-// Write a permanent allow/deny rule to ~/.claude/settings.json
+// Write a permanent allow/deny rule via the main-process rule writer, which
+// owns the ~/.claude/settings.json merge and the rule syntax shared with the
+// pet chat / attention surfaces. The old renderer-side settings bridge remains
+// as a fallback for a preload that predates `cliWritePermissionRule`.
 export async function writePermissionRule(type: 'allow' | 'deny', toolName: string, toolInput: Record<string, unknown>) {
-  const rule = buildPermissionRule(toolName, toolInput)
   try {
-    const settings = await window.electronAPI.configReadCLISettings()
-    const perms = (settings.permissions || {}) as { allow?: string[]; deny?: string[] }
-    const list = Array.isArray(perms[type]) ? perms[type]! : []
-    if (!list.includes(rule)) {
-      list.push(rule)
+    const api = window.electronAPI
+    let rule: string | null = null
+    if (typeof api.cliWritePermissionRule === 'function') {
+      const result = await api.cliWritePermissionRule({ type, toolName, toolInput })
+      if (result && result.ok && result.rule) rule = result.rule
+      else throw new Error(result?.error || 'rule not written')
+    } else {
+      rule = (toolName === 'Bash' || toolName === 'computer') && toolInput.command
+        ? `Bash(${String(toolInput.command).trim().split(/\s+/)[0]} *)`
+        : toolName
+      const settings = await api.configReadCLISettings()
+      const perms = (settings.permissions || {}) as { allow?: string[]; deny?: string[] }
+      const list = Array.isArray(perms[type]) ? perms[type]! : []
+      if (!list.includes(rule)) list.push(rule)
+      await api.configWriteCLISettings({ permissions: { ...perms, [type]: list } })
     }
-    await window.electronAPI.configWriteCLISettings({
-      permissions: { ...perms, [type]: list },
-    })
     const t = getT()
     const toastMsg = type === 'allow'
       ? t('permission.ruleAddedAllow', { rule })

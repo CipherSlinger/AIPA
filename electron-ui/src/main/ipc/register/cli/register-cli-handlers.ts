@@ -61,6 +61,8 @@ import {
 } from './pet-pending'
 import { safeHandle } from '../safe-handle'
 import type { SendFn } from '../types'
+import { addClaudePermissionRule } from '../../../permissions/allow-rule'
+import { readCLISettings, writeCLISettings } from '../../../config/cli-settings-manager'
 
 const log = createLogger('ipc:cli')
 
@@ -459,19 +461,84 @@ export function registerCliHandlers(send: SendFn): void {
     abortCliTurn(sessionId)
   })
 
-  ipcMain.handle('cli:respondPermission', (_e, { sessionId, requestId, allowed }) => {
+  ipcMain.handle('cli:respondPermission', (_e, payload) => {
+    const args = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+    const sessionId = typeof args.sessionId === 'string' ? args.sessionId : ''
+    const rawRequestId = args.requestId
+    const requestId = typeof rawRequestId === 'string'
+      ? rawRequestId
+      : typeof rawRequestId === 'number' && Number.isFinite(rawRequestId)
+        ? String(rawRequestId)
+        : ''
+    const allowed = args.allowed === true
+    const always = args.always === true
+    const toolName = typeof args.toolName === 'string' ? args.toolName : ''
+    const toolInput = args.toolInput && typeof args.toolInput === 'object' && !Array.isArray(args.toolInput)
+      ? args.toolInput as Record<string, unknown>
+      : {}
+    if (!sessionId || !requestId) {
+      return { ok: false, error: 'Missing sessionId or requestId' }
+    }
     // One answered request clears one queued approval (others may remain).
     resolveAttention({ kind: 'approval', bridgeId: sessionId, requestId })
     // An answer from the renderer or the panel means the menu has nothing left
     // to replay.
-    clearPetPendingRequest(sessionId, String(requestId))
+    clearPetPendingRequest(sessionId, requestId)
     const codexBridge = codexBridgeManager.get(sessionId)
     if (codexBridge) {
-      codexBridge.respondApproval(requestId, allowed)
-      return
+      codexBridge.respondApproval(requestId, allowed, { always })
+      return { ok: true }
     }
     const bridge = streamBridgeManager.get(sessionId)
-    if (bridge) bridge.respondPermission(requestId, allowed)
+    if (bridge) {
+      // Claude Code gets a standing rule in ~/.claude/settings.json
+      // permissions.allow/deny on "Always allow/deny"; the current request is
+      // still answered as usual.
+      let rule: string | null = null
+      if (always && toolName) {
+        rule = addClaudePermissionRule(allowed ? 'allow' : 'deny', toolName, toolInput)
+      }
+      bridge.respondPermission(requestId, allowed)
+      return { ok: true, ...(rule ? { rule } : {}) }
+    }
+    return { ok: true }
+  })
+
+  // Write one Claude Code permission rule without answering a live request.
+  // Used by the renderer's standalone rule writer (and as the single rule
+  // writer for any surface that has no approval request to answer).
+  ipcMain.handle('cli:writePermissionRule', (_e, payload) => {
+    const args = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+    const type = args.type === 'deny' ? 'deny' : args.type === 'allow' ? 'allow' : null
+    const toolName = typeof args.toolName === 'string' ? args.toolName : ''
+    const toolInput = args.toolInput && typeof args.toolInput === 'object' && !Array.isArray(args.toolInput)
+      ? args.toolInput as Record<string, unknown>
+      : {}
+    if (!type) return { ok: false, error: 'Invalid rule type' }
+    const explicitRule = typeof args.rule === 'string' ? args.rule.trim() : ''
+    if (explicitRule) {
+      if (explicitRule.length > 400 || /[\u0000-\u001F\u007F]/.test(explicitRule)) {
+        return { ok: false, error: 'Invalid rule' }
+      }
+      try {
+        const settings = readCLISettings()
+        const perms = (settings.permissions && typeof settings.permissions === 'object' && !Array.isArray(settings.permissions)
+          ? settings.permissions
+          : {}) as Record<string, unknown>
+        const list = Array.isArray(perms[type])
+          ? (perms[type] as unknown[]).filter((r): r is string => typeof r === 'string')
+          : []
+        if (!list.includes(explicitRule)) {
+          writeCLISettings({ permissions: { ...perms, [type]: [...list, explicitRule].slice(-200) } })
+        }
+        return { ok: true, rule: explicitRule }
+      } catch (err) {
+        return { ok: false, error: String(err) }
+      }
+    }
+    if (!toolName.trim()) return { ok: false, error: 'Missing toolName' }
+    const rule = addClaudePermissionRule(type, toolName, toolInput)
+    return rule ? { ok: true, rule } : { ok: false, error: 'Invalid rule' }
   })
 
   ipcMain.handle('cli:endSession', (_e, sessionId) => {

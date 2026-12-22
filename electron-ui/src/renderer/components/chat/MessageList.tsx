@@ -40,8 +40,8 @@ interface Props {
   messages: ChatMessage[]
   onPermission: (permissionId: string, allowed: boolean) => void
   onGrantPermission: (permissionId: string, toolName: string) => void
-  onAlwaysAllow?: (toolName: string, toolInput: Record<string, unknown>) => void
-  onAlwaysDeny?: (toolName: string, toolInput: Record<string, unknown>) => void
+  onAlwaysAllow?: (permissionId: string, toolName: string, toolInput: Record<string, unknown>) => void
+  onAlwaysDeny?: (permissionId: string, toolName: string, toolInput: Record<string, unknown>) => void
   onRespondHookCallback?: (requestId: string, response: Record<string, unknown>) => void
   onRespondElicitation?: (requestId: string, result: Record<string, unknown>) => void
   sessionId?: string | null
@@ -279,12 +279,10 @@ export default function MessageList({ messages, onPermission, onGrantPermission,
           onAllow={() => onGrantPermission(msg.permissionId, msg.toolName)}
           onDeny={() => onPermission(msg.permissionId, false)}
           onAlwaysAllow={onAlwaysAllow ? () => {
-            onAlwaysAllow(msg.toolName, msg.toolInput)
-            onGrantPermission(msg.permissionId, msg.toolName)
+            onAlwaysAllow(msg.permissionId, msg.toolName, msg.toolInput)
           } : undefined}
           onAlwaysDeny={onAlwaysDeny ? () => {
-            onAlwaysDeny(msg.toolName, msg.toolInput)
-            onPermission(msg.permissionId, false)
+            onAlwaysDeny(msg.permissionId, msg.toolName, msg.toolInput)
           } : undefined}
         />
       )

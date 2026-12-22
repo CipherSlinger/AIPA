@@ -652,11 +652,50 @@ export function useStreamJson() {
     useChatStore.getState().resolveElicitation(requestId, decision)
   }, [])
 
+  // Answer the live request with the engine's standing-allow decision and let
+  // main write the matching rule (Claude: permissions.allow; Codex:
+  // acceptWithExecpolicyAmendment / acceptForSession + persisted rule). Main
+  // is the single rule writer, so the pet and renderer surfaces cannot drift.
+  const alwaysAllowAnswer = useCallback((permissionId: string, toolName: string, toolInput: Record<string, unknown>) => {
+    const bridgeId = activeBridgeIdRef.current
+    if (bridgeId) {
+      window.electronAPI.cliRespondPermission({
+        sessionId: bridgeId,
+        requestId: permissionId,
+        allowed: true,
+        always: true,
+        toolName,
+        toolInput,
+      })
+    } else {
+      writePermissionRule('allow', toolName, toolInput)
+    }
+    useChatStore.getState().resolvePermission(permissionId, 'allowed')
+  }, [])
+
+  const alwaysDenyAnswer = useCallback((permissionId: string, toolName: string, toolInput: Record<string, unknown>) => {
+    const bridgeId = activeBridgeIdRef.current
+    if (bridgeId) {
+      window.electronAPI.cliRespondPermission({
+        sessionId: bridgeId,
+        requestId: permissionId,
+        allowed: false,
+        always: true,
+        toolName,
+        toolInput,
+      })
+    } else {
+      writePermissionRule('deny', toolName, toolInput)
+    }
+    useChatStore.getState().resolvePermission(permissionId, 'denied')
+  }, [])
+
   const grantToolPermission = useCallback(async (permissionId: string, _toolName: string) => {
     respondPermission(permissionId, true)
   }, [respondPermission])
 
   const alwaysAllowTool = useCallback((toolName: string, toolInput: Record<string, unknown>) => {
+    // Tool-args-only caller (no live request bound): write the rule directly.
     writePermissionRule('allow', toolName, toolInput)
   }, [])
 
@@ -756,5 +795,5 @@ export function useStreamJson() {
     }
   }, [stopStreamingAndReleaseSleep])
 
-  return { sendMessage, retryLastTurn, steerMessage, abort, respondPermission, respondHookCallback, respondElicitation, grantToolPermission, alwaysAllowTool, alwaysDenyTool, newConversation }
+  return { sendMessage, retryLastTurn, steerMessage, abort, respondPermission, respondHookCallback, respondElicitation, grantToolPermission, alwaysAllowTool, alwaysDenyTool, alwaysAllowAnswer, alwaysDenyAnswer, newConversation }
 }

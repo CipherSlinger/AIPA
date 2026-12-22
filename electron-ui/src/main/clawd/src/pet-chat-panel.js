@@ -19,7 +19,9 @@
  *     request (允许 / 始终允许 / 拒绝), a question (single choice, multi choice,
  *     free text) and a plan approval (批准 / 驳回). Every decision goes through
  *     `window.petChatAPI.respond*`, which invokes the same main-process handler
- *     the renderer's own card uses. A request the server settled elsewhere
+ *     the renderer's own card uses; 始终允许 goes through `respondPermissionAlways`,
+ *     so main writes the standing rule and answers with the engine's
+ *     standing-allow decision. A request the server settled elsewhere
  *     collapses to "resolved elsewhere" and sends nothing.
  *
  * What this panel still deliberately does NOT do (the honest boundary):
@@ -29,8 +31,9 @@
  *   - no model/persona pickers, no session management.
  *
  * The bridge is the renderer's own: `window.petChatAPI` sends through the same
- * main-process send path, subscribes to a narrow event set and exposes exactly
- * three answer methods. This module owns no engine and opens no files.
+ * main-process send path, subscribes to a narrow event set and exposes the
+ * answer methods (respondPermission, respondPermissionAlways, respondElicitation,
+ * respondPlanApproval). This module owns no engine and opens no files.
  */
 (function () {
   "use strict";
@@ -114,7 +117,7 @@
       deny: "Deny",
       permissionNeeded: "PERMISSION",
       permissionDetail: "This turn needs your approval to continue.",
-      alwaysAllowHint: "Approves this request now; standing rules are managed in Settings.",
+      alwaysAllowHint: "Allows this request and remembers the same tool/command for future turns.",
       questionNeeded: "QUESTION · {name}",
       planNeeded: "PLAN APPROVAL",
       planFrom: "From {name}",
@@ -197,7 +200,7 @@
       deny: "拒绝",
       permissionNeeded: "需要授权",
       permissionDetail: "这一轮需要你确认后才能继续。",
-      alwaysAllowHint: "仅批准本次请求；永久规则请在设置中管理。",
+      alwaysAllowHint: "批准本次请求，并记住这个工具/命令，以后自动允许。",
       questionNeeded: "提问 · {name}",
       planNeeded: "需要批准计划",
       planFrom: "来自 {name}",
@@ -278,7 +281,7 @@
       deny: "거부",
       permissionNeeded: "권한 승인 필요",
       permissionDetail: "계속하려면 승인이 필요합니다.",
-      alwaysAllowHint: "이번 요청만 승인합니다. 상시 규칙은 설정에서 관리합니다.",
+      alwaysAllowHint: "이번 요청을 승인하고 같은 도구/명령을 다음에도 자동으로 허용합니다.",
       questionNeeded: "질문 · {name}",
       planNeeded: "계획 승인 필요",
       planFrom: "보낸 곳: {name}",
@@ -1066,7 +1069,7 @@
     // ── Answer cards ───────────────────────────────────────────────────────────
     // A request is conversation content, not an overlay. It arrives in engine
     // order, owns the composer until it is answered or retired, and every
-    // decision leaves through the bridge's three narrow `respond*` methods —
+    // decision leaves through the bridge's narrow `respond*` methods —
     // the same handlers the renderer's own PermissionCard / ElicitationCard /
     // PlanApprovalCard call. There is no local "pretend" decision: a card is
     // only marked answered after the invoke resolves.
@@ -1231,6 +1234,23 @@
         allowed: allowed,
       }, status, label);
     }
+    // "Always allow/deny": the same answer, plus the tool identity main needs
+    // to write the standing rule (Claude permissions.allow/deny, Codex
+    // execpolicy / session approval). Falls back to the one-shot answer on a
+    // bridge that predates the method.
+    function answerPermissionAlways(request, allowed, status, label) {
+      if (!api || typeof api.respondPermissionAlways !== "function") {
+        answerPermission(request, allowed, status, label);
+        return;
+      }
+      sendAnswer(request, "respondPermissionAlways", {
+        sessionId: request.sessionId,
+        requestId: request.requestId,
+        allowed: allowed,
+        toolName: request.toolName,
+        toolInput: request.toolInput,
+      }, status, label);
+    }
     function answerElicitation(request, result, status, label) {
       sendAnswer(request, "respondElicitation", {
         sessionId: request.sessionId,
@@ -1278,6 +1298,10 @@
         kind: "permission",
         sessionId: answerSessionId(payload),
         requestId: answerRequestId(payload),
+        // Kept for "Always allow/deny": main builds the standing rule from
+        // the same tool identity the engine sent in the request.
+        toolName: toolName,
+        toolInput: toolInput,
         status: "pending",
         // An edit approval must sit after the diff it approves. The diff
         // inserter looks for this flag on the card.
@@ -1319,11 +1343,10 @@
           answerPermission(request, true, "allowed", t().answeredAllowed);
         });
         var alwaysBtn = makeButton("answer-btn always", t().alwaysAllow, function () {
-          // The renderer's "Always allow" writes a standing rule and then
-          // approves. A standing rule is renderer-only (no config channel may
-          // cross this bridge), so the one honest thing here is the approval
-          // itself; the hint says where the rule lives.
-          answerPermission(request, true, "allowed", t().answeredAllowed);
+          // Main writes the standing rule and answers with the engine's
+          // standing-allow decision (Claude permissions.allow, Codex
+          // execpolicy amendment / session approval).
+          answerPermissionAlways(request, true, "allowed", t().answeredAllowed);
         });
         alwaysBtn.title = t().alwaysAllowHint;
         alwaysBtn.setAttribute("aria-label", t().alwaysAllow + " — " + t().alwaysAllowHint);

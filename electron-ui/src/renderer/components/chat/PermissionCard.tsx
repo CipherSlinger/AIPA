@@ -290,11 +290,16 @@ function extractSuggestionRules(suggestions: unknown[]): { allow: string[]; deny
 
 async function writeSuggestionRule(type: 'allow' | 'deny', rule: string): Promise<void> {
   try {
-    const settings = await window.electronAPI.configReadCLISettings()
+    const api = window.electronAPI
+    if (typeof api.cliWritePermissionRule === 'function') {
+      await api.cliWritePermissionRule({ type, rule })
+      return
+    }
+    const settings = await api.configReadCLISettings()
     const perms = (settings.permissions || {}) as { allow?: string[]; deny?: string[] }
     const list = Array.isArray(perms[type]) ? [...perms[type]!] : []
     if (!list.includes(rule)) list.push(rule)
-    await window.electronAPI.configWriteCLISettings({ permissions: { ...perms, [type]: list } })
+    await api.configWriteCLISettings({ permissions: { ...perms, [type]: list } })
   } catch { /* ignore */ }
 }
 

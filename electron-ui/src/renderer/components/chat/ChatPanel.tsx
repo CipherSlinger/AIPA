@@ -149,7 +149,7 @@ export default function ChatPanel() {
     })
   }, [addDreamEvent, addToast, t])
 
-  const { sendMessage, retryLastTurn, steerMessage, abort, respondPermission, respondHookCallback, respondElicitation, grantToolPermission, alwaysAllowTool, alwaysDenyTool, newConversation } = useStreamJson()
+  const { sendMessage, retryLastTurn, steerMessage, abort, respondPermission, respondHookCallback, respondElicitation, grantToolPermission, alwaysAllowAnswer, alwaysDenyAnswer, newConversation } = useStreamJson()
 
   // Extracted hooks
   const { elapsedStr } = useStreamingTimer(isStreaming)
@@ -686,8 +686,8 @@ export default function ChatPanel() {
             messages={messages}
             onPermission={respondPermission}
             onGrantPermission={grantToolPermission}
-            onAlwaysAllow={alwaysAllowTool}
-            onAlwaysDeny={alwaysDenyTool}
+            onAlwaysAllow={alwaysAllowAnswer}
+            onAlwaysDeny={alwaysDenyAnswer}
             onRespondHookCallback={respondHookCallback}
             onRespondElicitation={respondElicitation}
             sessionId={currentSessionId}

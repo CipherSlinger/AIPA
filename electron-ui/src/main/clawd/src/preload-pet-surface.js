@@ -1696,6 +1696,22 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
   updateApiKey: (args) => skillPoolUpdateApiKey(args),
   setApiKeyEnabled: (args) => skillPoolSetApiKeyEnabled(args),
   deleteApiKey: (args) => skillPoolDeleteApiKey(args),
+  // Per-key quota lookup. Only the pool entry id travels; main resolves the
+  // stored key, calls the provider's official endpoint and answers without
+  // key material. A relay/unknown host answers `{ ok: true, supported: false }`.
+  checkKeyQuota: (args) => {
+    var record = args && typeof args === "object" ? args : {};
+    var id = typeof record.id === "string" ? record.id.trim() : "";
+    if (!SKILL_POOL_ID_RE.test(id)) return Promise.resolve({ ok: false, code: "invalid_key" });
+    return ipcRenderer.invoke("skills:keyQuota", { id: id }).then(function (result) {
+      if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
+        return { ok: false, code: "provider_error", reason: "unknown-error" };
+      }
+      return result;
+    }).catch(function () {
+      return { ok: false, code: "provider_error", reason: "unknown-error" };
+    });
+  },
   read: (dirPath) => {
     var target = typeof dirPath === "string" ? dirPath : "";
     if (!target) return Promise.resolve({ ok: false, error: "no_path" });
@@ -2213,7 +2229,7 @@ contextBridge.exposeInMainWorld("orgPanelAPI", {
 });
 
 // Chat. The same narrow bridge the menu's chat panel uses: one send, one
-// abort, one event stream, and exactly the three answer channels.
+// abort, one event stream, and the narrow answer channels below.
 function petChatString(value, max) {
   if (typeof value !== "string") return "";
   var text = value.trim();
@@ -2249,6 +2265,42 @@ function petChatElicitationResult(result) {
     }
   }
   out.content = clean;
+  return out;
+}
+
+function petChatToolInput(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  var out = {};
+  var keys = Object.keys(input).slice(0, 30);
+  for (var i = 0; i < keys.length; i++) {
+    var key = petChatString(keys[i], 80);
+    if (!key || key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    var value = input[keys[i]];
+    if (typeof value === "string") out[key] = value.slice(0, 4000);
+    else if (typeof value === "number" || typeof value === "boolean") out[key] = value;
+    else if (Array.isArray(value)) {
+      var list = [];
+      for (var j = 0; j < value.length && list.length < 30; j++) {
+        var item = value[j];
+        if (typeof item === "string") list.push(item.slice(0, 1000));
+        else if (typeof item === "number" || typeof item === "boolean") list.push(item);
+      }
+      out[key] = list;
+    } else if (value && typeof value === "object") {
+      var nested = {};
+      var nkeys = Object.keys(value).slice(0, 20);
+      for (var k = 0; k < nkeys.length; k++) {
+        var nk = petChatString(nkeys[k], 80);
+        if (!nk || nk === "__proto__" || nk === "constructor" || nk === "prototype") continue;
+        var nv = value[nkeys[k]];
+        if (typeof nv === "string") nested[nk] = nv.slice(0, 1000);
+        else if (typeof nv === "number" || typeof nv === "boolean") nested[nk] = nv;
+      }
+      out[key] = nested;
+    } else {
+      out[key] = null;
+    }
+  }
   return out;
 }
 
@@ -2296,6 +2348,22 @@ contextBridge.exposeInMainWorld("petChatAPI", {
       sessionId: sessionId,
       requestId: requestId,
       allowed: record.allowed === true,
+    });
+  },
+  // "Always allow/deny": main answers with the engine's standing decision and
+  // writes the rule. Only the bounded tool identity crosses the bridge.
+  respondPermissionAlways: (args) => {
+    const record = args && typeof args === "object" ? args : {};
+    const sessionId = petChatString(record.sessionId, 300);
+    const requestId = petChatString(record.requestId, 300);
+    if (!sessionId || !requestId) return Promise.resolve(false);
+    return ipcRenderer.invoke("cli:respondPermission", {
+      sessionId: sessionId,
+      requestId: requestId,
+      allowed: record.allowed === true,
+      always: true,
+      toolName: petChatString(record.toolName, 120),
+      toolInput: petChatToolInput(record.toolInput),
     });
   },
   respondElicitation: (args) => {
