@@ -1,0 +1,355 @@
+{
+  "schemaVersion": 1,
+  "name": "Bulbasaur 3D",
+  "author": "AIPA",
+  "version": "1.0.0",
+  "description": "Animated 3D CG Bulbasaur rendered with three.js from a rigged, skinned, Draco-compressed PBR GLB model: real skeleton clips (native idle, walk, ko, jump, fight) layered with procedural bone acting on the bulb, head, jaw, ears, front legs, hind legs and torso, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions, 12 varied and lively idle animations (vine-whip bulb sway, ear shake, curious head tilt, hop-and-cheer, stretch, drowsy doze, photo-synthesis sunbath with a warm sunbeam, drifting dust motes and a glowing bulb, leaf dance, shy peek, sneeze with leaf burst, 360 spin, and a lit 3D blossom that blooms open on top of the bulb), and 3D-placed leaf, petal, spore, sparkle, ring, bubble, question-mark, exclamation, heart and glow effects",
+  "license": "Used with user-asserted authorization for Bulbasaur (see ASSETS.md)",
+  "viewBox": {
+    "x": -15,
+    "y": -25,
+    "width": 45,
+    "height": 45
+  },
+  "layout": {
+    "contentBox": {
+      "x": -6.82,
+      "y": -13,
+      "width": 28.64,
+      "height": 29
+    },
+    "centerX": 7.5,
+    "baselineY": 16,
+    "visibleHeightRatio": 0.58,
+    "baselineBottomRatio": 0.05
+  },
+  "states": {
+    "idle": [
+      "bulbasaur-3d-idle.webp"
+    ],
+    "thinking": [
+      "bulbasaur-3d-thinking.webp"
+    ],
+    "working": [
+      "bulbasaur-3d-working-typing.webp"
+    ],
+    "juggling": [
+      "bulbasaur-3d-working-juggling.webp"
+    ],
+    "sweeping": [
+      "bulbasaur-3d-working-sweeping.webp"
+    ],
+    "error": [
+      "bulbasaur-3d-error.webp"
+    ],
+    "attention": [
+      "bulbasaur-3d-happy.webp"
+    ],
+    "notification": [
+      "bulbasaur-3d-notification.webp"
+    ],
+    "carrying": [
+      "bulbasaur-3d-working-carrying.webp"
+    ],
+    "sleeping": [
+      "bulbasaur-3d-sleeping.webp"
+    ],
+    "waking": [
+      "bulbasaur-3d-waking.webp"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "bulbasaur-3d-working-building.webp"
+    },
+    {
+      "minSessions": 2,
+      "file": "bulbasaur-3d-working-juggling.webp"
+    },
+    {
+      "minSessions": 1,
+      "file": "bulbasaur-3d-working-typing.webp"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "bulbasaur-3d-working-conducting.webp"
+    },
+    {
+      "minSessions": 1,
+      "file": "bulbasaur-3d-working-juggling.webp"
+    }
+  ],
+  "idleAnimations": [
+    {
+      "file": "bulbasaur-3d-idle-vine-whip.webp",
+      "duration": 2340
+    },
+    {
+      "file": "bulbasaur-3d-idle-ear-shake.webp",
+      "duration": 2432
+    },
+    {
+      "file": "bulbasaur-3d-idle-curious.webp",
+      "duration": 2560
+    },
+    {
+      "file": "bulbasaur-3d-idle-hop-cheer.webp",
+      "duration": 2356
+    },
+    {
+      "file": "bulbasaur-3d-idle-stretch.webp",
+      "duration": 2470
+    },
+    {
+      "file": "bulbasaur-3d-idle-doze.webp",
+      "duration": 2772
+    },
+    {
+      "file": "bulbasaur-3d-idle-sunbath.webp",
+      "duration": 2480
+    },
+    {
+      "file": "bulbasaur-3d-idle-leaf-dance.webp",
+      "duration": 2604
+    },
+    {
+      "file": "bulbasaur-3d-idle-peek.webp",
+      "duration": 2688
+    },
+    {
+      "file": "bulbasaur-3d-idle-sneeze.webp",
+      "duration": 2340
+    },
+    {
+      "file": "bulbasaur-3d-idle-spin.webp",
+      "duration": 2480
+    },
+    {
+      "file": "bulbasaur-3d-idle-bloom.webp",
+      "duration": 2640
+    }
+  ],
+  "displayHintMap": {
+    "clawd-working-building.svg": "bulbasaur-3d-working-building.webp",
+    "clawd-working-typing.svg": "bulbasaur-3d-working-typing.webp",
+    "clawd-working-juggling.svg": "bulbasaur-3d-working-juggling.webp",
+    "clawd-working-conducting.svg": "bulbasaur-3d-working-conducting.webp",
+    "clawd-working-sweeping.svg": "bulbasaur-3d-working-sweeping.webp",
+    "clawd-working-carrying.svg": "bulbasaur-3d-working-carrying.webp",
+    "clawd-working-debugger.svg": "bulbasaur-3d-working-building.webp",
+    "clawd-working-thinking.svg": "bulbasaur-3d-thinking.webp",
+    "clawd-idle-reading.svg": "bulbasaur-3d-idle-peek.webp"
+  },
+  "timings": {
+    "minDisplay": {
+      "attention": 4000,
+      "error": 5000,
+      "sweeping": 5500,
+      "notification": 2500,
+      "carrying": 3000,
+      "working": 1000,
+      "thinking": 1000
+    },
+    "autoReturn": {
+      "attention": 4000,
+      "error": 5000,
+      "sweeping": 300000,
+      "notification": 2500,
+      "carrying": 3000
+    },
+    "yawnDuration": 3000,
+    "wakeDuration": 1500,
+    "deepSleepTimeout": 600000,
+    "mouseIdleTimeout": 10000,
+    "mouseSleepTimeout": 60000
+  },
+  "hitBoxes": {
+    "default": {
+      "x": -7.2,
+      "y": -13.4,
+      "w": 29.5,
+      "h": 29.6
+    },
+    "sleeping": {
+      "x": -8,
+      "y": -11.6,
+      "w": 31,
+      "h": 28
+    },
+    "wide": {
+      "x": -13,
+      "y": -17,
+      "w": 40,
+      "h": 37
+    }
+  },
+  "wideHitboxFiles": [
+    "bulbasaur-3d-error.webp",
+    "bulbasaur-3d-notification.webp",
+    "bulbasaur-3d-working-conducting.webp",
+    "bulbasaur-3d-working-juggling.webp",
+    "bulbasaur-3d-working-sweeping.webp",
+    "bulbasaur-3d-happy.webp",
+    "bulbasaur-3d-react-double.webp",
+    "bulbasaur-3d-react-drag.webp"
+  ],
+  "sleepingHitboxFiles": [
+    "bulbasaur-3d-sleeping.webp"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "bulbasaur-3d-react-drag.webp"
+    },
+    "clickLeft": {
+      "file": "bulbasaur-3d-react-left.webp",
+      "duration": 2500
+    },
+    "clickRight": {
+      "file": "bulbasaur-3d-react-right.webp",
+      "duration": 2500
+    },
+    "double": {
+      "files": [
+        "bulbasaur-3d-react-double.webp"
+      ],
+      "duration": 3500
+    }
+  },
+  "sounds": {
+    "complete": "complete.mp3",
+    "confirm": "confirm.mp3"
+  },
+  "miniMode": {
+    "supported": false
+  },
+  "objectScale": {
+    "widthRatio": 1.9,
+    "heightRatio": 1.3,
+    "offsetX": -0.45,
+    "offsetY": -0.25
+  },
+  "transitions": {
+    "bulbasaur-3d-idle.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-thinking.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-working-typing.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-working-juggling.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-working-conducting.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-working-building.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-working-sweeping.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-working-carrying.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-error.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-happy.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-notification.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-sleeping.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-waking.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "bulbasaur-3d-react-drag.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "bulbasaur-3d-react-left.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "bulbasaur-3d-react-right.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "bulbasaur-3d-react-double.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "bulbasaur-3d-idle-vine-whip.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-ear-shake.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-curious.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-hop-cheer.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-stretch.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-doze.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-sunbath.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-leaf-dance.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-peek.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-sneeze.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-spin.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "bulbasaur-3d-idle-bloom.webp": {
+      "in": 220,
+      "out": 220
+    }
+  }
+}

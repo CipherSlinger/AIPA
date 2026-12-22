@@ -1,0 +1,363 @@
+{
+  "schemaVersion": 1,
+  "name": "Charmander 3D",
+  "author": "AIPA",
+  "version": "1.0.0",
+  "description": "Animated 3D CG Charmander rendered with three.js from a rigged, skinned GLB model: real skeleton clips (idle, happy, walk, run, attack, sleep) layered with procedural bone acting on the head, neck, jaw, eyelids, arms and fingers, six-joint tail and emissive tail-flame feelers, baked into 512px looping animated WebP states at 15-18 fps with smooth crossfade transitions: idle, thinking, typing, building (three lit 3D crates stacking), juggling (two counter-rotating ember orbits), conducting (glowing baton), sweeping (tail-broom), carrying (lit 3D scroll), error (slumped, sputtering flame, smoke and sweat), attention (happy jump), notification, sleeping, waking, plus drag/left/right/double reactions and 13 varied, loop-seamless idle animations (tail-wag, flame-puff, look-around, wave, hop, stretch, scratch, sneeze, bashful, spin, lie-down, curious, giggle) with warm ember, glow, smoke, ring, heart and `!`/`?`/`Z` sprite effects",
+  "license": "Used with user-asserted authorization for Charmander (see ASSETS.md)",
+  "viewBox": {
+    "x": -15,
+    "y": -25,
+    "width": 45,
+    "height": 45
+  },
+  "layout": {
+    "contentBox": {
+      "x": -6.82,
+      "y": -13,
+      "width": 28.64,
+      "height": 29
+    },
+    "centerX": 7.5,
+    "baselineY": 16,
+    "visibleHeightRatio": 0.58,
+    "baselineBottomRatio": 0.05
+  },
+  "states": {
+    "idle": [
+      "charmander-3d-idle.webp"
+    ],
+    "thinking": [
+      "charmander-3d-thinking.webp"
+    ],
+    "working": [
+      "charmander-3d-working-typing.webp"
+    ],
+    "juggling": [
+      "charmander-3d-working-juggling.webp"
+    ],
+    "sweeping": [
+      "charmander-3d-working-sweeping.webp"
+    ],
+    "error": [
+      "charmander-3d-error.webp"
+    ],
+    "attention": [
+      "charmander-3d-happy.webp"
+    ],
+    "notification": [
+      "charmander-3d-notification.webp"
+    ],
+    "carrying": [
+      "charmander-3d-working-carrying.webp"
+    ],
+    "sleeping": [
+      "charmander-3d-sleeping.webp"
+    ],
+    "waking": [
+      "charmander-3d-waking.webp"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "charmander-3d-working-building.webp"
+    },
+    {
+      "minSessions": 2,
+      "file": "charmander-3d-working-juggling.webp"
+    },
+    {
+      "minSessions": 1,
+      "file": "charmander-3d-working-typing.webp"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "charmander-3d-working-conducting.webp"
+    },
+    {
+      "minSessions": 1,
+      "file": "charmander-3d-working-juggling.webp"
+    }
+  ],
+  "idleAnimations": [
+    {
+      "file": "charmander-3d-idle-tail-wag.webp",
+      "duration": 2640
+    },
+    {
+      "file": "charmander-3d-idle-flame-puff.webp",
+      "duration": 2860
+    },
+    {
+      "file": "charmander-3d-idle-look-around.webp",
+      "duration": 3250
+    },
+    {
+      "file": "charmander-3d-idle-wave.webp",
+      "duration": 2880
+    },
+    {
+      "file": "charmander-3d-idle-hop.webp",
+      "duration": 2400
+    },
+    {
+      "file": "charmander-3d-idle-stretch.webp",
+      "duration": 3250
+    },
+    {
+      "file": "charmander-3d-idle-scratch.webp",
+      "duration": 2400
+    },
+    {
+      "file": "charmander-3d-idle-sneeze.webp",
+      "duration": 2600
+    },
+    {
+      "file": "charmander-3d-idle-bashful.webp",
+      "duration": 2640
+    },
+    {
+      "file": "charmander-3d-idle-spin.webp",
+      "duration": 2520
+    },
+    {
+      "file": "charmander-3d-idle-lie-down.webp",
+      "duration": 3380
+    },
+    {
+      "file": "charmander-3d-idle-curious.webp",
+      "duration": 2730
+    },
+    {
+      "file": "charmander-3d-idle-giggle.webp",
+      "duration": 2232
+    }
+  ],
+  "displayHintMap": {
+    "clawd-working-building.svg": "charmander-3d-working-building.webp",
+    "clawd-working-typing.svg": "charmander-3d-working-typing.webp",
+    "clawd-working-juggling.svg": "charmander-3d-working-juggling.webp",
+    "clawd-working-conducting.svg": "charmander-3d-working-conducting.webp",
+    "clawd-working-sweeping.svg": "charmander-3d-working-sweeping.webp",
+    "clawd-working-carrying.svg": "charmander-3d-working-carrying.webp",
+    "clawd-working-debugger.svg": "charmander-3d-working-building.webp",
+    "clawd-working-thinking.svg": "charmander-3d-thinking.webp",
+    "clawd-idle-reading.svg": "charmander-3d-idle-look-around.webp"
+  },
+  "timings": {
+    "minDisplay": {
+      "attention": 4000,
+      "error": 5000,
+      "sweeping": 5500,
+      "notification": 2500,
+      "carrying": 3000,
+      "working": 1000,
+      "thinking": 1000
+    },
+    "autoReturn": {
+      "attention": 4000,
+      "error": 5000,
+      "sweeping": 300000,
+      "notification": 2500,
+      "carrying": 3000
+    },
+    "yawnDuration": 3000,
+    "wakeDuration": 1500,
+    "deepSleepTimeout": 600000,
+    "mouseIdleTimeout": 10000,
+    "mouseSleepTimeout": 60000
+  },
+  "hitBoxes": {
+    "default": {
+      "x": -7.2,
+      "y": -13.4,
+      "w": 29.5,
+      "h": 29.6
+    },
+    "sleeping": {
+      "x": -8,
+      "y": -11.6,
+      "w": 31,
+      "h": 28
+    },
+    "wide": {
+      "x": -13,
+      "y": -17,
+      "w": 40,
+      "h": 37
+    }
+  },
+  "wideHitboxFiles": [
+    "charmander-3d-error.webp",
+    "charmander-3d-notification.webp",
+    "charmander-3d-working-conducting.webp",
+    "charmander-3d-working-juggling.webp",
+    "charmander-3d-working-sweeping.webp",
+    "charmander-3d-happy.webp",
+    "charmander-3d-react-double.webp",
+    "charmander-3d-react-drag.webp"
+  ],
+  "sleepingHitboxFiles": [
+    "charmander-3d-sleeping.webp"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "charmander-3d-react-drag.webp"
+    },
+    "clickLeft": {
+      "file": "charmander-3d-react-left.webp",
+      "duration": 2500
+    },
+    "clickRight": {
+      "file": "charmander-3d-react-right.webp",
+      "duration": 2500
+    },
+    "double": {
+      "files": [
+        "charmander-3d-react-double.webp"
+      ],
+      "duration": 3500
+    }
+  },
+  "sounds": {
+    "complete": "complete.mp3",
+    "confirm": "confirm.mp3"
+  },
+  "miniMode": {
+    "supported": false
+  },
+  "objectScale": {
+    "widthRatio": 1.9,
+    "heightRatio": 1.3,
+    "offsetX": -0.45,
+    "offsetY": -0.25
+  },
+  "transitions": {
+    "charmander-3d-idle.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-thinking.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-working-typing.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-working-building.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-working-juggling.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-working-conducting.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-working-sweeping.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-working-carrying.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-error.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-happy.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-notification.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-sleeping.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-waking.webp": {
+      "in": 240,
+      "out": 240
+    },
+    "charmander-3d-react-drag.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "charmander-3d-react-left.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "charmander-3d-react-right.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "charmander-3d-react-double.webp": {
+      "in": 120,
+      "out": 200
+    },
+    "charmander-3d-idle-tail-wag.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-flame-puff.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-look-around.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-wave.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-hop.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-stretch.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-scratch.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-sneeze.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-bashful.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-spin.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-lie-down.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-curious.webp": {
+      "in": 220,
+      "out": 220
+    },
+    "charmander-3d-idle-giggle.webp": {
+      "in": 220,
+      "out": 220
+    }
+  }
+}
