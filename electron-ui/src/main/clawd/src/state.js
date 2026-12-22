@@ -97,6 +97,14 @@ const STATE_LABEL_KEY = {
   idle: "sessionIdle", sleeping: "sessionSleeping",
 };
 
+// #509: resting idle sprite — the user-selected default idle visual when set,
+// the theme's follow sprite otherwise. SVG_IDLE_FOLLOW stays pure (the eye
+// tracking gate below only fires on the real follow sprite).
+function idleRestSvg() {
+  const choice = typeof ctx.getIdleVisualChoice === "function" ? ctx.getIdleVisualChoice() : null;
+  return choice || SVG_IDLE_FOLLOW;
+}
+
 function refreshTheme() {
   theme = ctx.theme;
   SVG_IDLE_FOLLOW = theme.states.idle[0];
@@ -230,7 +238,7 @@ function applyState(state, svgOverride) {
   }
 
   const svgs = STATE_SVGS[state] || STATE_SVGS.idle;
-  const svg = svgOverride || svgs[Math.floor(Math.random() * svgs.length)];
+  const svg = svgOverride || (state === "idle" ? idleRestSvg() : svgs[Math.floor(Math.random() * svgs.length)]);
   currentSvg = svg;
 
   // Force eye resend after SVG load completes (~300ms)
@@ -253,6 +261,9 @@ function applyState(state, svgOverride) {
   }
 
   ctx.sendToRenderer("state-change", state, svg);
+  if (typeof ctx.onSessionsChanged === "function") {
+    try { ctx.onSessionsChanged(); } catch {}
+  }
   ctx.syncHitWin();
   ctx.sendToHitWin("hit-state-sync", { currentSvg: svg, currentState: state });
   ctx.sendToHitWin("hit-cancel-reaction");
@@ -346,7 +357,7 @@ function wakeFromDoze() {
   ctx.sendToRenderer("wake-from-doze");
   setTimeout(() => {
     if (currentState === "dozing") {
-      applyState("idle", SVG_IDLE_FOLLOW);
+      applyState("idle", idleRestSvg());
     }
   }, 350);
 }
@@ -570,7 +581,7 @@ function cleanStaleSessions() {
     if (removedNonHeadless) {
       setState("yawning");
     } else {
-      setState("idle", SVG_IDLE_FOLLOW);
+      setState("idle", idleRestSvg());
     }
   } else if (changed) {
     const resolved = resolveDisplayState();
@@ -712,7 +723,7 @@ function getSvgOverride(state) {
   if (updateVisualState && state === updateVisualState && updateVisualSvgOverride) {
     return updateVisualSvgOverride;
   }
-  if (state === "idle") return SVG_IDLE_FOLLOW;
+  if (state === "idle") return idleRestSvg();
   if (state === "working") {
     const hinted = getWinningSessionDisplayHint("working");
     if (hinted) return hinted;

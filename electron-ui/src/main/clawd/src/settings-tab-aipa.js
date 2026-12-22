@@ -248,6 +248,17 @@
 
     const api = {
       mode: document.documentElement.dataset.mode === "light" ? "light" : "dark",
+      // The About page's Brief shortcut row reads hostApi.shortcut. Main owns
+      // the claimed ring chord (the standalone surface passes briefShortcut).
+      shortcut: (function () {
+        try {
+          return window.settingsAPI && typeof window.settingsAPI.getPetMenuShortcut === "function"
+            ? String(window.settingsAPI.getPetMenuShortcut() || "")
+            : "";
+        } catch {
+          return "";
+        }
+      })(),
       directive: { tab: page },
       // The window owns the viewport; the panel must not resize it.
       reportHeight: function () {},

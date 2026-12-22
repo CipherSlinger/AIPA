@@ -142,20 +142,10 @@ function registerClawdSettingsBridge(deps = {}) {
   // it — the guard above logs and skips.
 
   // ── Theme assets, sound, and the animation override family ────────────────
-  // The factory already answers get-animation-overrides-data,
-  // open-theme-assets-dir and preview-animation-override. The remaining two
-  // are real file dialogs over the same override export format.
-  const ANIMATION_EXPORT_STRINGS = {
-    en: { saveTitle: "Export Animation Overrides", openTitle: "Import Animation Overrides",
-      defaultName: (ts) => `clawd-animation-overrides-${ts}.json`, filter: "Clawd Animation Overrides" },
-    zh: { saveTitle: "导出动画覆盖", openTitle: "导入动画覆盖",
-      defaultName: (ts) => `clawd-animation-overrides-${ts}.json`, filter: "Clawd 动画覆盖" },
-    ko: { saveTitle: "애니메이션 덮어쓰기 내보내기", openTitle: "애니메이션 덮어쓰기 가져오기",
-      defaultName: (ts) => `clawd-animation-overrides-${ts}.json`, filter: "Clawd 애니메이션 덮어쓰기" },
-  };
-  function animationStrings() {
-    return ANIMATION_EXPORT_STRINGS[getLang()] || ANIMATION_EXPORT_STRINGS.en;
-  }
+  // The animation override / sound override / preview channels (data, preview,
+  // export, import, pick-sound-file, preview-sound) are all registered by the
+  // factory: it hosts the real settings-animation-overrides-main runtime. Only
+  // the sound preview URL and the sound-overrides folder remain bridge-side.
   function dialogParent(event) {
     try {
       return BrowserWindow.fromWebContents(event.sender) || getSettingsWindow() || null;
@@ -163,73 +153,6 @@ function registerClawdSettingsBridge(deps = {}) {
       return getSettingsWindow() || null;
     }
   }
-
-  handle("settings:export-animation-overrides", async (event) => {
-    if (!dialog || !dialog.showSaveDialog) return unavailable();
-    const s = animationStrings();
-    const snapshot = settingsController.getSnapshot() || {};
-    const overrides = snapshot.themeOverrides || {};
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-    const result = await dialog.showSaveDialog(dialogParent(event), {
-      title: s.saveTitle,
-      defaultPath: s.defaultName(stamp),
-      filters: [{ name: s.filter, extensions: ["json"] }],
-    });
-    if (!result || result.canceled || !result.filePath) return { status: "cancel" };
-    const payload = {
-      clawdAnimationOverrides: 1,
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      clawdVersion: app ? app.getVersion() : "0.0.0",
-      themes: overrides,
-    };
-    fs.writeFileSync(result.filePath, JSON.stringify(payload, null, 2), "utf8");
-    return { status: "ok", path: result.filePath, themeCount: Object.keys(overrides).length };
-  });
-
-  handle("settings:import-animation-overrides", async (event) => {
-    if (!dialog || !dialog.showOpenDialog) return unavailable();
-    const s = animationStrings();
-    const picked = await dialog.showOpenDialog(dialogParent(event), {
-      title: s.openTitle,
-      properties: ["openFile"],
-      filters: [{ name: s.filter, extensions: ["json"] }],
-    });
-    if (!picked || picked.canceled || !picked.filePaths || !picked.filePaths[0]) {
-      return { status: "cancel" };
-    }
-    const text = fs.readFileSync(picked.filePaths[0], "utf8");
-    const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== "object" || typeof parsed.clawdAnimationOverrides !== "number") {
-      return { status: "error", message: "file is not a Clawd animation overrides export" };
-    }
-    const result = await settingsController.applyCommand("importAnimationOverrides", {
-      version: parsed.version || parsed.clawdAnimationOverrides,
-      themes: parsed.themes,
-      mode: "merge",
-    });
-    if (result && result.status === "ok") {
-      return { status: "ok", path: picked.filePaths[0], themeCount: result.importedThemeCount || 0 };
-    }
-    return result || { status: "error", message: "import failed" };
-  });
-
-  // Reactions are played by the pet renderer. Absent a renderer, saying so is
-  // honest; the tab's preview button then does nothing visible.
-  handle("settings:preview-reaction", (_event, payload) => {
-    const file = payload && typeof payload === "object" ? payload.file : null;
-    if (typeof file !== "string" || !file) {
-      return { status: "error", message: "previewReaction.file must be a non-empty string" };
-    }
-    const durationMs = Number(payload.durationMs);
-    sendToRenderer(
-      "play-click-reaction",
-      file,
-      Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 1600,
-      { settingsPreview: true },
-    );
-    return { status: "ok" };
-  });
 
   // ── Sound: preview and overrides ─────────────────────────────────────────
   const SOUND_EXTS = new Set([".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac"]);
@@ -289,6 +212,15 @@ function registerClawdSettingsBridge(deps = {}) {
     if (!result || result.status !== "ok") {
       return result || { status: "error", message: "setSoundOverride failed" };
     }
+    // Same-extension replacements overwrite the cached URL on disk, so the
+    // renderer's Audio cache must be told to reload it (and re-warm it).
+    try {
+      const newUrl = themeLoader.getSoundUrl(soundName);
+      if (newUrl) {
+        sendToRenderer("invalidate-sound-cache", newUrl);
+        sendToRenderer("preload-sounds", { urls: [newUrl] });
+      }
+    } catch { /* best-effort */ }
     return { status: "ok", file: destFilename };
   });
 
@@ -298,9 +230,14 @@ function registerClawdSettingsBridge(deps = {}) {
     if (typeof soundName !== "string" || !soundName) {
       return { status: "error", message: "previewSound.soundName must be a non-empty string" };
     }
+    const snapshot = settingsController.getSnapshot() || {};
+    if (snapshot.soundMuted === true) return { status: "skipped", reason: "muted" };
     const url = themeLoader.getSoundUrl(soundName);
     if (!url) return { status: "error", message: "sound unavailable" };
-    sendToRenderer("play-sound", { url, volume: 1 });
+    const volume = typeof snapshot.soundVolume === "number" && Number.isFinite(snapshot.soundVolume)
+      ? Math.max(0, Math.min(1, snapshot.soundVolume)) : 1;
+    const bustedUrl = `${url}${url.includes("?") ? "&" : "?"}_t=${Date.now()}`;
+    sendToRenderer("play-sound", { url: bustedUrl, volume });
     return { status: "ok" };
   });
 
@@ -361,12 +298,12 @@ function registerClawdSettingsBridge(deps = {}) {
     const n = Number(value);
     if (!Number.isFinite(n)) return { status: "error", message: `invalid text scale "${value}"` };
     textScale.setPreview(n);
-    if (typeof deps.applyTextScale === "function") deps.applyTextScale();
+    if (typeof deps.applyTextScale === "function") deps.applyTextScale(n);
     return { status: "ok" };
   });
   handle("settings:end-text-scale-preview", () => {
     textScale.clearPreview();
-    if (typeof deps.applyTextScale === "function") deps.applyTextScale();
+    if (typeof deps.applyTextScale === "function") deps.applyTextScale(null);
     return { status: "ok" };
   });
   handle("settings:get-text-scale-context", () => textScale.getTextScaleContext());

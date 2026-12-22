@@ -12,6 +12,12 @@ const core = globalThis.ClawdSettingsCore;
 // hairline divider. Pages that only existed on one side keep their single
 // page. Every fork module is still initialised below \u2014 a module that is not
 // initialised cannot render the part it contributes.
+// True when this window is hosted by AIPA's embedded pet factory
+// (clawd-factory.js passes `--settings-embedded=1`; standalone
+// settings-window.js does not). Embedded builds hide pages and controls whose
+// standalone runtime does not exist there.
+const IS_EMBEDDED = !!(window.settingsAPI && window.settingsAPI.isEmbedded === true);
+
 const SIDEBAR_TABS = [
   {
     id: "aipa-general",
@@ -87,7 +93,21 @@ const TAB_ALIASES = {
   version: "aipa-about",
 };
 
-const KNOWN_TAB_IDS = new Set(SIDEBAR_TABS.map((tab) => tab.id));
+// In the embedded AIPA window, drop pages that have no runtime behind them:
+// Remote & connections (SSH/LAN runtimes are standalone-only) and the
+// Footprints (recap) part of Sessions (the recap journal never starts here).
+function visibleSidebarTabs() {
+  if (!IS_EMBEDDED) return SIDEBAR_TABS;
+  return SIDEBAR_TABS
+    .filter((tab) => tab.id !== "remote-ssh")
+    .map((tab) => {
+      if (!Array.isArray(tab.parts)) return tab;
+      const parts = tab.parts.filter((part) => part.tab !== "recap");
+      return parts.length === tab.parts.length ? tab : { ...tab, parts };
+    });
+}
+
+const KNOWN_TAB_IDS = new Set(visibleSidebarTabs().map((tab) => tab.id));
 
 function resolveTabId(tabId) {
   if (typeof tabId !== "string" || !tabId) return null;
@@ -132,7 +152,7 @@ function renderSidebar() {
     buttonClassName: "sidebar-item",
     value: core.state.activeTab,
     panels,
-    options: SIDEBAR_TABS.map((tab) => ({ ...tab, value: tab.id, disabled: tab.available === false })),
+    options: visibleSidebarTabs().map((tab) => ({ ...tab, value: tab.id, disabled: tab.available === false })),
     onChange: (value) => core.ops.selectTab(value),
     renderLabel(item, tab) {
       // The group-start rule survives the flat list: it is still a property of
@@ -165,16 +185,22 @@ function renderContent() {
   content.innerHTML = "";
   if (!sidebarTabs) renderSidebar();
   sidebarTabs.setValue(core.state.activeTab);
-  for (const panel of sidebarTabs.panels.values()) {
-    panel.innerHTML = "";
-    content.appendChild(panel);
-  }
   const panel = sidebarTabs.panels.get(core.state.activeTab);
+  // A route to a hidden page (e.g. Remote & connections in the embedded
+  // build) has no tab and no panel: show the placeholder instead of crashing.
+  if (!panel) {
+    renderPlaceholder(content);
+    return;
+  }
+  for (const p of sidebarTabs.panels.values()) {
+    p.innerHTML = "";
+    content.appendChild(p);
+  }
   // One page head for every page. The AIPA pages hid the panel's own header
   // when the window took over its chrome, and the fork pages each drew their
   // own h1 — so a fused page could start with a bare row and no name at all.
   // The window names the page once, here; the pages' own headings are hidden.
-  const tabEntry = SIDEBAR_TABS.find((t) => t.id === core.state.activeTab);
+  const tabEntry = visibleSidebarTabs().find((t) => t.id === core.state.activeTab);
   if (tabEntry && panel) {
     const head = document.createElement("header");
     head.className = "page-head";
@@ -268,17 +294,30 @@ function fusedPartSource(part) {
 }
 
 function installFusedTabs() {
-  for (const tab of SIDEBAR_TABS) {
+  for (const tab of visibleSidebarTabs()) {
     if (!Array.isArray(tab.parts) || tab.parts.length < 2) continue;
     const sources = tab.parts.map(fusedPartSource);
     if (sources.some((source) => !source)) continue;
     const fused = {};
-    // Keep tab-level hooks (patchInPlace, refreshRuntimeStatus, …); the first
-    // part that exposes one owns it. Hooks the fused page does not provide fall
-    // through to a full content render, which re-renders every part.
+    // Keep tab-level hooks (patchInPlace, refreshRuntimeStatus, …). Boolean
+    // hooks are chained in part order: the first part that can handle the
+    // change returns true and stops the chain; otherwise the next part gets a
+    // chance. (e.g. Theme's customization patchInPlace falls through to
+    // AnimOverrides, and General falls through to Pet.) A hook the fused page
+    // does not provide falls through to a full content render.
     for (const source of sources) {
       for (const key of Object.keys(source)) {
-        if (key === "render" || key === "onExit" || key in fused) continue;
+        if (key === "render" || key === "onExit") continue;
+        if (key === "patchInPlace" || key === "refreshRuntimeStatus") {
+          const fn = source[key];
+          if (typeof fn !== "function") continue;
+          const existing = fused[key];
+          fused[key] = typeof existing === "function"
+            ? (...args) => existing(...args) || fn(...args)
+            : fn;
+          continue;
+        }
+        if (key in fused) continue;
         fused[key] = source[key];
       }
     }
@@ -312,6 +351,11 @@ function installFusedTabs() {
 }
 
 installFusedTabs();
+
+// Embedded AIPA: drop the tab object for the hidden Remote & connections
+// page, so an in-page route to it is a no-op that leaves the current page
+// open. (The fused pages already captured their part sources.)
+if (IS_EMBEDDED) delete core.tabs["remote-ssh"];
 
 // The window's title strip (frameless — see settings-window.js). The name is
 // the window title in the current language; the close is the same quiet ✕ the

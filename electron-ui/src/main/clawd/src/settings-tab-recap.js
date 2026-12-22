@@ -198,9 +198,16 @@
     });
   }
 
+  function isRecapPageActive() {
+    // The recap part renders inside the fused "sessions" page
+    // (settings-renderer.js parts: sessions + recap); older layouts used the
+    // standalone "recap" tab id.
+    return coreState.activeTab === "sessions" || coreState.activeTab === "recap";
+  }
+
   function refreshIfNeeded() {
     if (!view.refreshQueued || view.refreshInFlight) return;
-    if (coreState.activeTab !== "recap") return;
+    if (!isRecapPageActive()) return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     // A rebuild that starts mid-scroll lands inside the frame the user is
     // waiting on, and the cards are rebuilt whole. Hold the refresh until the
@@ -1633,7 +1640,7 @@
   }
 
   function refreshBody({ retainContent = false } = {}) {
-    if (coreState.activeTab !== "recap" || !mountedHost || !mountedBody) return;
+    if (!isRecapPageActive() || !mountedHost || !mountedBody) return;
     const pending = view.status === "loading" || view.status === "idle";
     const retain = retainContent && pending && !!mountedBody.querySelector(".recap-card");
     clearLoadingIndicator();

@@ -124,6 +124,7 @@ function restoreFrontApp(appName) {
 }
 
 const RESTORE_FOCUS_DELAY_MS = 300;
+const CODEX_NOTIFY_EXPIRE_MS = 30000;
 const MAC_FLOATING_TOPMOST_DELAY_MS = 120;
 const WIN_TOPMOST_LEVEL = "pop-up-menu";
 const LINUX_WINDOW_TYPE = "toolbar";
@@ -147,7 +148,40 @@ function shouldSuppressCodexNotifyBubble(ctx) {
   const codexBubblesEnabled =
     typeof ctx.isAgentPermissionsEnabled !== "function" ||
     ctx.isAgentPermissionsEnabled("codex");
-  return !!(ctx.doNotDisturb || ctx.hideBubbles || !codexBubblesEnabled);
+  let notificationAllowed = !ctx.hideBubbles;
+  if (typeof ctx.getBubblePolicy === "function") {
+    try {
+      const policy = ctx.getBubblePolicy("notification");
+      if (policy && typeof policy.enabled === "boolean") notificationAllowed = policy.enabled;
+    } catch {}
+  }
+  return !!(ctx.doNotDisturb || !notificationAllowed || !codexBubblesEnabled);
+}
+
+// The Settings → Notifications bubble policy for one category. Falls back to
+// "hidden follows ctx.hideBubbles, no auto-close" when no policy is injected.
+function getPermissionPolicy(ctx) {
+  if (typeof ctx.getBubblePolicy === "function") {
+    try {
+      const policy = ctx.getBubblePolicy("permission");
+      if (policy && typeof policy.enabled === "boolean" && typeof policy.autoCloseMs === "number") {
+        return policy;
+      }
+    } catch {}
+  }
+  return { enabled: !ctx.hideBubbles, autoCloseMs: 0 };
+}
+
+function getNotificationPolicy(ctx) {
+  if (typeof ctx.getBubblePolicy === "function") {
+    try {
+      const policy = ctx.getBubblePolicy("notification");
+      if (policy && typeof policy.enabled === "boolean" && typeof policy.autoCloseMs === "number") {
+        return policy;
+      }
+    } catch {}
+  }
+  return { enabled: !ctx.hideBubbles, autoCloseMs: CODEX_NOTIFY_EXPIRE_MS };
 }
 
 // Pure layout calculator for the permission bubble stack. Extracted out of
@@ -181,6 +215,8 @@ function shouldSuppressCodexNotifyBubble(ctx) {
 // "anchors stack top when totalH overflows the work area".
 function computeBubbleStackLayout({
   followPet,
+  followPreference = "auto",
+  fixedCorner = "bottom-right",
   bubbleHeights,
   bubbleWidth: bw,
   bubbleWidths,
@@ -215,6 +251,11 @@ function computeBubbleStackLayout({
     if (i < N - 1) totalH += gap;
   }
 
+  const preferredSide = followPreference === "left" || followPreference === "right"
+    ? followPreference : null;
+  const corner = ["top-left", "top-right", "bottom-left", "bottom-right"].includes(fixedCorner)
+    ? fixedCorner : "bottom-right";
+
   let xFor = null;
   let yBottom;
   if (followPet && hitRect) {
@@ -223,11 +264,47 @@ function computeBubbleStackLayout({
     const hitRight = Math.round(hitRect.right);
     const hitCx = Math.round((hitRect.left + hitRect.right) / 2);
     const hitCy = Math.round((hitRect.top + hitRect.bottom) / 2);
+    const spaceRight = wa.x + wa.width - hitRight;
+    const spaceLeft = hitLeft - wa.x;
+    const sideFor = (side, allowAuto) => {
+      if (side === "right" && spaceRight >= laneWidth) {
+        const laneRight = Math.min(hitRight, wa.x + wa.width - laneWidth) + laneWidth;
+        return (i) => Math.max(wa.x, laneRight - widthAt(i));
+      }
+      if (side === "left" && spaceLeft >= laneWidth) {
+        const laneLeft = Math.max(wa.x, hitLeft - laneWidth);
+        return (i) => Math.max(
+          wa.x,
+          Math.min(laneLeft + (laneWidth - widthAt(i)), wa.x + wa.width - widthAt(i))
+        );
+      }
+      if (!allowAuto) return null;
+      // Auto: pick the side with more room (right wins on ties).
+      if (spaceRight >= laneWidth && spaceRight >= spaceLeft) {
+        const laneRight = Math.min(hitRight, wa.x + wa.width - laneWidth) + laneWidth;
+        return (i) => Math.max(wa.x, laneRight - widthAt(i));
+      }
+      if (spaceLeft >= laneWidth) {
+        const laneLeft = Math.max(wa.x, hitLeft - laneWidth);
+        return (i) => Math.max(
+          wa.x,
+          Math.min(laneLeft + (laneWidth - widthAt(i)), wa.x + wa.width - widthAt(i))
+        );
+      }
+      return null;
+    };
+    const belowFits = wa.y + wa.height - hitBottom >= totalH;
 
-    // 1. Below pet — enough vertical room to hang the stack from the hitbox.
-    //    Iterate oldest→newest growing downward so the visual order matches
-    //    the side/corner branches' upward-stacking loop below.
-    if (wa.y + wa.height - hitBottom >= totalH) {
+    // A user-chosen preferred side wins over the default "below pet" when it
+    // fits; otherwise fall back to the ordinary priority order.
+    if (preferredSide) {
+      const preferred = sideFor(preferredSide, false);
+      if (preferred) xFor = preferred;
+    }
+    if (!xFor && !preferredSide && belowFits) {
+      // 1. Below pet — enough vertical room to hang the stack from the hitbox.
+      //    Iterate oldest→newest growing downward so the visual order matches
+      //    the side/corner branches' upward-stacking loop below.
       let yTop = hitBottom;
       for (let i = 0; i < N; i++) {
         const bh = bubbleHeights[i];
@@ -238,25 +315,27 @@ function computeBubbleStackLayout({
       }
       return bounds;
     }
-
-    // 2. Side — pick the side with more room (right wins on ties).
-    const spaceRight = wa.x + wa.width - hitRight;
-    const spaceLeft = hitLeft - wa.x;
-    if (spaceRight >= laneWidth && spaceRight >= spaceLeft) {
-      // Right edge of the lane; narrower cards hang from that edge.
-      const laneRight = Math.min(hitRight, wa.x + wa.width - laneWidth) + laneWidth;
-      xFor = (i) => Math.max(wa.x, laneRight - widthAt(i));
-    } else if (spaceLeft >= laneWidth) {
-      // Left edge of the lane; the card's right edge stays against the pet.
-      const laneLeft = Math.max(wa.x, hitLeft - laneWidth);
-      xFor = (i) => Math.max(
-        wa.x,
-        Math.min(laneLeft + (laneWidth - widthAt(i)), wa.x + wa.width - widthAt(i))
-      );
-    } else {
+    if (!xFor) {
+      // 2. Side — preferred side first, then the roomier side.
+      xFor = sideFor("right", false) || sideFor("left", false) || sideFor("right", true);
+    }
+    if (!xFor) {
       // 3. Corner fallback — neither side has laneWidth of clearance.
+      const left = corner.endsWith("left");
+      const laneLeft = wa.x + margin;
       const laneRight = wa.x + wa.width - margin;
-      xFor = (i) => Math.max(wa.x, laneRight - widthAt(i));
+      xFor = (i) => left
+        ? Math.max(wa.x, laneLeft + (laneWidth - widthAt(i)))
+        : Math.max(wa.x, laneRight - widthAt(i));
+      if (corner.startsWith("top")) {
+        let yTop = wa.y + margin;
+        for (let i = 0; i < N; i++) {
+          const bh = bubbleHeights[i];
+          bounds[i] = { x: xFor(i), y: yTop, width: widthAt(i), height: bh };
+          yTop += bh + gap;
+        }
+        return bounds;
+      }
       yBottom = wa.y + wa.height - margin;
     }
 
@@ -272,9 +351,23 @@ function computeBubbleStackLayout({
       if (yBottom < minBottom) yBottom = minBottom;
     }
   } else {
-    // followPet=off (or no hit rect): bottom-right of the nearest work area.
+    // followPet=off (or no hit rect): the chosen work-area corner, default
+    // bottom-right.
+    const left = corner.endsWith("left");
+    const laneLeft = wa.x + margin;
     const laneRight = wa.x + wa.width - margin;
-    xFor = (i) => Math.max(wa.x, laneRight - widthAt(i));
+    xFor = (i) => left
+      ? Math.max(wa.x, laneLeft + (laneWidth - widthAt(i)))
+      : Math.max(wa.x, laneRight - widthAt(i));
+    if (corner.startsWith("top")) {
+      let yTop = wa.y + margin;
+      for (let i = 0; i < N; i++) {
+        const bh = bubbleHeights[i];
+        bounds[i] = { x: xFor(i), y: yTop, width: widthAt(i), height: bh };
+        yTop += bh + gap;
+      }
+      return bounds;
+    }
     yBottom = wa.y + wa.height - margin;
   }
 
@@ -341,10 +434,35 @@ if (!permissionExpansionIpcRegistered) {
   ipcMain.on("permission-set-expanded", (event, expanded) => handleBubbleExpanded(event, expanded));
 }
 
-// ── Permission hotkeys (Ctrl+Shift+Y = Allow, Ctrl+Shift+N = Deny) ──
-const HOTKEY_ALLOW = "CommandOrControl+Shift+Y";
-const HOTKEY_DENY  = "CommandOrControl+Shift+N";
-let hotkeysRegistered = false;
+// ── Permission hotkeys (defaults: Ctrl+Shift+Y = Allow, Ctrl+Shift+N = Deny) ──
+// The Settings → Shortcuts page stores custom chords under
+// prefs.shortcuts.permissionAllow / permissionDeny; a null value clears the
+// binding. ctx.getShortcutSetting is optional so harnesses keep the defaults.
+const DEFAULT_HOTKEY_ALLOW = "CommandOrControl+Shift+Y";
+const DEFAULT_HOTKEY_DENY  = "CommandOrControl+Shift+N";
+let _parseShortcutAccelerator;
+try {
+  ({ parseAccelerator: _parseShortcutAccelerator } = require("./shortcut-actions"));
+} catch { _parseShortcutAccelerator = null; }
+function normalizeHotkeyChord(chord) {
+  if (typeof chord !== "string" || !chord.trim()) return null;
+  if (typeof _parseShortcutAccelerator === "function") {
+    try {
+      const parsed = _parseShortcutAccelerator(chord);
+      if (parsed && parsed.accelerator) return parsed.accelerator;
+    } catch { /* fall through to raw value */ }
+  }
+  return chord;
+}
+function resolvePermissionHotkey(actionId, fallback) {
+  if (typeof ctx.getShortcutSetting !== "function") return normalizeHotkeyChord(fallback);
+  let stored;
+  try { stored = ctx.getShortcutSetting(actionId); } catch { return normalizeHotkeyChord(fallback); }
+  if (stored === undefined) return normalizeHotkeyChord(fallback);
+  if (stored === null || stored === "") return null;
+  return typeof stored === "string" ? normalizeHotkeyChord(stored) : normalizeHotkeyChord(fallback);
+}
+let registeredHotkeys = { allow: null, deny: null };
 
 function getActionablePermissions() {
   return pendingPermissions.filter(
@@ -352,21 +470,36 @@ function getActionablePermissions() {
   );
 }
 
-function syncPermissionShortcuts() {
-  const shouldRegister = !ctx.hideBubbles && !ctx.petHidden
-    && getActionablePermissions().length > 0;
-
-  if (shouldRegister && !hotkeysRegistered) {
-    try {
-      const okAllow = globalShortcut.register(HOTKEY_ALLOW, hotkeyAllow);
-      const okDeny  = globalShortcut.register(HOTKEY_DENY,  hotkeyDeny);
-      hotkeysRegistered = okAllow || okDeny;
-    } catch {}
-  } else if (!shouldRegister && hotkeysRegistered) {
-    try { globalShortcut.unregister(HOTKEY_ALLOW); } catch {}
-    try { globalShortcut.unregister(HOTKEY_DENY);  } catch {}
-    hotkeysRegistered = false;
+function unregisterPermissionHotkeys() {
+  for (const chord of [registeredHotkeys.allow, registeredHotkeys.deny]) {
+    if (!chord) continue;
+    try { globalShortcut.unregister(chord); } catch {}
   }
+  registeredHotkeys = { allow: null, deny: null };
+}
+
+function syncPermissionShortcuts() {
+  const permissionPolicy = getPermissionPolicy(ctx);
+  const shouldRegister = permissionPolicy.enabled && !ctx.petHidden
+    && getActionablePermissions().length > 0;
+  const desiredAllow = resolvePermissionHotkey("permissionAllow", DEFAULT_HOTKEY_ALLOW);
+  const desiredDeny = resolvePermissionHotkey("permissionDeny", DEFAULT_HOTKEY_DENY);
+  // Any configuration change re-binds from scratch so a custom chord or a
+  // cleared one in Settings takes effect immediately.
+  if (!shouldRegister || !desiredAllow && !desiredDeny) {
+    unregisterPermissionHotkeys();
+    return;
+  }
+  if (registeredHotkeys.allow === desiredAllow && registeredHotkeys.deny === desiredDeny) return;
+  unregisterPermissionHotkeys();
+  try {
+    if (desiredAllow) {
+      if (globalShortcut.register(desiredAllow, hotkeyAllow)) registeredHotkeys.allow = desiredAllow;
+    }
+    if (desiredDeny) {
+      if (globalShortcut.register(desiredDeny, hotkeyDeny)) registeredHotkeys.deny = desiredDeny;
+    }
+  } catch {}
 }
 
 function hotkeyResolve(behavior, message) {
@@ -430,6 +563,8 @@ function repositionBubbles() {
 
   const bounds = computeBubbleStackLayout({
     followPet: !!ctx.bubbleFollowPet,
+    followPreference: ctx.bubbleFollowPreference || "auto",
+    fixedCorner: ctx.bubbleFixedCorner || "bottom-right",
     bubbleHeights,
     bubbleWidth: laneWidth,
     bubbleWidths,
@@ -604,6 +739,50 @@ function showPermissionBubble(permEntry) {
 
   ctx.guardAlwaysOnTop(bub);
   syncPermissionShortcuts();
+  armPermissionAutoCloseTimer(permEntry);
+}
+
+function clearPermissionAutoCloseTimer(permEntry) {
+  if (permEntry && permEntry.autoCloseTimer) {
+    clearTimeout(permEntry.autoCloseTimer);
+    permEntry.autoCloseTimer = null;
+  }
+}
+
+// Optional auto-dismiss for stuck permission bubbles (Settings → Notifications
+// "Permission bubbles seconds"; 0 = never). Uses a "no-decision" resolution so
+// the agent falls back to its own native prompt instead of an explicit deny.
+function armPermissionAutoCloseTimer(permEntry) {
+  if (!permEntry || permEntry.isCodexNotify || permEntry.isElicitation) return;
+  clearPermissionAutoCloseTimer(permEntry);
+  if (!pendingPermissions.includes(permEntry)) return;
+  const policy = getPermissionPolicy(ctx);
+  if (!policy.enabled || !(policy.autoCloseMs > 0)) return;
+  const age = Date.now() - (permEntry.createdAt || 0);
+  const remaining = Math.max(0, policy.autoCloseMs - Math.max(0, age));
+  if (remaining === 0) {
+    resolvePermissionEntry(permEntry, "no-decision", "Auto-closed after configured timeout");
+    return;
+  }
+  permEntry.autoCloseTimer = setTimeout(() => {
+    permEntry.autoCloseTimer = null;
+    resolvePermissionEntry(permEntry, "no-decision", "Auto-closed after configured timeout");
+  }, remaining);
+}
+
+function refreshPermissionAutoCloseForPolicy() {
+  for (const perm of [...pendingPermissions]) armPermissionAutoCloseTimer(perm);
+}
+
+// All pending interactive permission bubbles dismissed without a decision
+// (Settings turned the permission-bubble category off, or "Hide bubbles").
+function dismissInteractivePermissionBubbles() {
+  const toDismiss = pendingPermissions.filter((p) => p && !p.isCodexNotify);
+  if (!toDismiss.length) return 0;
+  for (const perm of toDismiss) {
+    resolvePermissionEntry(perm, "no-decision", "Permission bubbles disabled");
+  }
+  return toDismiss.length;
 }
 
 function resolvePermissionEntry(permEntry, behavior, message) {
@@ -627,6 +806,7 @@ function resolvePermissionEntry(permEntry, behavior, message) {
   }
 
   pendingPermissions.splice(idx, 1);
+  clearPermissionAutoCloseTimer(permEntry);
 
   const { res, abortHandler, bubble: bub } = permEntry;
   if (res && abortHandler) res.removeListener("close", abortHandler);
@@ -665,6 +845,28 @@ function resolvePermissionEntry(permEntry, behavior, message) {
 
   // Guard: client may have disconnected
   if (!res || res.writableEnded || res.destroyed) return;
+
+  // A no-decision resolution (auto-close, bubbles-disabled, terminal fallback)
+  // must not forge an allow or deny: Codex-family callers expect 204 (native
+  // prompt), Claude Code-family callers expect the socket dropped so the hook
+  // falls back to its own chat prompt.
+  if (behavior === "no-decision") {
+    if (permEntry.isElicitation) {
+      try { res.destroy(); } catch {}
+      ctx.focusTerminalForSession(permEntry.sessionId);
+      return;
+    }
+    if (permEntry.isCodex || permEntry.isQwenCode || permEntry.isZcode
+      || permEntry.isCopilotCli || permEntry.isHermes || permEntry.isDsh) {
+      try {
+        res.writeHead(204, { [CLAWD_SERVER_HEADER]: CLAWD_SERVER_ID });
+        res.end();
+      } catch {}
+      return;
+    }
+    try { res.destroy(); } catch {}
+    return;
+  }
 
   if (permEntry.isElicitation) {
     if (behavior === "allow" && permEntry.resolvedUpdatedInput) {
@@ -944,6 +1146,7 @@ function handleDecide(event, behavior) {
     // Keep abortHandler registered so socket cleanup happens when Claude Code disconnects.
     const idx = pendingPermissions.indexOf(perm);
     if (idx !== -1) pendingPermissions.splice(idx, 1);
+    clearPermissionAutoCloseTimer(perm);
     if (perm.bubble && !perm.bubble.isDestroyed()) {
       perm.bubble.webContents.send("permission-hide");
       if (perm.hideTimer) clearTimeout(perm.hideTimer);
@@ -957,8 +1160,6 @@ function handleDecide(event, behavior) {
     resolvePermissionEntry(perm, behavior === "allow" ? "allow" : "deny");
   }
 }
-
-const CODEX_NOTIFY_EXPIRE_MS = 30000;
 
 function showCodexNotifyBubble({ sessionId, command }) {
   if (shouldSuppressCodexNotifyBubble(ctx)) {
@@ -978,9 +1179,15 @@ function showCodexNotifyBubble({ sessionId, command }) {
   };
   pendingPermissions.push(permEntry);
   showPermissionBubble(permEntry);
+  // Settings → Notifications configures the notification auto-close seconds;
+  // fall back to the historical 30s when no policy is injected.
+  const notificationPolicy = getNotificationPolicy(ctx);
+  const expireMs = notificationPolicy.enabled && notificationPolicy.autoCloseMs > 0
+    ? Math.min(notificationPolicy.autoCloseMs, CODEX_NOTIFY_EXPIRE_MS)
+    : CODEX_NOTIFY_EXPIRE_MS;
   permEntry.autoExpireTimer = setTimeout(() => {
     dismissCodexNotify(permEntry);
-  }, CODEX_NOTIFY_EXPIRE_MS);
+  }, expireMs);
 }
 
 function dismissCodexNotify(permEntry) {
@@ -1011,6 +1218,7 @@ function dismissPermissionsByAgent(agentId) {
     }
     const idx = pendingPermissions.indexOf(perm);
     if (idx !== -1) pendingPermissions.splice(idx, 1);
+    clearPermissionAutoCloseTimer(perm);
     if (perm._delayTimer) { clearTimeout(perm._delayTimer); perm._delayTimer = null; }
     if (perm.abortHandler && perm.res) {
       try { perm.res.removeListener("close", perm.abortHandler); } catch {}
@@ -1040,18 +1248,39 @@ function dismissPermissionsByAgent(agentId) {
 function clearCodexNotifyBubbles(sessionId) {
   if (!pendingPermissions.some(p => p.isCodexNotify)) return;
   const toRemove = pendingPermissions.filter(
-    p => p.isCodexNotify && p.sessionId === sessionId
+    p => p.isCodexNotify && (sessionId === undefined || p.sessionId === sessionId)
   );
   for (const perm of toRemove) dismissCodexNotify(perm);
 }
 
+// Re-arm the auto-expire timers of visible Codex notify bubbles when the
+// notification-bubble seconds setting changes (Settings → Notifications).
+function refreshPassiveNotifyAutoClose() {
+  for (const perm of [...pendingPermissions]) {
+    if (!perm || !perm.isCodexNotify) continue;
+    if (perm.autoExpireTimer) {
+      clearTimeout(perm.autoExpireTimer);
+      perm.autoExpireTimer = null;
+    }
+    const policy = getNotificationPolicy(ctx);
+    if (!policy.enabled) {
+      dismissCodexNotify(perm);
+      continue;
+    }
+    const expireMs = policy.autoCloseMs > 0
+      ? Math.min(policy.autoCloseMs, CODEX_NOTIFY_EXPIRE_MS)
+      : CODEX_NOTIFY_EXPIRE_MS;
+    const age = Date.now() - (perm.createdAt || 0);
+    perm.autoExpireTimer = setTimeout(() => {
+      perm.autoExpireTimer = null;
+      dismissCodexNotify(perm);
+    }, Math.max(0, expireMs - age));
+  }
+}
+
 function cleanup() {
   // Unregister hotkeys
-  if (hotkeysRegistered) {
-    try { globalShortcut.unregister(HOTKEY_ALLOW); } catch {}
-    try { globalShortcut.unregister(HOTKEY_DENY);  } catch {}
-    hotkeysRegistered = false;
-  }
+  unregisterPermissionHotkeys();
   // Clean up all pending permission requests — send explicit deny so Claude Code doesn't hang
   for (const perm of [...pendingPermissions]) {
     if (perm._delayTimer) clearTimeout(perm._delayTimer);
@@ -1064,8 +1293,10 @@ return {
   sendPermissionResponse, repositionBubbles, permLog,
   pendingPermissions, PASSTHROUGH_TOOLS,
   handleBubbleHeight, handleBubbleExpanded, handleDecide, cleanup,
-  showCodexNotifyBubble, clearCodexNotifyBubbles,
+  showCodexNotifyBubble, clearCodexNotifyBubbles, refreshPassiveNotifyAutoClose,
   dismissPermissionsByAgent,
+  dismissInteractivePermissionBubbles,
+  refreshPermissionAutoCloseForPolicy,
   syncPermissionShortcuts,
   replyOpencodePermission,
 };

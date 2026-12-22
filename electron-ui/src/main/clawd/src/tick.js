@@ -26,6 +26,14 @@ let MOUSE_SLEEP_TIMEOUT = 0;
 let SVG_IDLE_FOLLOW = null;
 let IDLE_ANIMS = [];
 
+// #509: resting idle sprite — the user-selected idle visual when set, the
+// theme's follow sprite otherwise. SVG_IDLE_FOLLOW itself stays pure so the
+// eye-tracking gate only fires on the real follow sprite.
+function idleRestSvg() {
+  const choice = typeof ctx.getIdleVisualChoice === "function" ? ctx.getIdleVisualChoice() : null;
+  return choice || SVG_IDLE_FOLLOW;
+}
+
 function refreshTheme() {
   theme = ctx.theme;
   MOUSE_IDLE_TIMEOUT = theme.timings.mouseIdleTimeout;
@@ -147,7 +155,7 @@ function startMainTick() {
         if (yawnDelayTimer) { clearTimeout(yawnDelayTimer); yawnDelayTimer = null; }
         if (isMouseIdle) {
           isMouseIdle = false;
-          ctx.sendToRenderer("state-change", "idle", SVG_IDLE_FOLLOW);
+          ctx.sendToRenderer("state-change", "idle", idleRestSvg());
         }
       }
 
@@ -198,8 +206,9 @@ function startMainTick() {
           idleLookReturnTimer = null;
           if (isMouseIdle && ctx.currentState === "idle") {
             isMouseIdle = false;
-            ctx.sendToRenderer("state-change", "idle", SVG_IDLE_FOLLOW);
-            ctx.sendToHitWin("hit-state-sync", { currentSvg: SVG_IDLE_FOLLOW });
+            const restSvg = idleRestSvg();
+            ctx.sendToRenderer("state-change", "idle", restSvg);
+            ctx.sendToHitWin("hit-state-sync", { currentSvg: restSvg });
             setTimeout(() => { ctx.forceEyeResend = true; }, 200);
             // Allow another idle action after another mouseIdleTimeout while
             // the cursor stays still.

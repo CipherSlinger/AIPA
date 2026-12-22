@@ -90,6 +90,9 @@
   }
 
   function buildTutorialReplayHint() {
+    // The embedded AIPA window has no tutorial runtime (settings:show-tutorial
+    // answers tutorial-not-available-in-aipa), so the link would always fail.
+    if (window.settingsAPI && window.settingsAPI.isEmbedded === true) return document.createDocumentFragment();
     const wrap = document.createElement("p");
     wrap.className = "general-tutorial-hint";
 

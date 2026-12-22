@@ -41,6 +41,9 @@ const settingsModeArg = process.argv.find((a) => a.startsWith(SETTINGS_MODE_FLAG
 const initialMode = settingsModeArg && settingsModeArg.slice(SETTINGS_MODE_FLAG.length) === "light"
   ? "light"
   : "dark";
+// Embedded (AIPA) vs standalone settings window. Passed by value from main so
+// the page can hide controls that depend on standalone-only runtimes.
+const embedded = process.argv.includes("--settings-embedded=1");
 
 const listeners = new Set();
 const shortcutFailureListeners = new Set();
@@ -144,6 +147,20 @@ contextBridge.exposeInMainWorld("settingsAPI", {
   // The resolved skin ("dark" | "light") the window was created in. The page
   // applies it to `<html data-mode>` before the renderer paints.
   initialMode,
+  // True when hosted by AIPA's embedded pet factory (clawd-factory.js).
+  isEmbedded: embedded,
+  // The pet menu's Brief chord (formatted for display), or "" when none was
+  // claimed. Only the embedded factory listens for this channel; standalone
+  // surfaces already receive the chord in their payload.
+  getPetMenuShortcut: () => {
+    if (!embedded) return "";
+    try {
+      const chord = ipcRenderer.sendSync("settings:pet-menu-shortcut");
+      return typeof chord === "string" ? chord : "";
+    } catch {
+      return "";
+    }
+  },
   getSnapshot: () => ipcRenderer.invoke("settings:get-snapshot"),
   queryRecap: (period) => ipcRenderer.invoke("settings:recap-query", period),
   clearRecap: () => ipcRenderer.invoke("settings:recap-clear"),

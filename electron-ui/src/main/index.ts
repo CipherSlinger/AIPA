@@ -51,6 +51,27 @@ const log = createLogger('main')
 const isDev = process.env.NODE_ENV === 'development'
 
 /**
+ * "Disable hardware acceleration" (the pet Settings — general tab) must be
+ * applied before `app.whenReady()` and before any BrowserWindow exists, so the
+ * preference is read straight from AIPA's userData `clawd-prefs.json` here.
+ * The same value is read again by clawd-factory.js for the Settings page's
+ * "restart pending" state. The restart button calls `app.relaunch()`.
+ */
+const hardwareAccelerationDisabledAtStartup = (() => {
+  if (process.platform !== 'win32') return false
+  try {
+    const prefsPath = path.join(app.getPath('userData'), 'clawd-prefs.json')
+    const raw = JSON.parse(fs.readFileSync(prefsPath, 'utf8')) as { disableHardwareAcceleration?: unknown }
+    return raw && raw.disableHardwareAcceleration === true
+  } catch {
+    return false
+  }
+})()
+if (hardwareAccelerationDisabledAtStartup) {
+  app.disableHardwareAcceleration()
+}
+
+/**
  * AF3 — the one reversible switch for "does launch open the main window?".
  *
  * `false` (the default) boots AIPA as the desktop pet alone: no renderer

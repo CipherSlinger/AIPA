@@ -2883,23 +2883,16 @@
     }
 
     if (changes && "themeOverrides" in changes) {
-      if (state.activeTab === "theme") {
-        fetchThemes().then(() => {
-          requestRender({
-            sidebar: true,
-            content: true,
-            preserveScroll: state.activeTab === "sessions",
-          });
-        });
-        return;
-      }
+      // The fused "theme" page also hosts the Animation & sound part, whose
+      // cards show the active overrides; refetch both before repainting so an
+      // import/reset is reflected there too.
       if (state.activeTab === "theme" || runtime.assetPicker.state) {
         Promise.all([fetchAnimationOverridesData(), fetchThemes()]).then(() => {
           normalizeAssetPickerSelection();
           requestRender({
             sidebar: true,
             content: true,
-            modal: true,
+            modal: !!runtime.assetPicker.state,
             preserveScroll: state.activeTab === "sessions",
           });
         });

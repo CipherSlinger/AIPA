@@ -11,10 +11,9 @@
  *   clawd.notifyState('thinking', sessionId)
  */
 
-const { app, BrowserWindow, screen, Menu, ipcMain, globalShortcut, nativeTheme, dialog, shell } = require("electron");
+const { app, BrowserWindow, screen, Menu, ipcMain, globalShortcut, nativeTheme, dialog, shell, powerSaveBlocker } = require("electron");
 const path = require("path");
 const fs = require("fs");
-const { pathToFileURL } = require("url");
 const { applyStationaryCollectionBehavior } = require("./mac-window");
 const hitGeometry = require("./hit-geometry");
 const animationCycle = require("./animation-cycle");
@@ -128,6 +127,10 @@ const SIZES = {
 // ── Settings (prefs.js + settings-controller.js) ──
 const prefsModule = require("./prefs");
 const { createSettingsController } = require("./settings-controller");
+const { getBubblePolicy, isAllBubblesHidden } = require("./bubble-policy");
+const { isSessionInProgress } = require("./state-session-snapshot");
+const { resolveIdleVisualChoice } = require("./idle-visual");
+const createCodexPetMain = require("./codex-pet-main");
 const { setClaudeCollectionWithConsent } = require("./claude-statusline-consent");
 const loginItemHelpers = require("./login-item");
 const { createTranslator } = require("./i18n");
@@ -217,6 +220,28 @@ function _deferredDismissPermissionsByAgent(id) {
     : 0;
 }
 
+// Per-action shortcut registration failures (settings-actions-shortcuts.js
+// reads them through injectedDeps; the Settings page renders a warning badge).
+const _shortcutFailures = new Map();
+// Whether the running process was started with hardware acceleration off —
+// the startup snapshot in _initialPrefsLoad is the only reliable source. The
+// disabled-at-startup check lives in AIPA's main entry too (it must run before
+// app.whenReady); this copy lets Settings show "restart pending" honestly.
+const _hardwareAccelerationDisabledAtStartup = isWin
+  && !!_initialPrefsLoad.snapshot
+  && _initialPrefsLoad.snapshot.disableHardwareAcceleration === true;
+let _restartScheduled = false;
+function restartAppNow() {
+  if (_restartScheduled) return;
+  _restartScheduled = true;
+  // setImmediate so the IPC reply lands before the app starts quitting.
+  setImmediate(() => {
+    isQuitting = true;
+    try { app.relaunch(); } catch (err) { console.warn("Clawd: relaunch failed:", err && err.message); }
+    app.quit();
+  });
+}
+
 const _settingsController = createSettingsController({
   prefsPath: PREFS_PATH,
   loadResult: _initialPrefsLoad,
@@ -277,6 +302,22 @@ const _settingsController = createSettingsController({
     activateTheme: (id, variantId, overrideMap) => _deferredActivateTheme(id, variantId, overrideMap),
     getThemeInfo: (id) => _deferredGetThemeInfo(id),
     removeThemeDir: (id) => _deferredRemoveThemeDir(id),
+    // Text scale: per-display key of the Settings window, and the "apply now"
+    // fallback for a commit while no preview is active.
+    resolveTextScaleDisplayKey: () => getSettingsDisplayKey(),
+    // Default idle visual picker (#509) validates against the live theme.
+    getActiveTheme: () => activeTheme,
+    // Shortcuts: persistent bindings are owned by AIPA's process-level
+    // globalShortcut; handlers mirror the standalone pet's set.
+    globalShortcut,
+    shortcutHandlers: {
+      togglePet: () => togglePetVisibility(),
+      quickSelectSession: () => openQuickSelectSurface(),
+    },
+    getShortcutFailure: (actionId) => (_shortcutFailures.get(actionId) || null),
+    clearShortcutFailure: (actionId) => { _shortcutFailures.delete(actionId); },
+    // Restart the whole app (the #1183 GPU switch's Restart button).
+    restartClawd: () => restartAppNow(),
   },
 });
 
@@ -329,6 +370,44 @@ let testReactionsEnabledCached = _settingsController.get("testReactionsEnabled")
 // stored launch value stays the applied one; everywhere else this follows the
 // switch live (and the topmost watchdog reads it).
 let petAlwaysOnTopCached = !isMac && _settingsController.get("petAlwaysOnTop") !== false;
+// Captured at boot so Settings can show Mac's "restart pending" note (macOS
+// cannot leave the private Space it delegated into this launch).
+const petAlwaysOnTopAtStartup = _settingsController.get("petAlwaysOnTop") !== false;
+let lowPowerIdlePaused = false;
+let keepAwakeWhileWorkingCached = _settingsController.get("keepAwakeWhileWorking") === true;
+let powerSaveBlockerId = null;
+let bubbleFollowPreference = _settingsController.get("bubbleFollowPreference") || "auto";
+let bubbleFixedCorner = _settingsController.get("bubbleFixedCorner") || "bottom-right";
+let soundVolume = _settingsController.get("soundVolume");
+if (typeof soundVolume !== "number" || !Number.isFinite(soundVolume)) soundVolume = 1;
+// The Codex-Pet manager shares AIPA's userData and theme directory. Created
+// lazily after the theme loader is initialised (it needs themeLoader).
+let codexPetMain = null;
+function getRuntimeBubblePolicy(kind) {
+  return getBubblePolicy(_settingsController.getSnapshot(), kind);
+}
+function getAllBubblesHidden() {
+  return isAllBubblesHidden(_settingsController.getSnapshot());
+}
+function getSettingsDisplayKey() {
+  try {
+    const bounds = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow.getBounds() : null;
+    const display = bounds ? screen.getDisplayMatching(bounds) : null;
+    if (display && display.id != null) return String(display.id);
+  } catch { /* fall through */ }
+  try {
+    if (win && !win.isDestroyed()) {
+      const b = win.getBounds();
+      const display = screen.getDisplayNearestPoint({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) });
+      if (display && display.id != null) return String(display.id);
+    }
+    if (typeof screen.getPrimaryDisplay === "function") {
+      const display = screen.getPrimaryDisplay();
+      if (display && display.id != null) return String(display.id);
+    }
+  } catch { /* no screen */ }
+  return null;
+}
 
 // AIPA's theme id ("light" | "vscode" | "system"), pushed from the app. The
 // pet never had a theme of its own; the ring resolves this per open so a
@@ -411,12 +490,87 @@ function stopMonitorForAgent(agentId) {
 const themeLoader = require("./theme-loader");
 themeLoader.init(__dirname, app.getPath("userData"));
 
-const _requestedThemeId = _settingsController.get("theme") || "clawd";
+// Codex Pet theme sync (user themes under userData/themes generated from
+// ~/.codex/pets packages). Runs before the active theme loads so an imported
+// pet exists when Settings lists themes or the user selects it.
+let _requestedThemeId = _settingsController.get("theme") || "clawd";
 const _initialVariantMap = _settingsController.get("themeVariant") || {};
-const _requestedVariantId = _initialVariantMap[_requestedThemeId] || "default";
+let _requestedVariantId = _initialVariantMap[_requestedThemeId] || "default";
 const _initialThemeOverrides = _settingsController.get("themeOverrides") || {};
-const _requestedThemeOverrides = _initialThemeOverrides[_requestedThemeId] || null;
-let activeTheme = themeLoader.loadTheme(_requestedThemeId, {
+let _requestedThemeOverrides = _initialThemeOverrides[_requestedThemeId] || null;
+let activeTheme = null;
+// synced below once codexPetMain is constructed (it needs themeLoader).
+function syncCodexPetsAtStartup() {
+  if (!codexPetMain) return;
+  try {
+    const summary = codexPetMain.syncThemes(_requestedThemeId);
+    if (codexPetMain.summaryHasActiveOrphan && codexPetMain.summaryHasActiveOrphan(summary, _requestedThemeId)) {
+      // The active theme was a managed Codex Pet whose package disappeared;
+      // fall back to the built-in default and remember that in prefs.
+      const nextVariantMap = { ...(_settingsController.get("themeVariant") || {}) };
+      const nextOverrides = { ...(_settingsController.get("themeOverrides") || {}) };
+      delete nextVariantMap[_requestedThemeId];
+      delete nextOverrides[_requestedThemeId];
+      _requestedThemeId = "clawd";
+      _requestedVariantId = nextVariantMap[_requestedThemeId] || "default";
+      _requestedThemeOverrides = nextOverrides[_requestedThemeId] || null;
+      const result = _settingsController.hydrate({
+        theme: _requestedThemeId,
+        themeVariant: nextVariantMap,
+        themeOverrides: nextOverrides,
+      });
+      if (result && result.status === "error") {
+        console.warn("Clawd: Codex Pet fallback hydrate failed:", result.message);
+      }
+      codexPetMain.syncThemes(_requestedThemeId);
+    }
+  } catch (err) {
+    console.warn("Clawd: Codex Pet startup sync failed:", err && err.message);
+  }
+}
+
+codexPetMain = createCodexPetMain({
+  app,
+  BrowserWindow,
+  dialog,
+  shell,
+  fs,
+  path,
+  themeLoader,
+  settingsController: _settingsController,
+  getActiveTheme: () => activeTheme,
+  getLang: () => lang,
+  getMainWindow: () => win,
+  getSettingsWindow: () => settingsWindow,
+  reloadActiveTheme: () => {
+    if (!win || win.isDestroyed()) {
+      if (activeTheme) {
+        const overrides = _settingsController.get("themeOverrides") || {};
+        const next = themeLoader.loadTheme(activeTheme._id, {
+          strict: true,
+          variant: activeTheme._variantId || "default",
+          overrides: overrides[activeTheme._id] || null,
+        });
+        next._overrideSignature = JSON.stringify(overrides[activeTheme._id] || {});
+        activeTheme = next;
+        _activeThemeContextCache = null;
+      }
+      return;
+    }
+    try {
+      activateTheme(activeTheme ? activeTheme._id : "clawd", null, undefined, true);
+    } catch (err) {
+      console.warn("Clawd: reloadActiveTheme failed:", err && err.message);
+    }
+  },
+  rebuildAllMenus: () => { try { rebuildAllMenus(); } catch { /* best-effort */ } },
+});
+// The pet-menu / brief / capture shortcut registrars are invoked from the
+// integration factory below (they need the toggle and the state handlers).
+
+syncCodexPetsAtStartup();
+
+activeTheme = themeLoader.loadTheme(_requestedThemeId, {
   variant: _requestedVariantId,
   overrides: _requestedThemeOverrides,
 });
@@ -453,6 +607,22 @@ themeLoader.bindActiveThemeRuntime({
   getActiveTheme: () => activeTheme,
   getActiveThemeContext: _getFactoryThemeContext,
 });
+
+// #509: the user-selected resting idle visual for the active theme, or null
+// for the theme default. Read live so a picker change or theme switch is
+// immediately reflected by state.js / tick.js and the renderer theme config.
+function getIdleVisualChoice() {
+  return resolveIdleVisualChoice(activeTheme, _settingsController.get("idleVisual"));
+}
+
+// The renderer theme config with pre-IPC choices stamped on: the first frame
+// already rests on the chosen idle visual (same contract as standalone
+// buildRendererThemeConfig), and a reload picks it up from the sync IPC.
+function buildRendererThemeConfig() {
+  const cfg = themeLoader.getRendererConfig();
+  if (cfg) cfg.idleDefaultVisual = getIdleVisualChoice();
+  return cfg;
+}
 
 function getObjRect(bounds) {
   const state = _state.getCurrentState();
@@ -614,10 +784,15 @@ function togglePetVisibility() {
 }
 
 function registerToggleShortcut() {
-  try {
-    globalShortcut.register(DEFAULT_TOGGLE_SHORTCUT, togglePetVisibility);
-  } catch (err) {
-    console.warn("Clawd: failed to register global shortcut:", err.message);
+  // The toggle chord is now user-configurable (settings: shortcuts.togglePet);
+  // registerPersistentShortcuts owns it. Keep this as the fallback that claims
+  // the old default only when the Settings shortcut storage is missing.
+  if (_settingsController.get("shortcuts") == null) {
+    try {
+      globalShortcut.register(DEFAULT_TOGGLE_SHORTCUT, togglePetVisibility);
+    } catch (err) {
+      console.warn("Clawd: failed to register global shortcut:", err.message);
+    }
   }
 }
 
@@ -625,6 +800,68 @@ function unregisterToggleShortcut() {
   try {
     globalShortcut.unregister(DEFAULT_TOGGLE_SHORTCUT);
   } catch {}
+}
+
+// Persistent shortcuts (Toggle pet / Quick select session): validated prefs
+// drive the OS registration, same contract as standalone shortcut-runtime.js.
+function registerPersistentShortcuts() {
+  const shortcuts = _settingsController.get("shortcuts") || {};
+  const persistentHandlers = {
+    togglePet: () => togglePetVisibility(),
+    quickSelectSession: () => openQuickSelectSurface(),
+  };
+  let supported = null;
+  try {
+    const { SHORTCUT_ACTIONS, SHORTCUT_ACTION_IDS, isShortcutActionSupported } = require("./shortcut-actions");
+    supported = (actionId) => isShortcutActionSupported(actionId, process.platform);
+    void SHORTCUT_ACTIONS; void SHORTCUT_ACTION_IDS;
+  } catch { /* treat all as supported */ }
+  for (const [actionId, handler] of Object.entries(persistentHandlers)) {
+    if (supported && !supported(actionId)) continue;
+    const accelerator = shortcuts[actionId];
+    // Release the previous chord (even when it is now null) so a Clear or a
+    // re-record never leaves the old registration live.
+    try {
+      const previous = _registeredShortcutChords.get(actionId);
+      if (previous && previous !== accelerator && globalShortcut.isRegistered(previous)) {
+        globalShortcut.unregister(previous);
+      }
+    } catch { /* not registered */ }
+    if (!accelerator) {
+      _registeredShortcutChords.delete(actionId);
+      _shortcutFailures.delete(actionId);
+      continue;
+    }
+    // A Settings command already registered the new chord with this same
+    // handler before committing; re-registering would report a false conflict.
+    let ok = false;
+    try {
+      ok = globalShortcut.isRegistered(accelerator)
+        ? true
+        : !!globalShortcut.register(accelerator, handler);
+    } catch { ok = false; }
+    if (ok) {
+      _registeredShortcutChords.set(actionId, accelerator);
+      _shortcutFailures.delete(actionId);
+    } else {
+      _shortcutFailures.set(actionId, "system conflict");
+      console.warn(`Clawd: failed to register shortcut ${actionId}: ${accelerator}`);
+    }
+  }
+}
+const _registeredShortcutChords = new Map();
+
+// Quick-select session: the nearest AIPA surface is the pet's conversation
+// history (the standalone dashboard quick host is not mounted here).
+function openQuickSelectSurface() {
+  closePetMenu();
+  closePetChooser();
+  try {
+    return openPetSurface("history", undefined) === true;
+  } catch (err) {
+    console.warn("Clawd: quick select could not open the history surface:", err && err.message);
+    return false;
+  }
 }
 
 // The quick command bar's summon chords, in priority order. Q is the mnemonic;
@@ -935,6 +1172,9 @@ function syncHitStateAfterLoad() {
 }
 
 function syncRendererStateAfterLoad({ includeStartupRecovery = true } = {}) {
+  // The renderer's low-power flag lives in the page, so push it on every load
+  // (fresh window, reload after theme switch, crash recovery).
+  sendToRenderer("low-power-idle-mode-change", _settingsController.get("lowPowerIdleMode") === true);
   if (_mini.getMiniMode()) {
     sendToRenderer("mini-mode-change", true, _mini.getMiniEdge());
   }
@@ -988,7 +1228,9 @@ function playSound(name) {
   const url = themeLoader.getSoundUrl(name);
   if (!url) return;
   lastSoundTime = now;
-  sendToRenderer("play-sound", url);
+  // The renderer reads { url, volume } (renderer.js onPlaySound); a bare URL
+  // string defaulted to volume 1, which ignored the Settings volume slider.
+  sendToRenderer("play-sound", { url, volume: soundVolume });
 }
 
 function resetSoundCooldown() {
@@ -1059,10 +1301,17 @@ const _permCtx = {
   get lang() { return lang; },
   get sessions() { return sessions; },
   get bubbleFollowPet() { return bubbleFollowPet; },
+  get bubbleFollowPreference() { return bubbleFollowPreference; },
+  get bubbleFixedCorner() { return bubbleFixedCorner; },
   get permDebugLog() { return permDebugLog; },
   get doNotDisturb() { return doNotDisturb; },
-  get hideBubbles() { return hideBubbles; },
+  get hideBubbles() { return getAllBubblesHidden(); },
   get petHidden() { return petHidden; },
+  getBubblePolicy: getRuntimeBubblePolicy,
+  getShortcutSetting: (actionId) => {
+    const shortcuts = _settingsController.get("shortcuts") || {};
+    return shortcuts[actionId] ?? null;
+  },
   getNearestWorkArea,
   getHitRectScreen,
   guardAlwaysOnTop,
@@ -1089,6 +1338,8 @@ let sessionDebugLog = null;
 const _updateBubbleCtx = {
   get win() { return win; },
   get bubbleFollowPet() { return bubbleFollowPet; },
+  get bubbleFollowPreference() { return bubbleFollowPreference; },
+  get bubbleFixedCorner() { return bubbleFixedCorner; },
   get petHidden() { return petHidden; },
   getPendingPermissions: () => pendingPermissions,
   getNearestWorkArea,
@@ -1096,7 +1347,7 @@ const _updateBubbleCtx = {
   guardAlwaysOnTop,
   reapplyMacVisibility,
   getPetWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
-  getBubblePolicy: () => ({}),
+  getBubblePolicy: getRuntimeBubblePolicy,
   getBubbleWorkArea: (bounds) => getNearestWorkArea(
     bounds && typeof bounds.x === "number" ? bounds.x : 0,
     bounds && typeof bounds.y === "number" ? bounds.y : 0,
@@ -1109,8 +1360,6 @@ const _updateBubbleCtx = {
   get clipboard() {
     try { return require("electron").clipboard; } catch { return null; }
   },
-  bubbleFixedCorner: false,
-  get bubbleFollowPreference() { return bubbleFollowPet; },
   repositionQuotaRing: () => {},
   repositionSessionHud: () => {},
 };
@@ -1131,6 +1380,8 @@ const {
 const _attentionBubbleCtx = {
   get win() { return win; },
   get bubbleFollowPet() { return bubbleFollowPet; },
+  get bubbleFollowPreference() { return bubbleFollowPreference; },
+  get bubbleFixedCorner() { return bubbleFixedCorner; },
   get petHidden() { return petHidden; },
   getPendingPermissions: () => pendingPermissions,
   getNearestWorkArea,
@@ -1141,7 +1392,11 @@ const _attentionBubbleCtx = {
   // upstream module, and the greeting notice rides this instance. Missing
   // `getPetWindowBounds` here is what failed `showClawdNotice` at boot.
   getPetWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
-  getBubblePolicy: () => ({}),
+  // AIPA's attention/notice cards are actionable (approval queue, notices)
+  // and gate themselves through AIPA's attention flow; the standalone
+  // update-bubble policy's auto-close must never dismiss them, so this
+  // instance reports "always on, never auto-closed".
+  getBubblePolicy: () => ({ enabled: true, autoCloseMs: 0 }),
   getBubbleWorkArea: (bounds) => getNearestWorkArea(
     bounds && typeof bounds.x === "number" ? bounds.x : 0,
     bounds && typeof bounds.y === "number" ? bounds.y : 0,
@@ -1151,8 +1406,6 @@ const _attentionBubbleCtx = {
   get clipboard() {
     try { return require("electron").clipboard; } catch { return null; }
   },
-  bubbleFixedCorner: false,
-  get bubbleFollowPreference() { return bubbleFollowPet; },
   repositionQuotaRing: () => {},
   repositionSessionHud: () => {},
   // The card hid itself — the user clicked it, or its own hide animation ran.
@@ -1213,6 +1466,10 @@ function reapplyMacVisibility() {
 const _stateCtx = {
   get eyePauseUntil() { return eyePauseUntil; },
   set eyePauseUntil(v) { eyePauseUntil = v; },
+  // #509: the resting idle visual the user picked in Settings → Theme. Read
+  // live per apply so a pref change (or theme switch) is never stale.
+  getIdleVisualChoice: () => getIdleVisualChoice(),
+  onSessionsChanged: () => reconcileKeepAwake(),
   // The module carries fallbacks for both, but the factory should provide what
   // it already has rather than make the module fall back to a global.
   getCursorScreenPoint: () => screen.getCursorScreenPoint(),
@@ -1279,6 +1536,42 @@ const { setState, applyState, updateSession, resolveDisplayState, getSvgOverride
 const sessions = _state.sessions;
 const STATE_PRIORITY = _state.STATE_PRIORITY;
 
+// ── Keep awake while working ──
+// Blocks OS sleep while an agent session is in progress, mirroring standalone
+// main.js's powerSaveBlocker reconciliation. Called from the state ctx after
+// every applyState and from the pref subscriber.
+function anySessionInProgress() {
+  if (typeof _state.hasActiveCodexSubagents === "function" && _state.hasActiveCodexSubagents()) return true;
+  if (typeof _state.hasActiveQoderSubagents === "function" && _state.hasActiveQoderSubagents()) return true;
+  for (const [, s] of sessions) {
+    if (isSessionInProgress(s)) return true;
+  }
+  return false;
+}
+function reconcileKeepAwake() {
+  try {
+    if (!powerSaveBlocker || typeof powerSaveBlocker.start !== "function") return;
+    const shouldBlock = keepAwakeWhileWorkingCached && anySessionInProgress();
+    const active = powerSaveBlockerId !== null && powerSaveBlocker.isStarted(powerSaveBlockerId);
+    if (shouldBlock && !active) {
+      powerSaveBlockerId = powerSaveBlocker.start("prevent-app-suspension");
+    } else if (!shouldBlock && active) {
+      powerSaveBlocker.stop(powerSaveBlockerId);
+      powerSaveBlockerId = null;
+    }
+  } catch (err) {
+    console.warn("Clawd: reconcileKeepAwake failed:", err && err.message);
+  }
+}
+function releaseKeepAwake() {
+  try {
+    if (powerSaveBlockerId !== null && powerSaveBlocker && powerSaveBlocker.isStarted(powerSaveBlockerId)) {
+      powerSaveBlocker.stop(powerSaveBlockerId);
+    }
+  } catch { /* gone */ }
+  powerSaveBlockerId = null;
+}
+
 function getHitRectScreen(bounds) {
   const state = _state.getCurrentState();
   const file = _state.getCurrentSvg() || (activeTheme && activeTheme.states && activeTheme.states.idle[0]);
@@ -1302,6 +1595,10 @@ const _tickCtx = {
   // eye tracking. It lives on the contexts so both modules agree on one value.
   get eyePauseUntil() { return eyePauseUntil; },
   set eyePauseUntil(v) { eyePauseUntil = v; },
+  get lowPowerIdleMode() { return _settingsController.get("lowPowerIdleMode") === true; },
+  get lowPowerIdlePaused() { return lowPowerIdlePaused; },
+  // #509: tick's resting idle visual helper (idleRestSvg in tick.js).
+  getIdleVisualChoice: () => getIdleVisualChoice(),
   get theme() { return activeTheme; },
   get win() { return win; },
   get currentState() { return _state.getCurrentState(); },
@@ -1353,7 +1650,8 @@ const _serverCtx = {
   get manageClaudeHooksAutomatically() { return manageClaudeHooksAutomatically; },
   get autoStartWithClaude() { return autoStartWithClaude; },
   get doNotDisturb() { return doNotDisturb; },
-  get hideBubbles() { return hideBubbles; },
+  get hideBubbles() { return getAllBubblesHidden(); },
+  getBubblePolicy: getRuntimeBubblePolicy,
   get pendingPermissions() { return pendingPermissions; },
   get PASSTHROUGH_TOOLS() { return PASSTHROUGH_TOOLS; },
   get STATE_SVGS() { return _state.STATE_SVGS; },
@@ -2249,9 +2547,31 @@ function wireSettingsSubscribers() {
       openAtLogin = changes.openAtLogin;
     }
     if ("bubbleFollowPet" in changes) bubbleFollowPet = changes.bubbleFollowPet;
+    if ("bubbleFollowPreference" in changes) bubbleFollowPreference = changes.bubbleFollowPreference || "auto";
+    if ("bubbleFixedCorner" in changes) bubbleFixedCorner = changes.bubbleFixedCorner || "bottom-right";
     if ("hideBubbles" in changes) hideBubbles = changes.hideBubbles;
     if ("showSessionId" in changes) showSessionId = changes.showSessionId;
     if ("soundMuted" in changes) soundMuted = changes.soundMuted;
+    if ("soundVolume" in changes) {
+      const nextVolume = Number(changes.soundVolume);
+      if (Number.isFinite(nextVolume)) soundVolume = Math.min(1, Math.max(0, nextVolume));
+    }
+    if ("lowPowerIdleMode" in changes) {
+      // The renderer owns the media-channel pause; main only forwards the
+      // switch. The tick reads the pref directly for its low-power cadence.
+      sendToRenderer("low-power-idle-mode-change", changes.lowPowerIdleMode === true);
+    }
+    if ("keepAwakeWhileWorking" in changes) {
+      keepAwakeWhileWorkingCached = changes.keepAwakeWhileWorking === true;
+      reconcileKeepAwake();
+    }
+    if ("idleVisual" in changes) {
+      // Re-rest immediately while idle; active states pick the new visual up
+      // on their next natural revert.
+      if (_state && _state.getCurrentState() === "idle") {
+        try { applyState("idle", getSvgOverride("idle")); } catch { /* gone */ }
+      }
+    }
 
     // ── Behaviour switches (the old Pet tab) ──
     if ("allowEdgePinning" in changes) {
@@ -2330,14 +2650,61 @@ function wireSettingsSubscribers() {
       }
     }
 
-    if ("hideBubbles" in changes) {
+    if ("hideBubbles" in changes || "permissionBubblesEnabled" in changes) {
       try { syncPermissionShortcuts(); } catch (err) {
         console.warn("Clawd: syncPermissionShortcuts failed:", err && err.message);
       }
     }
-    if ("bubbleFollowPet" in changes) {
+    // Bubble policy broadcast → live bubbles react like the standalone
+    // settings-effect-router: an all-hidden switch or a disabled category
+    // dismisses what is on screen; a seconds change re-arms the timers.
+    if (
+      "hideBubbles" in changes
+      || "permissionBubblesEnabled" in changes
+      || "permissionBubbleAutoCloseSeconds" in changes
+      || "notificationBubbleAutoCloseSeconds" in changes
+      || "updateBubbleAutoCloseSeconds" in changes
+    ) {
+      const hiddenNow = getAllBubblesHidden();
+      if (hiddenNow || changes.permissionBubblesEnabled === false) {
+        if (typeof _perm.dismissInteractivePermissionBubbles === "function") {
+          try { _perm.dismissInteractivePermissionBubbles(); } catch { /* none */ }
+        }
+      }
+      if (changes.permissionBubbleAutoCloseSeconds !== undefined
+        && typeof _perm.refreshPermissionAutoCloseForPolicy === "function") {
+        try { _perm.refreshPermissionAutoCloseForPolicy(); } catch { /* none */ }
+      }
+      // Notification category: seconds = 0 (off) or hide-bubbles dismisses
+      // Codex notify bubbles; otherwise re-arm their auto-close timers.
+      if (hiddenNow || changes.notificationBubbleAutoCloseSeconds === 0) {
+        try { clearCodexNotifyBubbles(undefined); } catch { /* none */ }
+      } else if (typeof _perm.refreshPassiveNotifyAutoClose === "function") {
+        try { _perm.refreshPassiveNotifyAutoClose(); } catch { /* none */ }
+      }
+      if (hiddenNow || changes.updateBubbleAutoCloseSeconds === 0) {
+        try { _updateBubble.hideForPolicy(); } catch { /* none */ }
+      } else if (changes.updateBubbleAutoCloseSeconds > 0) {
+        try { _updateBubble.refreshAutoCloseForPolicy(); } catch { /* none */ }
+      }
+    }
+    if ("bubbleFollowPet" in changes
+      || "bubbleFollowPreference" in changes
+      || "bubbleFixedCorner" in changes) {
       try { repositionFloatingBubbles(); } catch (err) {
         console.warn("Clawd: repositionFloatingBubbles failed:", err && err.message);
+      }
+    }
+    if ("textScale" in changes || "textScaleByDisplay" in changes) {
+      // A commit clears any stale drag preview and re-applies at once.
+      if (typeof _textScalePreview === "object") _textScalePreview = null;
+      try { applyTextScaleNow(); } catch (err) {
+        console.warn("Clawd: applyTextScale failed:", err && err.message);
+      }
+    }
+    if ("shortcuts" in changes) {
+      try { registerPersistentShortcuts(); } catch (err) {
+        console.warn("Clawd: persistent shortcut registration failed:", err && err.message);
       }
     }
 
@@ -2369,221 +2736,48 @@ function wireSettingsSubscribers() {
 }
 wireSettingsSubscribers();
 
-const ANIMATION_OVERRIDE_ASSET_EXTS = new Set([".svg", ".gif", ".apng", ".png", ".webp"]);
-let animationOverridePreviewTimer = null;
+// ── Animation overrides / sound overrides / idle visual data ──
+// The full upstream runtime (sections, sounds, idle default visual picker,
+// asset previews, preview posters, export/import) lives in
+// settings-animation-overrides-main.js; the factory exposes it through the same
+// channels the Settings page asks for. The runtime's own IPC registrar is not
+// called (the factory's handlers below own those channels).
+const createSettingsAnimationOverridesMain = require("./settings-animation-overrides-main");
+let animationOverridesMain = null;
 
-function _buildFileUrl(absPath) {
-  try { return pathToFileURL(absPath).href; }
-  catch { return null; }
-}
-
-function _resolveAnimationAssetAbsPath(filename) {
-  if (!filename || !activeTheme) return null;
-  try {
-    const absPath = themeLoader.getAssetPath(filename);
-    return absPath && fs.existsSync(absPath) ? absPath : null;
-  } catch {
-    return null;
-  }
-}
-
-function _resolveAnimationAssetsDir(theme = activeTheme) {
-  if (!theme) return null;
-  const themeAssetsDir = theme._themeDir ? path.join(theme._themeDir, "assets") : null;
-  if (themeAssetsDir && fs.existsSync(themeAssetsDir)) return themeAssetsDir;
-  const idleFile = theme.states && theme.states.idle && theme.states.idle[0];
-  if (!idleFile) return null;
-  const resolved = themeLoader.getAssetPath(idleFile);
-  return resolved ? path.dirname(resolved) : null;
-}
-
-function _buildAnimationAssetUrl(filename) {
-  const absPath = _resolveAnimationAssetAbsPath(filename);
-  return absPath ? _buildFileUrl(absPath) : null;
-}
-
-function _buildAnimationAssetProbe(file) {
-  const absPath = _resolveAnimationAssetAbsPath(file);
-  if (!absPath) {
-    return { assetCycleMs: null, assetCycleStatus: "unavailable", assetCycleSource: null };
-  }
-  const probe = animationCycle.probeAssetCycle(absPath);
-  return {
-    assetCycleMs: Number.isFinite(probe && probe.ms) && probe.ms > 0 ? probe.ms : null,
-    assetCycleStatus: (probe && probe.status) || "unavailable",
-    assetCycleSource: (probe && probe.source) || null,
-  };
-}
-
-function _readCurrentThemeOverrideMap() {
-  const themeId = activeTheme && activeTheme._id;
-  if (!themeId || !_settingsController || typeof _settingsController.getSnapshot !== "function") return null;
-  const snapshot = _settingsController.getSnapshot();
-  return snapshot && snapshot.themeOverrides ? snapshot.themeOverrides[themeId] || null : null;
-}
-
-function _hasExplicitAutoReturnOverride(themeOverrideMap, stateKey) {
-  const autoReturn = themeOverrideMap && themeOverrideMap.timings && themeOverrideMap.timings.autoReturn;
-  return !!(autoReturn && Object.prototype.hasOwnProperty.call(autoReturn, stateKey));
-}
-
-function _buildTimingHint(file, fallbackMs = null) {
-  const assetProbe = _buildAnimationAssetProbe(file);
-  const suggestedDurationMs = assetProbe.assetCycleMs != null
-    ? assetProbe.assetCycleMs
-    : (Number.isFinite(fallbackMs) && fallbackMs > 0 ? fallbackMs : null);
-  const suggestedDurationStatus = assetProbe.assetCycleMs != null
-    ? assetProbe.assetCycleStatus
-    : (suggestedDurationMs != null ? "fallback" : "unavailable");
-  return { ...assetProbe, suggestedDurationMs, suggestedDurationStatus, previewDurationMs: suggestedDurationMs };
-}
-
-function _listAnimationOverrideAssets(theme = activeTheme) {
-  if (!theme) return [];
-  const dirs = [];
-  const primaryDir = _resolveAnimationAssetsDir(theme);
-  const sourceDir = theme._themeDir ? path.join(theme._themeDir, "assets") : null;
-  const cacheDir = theme._assetsDir || null;
-  for (const dir of [primaryDir, sourceDir, cacheDir]) {
-    if (!dir || !fs.existsSync(dir)) continue;
-    if (!dirs.includes(dir)) dirs.push(dir);
-  }
-  const seen = new Set();
-  const assets = [];
-  for (const dir of dirs) {
-    let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { entries = []; }
-    for (const entry of entries) {
-      if (!entry.isFile()) continue;
-      const ext = path.extname(entry.name).toLowerCase();
-      if (!ANIMATION_OVERRIDE_ASSET_EXTS.has(ext)) continue;
-      if (seen.has(entry.name)) continue;
-      const absPath = _resolveAnimationAssetAbsPath(entry.name) || path.join(dir, entry.name);
-      const previewUrl = _buildFileUrl(absPath);
-      const probe = animationCycle.probeAssetCycle(absPath);
-      assets.push({
-        name: entry.name, fileUrl: previewUrl, ext,
-        cycleMs: Number.isFinite(probe && probe.ms) && probe.ms > 0 ? probe.ms : null,
-        cycleStatus: (probe && probe.status) || "unavailable",
-        cycleSource: (probe && probe.source) || null,
-      });
-      seen.add(entry.name);
-    }
-  }
-  assets.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
-  return assets;
-}
-
-function _readResolvedTransition(file) {
-  const entry = activeTheme && activeTheme.transitions && activeTheme.transitions[file];
-  return {
-    in: entry && Number.isFinite(entry.in) ? entry.in : 150,
-    out: entry && Number.isFinite(entry.out) ? entry.out : 150,
-  };
-}
-
-function _buildTierCardGroup(tierGroup, triggerKind, resolvedTiers, baseTiers, baseHintMap) {
-  if (!Array.isArray(resolvedTiers)) return [];
-  return resolvedTiers.map((tier, index) => {
-    const baseTier = Array.isArray(baseTiers) ? baseTiers[index] : null;
-    const originalFile = (baseTier && baseTier.originalFile) || tier.file;
-    const higherTier = index === 0 ? null : resolvedTiers[index - 1];
-    const maxSessions = higherTier ? Math.max(tier.minSessions, higherTier.minSessions - 1) : null;
-    const hintTarget = baseHintMap && baseHintMap[originalFile];
-    const timingHint = _buildTimingHint(tier.file);
-    return {
-      id: `${tierGroup}:${originalFile}`, slotType: "tier", tierGroup, triggerKind,
-      originalFile, baseFile: originalFile, minSessions: tier.minSessions, maxSessions,
-      currentFile: tier.file, currentFileUrl: _buildAnimationAssetUrl(tier.file),
-      bindingLabel: `${tierGroup}[${originalFile}]`, transition: _readResolvedTransition(tier.file),
-      supportsAutoReturn: false, autoReturnMs: null, hasAutoReturnOverride: false,
-      ...timingHint, displayHintWarning: !!(hintTarget && hintTarget !== originalFile),
-      displayHintTarget: hintTarget || null,
-    };
-  });
-}
-
-function _buildStateCard(stateKey, triggerKind, themeOverrideMap) {
-  const files = activeTheme && activeTheme.states && activeTheme.states[stateKey];
-  if (!Array.isArray(files) || !files[0]) return null;
-  const currentFile = files[0];
-  const autoReturnMap = (activeTheme && activeTheme.timings && activeTheme.timings.autoReturn) || {};
-  const supportsAutoReturn = Object.prototype.hasOwnProperty.call(autoReturnMap, stateKey);
-  const resolvedAutoReturnMs = supportsAutoReturn ? autoReturnMap[stateKey] : null;
-  const timingHint = _buildTimingHint(currentFile, resolvedAutoReturnMs);
-  return {
-    id: `state:${stateKey}`, slotType: "state", stateKey, triggerKind,
-    currentFile, baseFile: (activeTheme._bindingBase && activeTheme._bindingBase.states && activeTheme._bindingBase.states[stateKey]) || currentFile,
-    currentFileUrl: _buildAnimationAssetUrl(currentFile), bindingLabel: `states.${stateKey}[0]`,
-    transition: _readResolvedTransition(currentFile), supportsAutoReturn,
-    autoReturnMs: resolvedAutoReturnMs,
-    hasAutoReturnOverride: supportsAutoReturn ? _hasExplicitAutoReturnOverride(themeOverrideMap, stateKey) : false,
-    ...timingHint, displayHintWarning: false, displayHintTarget: null,
-  };
-}
-
-function _buildAnimationOverrideCards() {
-  if (!activeTheme) return [];
-  const cards = [];
-  const themeOverrideMap = _readCurrentThemeOverrideMap();
-  const thinking = _buildStateCard("thinking", "thinking", themeOverrideMap);
-  if (thinking) cards.push(thinking);
-  const baseBindings = activeTheme._bindingBase || {};
-  cards.push(..._buildTierCardGroup("workingTiers", "working", activeTheme.workingTiers || [], baseBindings.workingTiers || [], baseBindings.displayHintMap || {}));
-  cards.push(..._buildTierCardGroup("jugglingTiers", "juggling", activeTheme.jugglingTiers || [], baseBindings.jugglingTiers || [], baseBindings.displayHintMap || {}));
-  for (const [stateKey, triggerKind] of [
-    ["error", "error"], ["attention", "attention"], ["notification", "notification"],
-    ["sweeping", "sweeping"], ["carrying", "carrying"], ["sleeping", "sleeping"], ["waking", "waking"],
-  ]) {
-    const card = _buildStateCard(stateKey, triggerKind, themeOverrideMap);
-    if (card) cards.push(card);
-  }
-  return cards;
-}
 
 function _buildAnimationOverrideData() {
-  if (!activeTheme) return null;
-  const meta = themeLoader.getThemeMetadata(activeTheme._id) || {};
-  return {
-    theme: { id: activeTheme._id, name: meta.name || activeTheme._id, variantId: activeTheme._variantId || "default", assetsDir: _resolveAnimationAssetsDir(activeTheme) },
-    assets: _listAnimationOverrideAssets(activeTheme), cards: _buildAnimationOverrideCards(),
-  };
+  return ensureAnimationOverridesMain().buildAnimationOverrideData();
 }
 
-function _previewAnimationOverride(payload) {
-  if (!payload || typeof payload !== "object") {
-    return { status: "error", message: "previewAnimationOverride payload must be an object" };
-  }
-  const { stateKey, file, durationMs } = payload;
-  if (typeof stateKey !== "string" || !stateKey) {
-    return { status: "error", message: "previewAnimationOverride.stateKey must be a non-empty string" };
-  }
-  if (typeof file !== "string" || !file) {
-    return { status: "error", message: "previewAnimationOverride.file must be a non-empty string" };
-  }
-  if (!_state || typeof _state.applyState !== "function" || typeof _state.resolveDisplayState !== "function") {
-    return { status: "error", message: "previewAnimationOverride requires state runtime" };
-  }
-  if (animationOverridePreviewTimer) {
-    clearTimeout(animationOverridePreviewTimer);
-    animationOverridePreviewTimer = null;
-  }
-  try {
-    _state.applyState(stateKey, file);
-  } catch (err) {
-    return { status: "error", message: `previewAnimationOverride: ${err && err.message}` };
-  }
-  const fallbackMs = (activeTheme && activeTheme.timings && activeTheme.timings.autoReturn && activeTheme.timings.autoReturn[stateKey]) || 1800;
-  const holdMs = (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 300)
-    ? durationMs : fallbackMs;
-  animationOverridePreviewTimer = setTimeout(() => {
-    animationOverridePreviewTimer = null;
-    try {
-      const resolved = _state.resolveDisplayState();
-      _state.applyState(resolved, _state.getSvgOverride(resolved));
-    } catch {}
-  }, holdMs);
-  return { status: "ok" };
+// The runtime is constructed lazily: the first IPC call initialises it through
+// ensureAnimationOverridesMain(), once state/theme modules exist.
+function ensureAnimationOverridesMain() {
+  if (animationOverridesMain) return animationOverridesMain;
+  animationOverridesMain = createSettingsAnimationOverridesMain({
+    app,
+    BrowserWindow,
+    dialog,
+    shell,
+    fs,
+    path,
+    themeLoader,
+    settingsController: _settingsController,
+    getActiveTheme: () => activeTheme,
+    getSettingsWindow: () => settingsWindow,
+    getLang: () => lang,
+    getThemeReloadInProgress: () => themeReloadInProgress,
+    getStateRuntime: () => _state,
+    sendToRenderer,
+  });
+  return animationOverridesMain;
+}
+
+// Keep the override runtime's preview cancel in step with theme reloads and
+// Settings closing. Called from activateTheme().
+function _cancelAnimationOverridePreview() {
+  if (!animationOverridesMain) return;
+  try { animationOverridesMain.cancelAnimationPreview(); } catch { /* none */ }
 }
 
 // ── IPC: settings panel write entry points ──
@@ -2602,20 +2796,44 @@ ipcMain.handle("settings:command", async (_event, payload) => {
 });
 ipcMain.handle("settings:get-animation-overrides-data", () => _buildAnimationOverrideData());
 ipcMain.handle("settings:open-theme-assets-dir", async () => {
-  const dir = _resolveAnimationAssetsDir(activeTheme);
-  if (!dir || !fs.existsSync(dir)) {
-    return { status: "error", message: "theme assets directory unavailable" };
-  }
-  const result = await shell.openPath(dir);
-  if (result) return { status: "error", message: result };
-  return { status: "ok", path: dir };
+  return ensureAnimationOverridesMain().openThemeAssetsDir();
 });
-ipcMain.handle("settings:preview-animation-override", (_event, payload) => _previewAnimationOverride(payload));
+ipcMain.handle("settings:preview-animation-override", async (_event, payload) => {
+  return ensureAnimationOverridesMain().previewAnimationOverride(payload);
+});
+ipcMain.handle("settings:preview-reaction", async (_event, payload) => {
+  return ensureAnimationOverridesMain().previewReaction(payload);
+});
+ipcMain.handle("settings:export-animation-overrides", async (event) => {
+  return ensureAnimationOverridesMain().exportAnimationOverrides(event);
+});
+ipcMain.handle("settings:import-animation-overrides", async (event) => {
+  return ensureAnimationOverridesMain().importAnimationOverrides(event);
+});
+
 
 ipcMain.handle("settings:list-themes", () => {
   try {
     const activeId = activeTheme ? activeTheme._id : "clawd";
-    return themeLoader.listThemesWithMetadata().map((t) => ({ ...t, active: t.id === activeId }));
+    return themeLoader.listThemesWithMetadata().map((theme) => {
+      const active = theme.id === activeId;
+      const runtimeCapabilities = active
+        && activeTheme
+        && activeTheme._capabilities
+        && typeof activeTheme._capabilities === "object"
+        ? activeTheme._capabilities
+        : null;
+      const entry = {
+        ...theme,
+        active,
+        ...(runtimeCapabilities
+          ? { capabilities: { ...(theme.capabilities || {}), ...runtimeCapabilities } }
+          : {}),
+      };
+      return codexPetMain && typeof codexPetMain.decorateThemeMetadata === "function"
+        ? codexPetMain.decorateThemeMetadata(entry)
+        : entry;
+    });
   } catch (err) {
     console.warn("Clawd: settings:list-themes failed:", err && err.message);
     return [];
@@ -2761,6 +2979,14 @@ ipcMain.handle("settings:open-pet-surface", (_event, id) => {
   return openPetSurface(id, undefined) === true;
 });
 
+// The AIPA About panel's "Brief shortcut" row reads hostApi.shortcut. In the
+// standalone surface that value is the brief chord (pet-surface.html maps
+// `payload.briefShortcut` onto it); the merged Settings window has no payload,
+// so the panel adapter asks main synchronously for the same formatted chord.
+ipcMain.on("settings:pet-menu-shortcut", (event) => {
+  event.returnValue = formatPetMenuChord(_taskBriefChord);
+});
+
 // ── Settings window ──
 // One window for everything: AIPA's four pages (the old 550px Settings surface,
 // mounted from pet-settings-panel.js) and the pet's own thirteen tabs. The
@@ -2870,6 +3096,7 @@ function openSettingsWindow(tab) {
     settingsWindow.focus();
     sendSettingsWindowMode();
     sendSettingsRequestedTab();
+    applyTextScaleForSettings();
     return;
   }
   const iconPath = getSettingsWindowIcon();
@@ -2892,6 +3119,11 @@ function openSettingsWindow(tab) {
       nodeIntegration: false, contextIsolation: true,
       additionalArguments: [
         `--settings-mode=${settingsWindowMode}`,
+        // This factory is AIPA's embedded entry point; the Settings pages use
+        // this to hide surfaces whose standalone runtime does not exist here
+        // (recap, remote SSH / LAN, Telegram / Feishu / Slack, persistent
+        // shortcuts). The standalone settings-window.js never passes it.
+        "--settings-embedded=1",
       ],
     },
   };
@@ -2903,14 +3135,39 @@ function openSettingsWindow(tab) {
   if (settingsWindow.webContents && typeof settingsWindow.webContents.once === "function") {
     settingsWindow.webContents.once("did-finish-load", () => {
       settingsRendererReady = true;
+      // Text scale is per display: apply the committed zoom for the display
+      // this window opened on, before the user touches the slider.
+      _textScalePreview = null;
+      applyTextScaleForSettings();
       sendSettingsRequestedTab();
     });
   }
   settingsWindow.once("ready-to-show", () => { settingsWindow.show(); settingsWindow.focus(); });
+  // Moving the Settings window to another display should re-resolve its text
+  // scale (matching standalone settings-window.js).
+  let settingsMoveScaleTimer = null;
+  settingsWindow.on("move", () => {
+    if (settingsMoveScaleTimer) clearTimeout(settingsMoveScaleTimer);
+    settingsMoveScaleTimer = setTimeout(() => {
+      settingsMoveScaleTimer = null;
+      if (!settingsWindow || settingsWindow.isDestroyed()) return;
+      applyTextScaleForSettings();
+      const wc = settingsWindow.webContents;
+      if (wc && !wc.isDestroyed()) {
+        try { wc.send("settings:text-scale-context-changed"); } catch { /* gone */ }
+      }
+    }, 350);
+  });
   settingsWindow.on("closed", () => {
     settingsWindow = null;
     settingsRendererReady = false;
+    _textScalePreview = null;
+    if (settingsMoveScaleTimer) { clearTimeout(settingsMoveScaleTimer); settingsMoveScaleTimer = null; }
     stopSettingsThemeWatch();
+    _cancelAnimationOverridePreview();
+    if (animationOverridesMain && typeof animationOverridesMain.maybeDestroyIdlePreviewPosterWindow === "function") {
+      try { animationOverridesMain.maybeDestroyIdlePreviewPosterWindow(); } catch { /* none */ }
+    }
   });
   startSettingsThemeWatch();
 }
@@ -2954,7 +3211,7 @@ function createWindow() {
 
   // Publish the config for the preload's synchronous read before the window
   // loads; the JSON no longer rides in argv (see rendererConfigChannel).
-  rendererConfigChannel.setPetConfig(themeLoader.getRendererConfig());
+  rendererConfigChannel.setPetConfig(buildRendererThemeConfig());
 
   win = new BrowserWindow({
     width: size.width, height: size.height, x: startX, y: startY,
@@ -3099,6 +3356,14 @@ function createWindow() {
   });
 
   ipcMain.on("pause-cursor-polling", () => { idlePaused = true; });
+  // The renderer pauses idle SVG animation itself when low-power mode asks it
+  // to; main learns about it so idle activities do not start during the pause.
+  ipcMain.on("low-power-idle-paused", (_event, paused) => {
+    const next = !!paused;
+    if (lowPowerIdlePaused === next) return;
+    lowPowerIdlePaused = next;
+    if (!next) forceEyeResend = true;
+  });
   ipcMain.on("resume-from-reaction", () => {
     idlePaused = false;
     if (_mini.getMiniTransitioning()) return;
@@ -3258,7 +3523,7 @@ function createWindow() {
   startStaleCleanup();
 
   win.webContents.on("did-finish-load", () => {
-    const petThemeConfig = themeLoader.getRendererConfig();
+    const petThemeConfig = buildRendererThemeConfig();
     rendererConfigChannel.setPetConfig(petThemeConfig);
     sendToRenderer("theme-config", petThemeConfig);
     if (themeReloadInProgress) return;
@@ -3491,7 +3756,7 @@ function wireMovementRuntimes() {
     getCurrentState: () => _state.getCurrentState(),
     canPlay: () => {
       if (!win || win.isDestroyed()) return false;
-      if (doNotDisturb || idlePaused || menuOpen) return false;
+      if (doNotDisturb || lowPowerIdlePaused || idlePaused || menuOpen) return false;
       if (dragLocked) return false;
       if (_mini.getMiniMode() || _mini.getMiniTransitioning()) return false;
       if (petHidden) return false;
@@ -3530,14 +3795,18 @@ function activateTheme(themeId, variantId) {
   if (!win || win.isDestroyed()) {
     throw new Error("theme switch requires ready windows");
   }
+  const forceReload = arguments.length >= 4 && arguments[3] === true;
   const currentVariantMap = _settingsController.get("themeVariant") || {};
   const targetVariant = (typeof variantId === "string" && variantId) ? variantId
     : (currentVariantMap[themeId] || "default");
   const currentOverrides = _settingsController.get("themeOverrides") || {};
-  const targetOverrideMap = arguments.length >= 3 ? arguments[2] : (currentOverrides[themeId] || null);
+  const targetOverrideMap = arguments.length >= 3 && arguments[2] !== undefined
+    ? arguments[2]
+    : (currentOverrides[themeId] || null);
   const targetOverrideSignature = JSON.stringify(targetOverrideMap || {});
 
   if (
+    !forceReload &&
     activeTheme &&
     activeTheme._id === themeId &&
     activeTheme._variantId === targetVariant &&
@@ -3550,10 +3819,7 @@ function activateTheme(themeId, variantId) {
     strict: true, variant: targetVariant, overrides: targetOverrideMap,
   });
   newTheme._overrideSignature = targetOverrideSignature;
-  if (animationOverridePreviewTimer) {
-    clearTimeout(animationOverridePreviewTimer);
-    animationOverridePreviewTimer = null;
-  }
+  _cancelAnimationOverridePreview();
 
   _state.cleanup();
   _tick.cleanup();
@@ -3573,7 +3839,7 @@ function activateTheme(themeId, variantId) {
   themeReloadInProgress = true;
   // Refresh the sync-IPC source before the preloads re-read it on reload, so
   // the new document's first paint uses the new theme rather than the old one.
-  rendererConfigChannel.setPetConfig(themeLoader.getRendererConfig());
+  rendererConfigChannel.setPetConfig(buildRendererThemeConfig());
   rendererConfigChannel.setHitConfig(themeLoader.getHitRendererConfig());
   win.webContents.reload();
   hitWin.webContents.reload();
@@ -3586,6 +3852,9 @@ function activateTheme(themeId, variantId) {
     syncRendererStateAfterLoad({ includeStartupRecovery: false });
     syncHitWin();
     startMainTick();
+    if (animationOverridesMain && typeof animationOverridesMain.runPendingPostReloadTasks === "function") {
+      try { animationOverridesMain.runPendingPostReloadTasks(); } catch { /* none */ }
+    }
   };
   win.webContents.once("did-finish-load", onReady);
   hitWin.webContents.once("did-finish-load", onReady);
@@ -3601,7 +3870,12 @@ function _deferredGetThemeInfo(themeId) {
   const all = themeLoader.discoverThemes();
   const entry = all.find((t) => t.id === themeId);
   if (!entry) return null;
-  return { builtin: !!entry.builtin, active: activeTheme && activeTheme._id === themeId };
+  return {
+    builtin: !!entry.builtin,
+    active: activeTheme && activeTheme._id === themeId,
+    managedCodexPet: !!(codexPetMain && typeof codexPetMain.isManagedTheme === "function"
+      && codexPetMain.isManagedTheme(themeId)),
+  };
 }
 function _deferredRemoveThemeDir(themeId) {
   const userThemesDir = themeLoader.ensureUserThemesDir();
@@ -3695,6 +3969,10 @@ module.exports = function createClawdIntegration(aipaContext) {
     _server.cleanup();
     _updateBubble.cleanup();
     _attentionBubble.cleanup();
+    releaseKeepAwake();
+    if (animationOverridesMain && typeof animationOverridesMain.cleanup === "function") {
+      try { animationOverridesMain.cleanup(); } catch { /* none */ }
+    }
     if (_petMenu) {
       _petMenu.cleanup();
       _petMenu = null;
@@ -3763,6 +4041,8 @@ module.exports = function createClawdIntegration(aipaContext) {
 
   // Register global shortcut for toggling pet visibility
   registerToggleShortcut();
+  // …and the user-configurable persistent shortcuts (toggle pet / quick select).
+  registerPersistentShortcuts();
   // …and the second one: summon the quick command bar from anywhere.
   registerQuickCommandShortcut();
   // …and the task capture bar, which files a task instead of starting a turn.
@@ -4124,7 +4404,7 @@ function autoInstallTerminalFocusExtension() {
 // here tolerates a missing window.
 const { registerClawdSettingsBridge } = require("./clawd-settings-bridge");
 const { createEmbeddedQuotaRuntimes } = require("./clawd-quota-embedded");
-const { applyZoomToWindow, resolveTextScaleForKey } = require("./text-scale");
+const { applyZoomToWindow, resolveTextScaleForKey, clampTextScale } = require("./text-scale");
 const { resolveSizeSliderContext } = require("./size-utils");
 
 // Kimi / DeepSeek quota: the upstream runtimes against AIPA's userData. Both
@@ -4156,7 +4436,19 @@ if (_clawdQuota.deepseekBalanceRuntime) {
 // Text scale reaches every resizable pet window. The standalone build threads
 // this through a settings-window runtime; here the factory owns the windows,
 // so the bridge receives the same "apply now" closure the pet uses.
-function applyTextScaleForSettings() {
+// The slider's drag preview is a transient per-display override on the key the
+// Settings window sits on; without it the live drag would have no visible
+// effect and the release would snap back to the committed value.
+let _textScalePreview = null; // { key, value }
+// `preview` is a number to set a transient drag override, null to clear it, or
+// undefined (the subscriber/reopen path) to leave it alone.
+function applyTextScaleForSettings(preview) {
+  if (typeof preview === "number" && Number.isFinite(preview)) {
+    const key = getSettingsDisplayKey();
+    _textScalePreview = key ? { key, value: clampTextScale(preview) } : null;
+  } else if (preview === null) {
+    _textScalePreview = null;
+  }
   try {
     if (!settingsWindow || settingsWindow.isDestroyed()) return;
     applyZoomToWindow(settingsWindow, resolveSettingsTextScale());
@@ -4164,14 +4456,30 @@ function applyTextScaleForSettings() {
 }
 
 function resolveSettingsTextScale() {
-  const bounds = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow.getBounds() : null;
-  let key = null;
-  try {
-    const display = bounds ? screen.getDisplayMatching(bounds) : null;
-    key = display && display.id != null ? String(display.id) : null;
-  } catch { key = null; }
+  const key = getSettingsDisplayKey();
   if (!key) return 1;
-  return resolveTextScaleForKey(_settingsController.get("textScaleByDisplay") || {}, 1, key);
+  if (_textScalePreview && _textScalePreview.key === key) {
+    return clampTextScale(_textScalePreview.value);
+  }
+  return resolveTextScaleForKey(
+    _settingsController.get("textScaleByDisplay") || {},
+    _settingsController.get("textScale") || 1,
+    key,
+  );
+}
+
+// Text scale changed: re-zoom the Settings window (where the slider lives),
+// notify its slider context so a display move / cross-window commit resyncs
+// the readout, and bring the pet-anchored bubbles along.
+function applyTextScaleNow() {
+  applyTextScaleForSettings();
+  const wc = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow.webContents : null;
+  if (wc && !wc.isDestroyed()) {
+    try { wc.send("settings:text-scale-context-changed"); } catch { /* gone */ }
+  }
+  try { repositionBubbles(); } catch { /* none */ }
+  try { repositionUpdateBubble(); } catch { /* none */ }
+  try { repositionAttentionBubble(); } catch { /* none */ }
 }
 
 function getSettingsSizeContext() {
@@ -4228,6 +4536,11 @@ const _clawdSettingsBridge = registerClawdSettingsBridge({
   // The same commit the menu's own size rows use: physical resize, hit box,
   // bubble reposition and the prefs flush.
   resizePet: (sizeKey) => _menu.resizeWindow(sizeKey),
+  // Startup render state for the #1183 GPU switch and Mac always-on-top note.
+  getHardwareAccelerationDisabledAtStartup: _hardwareAccelerationDisabledAtStartup === true,
+  getPetAlwaysOnTopAtStartup: petAlwaysOnTopAtStartup,
+  codexPetMain,
+  getShortcutFailures: () => Object.fromEntries(_shortcutFailures),
   getQuotaSourceCount: () => (_clawdQuota.deps ? _clawdQuota.deps.getQuotaSourceCount() : 0),
   getQuotaRingProviders: () => (_clawdQuota.deps ? _clawdQuota.deps.getQuotaRingProviders() : []),
   getAccountQuotaSnapshot: () => (_clawdQuota.deps ? _clawdQuota.deps.getAccountQuotaSnapshot() : []),

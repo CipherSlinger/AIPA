@@ -25,6 +25,16 @@
     { id: "lan", labelKey: "permissionsSubtabLan" },
   ];
 
+  // The embedded AIPA runtime has no Telegram/Feishu/Slack approval runtime
+  // and no LAN/mobile-preview server, so those subtabs could only ever show
+  // controls that error. Keep only "On this machine" there.
+  function isEmbeddedBuild() {
+    return !!(window.settingsAPI && window.settingsAPI.isEmbedded === true);
+  }
+  function visibleSubtabs() {
+    return isEmbeddedBuild() ? SUBTABS.filter((entry) => entry.id === "local") : SUBTABS;
+  }
+
   let state = null;
   let runtime = null;
   let readers = null;
@@ -39,6 +49,7 @@
   }
 
   function currentSubtab() {
+    if (isEmbeddedBuild()) return "local";
     const value = runtime && runtime.permissionsSubtab;
     return value === "channels" || value === "lan" ? value : "local";
   }
@@ -284,8 +295,11 @@
     ]));
 
     // The per-tool block only makes sense for an agent that is actually wired
-    // in; without Codex there is no approval owner to redirect.
-    if (readers.readAgentIntegrationInstalled("codex")) {
+    // in; without Codex there is no approval owner to redirect. Its Open
+    // button routes to the fork Agents tab, which is not mounted in the
+    // embedded AIPA window (the control it focuses never exists there), so it
+    // is hidden rather than left as a dead button.
+    if (!isEmbeddedBuild() && readers.readAgentIntegrationInstalled("codex")) {
       parent.appendChild(helpers.buildSection(t("sectionPermissionPerTool"), [
         buildCodexApprovalOwnerRow(),
       ]));
@@ -299,7 +313,7 @@
       id: "settings-permissions",
       ariaLabel: t("permissionsTitle"),
       value: currentSubtab(),
-      options: SUBTABS.map((entry) => ({ value: entry.id, label: t(entry.labelKey) })),
+      options: visibleSubtabs().map((entry) => ({ value: entry.id, label: t(entry.labelKey) })),
       onChange(value) {
         if (currentSubtab() === "channels" && value !== "channels") {
           const remoteApi = remote();

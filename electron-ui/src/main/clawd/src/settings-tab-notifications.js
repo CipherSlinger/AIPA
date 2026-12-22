@@ -661,6 +661,10 @@
   }
 
 
+  function isEmbeddedBuild() {
+    return !!(window.settingsAPI && window.settingsAPI.isEmbedded === true);
+  }
+
   function render(parent) {
     const h1 = document.createElement("h1");
     h1.textContent = t("notificationsTitle");
@@ -678,37 +682,43 @@
     soundSection.classList.add("sound-section");
     parent.appendChild(soundSection);
 
-    parent.appendChild(helpers.buildSection(t("sectionTrayFlash"), [
-      helpers.buildSwitchRow({
-        key: "flashTaskbarOnComplete",
-        labelKey: "rowFlashTaskbarOnComplete",
-        descKey: "rowFlashTaskbarOnCompleteDesc",
-      }),
-      helpers.buildNumberInputRow({
-        key: "flashIntervalMs",
-        labelKey: "rowFlashInterval",
-        descKey: "rowFlashIntervalDesc",
-        unitKey: "unitMilliseconds",
-        toDisplay: (ms) => ms,
-        fromDisplay: (v) => Math.max(200, Math.min(2000, Math.round(v))),
-        min: 200,
-        max: 2000,
-      }).row,
-      helpers.buildNumberInputRow({
-        key: "flashDurationMs",
-        labelKey: "rowFlashDuration",
-        descKey: "rowFlashDurationDesc",
-        unitKey: "unitMilliseconds",
-        toDisplay: (ms) => ms,
-        fromDisplay: (v) => {
-          const n = parseInt(v, 10);
-          return Number.isFinite(n) ? Math.max(0, Math.min(60000, Math.round(n))) : 0;
-        },
-        min: 0,
-        max: 60000,
-        zeroLabelKey: "valueAlways",
-      }).row,
-    ]));
+    // The tray-flash group is standalone-only (the embedded pet has no tray
+    // icon flash path). Hide it in AIPA instead of showing switches that
+    // silently do nothing.
+    const embedded = isEmbeddedBuild();
+    if (!embedded) {
+      parent.appendChild(helpers.buildSection(t("sectionTrayFlash"), [
+        helpers.buildSwitchRow({
+          key: "flashTaskbarOnComplete",
+          labelKey: "rowFlashTaskbarOnComplete",
+          descKey: "rowFlashTaskbarOnCompleteDesc",
+        }),
+        helpers.buildNumberInputRow({
+          key: "flashIntervalMs",
+          labelKey: "rowFlashInterval",
+          descKey: "rowFlashIntervalDesc",
+          unitKey: "unitMilliseconds",
+          toDisplay: (ms) => ms,
+          fromDisplay: (v) => Math.max(200, Math.min(2000, Math.round(v))),
+          min: 200,
+          max: 2000,
+        }).row,
+        helpers.buildNumberInputRow({
+          key: "flashDurationMs",
+          labelKey: "rowFlashDuration",
+          descKey: "rowFlashDurationDesc",
+          unitKey: "unitMilliseconds",
+          toDisplay: (ms) => ms,
+          fromDisplay: (v) => {
+            const n = parseInt(v, 10);
+            return Number.isFinite(n) ? Math.max(0, Math.min(60000, Math.round(n))) : 0;
+          },
+          min: 0,
+          max: 60000,
+          zeroLabelKey: "valueAlways",
+        }).row,
+      ]));
+    }
 
     parent.appendChild(helpers.buildSection(t("sectionBubbles"), [
       helpers.buildSwitchRow({
@@ -731,22 +741,25 @@
         secondsKey: "notificationBubbleAutoCloseSeconds",
       }),
       // #1326 follow-up: opt-in reminder for an unanswered Claude Desktop
-      // end-of-turn question.
-      helpers.buildSwitchRow({
-        key: "claudeTurnAskReminder",
-        labelKey: "rowClaudeTurnAskReminder",
-        descKey: "rowClaudeTurnAskReminderDesc",
-      }),
-      helpers.buildNumberInputRow({
-        key: "claudeTurnAskReminderMinutes",
-        labelKey: "rowClaudeTurnAskReminderMinutes",
-        descKey: "rowClaudeTurnAskReminderMinutesDesc",
-        unitKey: "unitMinutes",
-        toDisplay: (minutes) => minutes,
-        fromDisplay: (v) => Math.max(1, Math.min(120, Math.round(v))),
-        min: 1,
-        max: 120,
-      }).row,
+      // end-of-turn question (standalone runtime only; the embedded factory
+      // does not construct the reminder).
+      ...(embedded ? [] : [
+        helpers.buildSwitchRow({
+          key: "claudeTurnAskReminder",
+          labelKey: "rowClaudeTurnAskReminder",
+          descKey: "rowClaudeTurnAskReminderDesc",
+        }),
+        helpers.buildNumberInputRow({
+          key: "claudeTurnAskReminderMinutes",
+          labelKey: "rowClaudeTurnAskReminderMinutes",
+          descKey: "rowClaudeTurnAskReminderMinutesDesc",
+          unitKey: "unitMinutes",
+          toDisplay: (minutes) => minutes,
+          fromDisplay: (v) => Math.max(1, Math.min(120, Math.round(v))),
+          min: 1,
+          max: 120,
+        }).row,
+      ]),
       buildBubbleCategoryControl({
         category: "update",
         labelKey: "bubbleUpdateLabel",

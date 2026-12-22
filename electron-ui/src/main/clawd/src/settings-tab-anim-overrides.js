@@ -33,6 +33,13 @@
       && runtime.animationOverridesData.theme.id;
   }
 
+  // The Animations/Sounds subtabs render inside the fused "theme" page
+  // (settings-renderer.js parts: theme + animOverrides) or, in older layouts,
+  // under their own "animOverrides" tab id.
+  function isAnimOverridesPage() {
+    return state.activeTab === "theme" || state.activeTab === "animOverrides";
+  }
+
   function getAnimOverrideCardById(cardId) {
     const cards = runtime.animationOverridesData && runtime.animationOverridesData.cards;
     return Array.isArray(cards) ? cards.find((card) => card.id === cardId) || null : null;
@@ -721,11 +728,11 @@
         reconcilePendingAnimationOverrideEdits();
         reconcilePendingWideHitboxOverrideEdits();
         ops.normalizeAssetPickerSelection();
-        if (timingOnly && state.activeTab === "theme") {
+        if (timingOnly && isAnimOverridesPage()) {
           syncMountedTimingSliders();
           syncMountedWideHitboxToggles();
           syncMountedOverrideStatusControls();
-        } else if (state.activeTab === "theme") {
+        } else if (isAnimOverridesPage()) {
           refreshMountedSubtabBody();
         }
         ops.requestRender({ modal: true });
@@ -1108,7 +1115,7 @@
       loading.textContent = t("animOverridesLoading");
       body.appendChild(loading);
       ops.fetchAnimationOverridesData().then(() => {
-        if (state.activeTab !== "animOverrides" || mountedSubtabBody !== body) return;
+        if (!isAnimOverridesPage() || mountedSubtabBody !== body) return;
         if (normalizeSubtab() !== subtab) return;
         if (runtime.animationOverridesData === null) return;
         mountedHost.render(body, renderSubtabBody, {
@@ -1136,7 +1143,7 @@
   }
 
   function refreshMountedSubtabBody() {
-    if (state.activeTab !== "animOverrides" || !mountedSubtabBody) return false;
+    if (!isAnimOverridesPage() || !mountedSubtabBody) return false;
     const scroller = document.getElementById("content");
     const subtab = normalizeSubtab();
     if (scroller) getSubtabScrollPositions()[subtab] = scroller.scrollTop;
@@ -1677,7 +1684,7 @@
         if (options.clearPendingOnSuccess) clearPendingWideHitboxOverrideEdit(pendingToken);
         reconcilePendingWideHitboxOverrideEdits();
         ops.normalizeAssetPickerSelection();
-        if (state.activeTab === "theme") {
+        if (isAnimOverridesPage()) {
           syncMountedTimingSliders();
           syncMountedWideHitboxToggles();
           syncMountedOverrideStatusControls();
