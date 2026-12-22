@@ -54,34 +54,6 @@
     return helpers.t(key);
   }
 
-  function buildDashboardRow() {
-    const row = document.createElement("div");
-    row.className = "row";
-    const text = document.createElement("div");
-    text.className = "row-text";
-    const label = document.createElement("span");
-    label.className = "row-label";
-    label.textContent = t("rowSessionDashboard");
-    const desc = document.createElement("span");
-    desc.className = "row-desc";
-    desc.textContent = t("rowSessionDashboardDesc");
-    text.append(label, desc);
-    const control = document.createElement("div");
-    control.className = "row-control";
-    const btn = helpers.buildButton({
-      labelKey: "actionOpenDashboard",
-      tone: "accent",
-    });
-    btn.addEventListener("click", () => {
-      if (window.settingsAPI && typeof window.settingsAPI.openDashboard === "function") {
-        window.settingsAPI.openDashboard();
-      }
-    });
-    control.appendChild(btn);
-    row.append(text, control);
-    return row;
-  }
-
   let quotaProvidersBlock = null;
 
   function buildQuotaRingGroup() {
@@ -703,8 +675,6 @@
     subtitle.className = "subtitle";
     subtitle.textContent = t("sessionsSubtitle");
     parent.appendChild(subtitle);
-
-    parent.appendChild(helpers.buildSection("", [buildDashboardRow()]));
 
     const hudEnabled = !!(state.snapshot && state.snapshot.sessionHudEnabled);
     parent.appendChild(helpers.buildSection(t("sectionSessionHud"), [
