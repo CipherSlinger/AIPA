@@ -224,6 +224,28 @@
       ".pool-actions { gap: 4px; }",
       ".item-row, .pool-row { border-radius: 0; }",
       ".dialog { border-radius: 0; }",
+      // ── SAO list/action polish ──────────────────────────────────────────────
+      // The panel's chip actions were bare transparent text, which vanished on
+      // the settings plate. Give them the ring's compact hairline button
+      // material so "Add folder" / "Restrict folder…" read as real actions.
+      ".chip-action { padding: 3px 9px; border: 1px solid var(--control-border); border-radius: 0; background: var(--control-bg); color: var(--text); font-weight: 700; letter-spacing: 0.08em; }",
+      ".chip-action:hover, .chip-action:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 8%, transparent); }",
+      ".chip-action:disabled { color: var(--muted); border-color: var(--hairline); background: transparent; }",
+      ".field-control > .chip-action { align-self: flex-end; }",
+      ".rule-list { gap: 4px; width: 100%; }",
+      ".rule-row { align-items: center; min-height: 28px; padding: 3px 8px; border: 1px solid var(--hairline); background: color-mix(in srgb, var(--text) 2.5%, transparent); }",
+      ".rule-row.is-folder .rule-text { font-family: var(--ui-font); }",
+      ".rule-row .chip-action.is-icon { padding: 1px 6px; border-color: transparent; background: transparent; color: var(--muted); }",
+      ".rule-row .chip-action.is-icon:hover, .rule-row .chip-action.is-icon:focus-visible { color: var(--error); border-color: color-mix(in srgb, var(--error) 55%, transparent); background: transparent; }",
+      ".rule-list > .note { padding: 2px 2px 0; }",
+      ".field:has(.rule-list) { align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }",
+      ".field:has(.rule-list) .field-label { padding-top: 3px; }",
+      ".field:has(.rule-list) .field-control { align-items: flex-end; gap: 6px; }",
+      // Foot note reads as the instrument's status line, not loose text.
+      ".foot-note { font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }",
+      ".foot-note::before { content: '\\25C6'; display: inline-block; margin-right: 6px; font-size: 7px; color: var(--accent); vertical-align: 1px; }",
+      ".foot-note.is-ok { color: var(--ok); }",
+      ".foot-note.is-error { color: var(--error); }",
     ].join("\n");
     sh.appendChild(style);
   }

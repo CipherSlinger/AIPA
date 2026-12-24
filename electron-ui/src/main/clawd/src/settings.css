@@ -7343,3 +7343,181 @@ html[data-mode="dark"] .settings-option-list .settings-option-item {
 /* The pages draw their own title/subtitle; the window's head replaces them. */
 .content h1:not(.page-head-title),
 .content .subtitle { display: none !important; }
+
+/* ══ SAO polish pass: instrument chrome ═══════════════════════════════════
+   Appended last so it wins over the legacy layers without !important. The
+   changes are purely visual: the rail reads as the ring's lit instrument, the
+   page head carries the same hairline and amber tick as a pet surface, the
+   Doctor indicator becomes a compact status pill instead of a card, and the
+   controls get the interaction micro-motion the ring already has. */
+
+/* ── Rail: lit active item, quiet hover ─────────────────────────────────── */
+.sidebar {
+  position: relative;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 3%, transparent), transparent 140px),
+    var(--sidebar-bg);
+}
+.sidebar::after {
+  content: "";
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  right: 0;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--border) 14%, var(--border) 86%, transparent);
+  pointer-events: none;
+}
+.sidebar-item {
+  position: relative;
+  min-height: 34px;
+  border-radius: 0;
+  transition: background 140ms ease, color 140ms ease, padding-left 140ms ease;
+}
+.sidebar-item:hover:not(.disabled) {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 78%);
+  color: var(--text-primary);
+}
+.sidebar-item:hover:not(.disabled) .sidebar-item-icon { color: var(--accent); }
+.sidebar-item.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), color-mix(in srgb, var(--accent) 4%, transparent) 70%, transparent);
+}
+.sidebar-item.active .sidebar-item-label {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.sidebar-item.active::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  width: 4px;
+  height: 4px;
+  transform: rotate(45deg);
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
+  pointer-events: none;
+}
+.sidebar-item-icon {
+  transition: color 140ms ease, transform 160ms cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+.sidebar-item:hover:not(.disabled) .sidebar-item-icon {
+  transform: translateX(1px);
+}
+
+/* ── Doctor: a compact status chip at the rail head ─────────────────────── */
+.doctor-indicator.sidebar-item {
+  min-height: 30px;
+  margin: 0 0 12px;
+  padding: 5px 10px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--panel-bg) 72%, transparent);
+  color: var(--text-secondary);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.doctor-indicator.sidebar-item:hover {
+  border-color: var(--control-border);
+  background: var(--sidebar-hover);
+}
+.doctor-indicator.sidebar-item .sidebar-item-label {
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  font-size: 9.5px;
+}
+.doctor-indicator.sidebar-item .doctor-indicator-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 10%, transparent);
+}
+.doctor-indicator.sidebar-item.pass .doctor-indicator-dot {
+  box-shadow: 0 0 6px color-mix(in srgb, var(--doctor-pass) 60%, transparent);
+}
+.doctor-indicator.sidebar-item.warning .doctor-indicator-dot {
+  box-shadow: 0 0 6px color-mix(in srgb, var(--doctor-warning) 60%, transparent);
+}
+.doctor-indicator.sidebar-item.critical .doctor-indicator-dot {
+  box-shadow: 0 0 6px color-mix(in srgb, var(--doctor-critical) 60%, transparent);
+}
+.doctor-indicator.sidebar-item .doctor-indicator-status {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+/* ── Page head: amber tick, hairline that fades to the right ───────────── */
+.page-head {
+  position: relative;
+  border-bottom: 0;
+  padding-bottom: 11px;
+  margin-bottom: 16px;
+}
+.page-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--accent) 0 22px, var(--border) 22px, color-mix(in srgb, var(--border) 35%, transparent) 70%);
+  opacity: 0.85;
+}
+.page-head-title {
+  font-size: 12.5px;
+  letter-spacing: 0.22em;
+  text-shadow: 0 0 0.6px currentColor;
+}
+.page-head-title::before {
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* ── Controls: the ring's micro-motion and pressed states ───────────────── */
+.content .soft-btn,
+.content .settings-button,
+.content .segmented button,
+.content .recap-period-button,
+.content .page-head + * button {
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+.content .soft-btn:active,
+.content .settings-button:active,
+.content .segmented button:active,
+.content .recap-period-button:active {
+  transform: translateY(1px);
+}
+.content .theme-card,
+.content .recap-agent-row,
+.content .anim-override-toggle-row {
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+/* ── Fused dividers: a quiet eyebrow rule between parts ─────────────────── */
+.settings-fused-divider {
+  color: var(--text-tertiary);
+}
+.settings-fused-divider::before {
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* ── Toasts: the plate's own material, amber edge on error ──────────────── */
+.toast {
+  border-left: 2px solid var(--accent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.toast.error {
+  border-left-color: var(--danger-action);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-item,
+  .sidebar-item-icon,
+  .content .soft-btn,
+  .content .settings-button,
+  .content .segmented button,
+  .content .recap-period-button { transition: none; }
+}
