@@ -7521,3 +7521,34 @@ html[data-mode="dark"] .settings-option-list .settings-option-item {
   .content .segmented button,
   .content .recap-period-button { transition: none; }
 }
+
+/* ── Rail fit: the full page names fit without an ellipsis ────────────────
+   The 212px rail with a 12.5px mono label truncated "Appearance & behavior"
+   and "Sessions & footprints". A 216px rail and an 11.5px label with a
+   tighter gap fit every built-in page name whole; the active diamond gets its
+   own right-hand gutter so it never sits on a long label. */
+.sidebar { width: 216px; padding: 14px 8px 18px; }
+.sidebar-item {
+  gap: 8px;
+  padding: 7px 8px;
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+}
+.sidebar-item.active { padding-right: 18px; }
+.sidebar-item-icon { width: 15px; height: 15px; }
+.sidebar-item .doctor-indicator-status {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+}
+.sidebar .doctor-indicator.sidebar-item {
+  gap: 7px;
+  padding: 5px 8px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+}
+
+/* Long English rail label: "Appearance & behavior" is 22 characters; at 11px
+   with a 7px gap and the 15px icon it fits the 216px rail with the active
+   gutter intact. */
+.sidebar-item { gap: 7px; font-size: 11px; }
+.sidebar-item.active { padding-right: 16px; }

@@ -116,3 +116,28 @@
 @media (prefers-reduced-motion: reduce) {
   .tab { transition: none; }
 }
+
+/* ══ SAO polish pass: the Skills shell rail ════════════════════════════════ */
+.tab:hover {
+  background: color-mix(in srgb, var(--amber, #f3af12) 8%, transparent);
+}
+.tab:active {
+  background: color-mix(in srgb, var(--amber, #f3af12) 16%, transparent);
+}
+.tab[aria-selected="true"] {
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--amber, #f3af12) 8%, transparent));
+  text-shadow: 0 0 0.6px currentColor;
+}
+.tabs {
+  position: relative;
+}
+.tabs::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--hairline, rgba(214, 232, 230, 0.10)), transparent 80%);
+  pointer-events: none;
+}
