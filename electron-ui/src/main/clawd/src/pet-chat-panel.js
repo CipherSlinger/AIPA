@@ -991,7 +991,7 @@
     function buildMessageNode(message) {
       if (message.role === "notice") return buildNoticeNode(message);
       var node = document.createElement("div");
-      node.className = "msg " + message.role;
+      node.className = "msg " + message.role + (message.streaming ? " is-streaming" : "");
       var who = document.createElement("span");
       who.className = "who";
       who.textContent = message.role === "user" ? t().you : t().assistant;
@@ -1979,7 +1979,7 @@
     // ── Streaming state ───────────────────────────────────────────────────────
     function ensureCurrent() {
       if (state.current) return state.current;
-      var message = { role: "assistant", parts: [] };
+      var message = { role: "assistant", parts: [], streaming: true };
       appendMessage(message, false);
       state.current = message;
       return message;
@@ -2061,6 +2061,10 @@
       if (state.stopTimer) {
         clearTimeout(state.stopTimer);
         state.stopTimer = null;
+      }
+      if (state.current) {
+        state.current.streaming = false;
+        if (state.current._node) state.current._node.classList.remove("is-streaming");
       }
       state.running = false;
       state.stopping = false;

@@ -364,6 +364,77 @@ body { position: relative; }
   animation: arcDrain var(--arc-ms, 1000ms) linear forwards;
 }
 
+/* The shortcut numeral: the digit 1–5 that picks this petal from the
+   keyboard. It rides the circle's top-right at rest, quiet, and takes the
+   amber ink once the disc fills so it stays legible over the lit face. */
+.petal .num {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  min-width: 10px;
+  padding: 0 2px;
+  border: 1px solid color-mix(in srgb, var(--col-border) 70%, transparent);
+  background: var(--label-bg);
+  color: var(--muted);
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 10px;
+  text-align: center;
+  letter-spacing: 0;
+  pointer-events: none;
+  opacity: 0.72;
+  transition: color 130ms linear, border-color 130ms linear, opacity 130ms linear, background 130ms linear;
+}
+.petal:hover .num,
+.petal:focus-visible .num {
+  color: var(--ink);
+  border-color: var(--amber);
+  background: var(--amber);
+  opacity: 1;
+}
+.petal[aria-disabled="true"] .num { opacity: 0.35; }
+
+/* The disc breathes once on entry after the column settles: a 1px lift and a
+   brief inner rim, never a bounce. Each petal starts with its own delay. */
+@keyframes petalSettle {
+  0% { box-shadow: inset 0 0 0 1px var(--col-rim), 0 0 0 1px var(--col-outer), 0 0 0 0 color-mix(in srgb, var(--amber) 0%, transparent); }
+  55% { box-shadow: inset 0 0 0 1px var(--col-rim), 0 0 0 1px var(--col-outer), 0 0 0 5px color-mix(in srgb, var(--amber) 8%, transparent); }
+  100% { box-shadow: inset 0 0 0 1px var(--col-rim), 0 0 0 1px var(--col-outer), 0 0 0 0 color-mix(in srgb, var(--amber) 0%, transparent); }
+}
+.petal .edge {
+  animation: petalSettle 620ms cubic-bezier(0.165, 0.84, 0.44, 1) both;
+  animation-delay: calc(180ms + var(--i) * 38ms);
+}
+
+/* The hovered face gains a thin amber inner hairline so the lit disc reads as
+   a lit instrument lens rather than a flat swap. */
+.petal:hover .face,
+.petal:focus-visible .face {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.petal .face { transition: background 130ms linear, box-shadow 130ms linear; }
+
+/* The connector rule: a soft amber pulse runs down it while a hosted panel is
+   open, matching the panel's own reveal. It is a 1.6s linear sweep, subtle
+   enough not to compete with the content. */
+@keyframes rulePulse {
+  0% { opacity: 0; }
+  18% { opacity: 0.9; }
+  72% { opacity: 0.45; }
+  100% { opacity: 0; }
+}
+.layer--panel.is-active .rule::after {
+  animation: rulePulse 1600ms ease-out both;
+}
+.layer--panel.is-active .arrow {
+  animation: arrowIn 300ms cubic-bezier(0.165, 0.84, 0.44, 1) both;
+}
+@keyframes arrowIn {
+  from { opacity: 0; transform: translateX(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
 /* ── Motion ──────────────────────────────────────────────────────────────── */
 @keyframes iconIn {
   from { opacity: 0; transform: translateY(-6px) scale(0.9); }
@@ -380,6 +451,9 @@ body { position: relative; }
 
 @media (prefers-reduced-motion: reduce) {
   .petal { animation: none; }
+  .petal .edge,
+  .layer--panel.is-active .rule::after,
+  .layer--panel.is-active .arrow { animation: none; }
   .layer,
   .layer .panel,
   .ring,
@@ -830,6 +904,7 @@ body { position: relative; }
       '<span class="face">' +
         '<span class="glyph">' + GLYPH[meta.glyph] + '</span>' +
         '<span class="label"></span>' +
+        (meta.key ? '<span class="num" aria-hidden="true">' + meta.key + '</span>' : '') +
         (meta.arc ? '<span class="arc" aria-hidden="true"></span>' : '') +
       '</span>';
     // The factory's label table first; then the page's own HUD words (the

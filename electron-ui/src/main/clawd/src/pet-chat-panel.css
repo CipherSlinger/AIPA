@@ -1149,3 +1149,196 @@
   .answer-choice,
   .answer-input { transition: none; }
 }
+
+/* ══ SAO polish pass: the chat instrument ══════════════════════════════════
+   Appended last; purely visual. The conversation reads as the same panel the
+   ring opens: a lit session pill, a real speech card for what you sent, an
+   amber speaker tick for AIPA's replies, a composer that lights up on focus,
+   and answer cards that carry the same edge light as a permission bubble. */
+
+/* Header: the session pill becomes a lit instrument tag. */
+.session-pill {
+  position: relative;
+  padding: 2px 7px 2px 8px;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.session-pill::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 5px var(--accent);
+  vertical-align: 1px;
+}
+.session-pill[data-new="true"] {
+  border-color: var(--key-border);
+  background: transparent;
+  box-shadow: none;
+}
+.session-pill[data-new="true"]::before {
+  background: var(--muted);
+  box-shadow: none;
+}
+.ghost.new-session {
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.ghost.new-session:hover,
+.ghost.new-session:focus-visible {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* Speakers: a small amber diamond in front of AIPA, a cool tick for you. */
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.who::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 4px;
+  transform: rotate(45deg);
+  background: currentColor;
+  opacity: 0.85;
+}
+.msg.user .who::before {
+  border-radius: 50%;
+  transform: none;
+}
+
+/* What you sent: a compact SAO speech card instead of a bare bar. */
+.msg.user .msg-body {
+  position: relative;
+  padding: 7px 10px 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--hairline));
+  border-left: 2px solid var(--accent-ink);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%),
+    color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+/* AIPA's reply: a quiet column with a hairline rail and no card box. */
+.msg.assistant .msg-body {
+  position: relative;
+  padding-left: 10px;
+}
+.msg.assistant .msg-body::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 44%, transparent), transparent 80%);
+  pointer-events: none;
+}
+
+/* Streaming: a thin amber caret trail on the newest assistant message. */
+.msg.assistant.is-streaming .who { color: var(--accent-ink); }
+
+/* Code blocks get a language tag that looks like the HUD's micro labels. */
+.code-lang {
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+/* One-line tools: the running dot gets a halo, the done dot settles. */
+.tool-line.is-running .tool-dot {
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.tool-line:hover .tool-text { color: var(--text); }
+.tool-text { transition: color 140ms ease; }
+
+/* Answer cards: the same lit rail a permission bubble carries. */
+.answer-card {
+  border-left-width: 2px;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 6%, transparent), transparent 64%),
+    color-mix(in srgb, var(--text) 3%, transparent);
+}
+.answer-card.is-settled {
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+.answer-btn {
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 90ms ease;
+}
+.answer-btn:active { transform: translateY(1px); }
+.answer-input:focus {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+/* Composer: the field lights up when focused; Send has the ring's amber fill. */
+.composer textarea:focus {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 3%, var(--row-bg));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 14px color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.send {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.send:active:not(:disabled) { transform: translateY(1px); }
+.composer-line { min-height: 14px; }
+.composer-hint {
+  letter-spacing: 0.06em;
+}
+.composer-hint::before {
+  content: "◇";
+  margin-right: 5px;
+  color: var(--accent-ink);
+  opacity: 0.8;
+}
+
+/* Foot: the read-only note becomes an instrument status line. */
+.foot-note::before {
+  content: "◆";
+  margin-right: 6px;
+  font-size: 6px;
+  color: var(--accent);
+  vertical-align: 1px;
+}
+
+/* Empty state: the plate shows its centre grid and a quiet amber mark. */
+.empty {
+  position: relative;
+  background:
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 58%),
+    var(--row-bg);
+}
+.empty-box {
+  position: relative;
+  padding: 16px 20px;
+}
+.empty-title::before {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: 0 auto 8px;
+  transform: rotate(45deg);
+  background: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.empty-title {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Plan card: header ticks the same diamond as the rest of the instrument. */
+.plan-eyebrow::before {
+  content: "◆";
+  margin-right: 4px;
+  font-size: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-btn,
+  .send,
+  .tool-text,
+  .ghost.new-session { transition: none; }
+}
