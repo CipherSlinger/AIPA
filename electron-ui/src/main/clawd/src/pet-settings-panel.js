@@ -2129,41 +2129,6 @@
       return made.row;
     }
 
-    function dirRow() {
-      var copy = t();
-      var made = makeRow(copy.path);
-      var line = document.createElement("div");
-      line.className = "dir-line";
-
-      var value = readOnlyValue(state.summary.workingDir || copy.missing, {
-        missing: !state.summary.workingDir,
-        path: true,
-        title: state.summary.workingDir,
-      });
-      state.pathEl = value;
-
-      var choose = document.createElement("button");
-      choose.className = "action";
-      choose.id = "dir-choose";
-      choose.type = "button";
-      choose.textContent = copy.chooseFolder;
-      choose.disabled = !!state.busy || !canWrite() ||
-        typeof (bridge() || {}).chooseFolder !== "function";
-      choose.addEventListener("click", function (event) {
-        event.preventDefault();
-        chooseFolder();
-      });
-
-      line.appendChild(value);
-      line.appendChild(choose);
-      made.control.appendChild(line);
-      // What this one folder decides is not obvious from the path alone: it
-      // is the default cwd for new tasks, a root the app may read/write in,
-      // and the base automations and skill lookup resolve against.
-      made.control.appendChild(noteNode(copy.workingDirHint, ""));
-      return made.row;
-    }
-
     function segmented(groupLabel, idPrefix, options, activeId, onPick, opts) {
       var config = opts || {};
       var writable = config.canWrite === undefined
@@ -4070,10 +4035,9 @@
       var copy = t();
       if (tab === "general") {
         return [
-          // The key pool moved to the Skills Key inventory (the + cell adds a
-          // key, each card's gear edits it). Nothing about credentials is
-          // edited here any more; the page starts at where work happens.
-          { key: "folder", title: copy.workingDir, rows: [dirRow()] },
+          // The working folder is no longer a setting: AIPA defaults to the
+          // user's home folder (and per-task folders where recorded), with the
+          // restricted areas below as the only folder control that matters.
           {
             // Permission mode, extra directories and allowed folders all
             // describe what the assistant may use and where it may work.
