@@ -767,7 +767,6 @@
         warningKey: "bubbleUpdateWarning",
         secondsKey: "updateBubbleAutoCloseSeconds",
       }),
-      buildBubblePlacementGroup(),
     ]));
   }
 
@@ -783,10 +782,9 @@
       && !hasMountedBubblePolicyControls()) {
       return false;
     }
-    if ((keys.includes("hideBubbles") || keys.some((key) => BUBBLE_PLACEMENT_KEYS.has(key)))
-      && !getMountedBubblePlacement()) {
-      return false;
-    }
+    // Bubble placement is fixed to follow the pet in this build; the rows are
+    // not rendered, so a placement-key change needs no mounted control.
+
     if (keys.some((key) => NUMBER_INPUT_KEYS.has(key))) {
       for (const key of keys) {
         if (!NUMBER_INPUT_KEYS.has(key)) continue;

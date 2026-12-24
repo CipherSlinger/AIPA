@@ -108,6 +108,36 @@ export function addMcpServer(name: string, config: Record<string, unknown>): { s
   }
 }
 
+/**
+ * Update an existing server in place, preserving credentials the dialog did
+ * not re-enter. `patch.env`/`patch.headers`, when omitted, keep the stored
+ * maps; when provided they replace them (an explicit empty object clears).
+ */
+export function updateMcpServer(name: string, patch: Record<string, unknown>): { success: boolean; error?: string } {
+  const current = readMcpServers().find(server => server.name === name)
+  if (!current) return { success: false, error: `No MCP server named "${name}"` }
+  const hasPatch = (key: string) => Object.prototype.hasOwnProperty.call(patch, key)
+  const merged: Record<string, unknown> = {}
+  const type = patch.type === 'sse' || patch.type === 'http' || patch.type === 'stdio'
+    ? patch.type
+    : current.type
+  if (type === 'stdio') {
+    merged.type = 'stdio'
+    merged.command = typeof patch.command === 'string' ? patch.command : (current.command || '')
+    if (Array.isArray(patch.args)) merged.args = (patch.args as unknown[]).map(String)
+    else if (current.args) merged.args = current.args
+  } else {
+    merged.type = type
+    merged.url = typeof patch.url === 'string' ? patch.url : (current.url || '')
+  }
+  if (hasPatch('env')) merged.env = isStringMap(patch.env) ? patch.env : undefined
+  else if (current.env) merged.env = current.env
+  if (hasPatch('headers')) merged.headers = isStringMap(patch.headers) ? patch.headers : undefined
+  else if (current.headers) merged.headers = current.headers
+  merged.disabled = current.disabled
+  return addMcpServer(name, merged)
+}
+
 export function removeMcpServer(name: string): { success: boolean; error?: string } {
   try {
     if (getActiveEngine() === 'codex') {

@@ -824,7 +824,7 @@
   // what the assistant may use and where (keys, folder, permissions), how it
   // looks and interrupts, the installed add-ons, and the reference rows. The order of the keys
   // is the rail's order and also the section order inside each page.
-  var TABS = ["general", "pet", "extensions", "about"];
+  var TABS = ["general", "pet", "about"];
   var TAB_LABEL_KEY = {
     general: "tabGeneral",
     pet: "tabPet",
@@ -3968,20 +3968,6 @@
           },
         ];
       }
-      if (tab === "extensions") {
-        return [
-          {
-            key: "plugins", title: copy.plugins,
-            rows: [pluginListRow()],
-          },
-          {
-            key: "mcp", title: copy.mcp,
-            rows: state.mcpAddOpen
-              ? [mcpConfigRow(), mcpListRow(), mcpAddRow(), mcpReloadRow()]
-              : [mcpConfigRow(), mcpListRow(), mcpReloadRow()],
-          },
-        ];
-      }
       return [
         {
           key: "about", title: copy.aboutSectionTitle, rows: [
@@ -4361,9 +4347,8 @@
         loadPool();
         loadPermissions();
         loadFolders();
-        loadPlugins();
-        loadMcp();
-        loadMcpRuntime();
+        // Widgets live in the Widgets center and MCP servers in the Skills
+        // inventory now, so Settings no longer reads either list.
       }).catch(function () {
         if (state.closing) return;
         state.summary = emptySummary();

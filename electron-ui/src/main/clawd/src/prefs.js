@@ -184,7 +184,7 @@ const SCHEMA = {
   // would see prefs report `false` and have it written back to the system.
   openAtLogin: { type: "boolean", default: false },
   openAtLoginHydrated: { type: "boolean", default: false },
-  bubbleFollowPet: { type: "boolean", default: false },
+  bubbleFollowPet: { type: "boolean", default: true },
   bubbleFollowPreference: { type: "string", default: "auto", enum: ["auto", "left", "right"] },
   bubbleFixedCorner: {
     type: "string",

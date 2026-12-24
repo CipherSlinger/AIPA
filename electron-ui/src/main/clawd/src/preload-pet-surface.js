@@ -1612,6 +1612,104 @@ function petFigureAnswer(rows) {
   };
 }
 
+// ── MCP server add / update / remove for the Skills panel ──────────────────
+// The same validated channels the Settings MCP block used; credentials
+// (env/headers) are never sent from this dialog (they may be added later or
+// kept from an existing entry). Answers carry only the name/transport summary.
+var SKILL_MCP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+var SKILL_MCP_TYPES = ["stdio", "http", "sse"];
+var SKILL_MCP_ARG_MAX = 32;
+
+function skillMcpCleanText(value, max) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function skillMcpArgs(value) {
+  if (Array.isArray(value)) {
+    var out = [];
+    for (var i = 0; i < value.length && out.length < SKILL_MCP_ARG_MAX; i++) {
+      if (typeof value[i] !== "string") continue;
+      var text = value[i].trim();
+      if (text) out.push(text.slice(0, 500));
+    }
+    return out;
+  }
+  if (typeof value !== "string") return [];
+  var parts = value.split(",");
+  var list = [];
+  for (var j = 0; j < parts.length && list.length < SKILL_MCP_ARG_MAX; j++) {
+    var part = parts[j].trim();
+    if (part) list.push(part.slice(0, 500));
+  }
+  return list;
+}
+
+function skillMcpAdd(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var name = skillMcpCleanText(record.name, 64);
+  if (!SKILL_MCP_NAME_RE.test(name)) return Promise.resolve({ ok: false, code: "invalid_name" });
+  var type = SKILL_MCP_TYPES.indexOf(record.type) !== -1 ? record.type : "stdio";
+  var config = { type: type };
+  if (type === "stdio") {
+    var command = skillMcpCleanText(record.command, 500);
+    if (!command) return Promise.resolve({ ok: false, code: "command_required" });
+    config.command = command;
+    var list = skillMcpArgs(record.args);
+    if (list.length) config.args = list;
+  } else {
+    var url = skillMcpCleanText(record.url, 2000);
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) return Promise.resolve({ ok: false, code: "url_invalid" });
+    config.url = url;
+  }
+  return ipcRenderer.invoke("mcp:add", { name: name, type: type, config: config }).then(function (raw) {
+    var answered = raw && typeof raw === "object" ? raw : {};
+    var success = answered.success === true;
+    return { ok: true, success: success, confirmed: success, error: success ? "" : skillMcpCleanText(answered.error, 300) };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: skillMcpCleanText(err && err.message ? err.message : String(err), 300) };
+  });
+}
+
+function skillMcpUpdate(args) {
+  var record = args && typeof args === "object" ? args : {};
+  var name = skillMcpCleanText(record.name, 64);
+  if (!SKILL_MCP_NAME_RE.test(name)) return Promise.resolve({ ok: false, code: "invalid_name" });
+  var type = SKILL_MCP_TYPES.indexOf(record.type) !== -1 ? record.type : "stdio";
+  var patch = { type: type };
+  if (type === "stdio") {
+    var command = skillMcpCleanText(record.command, 500);
+    if (!command) return Promise.resolve({ ok: false, code: "command_required" });
+    patch.command = command;
+    patch.args = skillMcpArgs(record.args);
+    patch.url = "";
+  } else {
+    var url = skillMcpCleanText(record.url, 2000);
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) return Promise.resolve({ ok: false, code: "url_invalid" });
+    patch.url = url;
+    patch.command = "";
+    patch.args = [];
+  }
+  return ipcRenderer.invoke("mcp:update", { name: name, patch: patch }).then(function (raw) {
+    var answered = raw && typeof raw === "object" ? raw : {};
+    var success = answered.success === true;
+    return { ok: true, success: success, confirmed: success, error: success ? "" : skillMcpCleanText(answered.error, 300) };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: skillMcpCleanText(err && err.message ? err.message : String(err), 300) };
+  });
+}
+
+function skillMcpRemove(nameArg) {
+  var name = skillMcpCleanText(nameArg, 64);
+  if (!SKILL_MCP_NAME_RE.test(name)) return Promise.resolve({ ok: false, code: "invalid_name" });
+  return ipcRenderer.invoke("mcp:remove", { name: name }).then(function (raw) {
+    var answered = raw && typeof raw === "object" ? raw : {};
+    var success = answered.success === true;
+    return { ok: true, success: success, removed: success, error: success ? "" : skillMcpCleanText(answered.error, 300) };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: skillMcpCleanText(err && err.message ? err.message : String(err), 300) };
+  });
+}
+
 contextBridge.exposeInMainWorld("skillsPanelAPI", {
   list: () => ipcRenderer.invoke("skills:list").then(function (rows) {
     return Array.isArray(rows) ? rows : [];
@@ -1696,6 +1794,11 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
   updateApiKey: (args) => skillPoolUpdateApiKey(args),
   setApiKeyEnabled: (args) => skillPoolSetApiKeyEnabled(args),
   deleteApiKey: (args) => skillPoolDeleteApiKey(args),
+  // MCP card actions. The dialog carries no credentials; env/headers already
+  // stored on a server survive an edit because main only touches transport fields.
+  addMcpServer: (args) => skillMcpAdd(args),
+  updateMcpServer: (args) => skillMcpUpdate(args),
+  removeMcpServer: (name) => skillMcpRemove(name),
   // Per-key quota lookup. Only the pool entry id travels; main resolves the
   // stored key, calls the provider's official endpoint and answers without
   // key material. A relay/unknown host answers `{ ok: true, supported: false }`.

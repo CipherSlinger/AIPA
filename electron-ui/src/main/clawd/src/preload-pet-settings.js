@@ -1454,6 +1454,40 @@ const { contextBridge, ipcRenderer } = require("electron");
       });
   }
 
+  function settingsMcpUpdate(name, patch) {
+    var serverName = typeof name === "string" ? name.trim() : "";
+    if (!SETTINGS_MCP_NAME_RE.test(serverName)) return Promise.resolve({ ok: false, code: "invalid" });
+    var clean = settingsMcpConfig(patch);
+    if (!clean) return Promise.resolve({ ok: false, code: "invalid" });
+    delete clean.disabled;
+    if (clean.type !== undefined && SETTINGS_MCP_TYPES.indexOf(clean.type) === -1) {
+      return Promise.resolve({ ok: false, code: "invalid" });
+    }
+    if (clean.url !== undefined && clean.url && !/^https?:\/\/[^\s]+$/i.test(clean.url)) {
+      return Promise.resolve({ ok: false, code: "invalid" });
+    }
+    return ipcRenderer.invoke("mcp:update", { name: serverName, patch: clean })
+      .then(function (raw) {
+        var answered = raw && typeof raw === "object" ? raw : {};
+        var success = answered.success === true;
+        return settingsMcpList().then(function (read) {
+          if (!read.ok) return { ok: false, code: "failed", error: read.error || "" };
+          return {
+            ok: true,
+            success: success,
+            error: success ? "" : settingsText(answered.error, 300),
+            servers: read.servers,
+            engine: read.engine,
+            path: read.path,
+            format: read.format,
+            scope: read.scope,
+          };
+        });
+      }).catch(function (err) {
+        return { ok: false, code: "failed", error: settingsError(err) };
+      });
+  }
+
   function settingsMcpSetEnabled(name, enabled) {
     var serverName = typeof name === "string" ? name.trim() : "";
     if (!serverName || serverName.length > 200 || typeof enabled !== "boolean") {
@@ -2262,6 +2296,7 @@ const { contextBridge, ipcRenderer } = require("electron");
     mcpRuntimeStatus: () => settingsMcpRuntimeStatus(),
     mcpSetEnabled: (name, enabled) => settingsMcpSetEnabled(name, enabled),
     mcpAdd: (name, type, config) => settingsMcpAdd(name, type, config),
+    mcpUpdate: (name, patch) => settingsMcpUpdate(name, patch),
     mcpRemove: (name) => settingsMcpRemove(name),
     mcpReload: () => settingsMcpReload(),
     // Coding-agent integration, shown inside the Skills engine Configure

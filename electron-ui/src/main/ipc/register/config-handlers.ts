@@ -25,6 +25,7 @@ import {
   readMcpServers,
   removeMcpServer,
   setMcpServerEnabledRouted,
+  updateMcpServer,
 } from '../../config/mcp-config'
 import {
   listMemoryFiles,
@@ -314,6 +315,9 @@ export function registerConfigHandlers(): void {
 
   safeHandle('mcp:add', (_e, { name, config }: { name: string; type: string; config: Record<string, unknown> }) =>
     addMcpServer(name, config))
+
+  safeHandle('mcp:update', (_e, { name, patch }: { name: string; patch: Record<string, unknown> }) =>
+    updateMcpServer(name, patch || {}))
 
   safeHandle('mcp:remove', (_e, { name }: { name: string }) => removeMcpServer(name))
 

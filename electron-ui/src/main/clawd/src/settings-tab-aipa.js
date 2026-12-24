@@ -27,7 +27,6 @@
   const PAGES = {
     "aipa-general": "general",
     "aipa-appearance": "pet",
-    "aipa-extensions": "extensions",
     "aipa-about": "about",
   };
 
@@ -41,7 +40,6 @@
     en: {
       "aipa-general": "AI & permissions",
       "aipa-appearance": "Appearance & behavior",
-      "aipa-extensions": "Extensions",
       notifications: "Notifications",
       theme: "Theme & animation",
       shortcuts: "Shortcuts",
@@ -58,7 +56,6 @@
     zh: {
       "aipa-general": "AI 与权限",
       "aipa-appearance": "外观与行为",
-      "aipa-extensions": "扩展",
       notifications: "通知",
       theme: "主题与动画",
       shortcuts: "快捷键",
@@ -75,7 +72,6 @@
     ko: {
       "aipa-general": "AI 및 권한",
       "aipa-appearance": "모양 및 동작",
-      "aipa-extensions": "확장",
       notifications: "알림",
       theme: "테마 및 애니메이션",
       shortcuts: "단축키",

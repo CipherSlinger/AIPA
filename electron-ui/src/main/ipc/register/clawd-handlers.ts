@@ -22,6 +22,7 @@ import {
   listEngineStatuses,
 } from '../../engines/registry'
 import { createLogger } from '../../utils/logger'
+import { getAppVersion } from '../../utils/app-version'
 import { safeHandle } from './safe-handle'
 
 const log = createLogger('ipc:clawd')
@@ -216,7 +217,7 @@ export function registerClawdHandlers(): void {
       language: cleanText(getPref('language' as any), 40),
       hasApiKey,
       keyCount,
-      appVersion: app.getVersion(),
+      appVersion: getAppVersion(),
       engine,
       engineStatus,
       // AIPA prefs (read-only here; edited in AIPA Settings).

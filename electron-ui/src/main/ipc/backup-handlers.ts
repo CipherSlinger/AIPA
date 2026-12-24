@@ -1,4 +1,5 @@
 import { ipcMain, BrowserWindow, dialog, app } from 'electron'
+import { getAppVersion } from '../utils/app-version'
 import { getPref, setPref, getAllPrefs } from '../config/config-manager'
 import { createLogger } from '../utils/logger'
 import fs from 'fs'
@@ -61,7 +62,7 @@ function buildDocumentNow(): BuiltBackupDocument {
     // allowlist, so apiKeyEncrypted, modelProviders and the rest never reach
     // the file.
     prefs: prefsAdapter().all(),
-    appVersion: app.getVersion(),
+    appVersion: getAppVersion(),
   })
 }
 

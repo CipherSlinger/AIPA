@@ -4,7 +4,7 @@
 // A greeting at launch is neither: nothing is wrong, nothing is waiting. It
 // goes through `showClawdNotice`, which can never replace an actionable card,
 // respects DND / hidden bubbles, and expires on its own.
-import { app } from 'electron'
+import { getAppVersion } from './utils/app-version'
 import { getPref } from './config/config-manager'
 import { getClawdLanguage, showClawdNotice, showClawdTestNotice } from './clawd-integration'
 
@@ -37,7 +37,7 @@ export function scheduleClawdBootGreeting(): void {
         lang: getClawdLanguage(),
         clickAction: 'open',
         typed: true,
-        meta: [{ label: 'AIPA', value: `v${app.getVersion()}` }],
+        meta: [{ label: 'AIPA', value: `v${getAppVersion()}` }],
       },
       BOOT_GREETING_TTL_MS,
     )

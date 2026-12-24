@@ -37,7 +37,6 @@ const SIDEBAR_TABS = [
       { kind: "fork", tab: "pet", sectionLabel: "sectionPet" },
     ],
   },
-  { id: "aipa-extensions", iconId: "extensions" },
   { id: "notifications", iconId: "notifications" },
   {
     id: "theme",
@@ -83,7 +82,7 @@ const TAB_ALIASES = {
   behavior: "aipa-appearance",
   general: "aipa-appearance",
   pet: "aipa-appearance",
-  extensions: "aipa-extensions",
+  extensions: "aipa-general",
   animOverrides: "theme",
   recap: "sessions",
   mobile: "remote-ssh",

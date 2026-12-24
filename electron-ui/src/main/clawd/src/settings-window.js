@@ -119,7 +119,6 @@ function createSettingsWindowRuntime(options = {}) {
 const ALLOWED_TABS = new Set([
   "aipa-general",
   "aipa-appearance",
-  "aipa-extensions",
   "notifications",
   "theme",
   "shortcuts",
@@ -144,7 +143,7 @@ const TAB_ALIASES = {
   "behavior": "aipa-appearance",
   "general": "aipa-appearance",
   "pet": "aipa-appearance",
-  "extensions": "aipa-extensions",
+  "extensions": "aipa-general",
   "animOverrides": "theme",
   "recap": "sessions",
   "mobile": "remote-ssh",

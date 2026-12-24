@@ -1034,7 +1034,21 @@ function registerSettingsIpc(options = {}) {
       autoUpdateCheck = settingsController.get("autoUpdateCheck") !== false;
     } catch {}
     return {
-      version: app.getVersion(),
+      version: (() => {
+        try {
+          const fs = require("fs");
+          const path = require("path");
+          for (const rel of ["../../../../package.json", "../../../../../package.json"]) {
+            const file = path.join(__dirname, rel);
+            if (!fs.existsSync(file)) continue;
+            const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+            if (parsed && typeof parsed.version === "string" && parsed.version.trim()) {
+              return parsed.version.trim();
+            }
+          }
+        } catch { /* fall through */ }
+        return app.getVersion();
+      })(),
       repoUrl: "https://github.com/CipherSlinger/AIPA",
       license: "Personal use",
       copyright: "\u00a9 2026 AIPA",

@@ -734,7 +734,9 @@ let showDock = _settingsController.get("showDock");
 let manageClaudeHooksAutomatically = _settingsController.get("manageClaudeHooksAutomatically");
 let autoStartWithClaude = _settingsController.get("autoStartWithClaude");
 let openAtLogin = _settingsController.get("openAtLogin");
-let bubbleFollowPet = _settingsController.get("bubbleFollowPet");
+// Bubble placement always follows the pet in embedded AIPA; the old toggle
+// was removed from Settings, so a stale saved preference cannot pin bubbles.
+let bubbleFollowPet = true;
 let hideBubbles = _settingsController.get("hideBubbles");
 let showSessionId = _settingsController.get("showSessionId");
 let soundMuted = _settingsController.get("soundMuted");
@@ -2546,7 +2548,7 @@ function wireSettingsSubscribers() {
     if ("openAtLogin" in changes) {
       openAtLogin = changes.openAtLogin;
     }
-    if ("bubbleFollowPet" in changes) bubbleFollowPet = changes.bubbleFollowPet;
+    if ("bubbleFollowPet" in changes) bubbleFollowPet = true;
     if ("bubbleFollowPreference" in changes) bubbleFollowPreference = changes.bubbleFollowPreference || "auto";
     if ("bubbleFixedCorner" in changes) bubbleFixedCorner = changes.bubbleFixedCorner || "bottom-right";
     if ("hideBubbles" in changes) hideBubbles = changes.hideBubbles;
@@ -2955,8 +2957,24 @@ const { setupAutoUpdater, checkForUpdates, getUpdateMenuItem, getUpdateMenuLabel
 // embedded build there is no pet update channel (see `embedded: true` above),
 // so answer with a well-formed, disabled snapshot instead of leaving the IPC
 // unhandled and forcing the tab to swallow a rejection.
+function readAppVersion() {
+  try {
+    const fs = require("fs");
+    const path = require("path");
+    for (const rel of ["../../../../package.json", "../../../../../package.json"]) {
+      const file = path.join(__dirname, rel);
+      if (!fs.existsSync(file)) continue;
+      const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (parsed && typeof parsed.version === "string" && parsed.version.trim()) {
+        return parsed.version.trim();
+      }
+    }
+  } catch { /* fall through to Electron's answer */ }
+  try { return app.getVersion(); } catch { return "unknown"; }
+}
+
 ipcMain.handle("settings:get-about-info", () => ({
-  version: app.getVersion(),
+  version: readAppVersion(),
   repoUrl: "https://github.com/CipherSlinger/AIPA",
   license: "Personal use",
   copyright: "© 2026 AIPA",

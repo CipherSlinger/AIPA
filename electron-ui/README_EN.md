@@ -351,6 +351,15 @@ agents-a76b2932f5/               ← Project root (= electron-ui/)
 
 ---
 
+## Widgets, MCP & settings
+
+- **Widgets**: managed in the Widgets center (open, pin to desktop, create new tools); the Settings → Extensions page is removed.
+- **MCP servers**: configured in the Skills inventory MCP tab — the `+` cell adds a server (stdio command/args or http/sse URL), each card's gear edits or removes it, and equipping a server enables it for the engine.
+- **Bubble placement**: follows the pet by default; the placement controls are no longer shown in Settings.
+- **App version**: About and Settings report AIPA's version from `package.json` (not Electron's runtime version).
+
+---
+
 ## Internationalization
 
 AIPA supports **English** and **简体中文** (Simplified Chinese). Switch instantly in Settings → General or via `Ctrl+Shift+L` — no restart required.

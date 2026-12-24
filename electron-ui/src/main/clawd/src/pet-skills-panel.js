@@ -465,6 +465,34 @@
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "the active engine",
       noMcp: "No MCP servers configured.",
+      addMcpCell: "Add MCP server",
+      mcpPoolAddTitle: "Add MCP server",
+      mcpEditTitle: "Edit {name}",
+      mcpPoolAddBody: "Add an MCP server for the engine to call. The server is saved enabled; credentials can be added in the engine's config file later.",
+      mcpEditBody: "Change the transport, command or URL. Stored environment variables and headers are kept unchanged.",
+      mcpName: "Name",
+      mcpNamePlaceholder: "server-name",
+      mcpType: "Transport",
+      mcpCommand: "Command",
+      mcpCommandPlaceholder: "npx",
+      mcpArgs: "Arguments",
+      mcpArgsPlaceholder: "Comma-separated",
+      mcpUrl: "URL",
+      mcpUrlPlaceholder: "https://example.com/mcp",
+      mcpSave: "Save",
+      mcpCancel: "Cancel",
+      mcpDelete: "Delete",
+      mcpDeleteConfirm: "Confirm delete",
+      mcpDeleteHint: "Click Delete again to remove this server from the MCP configuration.",
+      mcpAdded: "MCP server added.",
+      mcpUpdated: "MCP server updated.",
+      mcpDeleted: "MCP server deleted.",
+      mcpEditAria: "Edit {name}",
+      mcpErrorInvalidName: "Use 1-64 letters, digits, dots, dashes or underscores.",
+      mcpErrorExists: "That name is already configured.",
+      mcpErrorCommand: "A command is required for stdio.",
+      mcpErrorUrl: "The URL must start with http:// or https://.",
+      mcpErrorFailed: "Could not save the MCP server.",
       engineReadsMcp: "reads MCP",
       engineIgnoresMcp: "does not read MCP",
       // Agent integration (moved from the Settings Agents page)
@@ -905,6 +933,34 @@
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "当前引擎",
       noMcp: "还没有配置 MCP 服务器。",
+      addMcpCell: "添加 MCP 服务器",
+      mcpPoolAddTitle: "添加 MCP 服务器",
+      mcpEditTitle: "编辑 {name}",
+      mcpPoolAddBody: "添加一个供引擎调用的 MCP 服务器。服务器保存后默认启用；环境变量等凭据后续可在引擎配置文件中补充。",
+      mcpEditBody: "修改传输方式、命令或 URL。已保存的环境变量和请求头保持不变。",
+      mcpName: "名称",
+      mcpNamePlaceholder: "server-name",
+      mcpType: "传输方式",
+      mcpCommand: "命令",
+      mcpCommandPlaceholder: "npx",
+      mcpArgs: "参数",
+      mcpArgsPlaceholder: "以逗号分隔",
+      mcpUrl: "URL",
+      mcpUrlPlaceholder: "https://example.com/mcp",
+      mcpSave: "保存",
+      mcpCancel: "取消",
+      mcpDelete: "删除",
+      mcpDeleteConfirm: "确认删除",
+      mcpDeleteHint: "再次点击“删除”即可从 MCP 配置中移除此服务器。",
+      mcpAdded: "已添加 MCP 服务器。",
+      mcpUpdated: "已更新 MCP 服务器。",
+      mcpDeleted: "已删除 MCP 服务器。",
+      mcpEditAria: "编辑 {name}",
+      mcpErrorInvalidName: "请使用 1–64 个字母、数字、点、短横线或下划线。",
+      mcpErrorExists: "该名称已配置。",
+      mcpErrorCommand: "stdio 需要命令。",
+      mcpErrorUrl: "URL 必须以 http:// 或 https:// 开头。",
+      mcpErrorFailed: "无法保存 MCP 服务器。",
       engineReadsMcp: "读取 MCP",
       engineIgnoresMcp: "不读取 MCP",
       // Agent integration (moved from the Settings Agents page)
@@ -1344,6 +1400,34 @@
       mcpEngineClaude: "Claude Code",
       mcpEngineGeneric: "현재 엔진",
       noMcp: "구성된 MCP 서버가 없습니다.",
+      addMcpCell: "MCP 서버 추가",
+      mcpPoolAddTitle: "MCP 서버 추가",
+      mcpEditTitle: "{name} 편집",
+      mcpPoolAddBody: "엔진이 호출할 MCP 서버를 추가합니다. 서버는 사용 상태로 저장되며, 자격 증명은 나중에 엔진 설정 파일에 추가할 수 있습니다.",
+      mcpEditBody: "전송 방식, 명령 또는 URL을 바꿉니다. 저장된 환경 변수와 헤더는 그대로 유지됩니다.",
+      mcpName: "이름",
+      mcpNamePlaceholder: "server-name",
+      mcpType: "전송 방식",
+      mcpCommand: "명령",
+      mcpCommandPlaceholder: "npx",
+      mcpArgs: "인수",
+      mcpArgsPlaceholder: "쉼표로 구분",
+      mcpUrl: "URL",
+      mcpUrlPlaceholder: "https://example.com/mcp",
+      mcpSave: "저장",
+      mcpCancel: "취소",
+      mcpDelete: "삭제",
+      mcpDeleteConfirm: "삭제 확인",
+      mcpDeleteHint: "삭제를 한 번 더 누르면 MCP 구성에서 이 서버를 제거합니다.",
+      mcpAdded: "MCP 서버를 추가했습니다.",
+      mcpUpdated: "MCP 서버를 업데이트했습니다.",
+      mcpDeleted: "MCP 서버를 삭제했습니다.",
+      mcpEditAria: "{name} 편집",
+      mcpErrorInvalidName: "1–64자의 영문, 숫자, 점, 하이픈 또는 밑줄을 사용하세요.",
+      mcpErrorExists: "이미 구성된 이름입니다.",
+      mcpErrorCommand: "stdio에는 명령이 필요합니다.",
+      mcpErrorUrl: "URL은 http:// 또는 https://로 시작해야 합니다.",
+      mcpErrorFailed: "MCP 서버를 저장하지 못했습니다.",
       engineReadsMcp: "MCP 사용",
       engineIgnoresMcp: "MCP 미사용",
       // Agent integration (moved from the Settings Agents page)
@@ -2692,6 +2776,9 @@
           description: t().mcpDesc,
           type: server.type,
           endpoint: server.endpoint,
+          command: typeof server.command === "string" ? server.command : "",
+          args: Array.isArray(server.args) ? server.args.slice(0, 32) : [],
+          url: typeof server.url === "string" ? server.url : "",
           disabled: server.disabled,
           envKeys: server.envKeys,
           headerKeys: server.headerKeys,
@@ -3863,6 +3950,20 @@
           el.appendChild(quotaBadge);
         }
       }
+      if (card.kind === "mcp") {
+        var mcpConfigBtn = document.createElement("button");
+        mcpConfigBtn.type = "button";
+        mcpConfigBtn.className = "card-config";
+        mcpConfigBtn.textContent = "⚙";
+        mcpConfigBtn.title = fmt(t().mcpEditAria, { name: card.name });
+        mcpConfigBtn.setAttribute("aria-label", fmt(t().mcpEditAria, { name: card.name }));
+        mcpConfigBtn.addEventListener("click", function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          openEditMcpDialog(card);
+        });
+        el.appendChild(mcpConfigBtn);
+      }
       var desc = document.createElement("span");
       desc.className = "card-desc";
       if (card.kind === "key") {
@@ -4090,15 +4191,15 @@
      * equip and drag paths never see it, and it cannot be dropped on a slot.
      * Enter and Space activate it the way any native button does.
      */
-    function makeAddKeyCell() {
+    function makeAddCell(kind, label, onPick) {
       var add = document.createElement("button");
       add.type = "button";
       add.className = "card card-add";
-      add.dataset.focusKey = "card-add:key";
+      add.dataset.focusKey = "card-add:" + kind;
       add.dataset.add = "true";
       add.draggable = false;
-      add.setAttribute("aria-label", t().addKeyCell);
-      add.title = t().addKeyCell;
+      add.setAttribute("aria-label", label);
+      add.title = label;
       var glyph = document.createElement("span");
       glyph.className = "card-add-glyph";
       glyph.setAttribute("aria-hidden", "true");
@@ -4107,9 +4208,17 @@
       add.addEventListener("click", function (event) {
         event.preventDefault();
         event.stopPropagation();
-        openAddKeyDialog();
+        onPick();
       });
       return add;
+    }
+
+    function makeAddKeyCell() {
+      return makeAddCell("key", t().addKeyCell, openAddKeyDialog);
+    }
+
+    function makeAddMcpCell() {
+      return makeAddCell("mcp", t().addMcpCell, openAddMcpDialog);
     }
 
     function paintTabPanel(cards, emptyText, otherMatches, kind) {
@@ -4128,12 +4237,13 @@
         }
         // The Key tab is never a dead end: its add cell is the only way to
         // create the first key, so it stays beside the empty line.
-        if (kind !== "key") return;
+        if (kind !== "key" && kind !== "mcp") return;
       }
       var grid = document.createElement("div");
       grid.className = "cards";
       for (var i = 0; i < cards.length; i += 1) grid.appendChild(makeCardElement(cards[i]));
       if (kind === "key") grid.appendChild(makeAddKeyCell());
+      if (kind === "mcp") grid.appendChild(makeAddMcpCell());
       invPanelEl.appendChild(grid);
     }
 
@@ -6985,6 +7095,314 @@
       try { labelField.input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
     }
 
+    // ── MCP servers: add / edit / remove dialogs ──────────────────────────
+    // Same plate and field grammar as the key dialogs. No credential fields:
+    // env/headers already stored on a server survive an edit untouched in main.
+    function mcpDialogField(host, labelText, id, value, placeholder) {
+      var row = makeEl("label", "config-field");
+      var label = makeEl("span", "config-label");
+      label.textContent = labelText;
+      var input = makeEl("input", "config-input");
+      input.id = id;
+      input.type = "text";
+      input.autocomplete = "off";
+      input.autocapitalize = "off";
+      input.autocorrect = "off";
+      input.spellcheck = false;
+      input.value = value || "";
+      input.placeholder = placeholder || "";
+      row.appendChild(label);
+      row.appendChild(input);
+      host.appendChild(row);
+      return { row: row, input: input };
+    }
+
+    function mcpDialogTypeSelect(host, labelText, value) {
+      var row = makeEl("label", "config-field");
+      var label = makeEl("span", "config-label");
+      label.textContent = labelText;
+      var select = makeEl("select", "config-input");
+      select.id = "skillMcpType";
+      var types = ["stdio", "http", "sse"];
+      for (var i = 0; i < types.length; i += 1) {
+        var opt = document.createElement("option");
+        opt.value = types[i];
+        opt.textContent = types[i];
+        select.appendChild(opt);
+      }
+      select.value = types.indexOf(value) !== -1 ? value : "stdio";
+      row.appendChild(label);
+      row.appendChild(select);
+      host.appendChild(row);
+      return { row: row, select: select };
+    }
+
+    function mcpErrorText(code, error) {
+      var copy = t();
+      if (code === "invalid_name") return copy.mcpErrorInvalidName;
+      if (code === "command_required") return copy.mcpErrorCommand;
+      if (code === "url_invalid") return copy.mcpErrorUrl;
+      if (code === "exists") return copy.mcpErrorExists;
+      return error ? String(error).slice(0, 200) : copy.mcpErrorFailed;
+    }
+
+    /** Shared add/edit form. `card` null means add. */
+    function openMcpServerDialog(card) {
+      var copy = t();
+      var editing = !!card;
+      var layer = sh.getElementById("dialogLayer");
+      var opener = sh.activeElement || null;
+      var dialog = makeEl("div", "dialog sao-dialog is-engine-config is-key-dialog is-mcp-dialog");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-labelledby", "skillMcpDialogTitle");
+
+      var titleBand = makeEl("div", "sao-band sao-band-title");
+      var title = makeEl("h2", "dialog-title sao-title");
+      title.id = "skillMcpDialogTitle";
+      title.textContent = editing ? fmt(copy.mcpEditTitle, { name: card.name }) : copy.mcpPoolAddTitle;
+      titleBand.appendChild(title);
+      dialog.appendChild(titleBand);
+
+      var bodyBand = makeEl("div", "sao-band sao-band-body");
+      var body = makeEl("p", "dialog-body");
+      body.textContent = editing ? copy.mcpEditBody : copy.mcpPoolAddBody;
+      bodyBand.appendChild(body);
+      var fieldsHost = makeEl("div", "config-fields");
+      bodyBand.appendChild(fieldsHost);
+      var note = makeEl("p", "dialog-note");
+      note.id = "skillMcpDialogNote";
+      note.setAttribute("role", "status");
+      bodyBand.appendChild(note);
+      dialog.appendChild(bodyBand);
+
+      var actions = makeEl("div", "sao-band sao-band-actions dialog-actions");
+      dialog.appendChild(actions);
+
+      var nameField = mcpDialogField(fieldsHost, copy.mcpName, "skillMcpName",
+        editing ? card.name : "", copy.mcpNamePlaceholder);
+      if (editing) nameField.input.readOnly = true;
+      var typeField = mcpDialogTypeSelect(fieldsHost, copy.mcpType, editing ? card.type : "stdio");
+      var commandField = mcpDialogField(fieldsHost, copy.mcpCommand, "skillMcpCommand",
+        editing ? (card.command || "") : "", copy.mcpCommandPlaceholder);
+      var argsField = mcpDialogField(fieldsHost, copy.mcpArgs, "skillMcpArgs",
+        editing ? (card.args || []).join(", ") : "", copy.mcpArgsPlaceholder);
+      var urlField = mcpDialogField(fieldsHost, copy.mcpUrl, "skillMcpUrl",
+        editing ? (card.url || "") : "", copy.mcpUrlPlaceholder);
+
+      function syncTypeFields() {
+        var stdio = typeField.select.value === "stdio";
+        commandField.row.hidden = !stdio;
+        argsField.row.hidden = !stdio;
+        urlField.row.hidden = stdio;
+      }
+      typeField.select.addEventListener("change", syncTypeFields);
+      syncTypeFields();
+
+      function addButton(id, label, className, onClick) {
+        var btn = makeEl("button", "btn" + (className ? " " + className : ""));
+        btn.type = "button";
+        btn.id = id;
+        btn.textContent = label;
+        btn.addEventListener("click", function (event) {
+          event.preventDefault();
+          onClick();
+        });
+        actions.appendChild(btn);
+        return btn;
+      }
+
+      function close(restoreFocus) {
+        layer.hidden = true;
+        layer.textContent = "";
+        layer.classList.remove("is-closing");
+        if (!restoreFocus) return;
+        if (opener && opener.isConnected && typeof opener.focus === "function") {
+          try { opener.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+        } else {
+          focusPanel();
+        }
+      }
+
+      function fail(message, target) {
+        note.textContent = message || "";
+        note.classList.toggle("is-error", true);
+        if (target) {
+          try { target.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+        }
+      }
+
+      function dialogFocusables() {
+        var nodes = dialog.querySelectorAll("input, select, button");
+        return Array.prototype.slice.call(nodes).filter(function (node) {
+          return !node.disabled && !node.hidden && node.getClientRects().length > 0;
+        });
+      }
+
+      dialog.addEventListener("keydown", function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close(true);
+          return;
+        }
+        if (event.key === "Tab") {
+          var nodes = dialogFocusables();
+          if (!nodes.length) return;
+          var current = sh.activeElement;
+          var index = nodes.indexOf(current);
+          var next = event.shiftKey
+            ? (index <= 0 ? nodes.length - 1 : index - 1)
+            : (index < 0 || index === nodes.length - 1 ? 0 : index + 1);
+          event.preventDefault();
+          event.stopPropagation();
+          try { nodes[next].focus({ preventScroll: true }); } catch (err) { /* gone */ }
+          return;
+        }
+        if (event.key === "Enter" && event.target && (event.target.tagName === "INPUT" || event.target.tagName === "SELECT")) {
+          var primary = dialog.querySelector(".btn.primary");
+          if (primary && !primary.disabled) {
+            event.preventDefault();
+            event.stopPropagation();
+            primary.click();
+          }
+        }
+      });
+
+      var busy = false;
+      var deleteArmed = false;
+      var del = null;
+      if (editing) {
+        del = addButton("skillMcpDialogDelete", copy.mcpDelete, "danger", onDelete);
+      }
+      var save = addButton("skillMcpDialogSave", copy.mcpSave, "primary", submit);
+      addButton("skillMcpDialogCancel", copy.mcpCancel, "", function () { close(true); });
+
+      function payload() {
+        var type = typeField.select.value;
+        return {
+          name: nameField.input.value.trim(),
+          type: type,
+          command: commandField.input.value.trim(),
+          args: argsField.input.value.trim(),
+          url: urlField.input.value.trim()
+        };
+      }
+
+      function onDelete() {
+        if (busy || !editing) return;
+        if (!deleteArmed) {
+          deleteArmed = true;
+          del.textContent = copy.mcpDeleteConfirm;
+          note.textContent = copy.mcpDeleteHint;
+          note.classList.add("is-error");
+          return;
+        }
+        var api = window.skillsPanelAPI || null;
+        if (!api || typeof api.removeMcpServer !== "function") {
+          fail(copy.mcpErrorFailed);
+          return;
+        }
+        busy = true;
+        del.disabled = true;
+        save.disabled = true;
+        Promise.resolve(api.removeMcpServer(card.id)).then(function (result) {
+          if (state.closing) return;
+          if (!result || result.ok !== true || result.removed !== true) {
+            busy = false;
+            deleteArmed = false;
+            del.disabled = false;
+            del.textContent = copy.mcpDelete;
+            save.disabled = false;
+            fail(mcpErrorText(result && result.code, result && result.error), del);
+            return;
+          }
+          frameDone();
+          var idx = state.loadout.mcpServerIds.indexOf(card.id);
+          if (idx >= 0) state.loadout.mcpServerIds.splice(idx, 1);
+          state.pendingFocus = "card-add:mcp";
+          render();
+          persist();
+          refreshEquipment();
+          showStatus(copy.mcpDeleted, false);
+        }, function () {
+          if (state.closing) return;
+          busy = false;
+          deleteArmed = false;
+          del.disabled = false;
+          del.textContent = copy.mcpDelete;
+          save.disabled = false;
+          fail(copy.mcpErrorFailed, del);
+        });
+      }
+
+      function frameDone() {
+        close(false);
+      }
+
+      function submit() {
+        if (busy) return;
+        var api = window.skillsPanelAPI || null;
+        var values = payload();
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(values.name)) {
+          fail(copy.mcpErrorInvalidName, nameField.input);
+          return;
+        }
+        if (!editing && state.mcpServers.some(function (srv) { return srv.name === values.name; })) {
+          fail(copy.mcpErrorExists, nameField.input);
+          return;
+        }
+        if (values.type === "stdio") {
+          if (!values.command) { fail(copy.mcpErrorCommand, commandField.input); return; }
+        } else if (!/^https?:\/\/[^\s]+$/i.test(values.url)) {
+          fail(copy.mcpErrorUrl, urlField.input);
+          return;
+        }
+        if (!api || typeof (editing ? api.updateMcpServer : api.addMcpServer) !== "function") {
+          fail(copy.mcpErrorFailed);
+          return;
+        }
+        busy = true;
+        save.disabled = true;
+        var task = editing ? api.updateMcpServer(values) : api.addMcpServer(values);
+        Promise.resolve(task).then(function (result) {
+          if (state.closing) return;
+          busy = false;
+          save.disabled = false;
+          if (!result || result.ok !== true || result.confirmed !== true) {
+            fail(mcpErrorText(result && result.code, result && result.error), nameField.input);
+            return;
+          }
+          frameDone();
+          state.pendingFocus = "card:mcp:" + values.name;
+          render();
+          refreshEquipment();
+          showStatus(editing ? copy.mcpUpdated : copy.mcpAdded, false);
+        }, function () {
+          if (state.closing) return;
+          busy = false;
+          save.disabled = false;
+          fail(copy.mcpErrorFailed);
+        });
+      }
+
+      layer.textContent = "";
+      layer.hidden = false;
+      layer.classList.remove("is-closing");
+      layer.appendChild(dialog);
+      try { (editing ? commandField : nameField).input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+    }
+
+    function openAddMcpDialog() {
+      openMcpServerDialog(null);
+    }
+
+    function openEditMcpDialog(card) {
+      if (!card || card.kind !== "mcp") return;
+      openMcpServerDialog(card);
+    }
+
     function installErrorMessage(result, name) {
       if (result && result.code === "npm_missing") return t().npmMissing;
       if (result && result.code === "not_detected") {
@@ -7597,6 +8015,10 @@
               name: srv.name.slice(0, 200),
               type: srv.type === "http" || srv.type === "sse" ? srv.type : "stdio",
               endpoint: typeof srv.endpoint === "string" ? srv.endpoint.slice(0, 200) : "",
+              command: typeof srv.command === "string" ? srv.command.slice(0, 500) : "",
+              args: Array.isArray(srv.args)
+                ? srv.args.filter(function (a) { return typeof a === "string"; }).slice(0, 32) : [],
+              url: typeof srv.url === "string" ? srv.url.slice(0, 2000) : "",
               disabled: srv.disabled === true,
               envKeys: Array.isArray(srv.envKeys)
                 ? srv.envKeys.filter(function (k) { return typeof k === "string"; }).slice(0, 50) : [],

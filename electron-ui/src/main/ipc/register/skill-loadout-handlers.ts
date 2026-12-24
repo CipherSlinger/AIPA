@@ -125,6 +125,10 @@ export interface SkillLoadoutMcp {
   type: 'stdio' | 'http' | 'sse'
   /** The command (stdio) or URL (http/sse), for the card's transport line. */
   endpoint: string
+  /** Transport fields for the edit dialog (never env/headers values). */
+  command: string
+  args: string[]
+  url: string
   disabled: boolean
   envKeys: string[]
   headerKeys: string[]
@@ -567,6 +571,9 @@ function mcpCards(): SkillLoadoutMcp[] {
       name,
       type: server.type,
       endpoint,
+      command: typeof server.command === 'string' ? server.command : '',
+      args: Array.isArray(server.args) ? server.args.map(String).slice(0, 32) : [],
+      url: typeof server.url === 'string' ? server.url : '',
       disabled: server.disabled === true,
       envKeys: secretKeyNames(server.env),
       headerKeys: secretKeyNames(server.headers),
