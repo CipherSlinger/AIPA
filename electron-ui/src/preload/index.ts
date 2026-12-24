@@ -3053,18 +3053,22 @@ const electronAPI = {
       Array<{ name: string; isDirectory: boolean; isFile: boolean; path: string }>
     >,
   /**
-   * Pick a folder. The answer is also the consent that makes that folder
-   * readable: main records it as an allowed root, which is why a refusal
-   * elsewhere offers this dialog as its exit. `defaultPath` only seeds the
-   * dialog — passing it does not grant anything the user did not confirm.
+   * Pick a folder with the OS dialog. `defaultPath` only seeds the dialog; the
+   * path is allowed unless it lies inside a restricted area, so no grant is
+   * recorded here.
    */
   fsShowOpenDialog: (defaultPath?: string) =>
     ipcRenderer.invoke('fs:showOpenDialog', { defaultPath }) as Promise<string | null>,
-  /** Folders the user has granted, as the file-system gate currently sees them. */
-  foldersAllowed: () => ipcRenderer.invoke('folders:allowed') as Promise<string[]>,
-  /** Withdraw one grant. The answer says whether it was there and lists what remains. */
-  foldersForget: (dir: string) =>
-    ipcRenderer.invoke('folders:forget', { dir }) as Promise<{ forgotten: boolean; folders: string[] }>,
+  /** Folders the user has restricted, as the file-system gate currently sees them. */
+  foldersRestricted: () => ipcRenderer.invoke('folders:restricted') as Promise<string[]>,
+  /** Pick a folder to add to the restricted areas (dialog + record in main). */
+  foldersRestrict: () =>
+    ipcRenderer.invoke('folders:restrict-dialog') as Promise<{
+      cancelled: boolean; dir?: string; added: boolean; replaced: string[]; folders: string[]
+    }>,
+  /** Lift one restriction. The answer says whether it was there and lists what remains. */
+  foldersUnrestrict: (dir: string) =>
+    ipcRenderer.invoke('folders:unrestrict', { dir }) as Promise<{ removed: boolean; folders: string[] }>,
   fsShowOpenFileDialog: (filters?: { name: string; extensions: string[] }[], multiSelections?: boolean) =>
     ipcRenderer.invoke('fs:showOpenFileDialog', { filters, multiSelections }),
   /**

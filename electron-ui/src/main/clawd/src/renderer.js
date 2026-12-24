@@ -180,6 +180,7 @@ function initWithConfig(cfg) {
   _useLayeredTracking = !!(tc.eyeTracking && tc.eyeTracking.trackingLayers);
   _trackingLayersConfig = _useLayeredTracking ? tc.eyeTracking.trackingLayers : null;
   _themeMaxOffset = (tc.eyeTracking && tc.eyeTracking.maxOffset) || 20;
+  _headTracking = tc.headTracking && tc.headTracking.enabled === true ? tc.headTracking : null;
 
   // objectScale — applied via element.style in swapToFile() (CSP blocks <style> injection)
   const os = tc.objectScale || { widthRatio: 1.9, heightRatio: 1.3, offsetX: -0.45, offsetY: -0.25 };
@@ -722,6 +723,7 @@ function applyMiniFlip(el, state = currentState) {
 let _useLayeredTracking = false;
 let _trackingLayersConfig = null;  // raw config from theme.json
 let _themeMaxOffset = 20;          // theme-level maxOffset for normalization
+let _headTracking = null;          // pre-rendered 3D sprites: tilt toward the cursor
 let _trackingLayers = null;        // { name: { wrappers: [], maxOffset, ease, x, y } }
 let _layerTargetDx = 0;           // raw dx from tick.js (scaled to _themeMaxOffset)
 let _layerTargetDy = 0;           // raw dy from tick.js
@@ -739,6 +741,7 @@ window.electronAPI.onThemeConfig((newConfig) => {
   cancelPendingSwap("theme-config");
   clearAllAccessoryRuntimes({ clearAsset: true });
   initWithConfig(newConfig);
+  syncHeadFollowPresentation(currentState);
   applyPetTintToAllMedia();
 });
 
@@ -2802,6 +2805,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedState = commitState;
       currentDisplayedAssetUrl = url;
       applyMiniFlip(next, commitState);
+      syncHeadFollowPresentation(commitState);
       refreshAccessoryLayout();
       notifyPetVisualReadyOnce();
       settleSuccessfulVisual(next.__clawdVisualRequest, file, "object", {
@@ -2990,6 +2994,7 @@ function renderStateFile(requestOrState, legacySvg) {
   // Track the latest state name so the Kimi permission pulse can re-trigger
   // swapToFile() with the matching state for eye-tracking decisions.
   currentState = state;
+  syncHeadFollowPresentation(state);
   const requestedSvg = svg;
   const lowPowerStaticImageOverride = resolveLowPowerStaticImageOverride(state, requestedSvg);
   const effectiveSvg = lowPowerStaticImageOverride || requestedSvg;
@@ -3050,6 +3055,7 @@ function renderStateFile(requestOrState, legacySvg) {
     if (alreadyDisplayed) {
       currentDisplayedState = state;
       applyMiniFlip(clawdEl, state);
+      syncHeadFollowPresentation(state);
       refreshAccessoryLayout();
     }
     if (alreadyPending && pendingChannelMatches) {
@@ -3632,6 +3638,82 @@ function watchDisplayScale() {
   }, { once: true });
 }
 
+// ── Head-follow for pre-rendered 3D characters (img channel) ──
+// A 3D theme bakes its clips into animated WebP, so there is no live skeleton
+// to rotate. A perspective tilt of the sprite toward the cursor reads as the
+// head turning the same way the eyes do on SVG themes. The easing loop also
+// keeps fading children in step across a swap.
+let _headTargetX = 0;
+let _headTargetY = 0;
+let _headCurrentX = 0;
+let _headCurrentY = 0;
+let _headFollowFrame = null;
+
+function isHeadFollowState(state) {
+  return state === "idle" || state === "mini-idle";
+}
+
+function applyHeadTransformToElement(el, nx, ny) {
+  if (!el || el.tagName !== "IMG") return;
+  if (!_headTracking || (Math.abs(nx) < 0.004 && Math.abs(ny) < 0.004)) {
+    if (el.style.transform) el.style.transform = "";
+    if (el.style.transformOrigin) el.style.transformOrigin = "";
+    return;
+  }
+  const cfg = _headTracking;
+  const yaw = nx * cfg.maxYaw;
+  const pitch = -ny * cfg.maxPitch;
+  const shift = cfg.maxShift;
+  el.style.transformOrigin = `50% ${cfg.originY}%`;
+  el.style.transform =
+    `perspective(520px) rotateY(${yaw.toFixed(2)}deg) rotateX(${pitch.toFixed(2)}deg) ` +
+    `translate(${(nx * shift).toFixed(2)}%, ${(ny * shift).toFixed(2)}%)`;
+}
+
+function headFollowTick() {
+  _headFollowFrame = null;
+  const k = 0.28;
+  _headCurrentX += (_headTargetX - _headCurrentX) * k;
+  _headCurrentY += (_headTargetY - _headCurrentY) * k;
+  const settled = Math.abs(_headTargetX - _headCurrentX) < 0.004
+    && Math.abs(_headTargetY - _headCurrentY) < 0.004;
+  if (settled) {
+    _headCurrentX = _headTargetX;
+    _headCurrentY = _headTargetY;
+  }
+  for (const el of getPetMediaElements()) {
+    if (el.tagName === "IMG") applyHeadTransformToElement(el, _headCurrentX, _headCurrentY);
+  }
+  if (!settled) _headFollowFrame = requestAnimationFrame(headFollowTick);
+}
+
+function setHeadFollowTarget(nx, ny) {
+  if (!_headTracking) return;
+  _headTargetX = Math.max(-1, Math.min(1, nx));
+  _headTargetY = Math.max(-1, Math.min(1, ny));
+  if (_headFollowFrame == null) _headFollowFrame = requestAnimationFrame(headFollowTick);
+}
+
+function syncHeadFollowPresentation(state) {
+  if (!_headTracking || !isHeadFollowState(state)) {
+    _headTargetX = 0;
+    _headTargetY = 0;
+    _headCurrentX = 0;
+    _headCurrentY = 0;
+    if (_headFollowFrame != null) {
+      cancelAnimationFrame(_headFollowFrame);
+      _headFollowFrame = null;
+    }
+    for (const el of getPetMediaElements()) {
+      if (el.tagName === "IMG") applyHeadTransformToElement(el, 0, 0);
+    }
+    return;
+  }
+  for (const el of getPetMediaElements()) {
+    if (el.tagName === "IMG") applyHeadTransformToElement(el, _headCurrentX, _headCurrentY);
+  }
+}
+
 window.electronAPI.onEyeMove((dx, dy) => {
   const effectiveDx = miniLeftFlip ? -dx : dx;
   lastEyeDx = effectiveDx;
@@ -3642,6 +3724,11 @@ window.electronAPI.onEyeMove((dx, dy) => {
   if (shouldSuppressPassiveTrackingForLowPower()) {
     _cancelLayerAnimLoop();
     return;
+  }
+
+  if (_headTracking && clawdEl && clawdEl.tagName === "IMG") {
+    const max = _themeMaxOffset > 0 ? _themeMaxOffset : 12;
+    setHeadFollowTarget(effectiveDx / max, dy / (max * 0.5));
   }
 
   if ((eyeTarget || _trackingLayers) && !isEyeTrackingReady()) {

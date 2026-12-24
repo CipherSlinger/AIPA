@@ -38,7 +38,7 @@ import { buildMemoryReceipt } from '../../turns/turn-assembly'
 import { checkIsGitRepo, listWorktrees, createWorktree, removeWorktree } from '../../sessions/worktree-manager'
 import { listPlugins, setPluginEnabled, uninstallPlugin, registerLocalPlugin, installNpmPlugin } from '../../plugins/plugin-manager'
 import { safePath, getAllowedFsRoots, validateApiKey } from '../../utils/validate'
-import { getAllowedRoots, forgetAllowedRoot } from '../../utils/allowed-roots'
+import { addRestrictedRoot, forgetRestrictedRoot, getRestrictedRoots } from '../../utils/restricted-areas'
 import { refreshAttention } from '../../clawd-attention'
 import { applyClawdPetPref, syncClawdPetLanguage } from '../../clawd-integration'
 import { codexBridgeManager } from '../../codex/codex-bridge'
@@ -174,13 +174,12 @@ export function registerConfigHandlers(): void {
   })
   ipcMain.handle('prefs:set', (_e, key, value) => {
     try {
-      // The granted-folder list decides what this app may read, so it is not a
-      // preference the renderer can write: `prefs:set` would be a one-line way
-      // around the file-system gate, effective at the next restart. Grants are
-      // recorded only where the user answered an OS dialog; withdrawals have
-      // their own handler below.
-      if (key === 'allowedFolders') {
-        log.warn('prefs:set refused for allowedFolders — grants come from folder dialogs')
+      // The restricted-areas list is what stops paths, so it is not a plain
+      // preference the renderer may overwrite wholesale. Edits go through the
+      // dedicated folder handlers below, which update the live gate and persist
+      // the list in one step.
+      if (key === 'restrictedFolders') {
+        log.warn('prefs:set refused for restrictedFolders — use the folder handlers')
         return
       }
       setPref(key, value)
@@ -207,17 +206,28 @@ export function registerConfigHandlers(): void {
       if (key === 'petMorningBrief') applyClawdPetPref('morningBrief', value === true)
     } catch (err) { log.warn('prefs:set error:', String(err)) }
   })
-  // Folders the user granted through a folder dialog, as the gate currently
-  // sees them — the in-memory list, not the file, so a grant in this session is
-  // visible without a restart and a failed write cannot hide one.
-  safeHandle('folders:allowed', () => getAllowedRoots())
-  // Withdrawal is the safe direction, so it is the one folder operation the
-  // renderer may perform on its own. The answer is the list as it now stands.
-  safeHandle('folders:forget', (_e, { dir }: { dir: string }) => {
-    if (typeof dir !== 'string' || !dir.trim()) return { forgotten: false, folders: getAllowedRoots() }
-    const forgotten = forgetAllowedRoot(dir)
-    if (forgotten) log.info('allowed-roots: withdrew a grant')
-    return { forgotten, folders: getAllowedRoots() }
+  // Folders the user has declared off-limits, as the gate currently sees them
+  // — the in-memory list, so a change in this session is visible without a
+  // restart.
+  safeHandle('folders:restricted', () => getRestrictedRoots())
+  // Restricting a folder is always the safe direction, so the renderer may add
+  // one by absolute path; the folder dialog has its own handler in fs-handlers.
+  safeHandle('folders:restrict', (_e, { dir }: { dir: string }) => {
+    if (typeof dir !== 'string' || !dir.trim()) {
+      return { added: false, replaced: [] as string[], folders: getRestrictedRoots() }
+    }
+    const result = addRestrictedRoot(dir)
+    if (result.added) log.info('restricted-areas: added a restricted folder')
+    return { ...result, folders: getRestrictedRoots() }
+  })
+  // Removing an entry lifts the restriction on that folder and its subfolders.
+  safeHandle('folders:unrestrict', (_e, { dir }: { dir: string }) => {
+    if (typeof dir !== 'string' || !dir.trim()) {
+      return { removed: false, folders: getRestrictedRoots() }
+    }
+    const removed = forgetRestrictedRoot(dir)
+    if (removed) log.info('restricted-areas: removed a restricted folder')
+    return { removed, folders: getRestrictedRoots() }
   })
 
   ipcMain.handle('prefs:getAll', () => {

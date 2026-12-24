@@ -8,7 +8,6 @@
  */
 import { BrowserWindow, dialog, app } from 'electron'
 import { createLogger } from '../../utils/logger'
-import { registerAllowedRoot } from '../../utils/allowed-roots'
 import {
   initNavPluginManager,
   listNavPlugins,
@@ -200,11 +199,8 @@ export function registerNavPluginHandlers(getWin: () => BrowserWindow | null, se
       ? await dialog.showOpenDialog({ title, properties: ['openDirectory'] })
       : await dialog.showOpenDialog(win, { title, properties: ['openDirectory'] })
     const picked = result.canceled ? null : result.filePaths[0] ?? null
-    // A plugin asking for a folder is still the user answering a system dialog.
-    // Without this the plugin's own `plugin:fs:scanFolder` on the folder it just
-    // received would be refused by the gate — a dialog whose answer the app then
-    // pretends not to have been given.
-    if (picked) registerAllowedRoot(picked)
+    // Every folder is allowed unless it is in the restricted areas, so a folder
+    // the user just picked needs no separate grant recorded.
     return picked
   })
   // Models a plugin may ask the user to pick (see `listPluginAiModels`). The

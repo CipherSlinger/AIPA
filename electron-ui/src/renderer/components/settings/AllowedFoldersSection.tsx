@@ -1,17 +1,14 @@
-// AllowedFoldersSection — the folders AIPA has been given, and how to take one
-// back (wave 90B).
+// AllowedFoldersSection — the folders the user has declared off-limits
+// (restricted areas), and how to lift one.
 //
 // The file-system gate lives in the main process; the renderer only sees the
-// list through `foldersAllowed()`. Nothing here is mirrored into a store, on
-// purpose: a cached copy could keep claiming access after the grant was
-// withdrawn, or hide a grant the user made in another window. The list is read
-// when the section mounts and again after every mutation, from main.
+// list through `foldersRestricted()`. Nothing here is mirrored into a store: a
+// cached copy could disagree with what main enforces. The list is read when the
+// section mounts and again after every mutation, from main.
 //
-// A grant is recorded in main when the user confirms an OS folder dialog. This
-// section cannot add one by name — `fsShowOpenDialog` is the only door, and it
-// is the dialog's answer that main records. Withdrawal is the one operation
-// the renderer may perform on its own, and it is confirmed inline first: the
-// confirmation says what stops working and that no file is deleted.
+// Adding goes through an OS folder dialog (`foldersRestrict()`), recorded in
+// main. Removal is confirmed inline first and says what becomes accessible
+// again; nothing on disk is deleted.
 
 import React, { useCallback, useEffect, useState } from 'react'
 import { FolderOpen, Info, Plus, X } from 'lucide-react'
@@ -89,7 +86,7 @@ export default function AllowedFoldersSection() {
 
   const reload = useCallback(async () => {
     try {
-      const list = await window.electronAPI.foldersAllowed()
+      const list = await window.electronAPI.foldersRestricted()
       if (!Array.isArray(list)) throw new Error('malformed folders answer')
       setFolders(list)
       setLoadError(false)
@@ -110,15 +107,21 @@ export default function AllowedFoldersSection() {
     setAdding(true)
     setNotice(null)
     try {
-      // The dialog's answer is the grant; main records it. This call does not
-      // pass the path anywhere — there is no renderer channel that adds a root.
-      await window.electronAPI.fsShowOpenDialog()
+      // The dialog's answer is recorded in main together with the live gate.
+      const result = await window.electronAPI.foldersRestrict()
+      if (Array.isArray(result?.folders)) {
+        setFolders(result.folders)
+        setLoadError(false)
+      } else {
+        await reload()
+      }
+      if (result && !result.cancelled && !result.added) {
+        setNotice({ key: 'restrictedFolders.notAdded' })
+      }
     } catch {
-      setNotice({ key: 'allowedFolders.addFailed' })
+      setNotice({ key: 'restrictedFolders.addFailed' })
+      await reload()
     }
-    // Re-read even when the dialog was cancelled: the list is main's answer,
-    // not a guess from the dialog result.
-    await reload()
     setAdding(false)
   }, [adding, reload])
 
@@ -127,7 +130,7 @@ export default function AllowedFoldersSection() {
     setRemoving(dir)
     setNotice(null)
     try {
-      const result = await window.electronAPI.foldersForget(dir)
+      const result = await window.electronAPI.foldersUnrestrict(dir)
       if (Array.isArray(result?.folders)) {
         // The withdrawal answer is the freshest list main has; prefer it to a
         // second round trip.
@@ -136,12 +139,12 @@ export default function AllowedFoldersSection() {
       } else {
         await reload()
       }
-      if (!result?.forgotten) {
+      if (!result?.removed) {
         // Saying "removed" here would claim an action that did not happen.
-        setNotice({ key: 'allowedFolders.notInList', params: { folder: dir } })
+        setNotice({ key: 'restrictedFolders.notInList', params: { folder: dir } })
       }
     } catch {
-      setNotice({ key: 'allowedFolders.removeFailed', params: { folder: dir } })
+      setNotice({ key: 'restrictedFolders.removeFailed', params: { folder: dir } })
       await reload()
     } finally {
       setRemoving(null)
@@ -153,11 +156,11 @@ export default function AllowedFoldersSection() {
   const reading = folders === null && !loadError
 
   return (
-    <div style={cardStyle} role="region" aria-label={t('allowedFolders.title')}>
+    <div style={cardStyle} role="region" aria-label={t('restrictedFolders.title')}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
         <FolderOpen size={13} color="var(--text-faint)" style={{ flexShrink: 0 }} />
         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-          {t('allowedFolders.title')}
+          {t('restrictedFolders.title')}
         </span>
         {count > 0 && (
           <span
@@ -197,12 +200,12 @@ export default function AllowedFoldersSection() {
           }}
         >
           <Plus size={12} />
-          {t('allowedFolders.add')}
+          {t('restrictedFolders.add')}
         </button>
       </div>
 
       <div style={{ fontSize: 11, color: 'var(--text-faint)', lineHeight: 1.5, marginBottom: 10 }}>
-        {t('allowedFolders.description')}
+        {t('restrictedFolders.description')}
       </div>
 
       {notice && (
@@ -254,14 +257,14 @@ export default function AllowedFoldersSection() {
           padding: '8px 10px',
         }}>
           <span style={{ fontSize: 11, color: 'var(--danger-text)', lineHeight: 1.5, flex: 1 }}>
-            {t('allowedFolders.loadFailed')}
+            {t('restrictedFolders.loadFailed')}
           </span>
           <button
             type="button"
             onClick={() => { void reload() }}
             style={quietButtonStyle}
           >
-            {t('allowedFolders.retry')}
+            {t('restrictedFolders.retry')}
           </button>
         </div>
       ) : folders && folders.length === 0 ? (
@@ -273,10 +276,10 @@ export default function AllowedFoldersSection() {
         }}>
           <FolderOpen size={22} color="var(--text-muted)" style={{ marginBottom: 8 }} />
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500, marginBottom: 4 }}>
-            {t('allowedFolders.emptyTitle')}
+            {t('restrictedFolders.emptyTitle')}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-faint)', lineHeight: 1.5 }}>
-            {t('allowedFolders.emptyHint')}
+            {t('restrictedFolders.emptyHint')}
           </div>
         </div>
       ) : (
@@ -309,8 +312,8 @@ export default function AllowedFoldersSection() {
                       setConfirming(isConfirming ? null : dir)
                     }}
                     disabled={removing !== null}
-                    aria-label={t('allowedFolders.removeAria', { folder: dir })}
-                    title={t('allowedFolders.removeAria', { folder: dir })}
+                    aria-label={t('restrictedFolders.removeAria', { folder: dir })}
+                    title={t('restrictedFolders.removeAria', { folder: dir })}
                     style={{
                       background: 'none',
                       border: 'none',
@@ -335,10 +338,10 @@ export default function AllowedFoldersSection() {
                     paddingTop: 8,
                   }}>
                     <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 3, wordBreak: 'break-word' }}>
-                      {t('allowedFolders.confirmTitle', { folder: label })}
+                      {t('restrictedFolders.confirmTitle', { folder: label })}
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.55, marginBottom: 8, wordBreak: 'break-word' }}>
-                      {t('allowedFolders.confirmBody', { path: dir })}
+                      {t('restrictedFolders.confirmBody', { path: dir })}
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                       <button
@@ -373,7 +376,7 @@ export default function AllowedFoldersSection() {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {t('allowedFolders.confirmRemove')}
+                        {t('restrictedFolders.confirmRemove')}
                       </button>
                     </div>
                   </div>

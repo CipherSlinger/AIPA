@@ -244,7 +244,7 @@ const { contextBridge, ipcRenderer } = require("electron");
   // ── Narrow preference writes ────────────────────────────────────────────────
   // The Settings panel may change a handful of preferences directly, but the
   // bridge is a whitelist, not a generic prefs door. A key outside these sets is
-  // refused in this process before any IPC exists — in particular `allowedFolders`
+  // refused in this process before any IPC exists — in particular `restrictedFolders`
   // (the file-system gate) and anything key-shaped never reach main. Types and
   // values are checked here too, so a stale call cannot store a malformed pref.
   var SETTINGS_FONT_SIZE_MIN = 12;
@@ -852,10 +852,11 @@ const { contextBridge, ipcRenderer } = require("electron");
     });
   }
 
-  // ── Folders the file-system gate may read ───────────────────────────────────
-  // There is deliberately no renderer channel that adds a root. A grant is the
-  // answer to an OS dialog, recorded in main. This bridge can only ask for that
-  // dialog and then report the list main returned.
+  // ── Restricted areas ────────────────────────────────────────────────────────
+  // The file-system gate is a deny-list: every path is allowed unless the user
+  // adds its folder (or a parent) to the restricted areas. Adding goes through
+  // an OS folder dialog in main so the list and the live gate change together;
+  // this bridge reads the list, asks for the dialog, and removes an entry.
   function settingsSanitizeFolders(list) {
     if (!Array.isArray(list)) return null;
     var out = [];
@@ -873,16 +874,8 @@ const { contextBridge, ipcRenderer } = require("electron");
     return out;
   }
 
-  function settingsFolderListed(folders, picked) {
-    var needle = picked.replace(/[\\/]+$/, "").toLowerCase();
-    for (var i = 0; i < folders.length; i++) {
-      if (folders[i].replace(/[\\/]+$/, "").toLowerCase() === needle) return true;
-    }
-    return false;
-  }
-
-  function settingsGetAllowedFolders() {
-    return ipcRenderer.invoke("folders:allowed").then(function (list) {
+  function settingsGetRestrictedFolders() {
+    return ipcRenderer.invoke("folders:restricted").then(function (list) {
       var folders = settingsSanitizeFolders(list);
       if (!folders) return { ok: false, code: "malformed" };
       return { ok: true, folders: folders };
@@ -891,40 +884,31 @@ const { contextBridge, ipcRenderer } = require("electron");
     });
   }
 
-  function settingsForgetAllowedFolder(dir) {
+  function settingsRemoveRestrictedFolder(dir) {
     var target = settingsText(dir, 1000);
     if (!target || target.indexOf("\0") !== -1) {
       return Promise.resolve({ ok: false, code: "invalid" });
     }
-    return ipcRenderer.invoke("folders:forget", { dir: target }).then(function (result) {
+    return ipcRenderer.invoke("folders:unrestrict", { dir: target }).then(function (result) {
       var folders = settingsSanitizeFolders(result && result.folders);
       if (!folders) return { ok: false, code: "malformed" };
-      return { ok: true, forgotten: !!result && result.forgotten === true, folders: folders };
+      return { ok: true, removed: !!result && result.removed === true, folders: folders };
     }).catch(function (err) {
       return { ok: false, code: "failed", error: settingsError(err) };
     });
   }
 
-  function settingsGrantAllowedFolder() {
-    return ipcRenderer.invoke("fs:showOpenDialog").then(function (picked) {
-      var chosen = typeof picked === "string" ? settingsText(picked, 1000) : "";
-      return settingsGetAllowedFolders().then(function (read) {
-        if (!read.ok) {
-          return {
-            ok: false, cancelled: !chosen, picked: chosen,
-            added: false, folders: [], error: read.error,
-          };
-        }
-        // "Added" is only what the list main returned says. The dialog's path
-        // alone is not evidence a root was recorded.
-        return {
-          ok: true,
-          cancelled: !chosen,
-          picked: chosen,
-          added: !!chosen && settingsFolderListed(read.folders, chosen),
-          folders: read.folders,
-        };
-      });
+  function settingsAddRestrictedFolder() {
+    return ipcRenderer.invoke("folders:restrict-dialog").then(function (result) {
+      var folders = settingsSanitizeFolders(result && result.folders);
+      if (!folders) return { ok: false, code: "malformed" };
+      return {
+        ok: true,
+        cancelled: !result || result.cancelled === true,
+        picked: result && typeof result.dir === "string" ? result.dir : "",
+        added: !!result && result.added === true,
+        folders: folders,
+      };
     }).catch(function (err) {
       return { ok: false, cancelled: false, picked: "", added: false, folders: [], error: settingsError(err) };
     });
@@ -2259,10 +2243,10 @@ const { contextBridge, ipcRenderer } = require("electron");
     // Permissions, merged into the existing CLI settings document.
     getPermissions: () => settingsGetPermissions(),
     savePermissions: (permissions) => settingsSavePermissions(permissions),
-    // Allowed folders. Grants only through the OS dialog.
-    getAllowedFolders: () => settingsGetAllowedFolders(),
-    forgetAllowedFolder: (dir) => settingsForgetAllowedFolder(dir),
-    grantAllowedFolder: () => settingsGrantAllowedFolder(),
+    // Restricted areas. Adding goes through the OS folder dialog in main.
+    getRestrictedFolders: () => settingsGetRestrictedFolders(),
+    removeRestrictedFolder: (dir) => settingsRemoveRestrictedFolder(dir),
+    addRestrictedFolder: () => settingsAddRestrictedFolder(),
     // Plugins. Every mutating answer carries the list as re-read afterwards, so
     // the panel reports a change only when the registry recorded it.
     pluginList: () => settingsPluginListAnswer(),

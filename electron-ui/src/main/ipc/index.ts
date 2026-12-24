@@ -4,7 +4,7 @@ import * as os from 'os'
 import * as path from 'path'
 import { createLogger } from '../utils/logger'
 import { getPref, getRawPref, setPref } from '../config/config-manager'
-import { configureAllowedRoots } from '../utils/allowed-roots'
+import { configureRestrictedRoots } from '../utils/restricted-areas'
 import { writeConsolidatedMemoryFile, deleteConsolidatedMemoryFile } from '../sessions/memory-manager'
 import { createDreamService } from '../memory/dream-service'
 import { createDreamTranscriptReader } from '../memory/dream-transcript'
@@ -79,16 +79,15 @@ export function registerAllHandlers(
   }
   handlersRegistered = true
 
-  // The folders the user granted in earlier sessions become roots before any
-  // handler can consult the gate. Persisting back through the prefs store keeps
-  // the grant and its list in one file: the security list is part of what the
-  // app prefers, and a second store would be a second thing to back up.
+  // The restricted areas the user saved in earlier sessions are loaded before
+  // any handler can consult the gate. Persisting back through the prefs store
+  // keeps the list in the same file as the rest of the preferences.
   try {
-    configureAllowedRoots(getPref('allowedFolders'), folders => setPref('allowedFolders', folders))
+    configureRestrictedRoots(getPref('restrictedFolders'), folders => setPref('restrictedFolders', folders))
   } catch (err) {
-    // A failed read must not take the app down; it starts with no grants, which
-    // means refusals rather than access, the safe direction.
-    log.warn('allowed-roots: could not load grants:', String(err))
+    // A failed read must not take the app down; it starts with nothing
+    // restricted, matching the default allow-everything-except-restricted model.
+    log.warn('restricted-areas: could not load list:', String(err))
   }
 
   const send = (channel: string, ...args: unknown[]) => {

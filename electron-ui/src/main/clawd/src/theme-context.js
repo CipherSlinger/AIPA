@@ -84,6 +84,7 @@ function createThemeContext(theme, options = {}) {
       assetsPath: getRendererAssetsPath(),
       sourceAssetsPath: getRendererSourceAssetsPath(),
       eyeTracking: theme.eyeTracking,
+      headTracking: theme.headTracking,
       glyphFlips: theme.miniMode ? theme.miniMode.glyphFlips : {},
       miniFlipAssets: theme.miniMode ? !!theme.miniMode.flipAssets : false,
       roamFlipAssets: !!theme.roamFlipAssets,

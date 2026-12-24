@@ -1,16 +1,14 @@
 import path from 'path'
 import fs from 'fs'
-import os from 'os'
-import { getAllowedRoots } from './allowed-roots'
+import { getRestrictedRoots, isRestrictedPath } from './restricted-areas'
 
 /**
  * Custom error thrown when a path is outside the allowed sandbox roots.
  */
 export class PathAccessDeniedError extends Error {
-  constructor(requestedPath: string, allowedRoots: string[]) {
-    super(
-      `Path access denied: "${requestedPath}" is not within allowed directories:\n  ${allowedRoots.join('\n  ')}`
-    )
+  constructor(requestedPath: string, restrictedRoots: string[] = []) {
+    const detail = restrictedRoots.length ? `:\n  ${restrictedRoots.join('\n  ')}` : ''
+    super(`Path access denied: "${requestedPath}" is inside a restricted area${detail}`)
     this.name = 'PathAccessDeniedError'
   }
 }
@@ -55,19 +53,11 @@ export function validateAbsolutePath(p: string): string {
 }
 
 /**
- * Ensures the given path is within one of the allowed root directories.
- * Case-insensitive comparison on Windows.
+ * Kept for callers written against the old allow-list check. The gate is now a
+ * deny-list: every path is allowed unless it lies inside a restricted area.
  */
-export function validateWithinAllowedDirs(p: string, allowed: string[]): string {
-  const resolved = path.resolve(p).toLowerCase()
-  const normalizedAllowed = allowed.map(a => path.resolve(a).toLowerCase())
-
-  for (const root of normalizedAllowed) {
-    if (resolved === root || resolved.startsWith(root + path.sep)) {
-      return path.resolve(p)
-    }
-  }
-  throw new PathAccessDeniedError(p, allowed)
+export function validateWithinAllowedDirs(p: string, _allowed?: string[]): string {
+  return safePath(p)
 }
 
 /**
@@ -94,23 +84,20 @@ export function isValidSessionId(sessionId: unknown): sessionId is string {
 }
 
 /**
- * Combined path safety check: resolves, normalizes, and enforces allowed roots.
- * Throws PathAccessDeniedError if the path is outside the sandbox.
+ * Combined path safety check: resolves, normalizes, and refuses paths inside a
+ * restricted area. The second parameter is the legacy allow-list argument; it
+ * is ignored now, and every path outside the restricted areas is permitted.
+ * Throws PathAccessDeniedError when the path is restricted.
  */
-export function safePath(requestedPath: string, allowedRoots: string[]): string {
+export function safePath(requestedPath: string, _allowedRoots?: string[]): string {
   if (typeof requestedPath !== 'string' || !requestedPath.trim()) {
     throw new Error('Path must be a non-empty string')
   }
   const resolved = path.normalize(path.resolve(requestedPath))
-  const resolvedLower = resolved.toLowerCase()
-  const normalizedAllowed = allowedRoots.map(r => path.normalize(path.resolve(r)).toLowerCase())
-
-  for (const root of normalizedAllowed) {
-    if (resolvedLower === root || resolvedLower.startsWith(root + path.sep)) {
-      return resolved
-    }
+  if (isRestrictedPath(resolved)) {
+    throw new PathAccessDeniedError(requestedPath, getRestrictedRoots())
   }
-  throw new PathAccessDeniedError(requestedPath, allowedRoots)
+  return resolved
 }
 
 /**
@@ -171,19 +158,10 @@ export function validateDirectoryExists(dirPath: string): string {
 }
 
 /**
- * Get the standard allowed roots for file system operations.
- * Dynamically reads the working dir from the prefs store at call time.
- *
- * Folders the user granted through an OS folder dialog are included between the
- * app's own roots and the current working folder. They are read at call time so
- * a grant takes effect for every surface at once — the diff, the git chip, a
- * shell, a scheduled job — instead of each one growing its own way to be told.
+ * Legacy allow-list helper kept so existing call sites keep compiling. The gate
+ * is a deny-list now: `safePath` allows every path that is not inside a
+ * restricted area, so there is no set of allowed roots to return here.
  */
-export function getAllowedFsRoots(workingDir?: string): string[] {
-  const roots: string[] = [os.homedir(), path.join(os.homedir(), '.claude')]
-  roots.push(...getAllowedRoots())
-  if (workingDir && workingDir.trim()) {
-    roots.push(path.resolve(workingDir))
-  }
-  return roots
+export function getAllowedFsRoots(_workingDir?: string): string[] {
+  return []
 }

@@ -1597,6 +1597,22 @@ function normalizeFileHitBoxes(value) {
   return out;
 }
 
+function normalizeHeadTracking(raw) {
+  const cfg = isPlainObject(raw) ? raw : {};
+  const numberInRange = (value, fallback, min, max) => (
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.min(max, Math.max(min, value))
+      : fallback
+  );
+  return {
+    enabled: cfg.enabled === true,
+    maxYaw: numberInRange(cfg.maxYaw, 10, 0, 24),
+    maxPitch: numberInRange(cfg.maxPitch, 6, 0, 18),
+    maxShift: numberInRange(cfg.maxShift, 1.5, 0, 6),
+    originY: numberInRange(cfg.originY, 84, 0, 100),
+  };
+}
+
 function mergeFileHitBoxes(base, patch) {
   return {
     ...normalizeFileHitBoxes(base),
@@ -1679,6 +1695,10 @@ function mergeDefaults(raw, themeId, isBuiltin) {
     ...DEFAULT_EYE_TRACKING.ids,
     ...(raw.eyeTracking && raw.eyeTracking.ids || {}),
   };
+
+  // headTracking: pre-rendered 3D (animated WebP) characters have no SVG eye
+  // targets; the renderer tilts the sprite toward the cursor instead.
+  theme.headTracking = normalizeHeadTracking(raw.headTracking);
 
   theme.sleepSequence = { mode: deriveSleepMode(raw) };
 

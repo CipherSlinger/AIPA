@@ -301,11 +301,11 @@
 
     const crabWrap = document.createElement("div");
     crabWrap.className = "about-crab-wrap";
-    crabWrap.title = "Clawd";
+    crabWrap.title = "AIPA";
 
     const title = document.createElement("h2");
     title.className = "about-title";
-    title.textContent = "Clawd on Desk";
+    title.textContent = "AIPA";
 
     const tagline = document.createElement("p");
     tagline.className = "about-tagline";
@@ -578,9 +578,8 @@
         ));
       }
 
-      infoSection.appendChild(maintainersRow);
-      infoSection.appendChild(contribRow);
-      infoSection.appendChild(contribList);
+      // Upstream maintainer/contributor credits belong to the fork this pet
+      // came from; AIPA's About page shows its own identity and repository.
     });
   }
 

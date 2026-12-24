@@ -5408,22 +5408,6 @@
     "revealFolderFooter": "open folder",
     "revealFailed": "Could not open {{folder}} in the file manager."
   },
-  "allowedFolders": {
-    "title": "Folders AIPA may read",
-    "description": "Folders you confirmed in a folder dialog. AIPA can read them for diffs, git status, shells and scheduled jobs. Your home folder (~) is always readable and is not listed here.",
-    "add": "Add folder…",
-    "addFailed": "Could not open the folder dialog. The list was re-read from the app.",
-    "loadFailed": "Could not read the list of granted folders.",
-    "retry": "Try again",
-    "emptyTitle": "No folders have been granted yet",
-    "emptyHint": "AIPA can already read your home folder. To let it work in another folder, use Add folder… — a grant is recorded only when you pick the folder in the dialog.",
-    "removeAria": "Remove access to {{folder}}",
-    "notInList": "{{folder}} was not in the list, so nothing was removed.",
-    "removeFailed": "Could not withdraw access to {{folder}}. The list below was re-read from the app.",
-    "confirmTitle": "Remove access to {{folder}}?",
-    "confirmBody": "{{path}} will no longer be readable by AIPA. Diffs, git status, shells and scheduled jobs there will be refused. Nothing on disk is deleted.",
-    "confirmRemove": "Remove access"
-  },
   "tasks": {
     "title": "Tasks",
     "activeCount": "{{count}} active",
@@ -5672,5 +5656,22 @@
       "dispatchArchived": "This task is archived, so it cannot be dispatched. Restore it first.",
       "tabLimit": "Too many tabs are open. Close one and try again."
     }
+  },
+  "restrictedFolders": {
+    "title": "Restricted areas",
+    "description": "Folders AIPA may not access. Shells, terminals, file tools, diffs and scheduled jobs refuse these folders and everything inside them. Every other path is allowed by default.",
+    "add": "Restrict folder…",
+    "addFailed": "Could not open the folder dialog. The list was re-read from the app.",
+    "notAdded": "That folder was not added to the restricted areas.",
+    "loadFailed": "Could not read the restricted areas list.",
+    "retry": "Try again",
+    "emptyTitle": "No restricted areas",
+    "emptyHint": "AIPA can work in any folder. Use Restrict folder… to block one — AIPA will not read it or open a shell or terminal inside it.",
+    "removeAria": "Remove {{folder}} from restricted areas",
+    "notInList": "{{folder}} was not in the restricted list, so nothing was changed.",
+    "removeFailed": "Could not lift the restriction on {{folder}}. The list below was re-read from the app.",
+    "confirmTitle": "Allow access to {{folder}} again?",
+    "confirmBody": "{{path}} and its subfolders will be accessible to AIPA again. Nothing on disk is changed.",
+    "confirmRemove": "Allow access"
   }
 }

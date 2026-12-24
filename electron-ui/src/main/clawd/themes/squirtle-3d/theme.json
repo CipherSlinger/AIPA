@@ -1,4 +1,6 @@
 {
+  "eyeTracking": { "enabled": false, "maxOffset": 12, "eyeRatioX": 0.5, "eyeRatioY": 0.42 },
+  "headTracking": { "enabled": true, "maxYaw": 10, "maxPitch": 6, "maxShift": 1.5, "originY": 84 },
   "schemaVersion": 1,
   "name": "Squirtle 3D",
   "author": "AIPA",

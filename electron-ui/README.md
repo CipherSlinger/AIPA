@@ -343,6 +343,14 @@ agents-a76b2932f5/               ← Project root (= electron-ui/)
 
 ---
 
+## Desktop Pet & Restricted Areas
+
+- **3D pet themes**: Clawd, Pikachu, Squirtle, Bulbasaur and Charmander 3D animated characters. With **Gaze follows the cursor** enabled in Settings, their eyes track the cursor and 3D characters turn their head toward it while idle.
+- **Restricted areas** (Settings → AI & permissions): every path is allowed by default; folders added to Restricted areas and their subfolders are refused for file access, shells, terminals, diffs, tasks and engine working directories.
+- **About page**: shows AIPA identity, version and repository.
+
+---
+
 ## Internationalization
 
 AIPA supports **English** and **简体中文** (Simplified Chinese). Switch instantly in Settings → General or via `Ctrl+Shift+L` — no restart required.

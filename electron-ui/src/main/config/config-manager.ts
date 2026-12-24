@@ -1,7 +1,7 @@
 import Store from 'electron-store'
 import { safeStorage } from 'electron'
 import { createLogger } from '../utils/logger'
-import { clearAllowedRoots } from '../utils/allowed-roots'
+import { clearRestrictedRoots } from '../utils/restricted-areas'
 
 const log = createLogger('config-manager')
 
@@ -96,13 +96,12 @@ interface StoreSchema {
    */
   dreamConsolidationEnabled: boolean
   /**
-   * Folders the user has granted through an OS folder dialog. The file-system
-   * gate treats them as roots alongside home and the working folder, so a
-   * project on another drive works once it has been picked. Granted rather than
-   * claimed: only the main process writes here, when a dialog returns. See
-   * `utils/allowed-roots.ts`.
+   * Folders the user has declared off-limits. The file-system gate refuses
+   * these folders and their subfolders for reads, writes, diffs, shells,
+   * terminals and engine working directories; everything else is allowed by
+   * default. See `utils/restricted-areas.ts`.
    */
-  allowedFolders: string[]
+  restrictedFolders: string[]
   /**
    * Each plugin's host-chosen AI "work model", pluginId → model id. An entry
    * exists only while a model is chosen: clearing the picker removes the key.
@@ -172,7 +171,7 @@ const store = new Store<StoreSchema>({
     petMorningBrief: false,
     petEveningWrap: false,
     dreamConsolidationEnabled: true,
-    allowedFolders: [],
+    restrictedFolders: [],
     pluginAiModels: {},
     availableModels: [],
     orgOrganiserCompletionEvery: 5,
@@ -310,10 +309,9 @@ export function setOnboardingDone(value: boolean): void {
 }
 
 export function resetAllPrefs(): void {
-  // Grants are part of what this file stores, but the gate reads them from
-  // memory. Clearing the store alone would leave that list live, and the next
-  // folder pick would write it back — a reset quietly undone. Clear both, and
-  // do it first so the failure mode is "no access" rather than "old access".
-  clearAllowedRoots()
+  // Restricted areas are part of what this file stores, but the gate reads them
+  // from memory. Clearing the store alone would leave that list live, and the
+  // next edit would write it back — a reset quietly undone. Clear both.
+  clearRestrictedRoots()
   store.clear()
 }

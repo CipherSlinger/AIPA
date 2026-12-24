@@ -5408,22 +5408,6 @@
     "revealFolderFooter": "打开文件夹",
     "revealFailed": "无法在文件管理器里打开「{{folder}}」。"
   },
-  "allowedFolders": {
-    "title": "AIPA 可读取的文件夹",
-    "description": "你在文件夹对话框里确认过的文件夹。AIPA 可以读取它们来做差异、git 状态、终端和定时任务。你的主目录（~）始终可读，不在此列出。",
-    "add": "添加文件夹…",
-    "addFailed": "无法打开文件夹对话框。列表已从应用重新读取。",
-    "loadFailed": "读不到已授权文件夹的列表。",
-    "retry": "重试",
-    "emptyTitle": "还没有授权任何文件夹",
-    "emptyHint": "AIPA 本来就能读取你的主目录。若要让它在你选择的另一个文件夹里工作，请用「添加文件夹…」——只有你在对话框里亲自选中，授权才会被记录。",
-    "removeAria": "撤销对 {{folder}} 的访问",
-    "notInList": "{{folder}} 不在列表里，因此没有移除任何东西。",
-    "removeFailed": "无法撤销对 {{folder}} 的访问。下面的列表已从应用重新读取。",
-    "confirmTitle": "要撤销对 {{folder}} 的访问吗？",
-    "confirmBody": "AIPA 将无法再读取 {{path}}：这里的差异、git 状态、终端和定时任务都会被拒绝。磁盘上不会删除任何东西。",
-    "confirmRemove": "撤销访问"
-  },
   "tasks": {
     "title": "任务",
     "activeCount": "{{count}} 个任务",
@@ -5672,5 +5656,22 @@
       "dispatchArchived": "任务已归档，无法派发。请先恢复任务。",
       "tabLimit": "打开的标签页太多。请关闭一个后重试。"
     }
+  },
+  "restrictedFolders": {
+    "title": "非授权区域",
+    "description": "AIPA 无法访问的文件夹。添加进来的文件夹及其子文件夹将禁止打开 shell 或终端，也无法读写文件、查看差异或用于定时任务。其他路径默认全部允许。",
+    "add": "添加非授权区域…",
+    "addFailed": "无法打开文件夹选择框，列表已从应用重新读取。",
+    "notAdded": "该文件夹未加入非授权区域。",
+    "loadFailed": "无法读取非授权区域列表。",
+    "retry": "重试",
+    "emptyTitle": "尚未设置非授权区域",
+    "emptyHint": "AIPA 默认可以访问任何文件夹。点击“添加非授权区域…”可限制某个文件夹——AIPA 将无法读取它，也无法在其中打开 shell 或终端。",
+    "removeAria": "将 {{folder}} 移出非授权区域",
+    "notInList": "{{folder}} 不在非授权区域列表中，未做任何更改。",
+    "removeFailed": "无法解除 {{folder}} 的限制，列表已从应用重新读取。",
+    "confirmTitle": "允许 AIPA 访问 {{folder}}？",
+    "confirmBody": "{{path}} 及其子文件夹将重新对 AIPA 开放。不会更改磁盘上的任何文件。",
+    "confirmRemove": "解除限制"
   }
 }

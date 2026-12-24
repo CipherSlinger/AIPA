@@ -32,7 +32,6 @@ import fs from 'fs'
 import path from 'path'
 import { getPref } from './config/config-manager'
 import { getAllowedFsRoots, isValidSessionId, safePath } from './utils/validate'
-import { registerAllowedRoot } from './utils/allowed-roots'
 import {
   addMaterials,
   addTextMaterial,
@@ -1233,7 +1232,6 @@ async function handlePickFiles(event: IpcMainInvokeEvent): Promise<PickedFile[]>
       try {
         const stat = fs.statSync(picked)
         if (!stat.isFile()) continue
-        try { registerAllowedRoot(path.dirname(picked)) } catch { /* session grant still applies */ }
         out.push({
           path: picked,
           name: path.basename(picked),

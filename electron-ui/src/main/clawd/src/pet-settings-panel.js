@@ -27,7 +27,7 @@
  *                   so a label change keeps the stored key.
  *   permissions   → config:readCLISettings / config:writeCLISettings, merged
  *                   in the preload into the existing document.
- *   allowed dirs  → folders:allowed / folders:forget; a grant is only ever the
+ *   restricted areas → folders:restricted / folders:restrict-dialog / folders:unrestrict;
  *                   answer to fs:showOpenDialog, and the list is re-read after
  *                   the dialog. No renderer channel adds a root.
  *   organisation  → pet-settings:summary (department count, active department);
@@ -40,7 +40,7 @@
  * the pet never reads, so the row shows the live value instead.
  *
  * The preload whitelists every key and validates type/value before invoking;
- * `allowedFolders` and key material have no path through this surface.
+ * `restrictedFolders` and key material have no path through this surface.
  *
  * The key is write-only here. `load()` adopts booleans, never key material;
  * the password field starts empty and is only ever filled with what the user
@@ -99,7 +99,7 @@
       // engine card's Configure action), and the model is equipped there too.
       // This surface keeps only the key pool.
       workingDir: "Working directory",
-      workingDirHint: "New tasks run here, and the app may read and write files inside it (plus your allowed folders). Automations and skill lookup use it as their root.",
+      workingDirHint: "New tasks run here, and the app may read and write files inside it. Folders in Restricted areas stay off-limits; automations and skill lookup use this folder as their root.",
       path: "Path",
       appearanceLanguage: "Appearance & language",
       theme: "Theme",
@@ -144,6 +144,11 @@
       textSizeUp: "Larger text",
       shortcuts: "Shortcuts",
       briefShortcut: "Brief shortcut",
+      aboutSectionTitle: "About AIPA",
+      aboutApplication: "Application",
+      aboutTagline: "AI Personal Assistant",
+      aboutDescription: "A desktop AI assistant that works with your coding agents.",
+      aboutRepository: "Repository",
       petSettings: "Pet settings",
       petSettingsHint: "Agents, notifications, sessions, shortcuts, themes, recap and about still live in the pet's own settings window.",
       open: "Open",
@@ -161,8 +166,8 @@
       rowPetAlwaysOnTop: "Keep the pet on top of other windows",
       rowPetAlwaysOnTopHint: "The pet floats above normal windows. Turn off to let other windows cover it. Permission bubbles are not affected.",
       rowPetAlwaysOnTopMacNote: "Takes effect after the pet restarts.",
-      rowPetEyeTracking: "Eyes follow the cursor",
-      rowPetEyeTrackingHint: "While idle, the pet's eyes follow your cursor. Turn off to keep them looking forward.",
+      rowPetEyeTracking: "Gaze follows the cursor",
+      rowPetEyeTrackingHint: "While idle, the pet's gaze follows your cursor — 3D characters turn their head toward it. Turn off to keep facing forward.",
       rowPetTestReactions: "Test result reactions",
       rowPetTestReactionsHint: "Celebrate a recognized passing test with confetti; shake the pet on a failure.",
       rowPetIdleBehavior: "When idle",
@@ -226,20 +231,20 @@
       dirPlaceholder: "Absolute path",
       dirInvalid: "Enter a folder path.",
       noDirs: "None",
-      allowedFolders: "Allowed folders",
-      allowedFoldersHint: "Folders AIPA may read. Grants only through the system folder picker.",
-      allowedFoldersEmpty: "No folders granted.",
-      chooseFolderGrant: "Choose folder…",
-      folderAdded: "Folder added.",
-      folderNotAdded: "The folder is not in the allowed list; it was not added.",
-      folderNotRemoved: "That folder is not in the allowed list.",
-      folderRemoved: "Folder removed.",
-      removeFolderTitle: "Remove this folder?",
-      removeFolderBody: "AIPA will no longer read \"{path}\". No files are deleted.",
-      removeFolderAria: "Remove folder {folder}",
+      restrictedFolders: "Restricted areas",
+      restrictedFoldersHint: "Folders AIPA may not access. Within them, shells, terminals, file tools, diffs and scheduled jobs are refused. Every other path is allowed by default.",
+      restrictedFoldersEmpty: "No restricted areas.",
+      chooseRestrictedFolder: "Restrict folder…",
+      folderAdded: "Folder restricted.",
+      folderNotAdded: "That folder was not added to the restricted areas.",
+      folderNotRemoved: "That folder is not in the restricted list.",
+      folderRemoved: "Restriction lifted.",
+      removeFolderTitle: "Lift this restriction?",
+      removeFolderBody: "AIPA will be able to access \"{path}\" again. Nothing on disk is changed.",
+      removeFolderAria: "Lift restriction on {folder}",
       removeDirAria: "Remove directory {dir}",
       permissionsLoadFailed: "Could not read permission settings.",
-      foldersLoadFailed: "Could not read the allowed folders.",
+      foldersLoadFailed: "Could not read the restricted areas.",
       permissionsHint: "Extra directories are written to the Claude CLI settings file; other settings there are left untouched. Standing rules are not edited here: choosing \"Always allow\" on a permission prompt remembers that tool or command for you.",
       confirmDelete: "Delete",
       confirmRemove: "Remove",
@@ -330,7 +335,7 @@
       configured: "已配置",
       notConfigured: "未配置",
       workingDir: "工作目录",
-      workingDirHint: "新任务默认在这里运行，应用可读写其中的文件（以及你授权的其他文件夹）；定时任务与技能查找也以它为根。",
+      workingDirHint: "新任务默认在这里运行，应用可读写其中的文件（非授权区域除外）；定时任务与技能查找也以它为根。",
       path: "路径",
       appearanceLanguage: "外观与语言",
       theme: "主题",
@@ -375,6 +380,11 @@
       textSizeUp: "增大文字",
       shortcuts: "快捷键",
       briefShortcut: "简报快捷键",
+      aboutSectionTitle: "关于 AIPA",
+      aboutApplication: "应用",
+      aboutTagline: "AI 个人助理",
+      aboutDescription: "与编码 Agent 协作的桌面 AI 个人助理。",
+      aboutRepository: "代码仓库",
       petSettings: "桌宠设置",
       petSettingsHint: "代理、通知、会话、快捷键、主题、回顾和关于仍在桌宠自带的设置窗口中。",
       open: "打开",
@@ -392,8 +402,8 @@
       rowPetAlwaysOnTop: "桌宠保持在最前",
       rowPetAlwaysOnTopHint: "桌宠浮动在普通窗口之上。关闭后可被其他窗口遮挡。权限气泡不受影响。",
       rowPetAlwaysOnTopMacNote: "重启桌宠后生效。",
-      rowPetEyeTracking: "眼睛跟随光标",
-      rowPetEyeTrackingHint: "待机时桌宠的眼睛会跟着鼠标准转。关闭后保持正视前方。",
+      rowPetEyeTracking: "视线跟随光标",
+      rowPetEyeTrackingHint: "待机时桌宠的视线会跟随鼠标，3D 形象会随之转动头部。关闭后保持正视前方。",
       rowPetTestReactions: "测试结果动画",
       rowPetTestReactionsHint: "识别到测试通过时撒花，失败时让桌宠抖一抖。",
       rowPetIdleBehavior: "空闲时",
@@ -457,20 +467,20 @@
       dirPlaceholder: "绝对路径",
       dirInvalid: "请输入文件夹路径。",
       noDirs: "无",
-      allowedFolders: "已授权文件夹",
-      allowedFoldersHint: "AIPA 可读取的文件夹。仅能通过系统文件夹选择器授权。",
-      allowedFoldersEmpty: "尚未授权任何文件夹。",
-      chooseFolderGrant: "选择文件夹…",
-      folderAdded: "文件夹已添加。",
-      folderNotAdded: "该文件夹不在授权列表中，未添加。",
-      folderNotRemoved: "该文件夹不在授权列表中。",
-      folderRemoved: "文件夹已移除。",
-      removeFolderTitle: "移除此文件夹？",
-      removeFolderBody: "AIPA 将不再读取“{path}”。不会删除任何文件。",
-      removeFolderAria: "移除文件夹 {folder}",
+      restrictedFolders: "非授权区域",
+      restrictedFoldersHint: "AIPA 无法访问的文件夹。添加进来的文件夹及其子文件夹将禁止打开 shell 或终端，也无法读写文件、查看差异或用于定时任务。其他路径默认全部允许。",
+      restrictedFoldersEmpty: "尚未设置非授权区域。",
+      chooseRestrictedFolder: "添加非授权区域…",
+      folderAdded: "已加入非授权区域。",
+      folderNotAdded: "该文件夹未加入非授权区域。",
+      folderNotRemoved: "该文件夹不在非授权区域列表中。",
+      folderRemoved: "已解除限制。",
+      removeFolderTitle: "解除此限制？",
+      removeFolderBody: "解除后 AIPA 可以重新访问“{path}”。不会更改磁盘上的任何文件。",
+      removeFolderAria: "解除文件夹 {folder} 的限制",
       removeDirAria: "移除目录 {dir}",
       permissionsLoadFailed: "无法读取权限设置。",
-      foldersLoadFailed: "无法读取已授权文件夹。",
+      foldersLoadFailed: "无法读取非授权区域列表。",
       permissionsHint: "额外目录会写入 Claude CLI 设置文件，其中其他设置保持不变。这里不再手动编辑规则：在授权提示中选择“始终允许”，系统会自动记住该工具或命令。",
       confirmDelete: "删除",
       confirmRemove: "移除",
@@ -561,7 +571,7 @@
       configured: "설정됨",
       notConfigured: "설정 안 됨",
       workingDir: "작업 폴더",
-      workingDirHint: "새 작업은 기본적으로 이 폴더에서 실행되며, 앱은 이 폴더(및 허용한 다른 폴더)의 파일을 읽고 쓸 수 있습니다. 자동화와 스킬 조회도 이 폴더를 기준으로 합니다.",
+      workingDirHint: "새 작업은 기본적으로 이 폴더에서 실행되며, 앱은 이 폴더(비허용 영역 제외)의 파일을 읽고 쓸 수 있습니다. 자동화와 스킬 조회도 이 폴더를 기준으로 합니다.",
       path: "경로",
       appearanceLanguage: "모양 및 언어",
       theme: "테마",
@@ -606,6 +616,11 @@
       textSizeUp: "글자 크게",
       shortcuts: "단축키",
       briefShortcut: "브리핑 단축키",
+      aboutSectionTitle: "AIPA 정보",
+      aboutApplication: "애플리케이션",
+      aboutTagline: "AI 개인 비서",
+      aboutDescription: "코딩 에이전트와 함께 일하는 데스크톱 AI 비서입니다.",
+      aboutRepository: "저장소",
       petSettings: "펫 설정",
       petSettingsHint: "에이전트, 알림, 세션, 단축키, 테마, 리뷰, 정보는 펫 자체 설정 창에 있습니다.",
       open: "열기",
@@ -623,8 +638,8 @@
       rowPetAlwaysOnTop: "펫을 다른 창 위에 유지",
       rowPetAlwaysOnTopHint: "펫이 일반 창 위에 떠 있습니다. 끄면 다른 창이 펫을 가릴 수 있습니다. 권한 말풍선은 영향받지 않습니다.",
       rowPetAlwaysOnTopMacNote: "펫을 다시 시작한 뒤 적용됩니다.",
-      rowPetEyeTracking: "눈이 커서를 따라감",
-      rowPetEyeTrackingHint: "대기 중 펫의 눈이 커서를 따라갑니다. 끄면 정면을 바라봅니다.",
+      rowPetEyeTracking: "시선이 커서를 따라감",
+      rowPetEyeTrackingHint: "대기 중 펫의 시선이 마우스를 따라가며, 3D 캐릭터는 고개를 돌립니다. 끄면 정면을 바라봅니다.",
       rowPetTestReactions: "테스트 결과 애니메이션",
       rowPetTestReactionsHint: "테스트 통과를 인식하면 축하하고, 실패하면 펫이 흔들립니다.",
       rowPetIdleBehavior: "대기 중",
@@ -688,20 +703,20 @@
       dirPlaceholder: "절대 경로",
       dirInvalid: "폴더 경로를 입력하세요.",
       noDirs: "없음",
-      allowedFolders: "허용된 폴더",
-      allowedFoldersHint: "AIPA가 읽을 수 있는 폴더입니다. 시스템 폴더 선택기로만 허용할 수 있습니다.",
-      allowedFoldersEmpty: "허용된 폴더가 없습니다.",
-      chooseFolderGrant: "폴더 선택…",
-      folderAdded: "폴더를 추가했습니다.",
-      folderNotAdded: "해당 폴더가 허용 목록에 없어 추가되지 않았습니다.",
-      folderNotRemoved: "해당 폴더가 허용 목록에 없습니다.",
-      folderRemoved: "폴더를 제거했습니다.",
-      removeFolderTitle: "이 폴더를 제거할까요?",
-      removeFolderBody: "AIPA가 \"{path}\"을(를) 더 이상 읽지 않습니다. 파일은 삭제되지 않습니다.",
-      removeFolderAria: "폴더 {folder} 제거",
+      restrictedFolders: "비허용 영역",
+      restrictedFoldersHint: "AIPA가 접근할 수 없는 폴더입니다. 여기에 추가된 폴더와 그 하위 폴더에서는 셸과 터미널, 파일 도구, diff, 예약 작업이 거부됩니다. 그 밖의 경로는 기본적으로 모두 허용됩니다.",
+      restrictedFoldersEmpty: "비허용 영역이 없습니다.",
+      chooseRestrictedFolder: "비허용 영역 추가…",
+      folderAdded: "비허용 영역에 추가했습니다.",
+      folderNotAdded: "해당 폴더가 비허용 영역에 추가되지 않았습니다.",
+      folderNotRemoved: "해당 폴더가 비허용 영역 목록에 없습니다.",
+      folderRemoved: "제한을 해제했습니다.",
+      removeFolderTitle: "이 제한을 해제할까요?",
+      removeFolderBody: "AIPA가 \"{path}\"에 다시 접근할 수 있게 됩니다. 디스크의 파일은 변경되지 않습니다.",
+      removeFolderAria: "폴더 {folder} 제한 해제",
       removeDirAria: "디렉터리 {dir} 제거",
       permissionsLoadFailed: "권한 설정을 읽지 못했습니다.",
-      foldersLoadFailed: "허용된 폴더를 읽지 못했습니다.",
+      foldersLoadFailed: "비허용 영역 목록을 읽지 못했습니다.",
       permissionsHint: "추가 디렉터리는 Claude CLI 설정 파일에 기록되며, 그 밖의 설정은 그대로 유지됩니다. 규칙은 여기서 편집하지 않습니다. 권한 요청에서 \"항상 허용\"을 선택하면 해당 도구/명령이 자동으로 기억됩니다.",
       confirmDelete: "삭제",
       confirmRemove: "제거",
@@ -1351,9 +1366,9 @@
     }
     function canFolderWrite() {
       var apiObject = bridge();
-      return !!(apiObject && typeof apiObject.getAllowedFolders === "function" &&
-        typeof apiObject.forgetAllowedFolder === "function" &&
-        typeof apiObject.grantAllowedFolder === "function");
+      return !!(apiObject && typeof apiObject.getRestrictedFolders === "function" &&
+        typeof apiObject.removeRestrictedFolder === "function" &&
+        typeof apiObject.addRestrictedFolder === "function");
     }
     function canPluginRead() {
       var apiObject = bridge();
@@ -2069,9 +2084,9 @@
       return made.row;
     }
 
-    function allowedFoldersRow() {
+    function restrictedFoldersRow() {
       var copy = t();
-      var made = makeRow(copy.allowedFolders);
+      var made = makeRow(copy.restrictedFolders);
       var wrap = document.createElement("div");
       wrap.className = "rule-list";
       if (!state.foldersLoaded) {
@@ -2081,7 +2096,7 @@
       } else if (state.foldersError && !state.folders) {
         wrap.appendChild(noteNode(copy.foldersLoadFailed, "error"));
       } else if (!state.folders || !state.folders.length) {
-        wrap.appendChild(noteNode(copy.allowedFoldersEmpty, ""));
+        wrap.appendChild(noteNode(copy.restrictedFoldersEmpty, ""));
       } else {
         for (var i = 0; i < state.folders.length; i++) {
           (function (dir) {
@@ -2104,12 +2119,12 @@
         }
       }
       made.control.appendChild(wrap);
-      var add = smallButton("folder-add", copy.chooseFolderGrant, "", function () {
-        grantFolder();
+      var add = smallButton("folder-add", copy.chooseRestrictedFolder, "", function () {
+        restrictFolder();
       });
       add.disabled = !canFolderWrite();
       made.control.appendChild(add);
-      made.control.appendChild(noteNode(copy.allowedFoldersHint, ""));
+      made.control.appendChild(noteNode(copy.restrictedFoldersHint, ""));
       made.control.appendChild(noteNode(copy.permissionsHint, ""));
       return made.row;
     }
@@ -2244,6 +2259,57 @@
       made.control.appendChild(readOnlyValue(state.summary.appVersion || copy.missing, {
         missing: !state.summary.appVersion,
       }));
+      return made.row;
+    }
+
+    var ABOUT_REPO_URL = "https://github.com/CipherSlinger/AIPA";
+
+    function openAboutLink(url) {
+      var apiObject = bridge();
+      if (!apiObject || typeof apiObject.openExternal !== "function") return;
+      try { apiObject.openExternal(url); } catch (err) { /* best-effort link */ }
+    }
+
+    function aboutBrandNode() {
+      var copy = t();
+      var brand = document.createElement("div");
+      brand.className = "about-brand";
+      var name = document.createElement("div");
+      name.className = "about-brand-name";
+      name.textContent = "AIPA";
+      var tagline = document.createElement("div");
+      tagline.className = "about-brand-tagline";
+      tagline.textContent = copy.aboutTagline;
+      var desc = document.createElement("div");
+      desc.className = "about-brand-desc";
+      desc.textContent = copy.aboutDescription;
+      brand.appendChild(name);
+      brand.appendChild(tagline);
+      brand.appendChild(desc);
+      return brand;
+    }
+
+    function aboutApplicationRow() {
+      var copy = t();
+      var made = makeRow(copy.aboutApplication);
+      made.control.appendChild(readOnlyValue("AIPA · " + copy.aboutTagline));
+      return made.row;
+    }
+
+    function aboutRepoRow() {
+      var copy = t();
+      var made = makeRow(copy.aboutRepository);
+      var link = document.createElement("button");
+      link.type = "button";
+      link.className = "about-link";
+      link.id = "about-repo-link";
+      link.textContent = ABOUT_REPO_URL.replace(/^https?:\/\//, "");
+      link.title = ABOUT_REPO_URL;
+      link.addEventListener("click", function (event) {
+        event.preventDefault();
+        openAboutLink(ABOUT_REPO_URL);
+      });
+      made.control.appendChild(link);
       return made.row;
     }
 
@@ -3478,11 +3544,11 @@
       state.foldersLoaded = true;
     }
 
-    function grantFolder() {
+    function restrictFolder() {
       if (!canFolderWrite()) return;
       state.focusKey = "folder-add";
-      enqueueOp("folder", "folder:grant", function () {
-        return call("grantAllowedFolder", []);
+      enqueueOp("folder", "folder:restrict", function () {
+        return call("addRestrictedFolder", []);
       }, function (result) {
         if (result && result.ok === true) {
           applyFolderAnswer(result);
@@ -3505,8 +3571,8 @@
 
     function confirmRemoveFolder(dlg) {
       var copy = t();
-      enqueueOp("folder", "folder:forget:" + dlg.dir, function () {
-        return call("forgetAllowedFolder", [dlg.dir]);
+      enqueueOp("folder", "folder:unrestrict:" + dlg.dir, function () {
+        return call("removeRestrictedFolder", [dlg.dir]);
       }, function (result) {
         if (result && result.ok === true) {
           applyFolderAnswer(result);
@@ -3515,8 +3581,8 @@
             state.focusKey = "folder-add";
             state.dialogReturn = "";
           }
-          setNote(result.forgotten ? copy.folderRemoved : copy.folderNotRemoved,
-            result.forgotten ? "ok" : "error");
+          setNote(result.removed ? copy.folderRemoved : copy.folderNotRemoved,
+            result.removed ? "ok" : "error");
         } else {
           dlg.error = result && result.error ? String(result.error).slice(0, 200) : copy.saveFailed;
           loadFolders();
@@ -4016,7 +4082,7 @@
             key: "permissions", title: copy.permissionsFolders, rows: [
               permissionRow(),
               dirListRow(),
-              allowedFoldersRow(),
+              restrictedFoldersRow(),
             ],
           },
         ];
@@ -4077,8 +4143,13 @@
         ];
       }
       return [
-        { key: "shortcuts", title: copy.shortcuts, rows: [shortcutRow()] },
-        { key: "version", title: copy.version, rows: [versionRow()] },
+        {
+          key: "about", title: copy.aboutSectionTitle, rows: [
+            aboutApplicationRow(),
+            aboutRepoRow(),
+            versionRow(),
+          ],
+        },
       ];
     }
 
@@ -4101,6 +4172,7 @@
 
       renderTabs();
       sectionsEl.setAttribute("aria-labelledby", "tab-" + state.settingsTab);
+      if (state.settingsTab === "about") sectionsEl.appendChild(aboutBrandNode());
       var defs = sectionDefs(state.settingsTab);
       for (var i = 0; i < defs.length; i++) {
         appendSection(defs[i].title, defs[i].rows, i);
@@ -4349,8 +4421,8 @@
 
     function loadFolders() {
       var apiObject = bridge();
-      if (!apiObject || typeof apiObject.getAllowedFolders !== "function") return;
-      call("getAllowedFolders", []).then(function (result) {
+      if (!apiObject || typeof apiObject.getRestrictedFolders !== "function") return;
+      call("getRestrictedFolders", []).then(function (result) {
         if (state.closing) return;
         if (result && result.ok === true) {
           applyFolderAnswer(result);

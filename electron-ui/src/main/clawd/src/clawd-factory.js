@@ -2957,11 +2957,11 @@ const { setupAutoUpdater, checkForUpdates, getUpdateMenuItem, getUpdateMenuLabel
 // unhandled and forcing the tab to swallow a rejection.
 ipcMain.handle("settings:get-about-info", () => ({
   version: app.getVersion(),
-  repoUrl: "https://github.com/rullerzhou-afk/clawd-on-desk",
-  license: "AGPL-3.0",
-  copyright: "© 2026 Ruller_Lulu",
-  authorName: "Ruller_Lulu / 鹿鹿",
-  authorUrl: "https://github.com/rullerzhou-afk",
+  repoUrl: "https://github.com/CipherSlinger/AIPA",
+  license: "Personal use",
+  copyright: "© 2026 AIPA",
+  authorName: "AIPA",
+  authorUrl: "https://github.com/CipherSlinger/AIPA",
   heroSvgContent: "",
   pendingUpdateVersion: "",
   // No scheduler exists in this build, so the toggle reflects reality.

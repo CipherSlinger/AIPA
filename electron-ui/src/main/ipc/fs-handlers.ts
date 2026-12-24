@@ -1,7 +1,7 @@
 import { ipcMain, BrowserWindow, dialog, shell } from 'electron'
 import { getPref } from '../config/config-manager'
 import { safePath, getAllowedFsRoots } from '../utils/validate'
-import { registerAllowedRoot } from '../utils/allowed-roots'
+import { addRestrictedRoot, getRestrictedRoots } from '../utils/restricted-areas'
 import { createLogger } from '../utils/logger'
 import fs from 'fs'
 import path from 'path'
@@ -76,12 +76,29 @@ export function registerFsHandlers(): void {
       ...(seed ? { defaultPath: seed } : {}),
     })
     if (result.canceled || !result.filePaths[0]) return null
-    // The one place a folder becomes readable. This is the user answering a
-    // system dialog, so it is consent, not a claim from the renderer — which is
-    // why the grant lives here and not in the handler for "set a folder".
+    return result.filePaths[0]
+  })
+
+  // Pick a folder to put in the restricted areas. The dialog's answer is
+  // recorded in main so the list and the live gate change together.
+  ipcMain.handle('folders:restrict-dialog', async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const empty = { cancelled: true, added: false, replaced: [] as string[], folders: getRestrictedRoots() }
+    if (!win) return empty
+    const result = await dialog.showOpenDialog(win, {
+      properties: ['openDirectory'],
+      title: 'Select Folder to Restrict',
+    })
+    if (result.canceled || !result.filePaths[0]) return empty
     const picked = result.filePaths[0]
-    registerAllowedRoot(picked)
-    return picked
+    const applied = addRestrictedRoot(picked)
+    return {
+      cancelled: false,
+      dir: picked,
+      added: applied.added,
+      replaced: applied.replaced,
+      folders: getRestrictedRoots(),
+    }
   })
 
   ipcMain.handle('fs:showOpenFileDialog', async (e, { filters, multiSelections }: { filters?: { name: string; extensions: string[] }[]; multiSelections?: boolean }) => {
