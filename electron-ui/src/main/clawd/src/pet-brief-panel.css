@@ -834,3 +834,81 @@
   .row-wrap.leaving { transition: none; }
   .list::-webkit-scrollbar-thumb { transition: none; }
 }
+
+/* ══ SAO polish pass: the brief card ═══════════════════════════════════════
+   Appended last; purely visual. The brief is the same instrument as the task
+   desk: its status rail breathes on hover, the accent count is a diamond-led
+   numeral, and the calendar range reads as a lit HUD tag. */
+
+.eyebrow::before {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.range {
+  padding: 1px 6px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: var(--text-secondary);
+}
+.row::before {
+  transition: top 160ms var(--ease-out-quart), bottom 160ms var(--ease-out-quart), opacity 140ms ease, box-shadow 160ms ease;
+}
+.row:hover::before,
+.row:focus-visible::before {
+  top: 2px;
+  bottom: 2px;
+  opacity: 1;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--k) 55%, transparent);
+}
+.row:hover { transform: translateX(1px); }
+.row:active { transform: none; }
+.row { transition: background var(--motion-local), border-color var(--motion-local), transform 120ms ease; }
+.row:hover .dot,
+.row:focus-visible .dot { box-shadow: 0 0 6px var(--k); }
+.dot { transition: box-shadow 140ms ease; }
+.key {
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+.row:hover .key,
+.row:focus-visible .key {
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* The new-task ghost button: dashed amber square. */
+.new-task {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--hairline));
+}
+
+/* Empty: a quiet amber diamond over the empty line, and a soft plate glow. */
+.empty {
+  position: relative;
+  opacity: 1;
+  background:
+    radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 60%),
+    var(--row-bg);
+}
+.empty::before {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: 0 auto 10px;
+  transform: rotate(45deg);
+  background: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* Footer hint: the instrument's keyboard legend with a diamond lead. */
+.hint::before {
+  content: "◆";
+  margin-right: 4px;
+  font-size: 6px;
+  color: var(--accent);
+  vertical-align: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row { transition: none; transform: none; }
+}
