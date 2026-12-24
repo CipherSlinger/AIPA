@@ -1326,3 +1326,129 @@
   .due-menu,
   .undo { animation: none; }
 }
+
+/* ══ SAO polish pass: task desk ════════════════════════════════════════════
+   Appended last; purely visual. The list reads as the work queue it is: the
+   status rail of each row breathes on hover, the active row keeps its amber
+   selection seam, the plan meter gets a lit running segment, and the primary
+   action carries the ring's amber glow. */
+
+/* Header: diamond glows softly; count is a quiet hairline numeral. */
+.eyebrow::before {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+/* Rows: the status rail grows a little on hover and gains a soft halo in its
+   own status colour, so the queue reads at a glance. */
+.row {
+  transition: background var(--motion-local), border-color var(--motion-local), transform 120ms ease;
+}
+.row::before {
+  transition: top 160ms var(--ease-out-quart), bottom 160ms var(--ease-out-quart), opacity 140ms ease, box-shadow 160ms ease;
+}
+.row:hover::before,
+.row:focus-visible::before,
+.row.is-revealed::before {
+  top: 2px;
+  bottom: 2px;
+  opacity: 1;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--k) 55%, transparent);
+}
+.row:hover { transform: translateX(1px); }
+.row:active { transform: none; }
+.row:hover .dot,
+.row:focus-visible .dot,
+.row.is-revealed .dot {
+  box-shadow: 0 0 6px var(--k);
+}
+.dot { transition: box-shadow 140ms ease; }
+
+/* Done checkbox: amber tick on a hairline square when hovered. */
+.row-wrap:hover .done,
+.row-wrap:focus-within .done {
+  border-color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+/* Plan meter: the running segment pulses gently; completed segments glow. */
+.progress-seg.is-completed {
+  box-shadow: 0 0 5px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.progress-seg.is-in_progress {
+  animation: meterPulse 1.6s ease-in-out infinite;
+}
+@keyframes meterPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* Plan steps: the current step's mark is the amber diamond the instrument
+   uses everywhere; completed steps settle to the ready ink. */
+.plan-step.is-in_progress .plan-mark {
+  text-shadow: 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.plan-step.is-completed .plan-step-text {
+  color: var(--muted);
+}
+
+/* Detail: the sticky head sits on the slab with a fading hairline. */
+.detail-head {
+  position: sticky;
+  background: linear-gradient(180deg, var(--row-bg) 78%, transparent);
+  border-bottom: 1px solid transparent;
+}
+.detail-title {
+  letter-spacing: 0.03em;
+}
+
+/* Primary action: amber fill with a quiet glow; ghost buttons warm on hover. */
+.primary {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+.primary:active:not([disabled]) { transform: translateY(1px); }
+.ghost:hover,
+.ghost:focus-visible {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+/* Spend / stats cells: tabular values with a hairline accent label. */
+.spend-label {
+  color: var(--text-secondary);
+  opacity: 0.85;
+}
+
+/* Empty: the plate's centre mark and glow, matching the chat panel. */
+.empty {
+  position: relative;
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 58%),
+    var(--row-bg);
+}
+.empty-title::before {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: 0 auto 8px;
+  transform: rotate(45deg);
+  background: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.empty-title {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Footer: instrument status line. */
+.foot-note::before {
+  content: "◆";
+  margin-right: 6px;
+  font-size: 6px;
+  color: var(--accent);
+  vertical-align: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row { transition: none; transform: none; }
+  .progress-seg.is-in_progress { animation: none; }
+}
