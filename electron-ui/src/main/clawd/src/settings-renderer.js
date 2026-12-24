@@ -94,15 +94,21 @@ const TAB_ALIASES = {
 };
 
 // In the embedded AIPA window, drop pages that have no runtime behind them:
-// Remote & connections (SSH/LAN runtimes are standalone-only) and the
-// Footprints (recap) part of Sessions (the recap journal never starts here).
+// Remote & connections (SSH/LAN runtimes are standalone-only), the Footprints
+// (recap) part of Sessions (the recap journal never starts here), and the
+// fork's Permissions part (its local permission-automation rows are not wired
+// to any AIPA runtime; AIPA's own permission mode and restricted areas live in
+// the panel on this page).
 function visibleSidebarTabs() {
   if (!IS_EMBEDDED) return SIDEBAR_TABS;
   return SIDEBAR_TABS
     .filter((tab) => tab.id !== "remote-ssh")
     .map((tab) => {
       if (!Array.isArray(tab.parts)) return tab;
-      const parts = tab.parts.filter((part) => part.tab !== "recap");
+      const parts = tab.parts.filter((part) => (
+        part.tab !== "recap" &&
+        !(part.kind === "fork" && part.tab === "permissions")
+      ));
       return parts.length === tab.parts.length ? tab : { ...tab, parts };
     });
 }
