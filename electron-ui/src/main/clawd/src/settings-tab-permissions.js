@@ -261,7 +261,10 @@
     mountedHost = helpers.createSubpageHost({ disposeBody: () => ops.clearMountedControls() });
     const switcher = buildSubtabSwitcher();
     mountedSubtabs = switcher.control;
-    parent.appendChild(switcher.wrap);
+    // A single visible subtab is not a choice: the embedded AIPA window only
+    // has "On this machine" (IM and LAN runtimes are absent), so the switcher
+    // would be a tab bar with one button. Render the body directly instead.
+    if (visibleSubtabs().length > 1) parent.appendChild(switcher.wrap);
     for (const panel of switcher.control.panels.values()) parent.appendChild(panel);
     mountedHost.render(switcher.control.panels.get(switcher.control.getValue()), renderSubtabBody);
   }
