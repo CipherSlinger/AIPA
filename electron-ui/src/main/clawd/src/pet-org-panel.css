@@ -710,3 +710,65 @@
     scroll-behavior: auto !important;
   }
 }
+/* ══ SAO polish pass: the organisation chart ═══════════════════════════════
+   Appended last; purely visual. The chart nodes read as the same lit plate as
+   the rest of the instrument: a hover lift, a glowing selected box, a
+   breathing active marker, and a quiet amber connector. */
+
+.box {
+  border-radius: 0;
+  backdrop-filter: none;
+}
+.box:hover,
+.box:focus-visible {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28), 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.box:active { transform: none; }
+.box.is-current {
+  box-shadow: inset 2px 0 0 var(--accent-ink), 0 0 12px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.chart-node.is-selected .box {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent), 0 0 16px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.box-active {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.kind-dot {
+  box-shadow: 0 0 6px currentColor;
+}
+.box-name {
+  text-shadow: 0 0 0.6px currentColor;
+}
+.chart-node.has-children.is-open::after,
+.chart-row > .chart-column::after,
+.chart-row > .chart-column > .chart-node::before {
+  background: color-mix(in srgb, var(--accent) 26%, var(--line));
+}
+
+/* Empty state and organiser card: instrument centre mark and hairline. */
+.empty-title::before {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: 0 auto 8px;
+  transform: rotate(45deg);
+  background: var(--accent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.empty-title {
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.organiser {
+  border-radius: 0;
+}
+.organiser-run {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .box { transition: none; transform: none; }
+}
