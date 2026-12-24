@@ -285,13 +285,6 @@
       pluginUninstalled: "Plugin removed.",
       pluginUninstallFailed: "The plugin is still listed; nothing was removed.",
       pluginToggleFailed: "The plugin list did not confirm that change.",
-      pluginNav: "Sidebar plugins",
-      pluginNavHint: "Reloads the plugin scan for the sidebar.",
-      pluginNavReload: "Reload",
-      pluginNavNone: "No sidebar plugins found.",
-      pluginNavUnchanged: "Sidebar unchanged ({count}).",
-      pluginNavChanged: "Sidebar reloaded; {changed} changed of {count}.",
-      pluginNavFailed: "Could not reload sidebar plugins.",
       mcp: "MCP servers",
       mcpHint: "Servers the agent can call. Edits are written to the config file; Reload asks a running engine to re-read it.",
       mcpNone: "No MCP servers configured.",
@@ -521,13 +514,6 @@
       pluginUninstalled: "插件已移除。",
       pluginUninstallFailed: "插件仍在列表中，未移除。",
       pluginToggleFailed: "插件列表未确认该更改。",
-      pluginNav: "侧边栏插件",
-      pluginNavHint: "重新扫描侧边栏插件。",
-      pluginNavReload: "重新加载",
-      pluginNavNone: "未发现侧边栏插件。",
-      pluginNavUnchanged: "侧边栏无变化（{count}）。",
-      pluginNavChanged: "侧边栏已重新加载；{count} 个中 {changed} 个有变化。",
-      pluginNavFailed: "无法重新加载侧边栏插件。",
       mcp: "MCP 服务器",
       mcpHint: "代理可调用的服务器。更改写入配置文件；重新加载会请求运行中的引擎重新读取。",
       mcpNone: "尚未配置 MCP 服务器。",
@@ -757,13 +743,6 @@
       pluginUninstalled: "플러그인을 제거했습니다.",
       pluginUninstallFailed: "플러그인이 아직 목록에 있어 제거되지 않았습니다.",
       pluginToggleFailed: "플러그인 목록이 변경을 확인하지 못했습니다.",
-      pluginNav: "사이드바 플러그인",
-      pluginNavHint: "사이드바용 플러그인 스캔을 다시 불러옵니다.",
-      pluginNavReload: "다시 불러오기",
-      pluginNavNone: "사이드바 플러그인이 없습니다.",
-      pluginNavUnchanged: "사이드바 변경 없음 ({count}).",
-      pluginNavChanged: "사이드바를 다시 불러왔습니다. {count}개 중 {changed}개 변경.",
-      pluginNavFailed: "사이드바 플러그인을 다시 불러오지 못했습니다.",
       mcp: "MCP 서버",
       mcpHint: "에이전트가 호출할 수 있는 서버입니다. 변경은 설정 파일에 기록되며, 다시 불러오기는 실행 중인 엔진에 재읽기를 요청합니다.",
       mcpNone: "구성된 MCP 서버가 없습니다.",
@@ -962,10 +941,6 @@
       pluginsLoaded: false,
       pluginsError: "",
       pluginPending: Object.create(null),
-      navPlugins: [],
-      navNote: "",
-      navNoteTone: "",
-      navBusy: false,
       // MCP: config servers (env key names only), runtime reports, add form.
       mcpServers: [],
       mcpLoaded: false,
@@ -1201,22 +1176,6 @@
       return out;
     }
 
-    function normalizeNavPlugins(raw) {
-      var out = [];
-      var seen = Object.create(null);
-      if (!Array.isArray(raw)) return out;
-      for (var i = 0; i < raw.length; i++) {
-        var row = raw[i];
-        if (!row || typeof row !== "object") continue;
-        var id = textValue(row.id);
-        if (!id || seen[id]) continue;
-        seen[id] = true;
-        out.push({ id: id, dirPath: textValue(row.dirPath) });
-        if (out.length >= 200) break;
-      }
-      return out;
-    }
-
     function normalizeMcpServers(raw) {
       var out = [];
       var seen = Object.create(null);
@@ -1378,11 +1337,6 @@
       var apiObject = bridge();
       return !!(canPluginRead() && typeof apiObject.pluginSetEnabled === "function" &&
         typeof apiObject.pluginUninstall === "function");
-    }
-    function canNavWrite() {
-      var apiObject = bridge();
-      return !!(apiObject && typeof apiObject.pluginNavList === "function" &&
-        typeof apiObject.pluginNavReload === "function");
     }
     function canMcpRead() {
       var apiObject = bridge();
@@ -2733,28 +2687,6 @@
       return made.row;
     }
 
-    function pluginNavRow() {
-      var copy = t();
-      var made = makeRow(copy.pluginNav);
-      var line = document.createElement("div");
-      line.className = "inline-line";
-      var reload = document.createElement("button");
-      reload.className = "action";
-      reload.id = "plugin-nav-reload";
-      reload.type = "button";
-      reload.textContent = copy.pluginNavReload;
-      reload.disabled = !canNavWrite() || state.navBusy;
-      reload.addEventListener("click", function (event) {
-        event.preventDefault();
-        queueNavReload();
-      });
-      line.appendChild(reload);
-      line.appendChild(noteNode(state.navNote || copy.pluginNavHint,
-        state.navNote ? state.navNoteTone : ""));
-      made.control.appendChild(line);
-      return made.row;
-    }
-
     // ── MCP ──────────────────────────────────────────────────────────────────
     function mcpSummary(server) {
       if (server.url) return server.url;
@@ -3631,7 +3563,6 @@
             state.dialogReturn = "";
           }
           setNote(copy.pluginUninstalled, "ok");
-          queueNavReload();
         } else if (result && result.ok === true) {
           applyPlugins(result.plugins);
           dlg.error = copy.pluginUninstallFailed;
@@ -3642,61 +3573,6 @@
           if (result && Array.isArray(result.plugins)) applyPlugins(result.plugins);
           else loadPlugins();
         }
-        render();
-      });
-      render();
-    }
-
-    function navChangedCount(before, after) {
-      var beforeMap = Object.create(null);
-      var afterMap = Object.create(null);
-      var i;
-      for (i = 0; i < before.length; i++) beforeMap[before[i].id] = before[i].dirPath;
-      for (i = 0; i < after.length; i++) afterMap[after[i].id] = after[i].dirPath;
-      var changed = 0;
-      for (i = 0; i < after.length; i++) {
-        var id = after[i].id;
-        if (!(id in beforeMap)) changed++;
-        else if (after[i].dirPath && beforeMap[id] && after[i].dirPath !== beforeMap[id]) changed++;
-      }
-      for (var key in beforeMap) {
-        if (!(key in afterMap)) changed++;
-      }
-      return changed;
-    }
-
-    function queueNavReload() {
-      var copy = t();
-      if (!canNavWrite() || state.navBusy) return;
-      state.navBusy = true;
-      enqueueOp("plugins", "plugins:nav", function () {
-        return call("pluginNavList", []).then(function (beforeAnswer) {
-          var before = beforeAnswer && beforeAnswer.ok === true
-            ? normalizeNavPlugins(beforeAnswer.plugins) : [];
-          return call("pluginNavReload", []).then(function (afterAnswer) {
-            return { before: before, afterAnswer: afterAnswer };
-          });
-        });
-      }, function (result) {
-        state.navBusy = false;
-        if (result && result.afterAnswer && result.afterAnswer.ok === true) {
-          var after = normalizeNavPlugins(result.afterAnswer.plugins);
-          state.navPlugins = after;
-          if (!after.length) {
-            state.navNote = copy.pluginNavNone;
-            state.navNoteTone = "";
-          } else {
-            var changed = navChangedCount(result.before, after);
-            state.navNote = changed
-              ? fill(copy.pluginNavChanged, { changed: changed, count: after.length })
-              : fill(copy.pluginNavUnchanged, { count: after.length });
-            state.navNoteTone = changed ? "ok" : "";
-          }
-        } else {
-          state.navNote = copy.pluginNavFailed;
-          state.navNoteTone = "error";
-        }
-        state.focusKey = "plugin-nav-reload";
         render();
       });
       render();
@@ -4096,7 +3972,7 @@
         return [
           {
             key: "plugins", title: copy.plugins,
-            rows: [pluginListRow(), pluginNavRow()],
+            rows: [pluginListRow()],
           },
           {
             key: "mcp", title: copy.mcp,
@@ -4433,10 +4309,6 @@
       state.pluginsLoaded = false;
       state.pluginsError = "";
       state.pluginPending = Object.create(null);
-      state.navPlugins = [];
-      state.navNote = "";
-      state.navNoteTone = "";
-      state.navBusy = false;
       state.mcpServers = [];
       state.mcpLoaded = false;
       state.mcpError = "";
