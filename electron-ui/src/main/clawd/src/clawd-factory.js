@@ -1594,19 +1594,31 @@ function getHitRectScreen(bounds) {
     }
   );
   if (hit) {
-    // Non-native themes dock with CSS poses (styles.css .dock-*): the bottom
-    // dock shifts the sprite up inside the window and the top dock nudges it
-    // down, so move the hit rect with it or bottom-head hover never peeks.
+    // Non-native themes dock with CSS poses (styles.css .dock-*): every edge
+    // moves the sprite away from the un-posed layout, so move the hit rect by
+    // the same rest-pose offsets or hover-peek misses the visible half.
     const nativeMini = !!(activeTheme && activeTheme.miniMode && activeTheme.miniMode.supported);
     if (miniMode && !nativeMini) {
       if (miniEdge === "bottom") {
-        const shift = Math.round(bounds.height * 0.33);
+        // Rest pose lifts the sprite 28% of the window height.
+        const shift = Math.round(bounds.height * 0.28);
         hit.top -= shift;
         hit.bottom -= shift;
       } else if (miniEdge === "top") {
-        const shift = Math.round(bounds.height * 0.022);
-        hit.top += shift;
-        hit.bottom += shift;
+        // Rest pose (172deg about 66%, translate -7%) tucks the body above the
+        // top edge; the hit rect follows it upward.
+        const shift = Math.round(bounds.height * 0.07);
+        hit.top -= shift;
+        hit.bottom -= shift;
+      } else if (miniEdge === "left" || miniEdge === "right") {
+        // Lying pose: head/chest half sits 11.5% inward and 8% higher. The
+        // left dock mirror flips the inward X shift to the opposite sign.
+        const shiftX = Math.round(bounds.width * 0.115) * (miniEdge === "left" ? 1 : -1);
+        const shiftY = Math.round(bounds.height * -0.08);
+        hit.left += shiftX;
+        hit.right += shiftX;
+        hit.top += shiftY;
+        hit.bottom += shiftY;
       }
     }
     return hit;
