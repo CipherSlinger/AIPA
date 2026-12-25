@@ -2,6 +2,8 @@
 
 (function initSettingsTabAnimOverrides(root) {
   const animMergeApi = root.ClawdSettingsAnimOverridesMerge || {};
+  // Embedded AIPA fuses this page into Appearance & behavior ("aipa-appearance").
+  const IS_EMBEDDED = !!(window.settingsAPI && window.settingsAPI.isEmbedded === true);
   const getAssetPreviewUrl = animMergeApi.getAssetPreviewUrl || ((asset) => {
     if (!asset) return null;
     if (asset.previewImageUrl) return asset.previewImageUrl;
@@ -33,11 +35,13 @@
       && runtime.animationOverridesData.theme.id;
   }
 
-  // The Animations/Sounds subtabs render inside the fused "theme" page
-  // (settings-renderer.js parts: theme + animOverrides) or, in older layouts,
-  // under their own "animOverrides" tab id.
+  // The Animations/Sounds subtabs render inside the fused "theme" page in
+  // standalone (settings-renderer.js parts: theme + animOverrides) and inside
+  // the fused "aipa-appearance" page in embedded AIPA; older layouts had their
+  // own "animOverrides" tab id.
   function isAnimOverridesPage() {
-    return state.activeTab === "theme" || state.activeTab === "animOverrides";
+    if (state.activeTab === "theme" || state.activeTab === "animOverrides") return true;
+    return IS_EMBEDDED && state.activeTab === "aipa-appearance";
   }
 
   function getAnimOverrideCardById(cardId) {
@@ -1389,7 +1393,13 @@
     themeBtn.className = "soft-btn";
     themeBtn.textContent = t("animOverridesOpenThemeTab");
     themeBtn.addEventListener("click", () => {
-      ops.selectTab("theme");
+      if (ops.selectTab("theme")) return;
+      if (!IS_EMBEDDED) return;
+      // Embedded AIPA fuses the theme list into this page; scrolling to its
+      // part is the equivalent of opening the old Theme tab.
+      const content = document.getElementById("content");
+      const themePart = document.querySelector(".settings-fused-part.is-continued");
+      if (content && themePart) content.scrollTop = Math.max(0, themePart.offsetTop - 24);
     });
     primaryActions.appendChild(themeBtn);
 

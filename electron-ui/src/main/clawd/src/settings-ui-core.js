@@ -127,9 +127,6 @@
     agentInstallSkipped: {},
     themeList: null,
     themeListPromise: null,
-    codexPetsRefreshPending: false,
-    codexPetZipImportPending: false,
-    userThemeZipImportPending: false,
     codexPetRemovalPendingThemeId: null,
     animationOverridesData: null,
     petTintOptions: [],
@@ -2674,7 +2671,7 @@
     });
     if (!result || !result.valid || !result.applied) return;
     requestAnimationPosterRender({
-      content: state.activeTab === "theme" && runtime.animOverridesSubtab === "animations",
+      content: isThemeHostTab() && runtime.animOverridesSubtab === "animations",
       modal: !!runtime.assetPicker.state,
     });
   }
@@ -2819,6 +2816,15 @@
     }
   }
 
+  // True while the page that hosts the theme and animation & sound parts is
+  // active: standalone has its own "theme" tab, embedded AIPA fuses it into
+  // Appearance & behavior ("aipa-appearance").
+  function isThemeHostTab() {
+    if (state.activeTab === "theme") return true;
+    const embedded = !!(window.settingsAPI && window.settingsAPI.isEmbedded === true);
+    return embedded && state.activeTab === "aipa-appearance";
+  }
+
   function applyChanges(payload) {
     const previousSnapshot = state.snapshot;
     if (payload && payload.snapshot) {
@@ -2870,7 +2876,7 @@
     }
     const shouldPreserveAnimOverridesData = !!(
       needsAnimOverridesRefresh
-      && (state.activeTab === "theme" || runtime.assetPicker.state)
+      && (isThemeHostTab() || runtime.assetPicker.state)
     );
     if (needsAnimOverridesRefresh && !shouldPreserveAnimOverridesData) {
       runtime.animationOverridesData = null;
@@ -2886,7 +2892,7 @@
       // The fused "theme" page also hosts the Animation & sound part, whose
       // cards show the active overrides; refetch both before repainting so an
       // import/reset is reflected there too.
-      if (state.activeTab === "theme" || runtime.assetPicker.state) {
+      if (isThemeHostTab() || runtime.assetPicker.state) {
         Promise.all([fetchAnimationOverridesData(), fetchThemes()]).then(() => {
           normalizeAssetPickerSelection();
           requestRender({
@@ -2907,7 +2913,7 @@
       return;
     }
 
-    if (needsAnimOverridesRefresh && (state.activeTab === "theme" || runtime.assetPicker.state)) {
+    if (needsAnimOverridesRefresh && (isThemeHostTab() || runtime.assetPicker.state)) {
       fetchAnimationOverridesData().then(() => {
         normalizeAssetPickerSelection();
         requestRender({

@@ -2,6 +2,9 @@
 
 (function initSettingsTabTheme(root) {
   const PREVIEW_TARGET_CONTENT_RATIO = 0.55;
+  // Embedded AIPA fuses this page into Appearance & behavior (the
+  // "aipa-appearance" tab); standalone keeps it as its own "theme" tab.
+  const IS_EMBEDDED = !!(window.settingsAPI && window.settingsAPI.isEmbedded === true);
 
   let state = null;
   let runtime = null;
@@ -12,12 +15,16 @@
   let customizationSelectionPendingThemeId = null;
   let customizationSelectionSeq = 0;
   let mountedCustomizationControls = null;
-  // Live handles for the theme LIST (the grid of cards). Populated by render()
-  // while the list view is mounted so pending import/refresh buttons can be
-  // patched in place instead of re-rendering the whole list.
-  let mountedThemeList = null;
   let themeListScrollTop = 0;
   let customizationReturnFocusKey = "";
+
+  // True while the theme page is the page on screen — either its own tab or,
+  // in embedded AIPA, the fused Appearance & behavior page that hosts it.
+  function isThemePageActive() {
+    if (!state) return false;
+    if (state.activeTab === "theme") return true;
+    return IS_EMBEDDED && state.activeTab === "aipa-appearance";
+  }
 
   function getContentElement() {
     return document.getElementById("content");
@@ -25,7 +32,7 @@
 
   function stabilizeCustomizationView({ themeId = null, scrollTop, focusKey }) {
     const apply = () => {
-      if (state.activeTab !== "theme") return;
+      if (!isThemePageActive()) return;
       if (themeId ? customizingThemeId !== themeId : customizingThemeId !== null) return;
       const content = getContentElement();
       if (content) content.scrollTop = scrollTop;
@@ -51,7 +58,6 @@
 
   function render(parent) {
     mountedCustomizationControls = null;
-    mountedThemeList = null;
     const detailTheme = Array.isArray(runtime.themeList)
       ? runtime.themeList.find((theme) => (
         theme
@@ -66,10 +72,6 @@
     }
     customizingThemeId = null;
 
-    // List handles must exist before buildThemeActions() so it can register
-    // its import/refresh buttons for in-place pending patches.
-    mountedThemeList = { actions: null };
-
     const h1 = document.createElement("h1");
     h1.textContent = t("themeTitle");
     parent.appendChild(h1);
@@ -78,14 +80,13 @@
     subtitle.className = "subtitle";
     subtitle.textContent = t("themeSubtitle");
     parent.appendChild(subtitle);
-    parent.appendChild(buildThemeActions());
 
     if (runtime.themeList === null) {
       const loading = document.createElement("div");
       loading.className = "placeholder-desc";
       parent.appendChild(loading);
       ops.fetchThemes().then(() => {
-        if (state.activeTab === "theme") ops.requestRender({ content: true });
+        if (isThemePageActive()) ops.requestRender({ content: true });
       });
       return;
     }
@@ -304,7 +305,7 @@
       .finally(() => {
         if (requestSeq !== customizationSelectionSeq) return;
         customizationSelectionPendingThemeId = null;
-        if (state.activeTab === "theme") {
+        if (isThemePageActive()) {
           if (customizingThemeId === theme.id) enterThemeCustomization(theme.id);
           else ops.requestRender({ content: true });
         }
@@ -830,106 +831,8 @@
     return true;
   }
 
-  function buildThemeActions() {
-    const row = document.createElement("div");
-    row.className = "theme-actions";
-
-    const codexGroup = buildThemeActionGroup(t("themeActionGroupCodexPets"));
-    const importBtn = helpers.buildButton({
-      labelKey: "themeImportPetZip",
-      size: "compact",
-      disabled: !!runtime.codexPetZipImportPending
-        || !window.settingsAPI
-        || typeof window.settingsAPI.importCodexPetZip !== "function",
-      pending: !!runtime.codexPetZipImportPending,
-    });
-    importBtn.addEventListener("click", handleImportCodexPetZip);
-    codexGroup.buttons.appendChild(importBtn);
-
-    const refreshBtn = helpers.buildButton({
-      labelKey: "themeRefreshImportedPets",
-      size: "compact",
-      disabled: !!runtime.codexPetsRefreshPending
-        || !window.settingsAPI
-        || typeof window.settingsAPI.refreshCodexPets !== "function",
-      pending: !!runtime.codexPetsRefreshPending,
-    });
-    refreshBtn.addEventListener("click", handleRefreshCodexPets);
-    codexGroup.buttons.appendChild(refreshBtn);
-    row.appendChild(codexGroup.group);
-
-    const userThemeGroup = buildThemeActionGroup(t("themeActionGroupUserThemes"));
-    const importThemeBtn = helpers.buildButton({
-      labelKey: "themeImportUserThemeZip",
-      size: "compact",
-      title: t("themeImportUserThemeZipHint"),
-      disabled: !!runtime.userThemeZipImportPending
-        || !window.settingsAPI
-        || typeof window.settingsAPI.importUserThemeZip !== "function",
-      pending: !!runtime.userThemeZipImportPending,
-    });
-    importThemeBtn.addEventListener("click", handleImportUserThemeZip);
-    userThemeGroup.buttons.appendChild(importThemeBtn);
-
-    const userThemeFolderBtn = helpers.buildButton({
-      labelKey: "themeOpenUserThemesFolder",
-      size: "compact",
-      disabled: !window.settingsAPI
-        || typeof window.settingsAPI.openUserThemesDir !== "function",
-    });
-    userThemeFolderBtn.addEventListener("click", handleOpenUserThemesFolder);
-    userThemeGroup.buttons.appendChild(userThemeFolderBtn);
-
-    const refreshThemesBtn = helpers.buildButton({
-      labelKey: "themeRefreshThemes",
-      size: "compact",
-      disabled: !window.settingsAPI
-        || typeof window.settingsAPI.listThemes !== "function",
-    });
-    refreshThemesBtn.addEventListener("click", handleRefreshThemes);
-    userThemeGroup.buttons.appendChild(refreshThemesBtn);
-    row.appendChild(userThemeGroup.group);
-    if (mountedThemeList) {
-      mountedThemeList.actions = { importBtn, refreshBtn, importThemeBtn };
-    }
-
-    return row;
-  }
-
-  function buildThemeActionGroup(title) {
-    const group = document.createElement("div");
-    group.className = "theme-action-group";
-    const label = document.createElement("div");
-    label.className = "theme-action-label";
-    label.textContent = title;
-    group.appendChild(label);
-    const buttons = document.createElement("div");
-    buttons.className = "theme-action-buttons";
-    group.appendChild(buttons);
-    return { group, buttons };
-  }
-
   function stopThemeCardButtonKeydown(ev) {
     ev.stopPropagation();
-  }
-
-  // Pending flags only change how the action buttons look. Re-rendering the
-  // whole list for them tears down every card (and any hover highlight under
-  // the cursor), so the import/refresh handlers patch the buttons instead.
-  function syncThemePendingStates() {
-    if (!mountedThemeList || !mountedThemeList.actions) return false;
-    const api = window.settingsAPI || {};
-    const { importBtn, refreshBtn, importThemeBtn } = mountedThemeList.actions;
-    const apply = (btn, available, pending) => {
-      if (!btn) return;
-      // Keep disabled/pending/aria-busy in one place so the button's ARIA state
-      // can never drift from its visual state after a pending round trip.
-      helpers.setButtonState(btn, { disabled: !available, pending: !!pending });
-    };
-    apply(importBtn, typeof api.importCodexPetZip === "function", !!runtime.codexPetZipImportPending);
-    apply(refreshBtn, typeof api.refreshCodexPets === "function", !!runtime.codexPetsRefreshPending);
-    apply(importThemeBtn, typeof api.importUserThemeZip === "function", !!runtime.userThemeZipImportPending);
-    return true;
   }
 
   function buildThemeCard(theme) {
@@ -1047,167 +950,13 @@
           .then((result) => {
             if (result && result.status === "ok") {
               mirrorThemeSelectionResult(theme.id, result);
-              if (state.activeTab === "theme") ops.requestRender({ content: true });
+              if (isThemePageActive()) ops.requestRender({ content: true });
             }
             return result;
           })
       ));
     }
     return card;
-  }
-
-  function formatCodexPetsRefreshOk(result) {
-    const summary = (result && result.summary) || {};
-    const formatter = t("toastCodexPetsRefreshOk");
-    if (typeof formatter === "function") {
-      return formatter(
-        summary.imported || 0,
-        summary.updated || 0,
-        summary.unchanged || 0,
-        summary.removed || 0,
-        summary.invalid || 0,
-        !!(result && result.switchedToFallback)
-      );
-    }
-    return String(formatter);
-  }
-
-  function formatCodexPetsRefreshFailed(message) {
-    const formatter = t("toastCodexPetsRefreshFailed");
-    if (typeof formatter === "function") return formatter(message || "unknown error");
-    return String(formatter) + (message || "unknown error");
-  }
-
-  function handleRefreshCodexPets() {
-    if (!window.settingsAPI || typeof window.settingsAPI.refreshCodexPets !== "function") return;
-    runtime.codexPetsRefreshPending = true;
-    if (state.activeTab === "theme" && !syncThemePendingStates()) {
-      ops.requestRender({ content: true });
-    }
-    window.settingsAPI.refreshCodexPets()
-      .then((result) => {
-        if (!result || result.status !== "ok") {
-          ops.showToast(formatCodexPetsRefreshFailed(result && result.message), { error: true });
-          return null;
-        }
-        ops.showToast(formatCodexPetsRefreshOk(result));
-        return ops.fetchThemes().then(() => {
-          if (state.activeTab === "theme") ops.requestRender({ content: true });
-        });
-      })
-      .catch((err) => {
-        ops.showToast(formatCodexPetsRefreshFailed(err && err.message), { error: true });
-      })
-      .finally(() => {
-        runtime.codexPetsRefreshPending = false;
-        if (state.activeTab === "theme" && !syncThemePendingStates()) {
-          ops.requestRender({ content: true });
-        }
-      });
-  }
-
-  function handleOpenUserThemesFolder() {
-    if (!window.settingsAPI || typeof window.settingsAPI.openUserThemesDir !== "function") return;
-    window.settingsAPI.openUserThemesDir()
-      .then((result) => {
-        if (!result || result.status !== "ok") {
-          ops.showToast(t("toastUserThemesFolderFailed") + ((result && result.message) || "unknown error"), { error: true });
-        }
-      })
-      .catch((err) => {
-        ops.showToast(t("toastUserThemesFolderFailed") + (err && err.message), { error: true });
-      });
-  }
-
-  function handleRefreshThemes() {
-    ops.fetchThemes().then(() => {
-      if (state.activeTab === "theme") ops.requestRender({ content: true });
-    });
-  }
-
-  function formatUserThemeZipImportOk(result) {
-    const formatter = t("toastUserThemeZipImportOk");
-    const name = localizeField(result && result.name) || (result && result.themeId) || "theme";
-    if (typeof formatter === "function") return formatter(name);
-    return String(formatter);
-  }
-
-  function formatUserThemeZipImportFailed(message) {
-    const formatter = t("toastUserThemeZipImportFailed");
-    if (typeof formatter === "function") return formatter(message || "unknown error");
-    return String(formatter) + (message || "unknown error");
-  }
-
-  function handleImportUserThemeZip() {
-    if (!window.settingsAPI || typeof window.settingsAPI.importUserThemeZip !== "function") return;
-    runtime.userThemeZipImportPending = true;
-    if (state.activeTab === "theme" && !syncThemePendingStates()) {
-      ops.requestRender({ content: true });
-    }
-    window.settingsAPI.importUserThemeZip()
-      .then((result) => {
-        if (!result || result.status === "cancel") return null;
-        if (result.status !== "ok") {
-          ops.showToast(formatUserThemeZipImportFailed(result && result.message), { error: true });
-          return null;
-        }
-        ops.showToast(formatUserThemeZipImportOk(result));
-        return ops.fetchThemes().then(() => {
-          if (state.activeTab === "theme") ops.requestRender({ content: true });
-        });
-      })
-      .catch((err) => {
-        ops.showToast(formatUserThemeZipImportFailed(err && err.message), { error: true });
-      })
-      .finally(() => {
-        runtime.userThemeZipImportPending = false;
-        if (state.activeTab === "theme" && !syncThemePendingStates()) {
-          ops.requestRender({ content: true });
-        }
-      });
-  }
-
-  function formatCodexPetZipImportOk(result) {
-    const imported = result && result.imported;
-    const name = imported && (imported.displayName || imported.id);
-    const formatter = t("toastCodexPetZipImportOk");
-    if (typeof formatter === "function") return formatter(name || "Codex Pet");
-    return String(formatter);
-  }
-
-  function formatCodexPetZipImportFailed(message) {
-    const formatter = t("toastCodexPetZipImportFailed");
-    if (typeof formatter === "function") return formatter(message || "unknown error");
-    return String(formatter) + (message || "unknown error");
-  }
-
-  function handleImportCodexPetZip() {
-    if (!window.settingsAPI || typeof window.settingsAPI.importCodexPetZip !== "function") return;
-    runtime.codexPetZipImportPending = true;
-    if (state.activeTab === "theme" && !syncThemePendingStates()) {
-      ops.requestRender({ content: true });
-    }
-    window.settingsAPI.importCodexPetZip()
-      .then((result) => {
-        if (!result || result.status === "cancel") return null;
-        if (result.status !== "ok") {
-          ops.showToast(formatCodexPetZipImportFailed(result && result.message), { error: true });
-          return null;
-        }
-        ops.showToast(formatCodexPetZipImportOk(result));
-        return ops.fetchThemes().then(() => {
-          if (state.activeTab === "theme") ops.requestRender({ content: true });
-        });
-      })
-      .catch((err) => {
-        ops.showToast(formatCodexPetZipImportFailed(err && err.message), { error: true });
-      })
-      .finally(() => {
-        runtime.codexPetZipImportPending = false;
-        if (state.activeTab === "theme" && !syncThemePendingStates()) {
-          ops.requestRender({ content: true });
-        }
-      });
   }
 
   function formatCodexPetRemoveOk(result) {
@@ -1227,7 +976,7 @@
   function handleRemoveCodexPet(theme) {
     if (!window.settingsAPI || typeof window.settingsAPI.removeCodexPet !== "function") return;
     runtime.codexPetRemovalPendingThemeId = theme.id;
-    if (state.activeTab === "theme") ops.requestRender({ content: true });
+    if (isThemePageActive()) ops.requestRender({ content: true });
     window.settingsAPI.removeCodexPet(theme.id)
       .then((result) => {
         if (!result || result.status === "cancel") return null;
@@ -1237,7 +986,7 @@
         }
         ops.showToast(formatCodexPetRemoveOk(result));
         return ops.fetchThemes().then(() => {
-          if (state.activeTab === "theme") ops.requestRender({ content: true });
+          if (isThemePageActive()) ops.requestRender({ content: true });
         });
       })
       .catch((err) => {
@@ -1245,7 +994,7 @@
       })
       .finally(() => {
         runtime.codexPetRemovalPendingThemeId = null;
-        if (state.activeTab === "theme") ops.requestRender({ content: true });
+        if (isThemePageActive()) ops.requestRender({ content: true });
       });
   }
 
@@ -1266,7 +1015,7 @@
         }
         ops.showToast(t("toastThemeDeleted"));
         ops.fetchThemes().then(() => {
-          if (state.activeTab === "theme") ops.requestRender({ content: true });
+          if (isThemePageActive()) ops.requestRender({ content: true });
         });
       })
       .catch((err) => {
@@ -1288,7 +1037,6 @@
         customizingThemeId = null;
         customizationSelectionPendingThemeId = null;
         mountedCustomizationControls = null;
-        mountedThemeList = null;
         themeListScrollTop = 0;
         customizationReturnFocusKey = "";
       },

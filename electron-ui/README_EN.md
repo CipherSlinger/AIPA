@@ -359,6 +359,7 @@ agents-a76b2932f5/               ← Project root (= electron-ui/)
 - **Bubble placement**: follows the pet by default; the placement controls are no longer shown in Settings.
 - **App version**: About and Settings report AIPA's version from `package.json` (not Electron's runtime version).
 - **Appearance & behavior, deduplicated**: the embedded Settings page shows AIPA's panel once — theme, language, settings-window zoom, text size, completion sound, desktop alerts, pet size, DND, launch at login, pet window switches, idle behaviour, startup & system (low-power idle, keep awake while working, hardware acceleration, macOS menu bar/Dock) and organisation. The fork's General and Pet pages are no longer fused into it; pet sound mute lives only in Notifications.
+- **Theme & animation merged**: pet theme cards and the animation & sound overrides live on Settings → Appearance & behavior; the separate sidebar page is gone, and the Codex Pets / user theme import, open-folder and refresh buttons are removed.
 
 ---
 

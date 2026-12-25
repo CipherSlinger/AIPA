@@ -103,11 +103,16 @@ const TAB_ALIASES = {
 // row they carried now lives in the AIPA panel on that page (the fork-only
 // startup/system switches and the settings-window scale were moved there), so
 // a fused page would only repeat the same settings under a second heading.
-// The fork tabs stay in SIDEBAR_TABS (and still render) for standalone.
+// Theme & animation is merged into Appearance & behavior in the same way: its
+// two parts (theme, then its animation & sound part) follow the AIPA panel
+// instead of keeping a sidebar entry of their own. The fork tabs stay in
+// SIDEBAR_TABS (and still render) for standalone.
 function visibleSidebarTabs() {
   if (!IS_EMBEDDED) return SIDEBAR_TABS;
+  const themeTab = SIDEBAR_TABS.find((tab) => tab.id === "theme");
+  const themeParts = themeTab && Array.isArray(themeTab.parts) ? themeTab.parts : [];
   return SIDEBAR_TABS
-    .filter((tab) => tab.id !== "remote-ssh")
+    .filter((tab) => tab.id !== "remote-ssh" && tab.id !== "theme")
     .map((tab) => {
       if (!Array.isArray(tab.parts)) return tab;
       const parts = tab.parts.filter((part) => (
@@ -115,6 +120,14 @@ function visibleSidebarTabs() {
         !(part.kind === "fork" && part.tab === "permissions") &&
         !(part.kind === "fork" && (part.tab === "general" || part.tab === "pet"))
       ));
+      if (tab.id === "aipa-appearance") {
+        const mergedParts = themeParts.map((part) => (
+          part.kind === "fork" && part.tab === "theme"
+            ? { ...part, sectionLabel: "sectionTheme" }
+            : part
+        ));
+        return { ...tab, parts: [...parts, ...mergedParts] };
+      }
       return parts.length === tab.parts.length ? tab : { ...tab, parts };
     });
 }
@@ -123,7 +136,13 @@ const KNOWN_TAB_IDS = new Set(visibleSidebarTabs().map((tab) => tab.id));
 
 function resolveTabId(tabId) {
   if (typeof tabId !== "string" || !tabId) return null;
-  const resolved = TAB_ALIASES[tabId] || tabId;
+  // Embedded AIPA folds Theme & animation into Appearance & behavior: a saved
+  // state or route naming the old tab lands on the merged page. Standalone
+  // keeps the `theme` tab and still maps `animOverrides` onto it.
+  const mergedAlias = IS_EMBEDDED && (tabId === "theme" || tabId === "animOverrides")
+    ? "aipa-appearance"
+    : null;
+  const resolved = mergedAlias || TAB_ALIASES[tabId] || tabId;
   return KNOWN_TAB_IDS.has(resolved) ? resolved : null;
 }
 
@@ -218,11 +237,8 @@ function renderContent() {
     head.className = "page-head";
     const title = document.createElement("h1");
     title.className = "page-head-title";
-    const aipaApi = globalThis.ClawdSettingsTabAipa;
-    const isAipa = aipaApi && typeof aipaApi.isAipaTab === "function"
-      ? aipaApi.isAipaTab(tabEntry.id)
-      : tabEntry.group === "aipa";
-    title.textContent = (isAipa ? aipaTabLabel(tabEntry.id) : core.helpers.t(tabEntry.labelKey))
+    title.textContent = aipaTabLabel(tabEntry.id)
+      || core.helpers.t(tabEntry.labelKey)
       || tabEntry.id;
     head.appendChild(title);
     panel.prepend(head);
@@ -365,9 +381,14 @@ function installFusedTabs() {
 installFusedTabs();
 
 // Embedded AIPA: drop the tab object for the hidden Remote & connections
-// page, so an in-page route to it is a no-op that leaves the current page
-// open. (The fused pages already captured their part sources.)
-if (IS_EMBEDDED) delete core.tabs["remote-ssh"];
+// page and the two tabs merged into Appearance & behavior, so nothing can
+// render an old page directly. (The fused pages already captured their part
+// sources.)
+if (IS_EMBEDDED) {
+  delete core.tabs["remote-ssh"];
+  delete core.tabs["theme"];
+  delete core.tabs["animOverrides"];
+}
 
 // The window's title strip (frameless — see settings-window.js). The name is
 // the window title in the current language; the close is the same quiet ✕ the

@@ -2750,31 +2750,6 @@ html[data-mode="dark"] .settings-status.warn .settings-status-dot {
 }
 
 /* ── Theme grid ── */
-.theme-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  align-items: start;
-  gap: 12px;
-  margin: -2px 0 14px;
-}
-.theme-action-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.theme-action-label {
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-.theme-action-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -6499,7 +6474,6 @@ html[data-mode] input[type="range"] { accent-color: var(--accent); }
 /* Section titles carry the pet panel's small amber diamond. */
 .section-title,
 .theme-section-title,
-.theme-action-label,
 .remote-ssh-section-header h2,
 .remote-ssh-edit h2,
 .anim-override-meta-label,
@@ -6522,14 +6496,12 @@ html[data-mode] input[type="range"] { accent-color: var(--accent); }
 /* Later, more specific: the fork page's own 8px label rule must not win. */
 .content .section-title,
 .content .theme-section-title,
-.content .theme-action-label,
 .content .remote-ssh-section-header h2,
 .content .remote-ssh-edit h2,
 .content .anim-override-meta-label,
 .content .settings-fused-divider { font-size: 9.5px; }
 .section-title::before,
 .theme-section-title::before,
-.theme-action-label::before,
 .remote-ssh-section-header h2::before,
 .remote-ssh-edit h2::before,
 .anim-override-meta-label::before,
@@ -7083,9 +7055,6 @@ html[data-mode="dark"] .settings-option-list .settings-option-item {
 .content .theme-card-name { font-size: 11.5px; font-weight: 600; }
 .content .theme-card-author,
 .content .theme-card-description { font-size: 10.5px; line-height: 1.45; }
-.content .theme-actions { margin: 0 0 16px; }
-.content .theme-action-group { gap: 5px; }
-.content .theme-action-buttons { gap: 6px; }
 .content .theme-detail-section { margin-bottom: 18px; }
 .content .theme-customization-row { min-height: 36px; padding: 6px 2px; }
 .content .theme-customize-btn,
