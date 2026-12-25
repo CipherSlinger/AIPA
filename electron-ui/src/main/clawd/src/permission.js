@@ -57,6 +57,35 @@ function currentBubbleState(perm) {
   return perm && perm.expanded === true ? "expanded" : "compact";
 }
 
+// Whether a permission bubble renders a text field the user must be able to
+// type into: the injected "Other" textarea in an elicitation form, or the
+// ExitPlanMode "Tell Claude what to change" feedback textarea. Mirrors the
+// renderer's own gating (elicitationMode / canPlanFeedback) so the window only
+// becomes keyboard-focusable when a text field is actually on screen.
+function bubbleNeedsTextInput(permEntry) {
+  const interaction = permEntry && permEntry.interaction;
+  if (!interaction || typeof interaction !== "object") return false;
+  const capabilities = interaction.capabilities;
+  if (!capabilities || typeof capabilities !== "object") return false;
+  return capabilities.answerQuestions === true || capabilities.planFeedback === true;
+}
+
+// Focusability / panel options for a permission bubble window. Extracted as a
+// pure helper so the non-focusable-by-default policy can be unit-tested
+// without Electron:
+//   - macOS: every bubble is focusable (panels need activation to receive
+//     clicks); acceptFirstMouse lets the first click hit an inactive panel.
+//   - Windows/Linux: ordinary Allow/Deny bubbles stay focusable:false so they
+//     never steal focus from the terminal. Only text-input forms (elicitation
+//     "Other", plan feedback) opt into keyboard focus.
+function bubbleFocusOptions(permEntry, platform = process.platform) {
+  const mac = platform === "darwin";
+  return {
+    focusable: mac ? true : bubbleNeedsTextInput(permEntry),
+    ...(mac ? { type: "panel", acceptFirstMouse: true } : {}),
+  };
+}
+
 // The largest window a card may occupy in the current work area. Exported via
 // the presentation event so the renderer reports the same cap it paints under.
 function bubbleHeightCapFor(workArea) {
@@ -432,6 +461,8 @@ const PASSTHROUGH_TOOLS = new Set([
 if (!permissionExpansionIpcRegistered) {
   permissionExpansionIpcRegistered = true;
   ipcMain.on("permission-set-expanded", (event, expanded) => handleBubbleExpanded(event, expanded));
+  ipcMain.on("bubble-ime-editing", (event, editing) => handleImeEditing(event, editing));
+  ipcMain.on("bubble-composition-active", (event, active) => handleCompositionActive(event, active));
 }
 
 // ── Permission hotkeys (defaults: Ctrl+Shift+Y = Allow, Ctrl+Shift+N = Deny) ──
@@ -693,8 +724,12 @@ function showPermissionBubble(permEntry) {
     skipTaskbar: true,
     hasShadow: false,
     ...(isLinux ? { type: LINUX_WINDOW_TYPE } : {}),
-    ...(isMac ? { type: "panel" } : {}),
-    focusable: false,
+    // Elicitation needs keyboard focus for the Other/textarea input path.
+    // Permission prompts need focusable: true on macOS to receive clicks,
+    // while acceptFirstMouse lets the first click hit the inactive panel.
+    // ExitPlanMode needs keyboard focus for the "Tell Claude what to change"
+    // textarea feedback path on other platforms.
+    ...bubbleFocusOptions(permEntry),
     webPreferences: {
       preload: path.join(__dirname, "preload-bubble.js"),
       nodeIntegration: false,
@@ -731,6 +766,13 @@ function showPermissionBubble(permEntry) {
   else ctx.reapplyMacVisibility();
 
   bub.on("closed", () => {
+    // A destroyed window can no longer send focusout: drop the mac editing
+    // flag so it cannot strand reapplyMacVisibility / roam's IME hold.
+    const hadMacImeEditing = bub.__clawdMacImeEditing === true;
+    if (hadMacImeEditing) delete bub.__clawdMacImeEditing;
+    if (hadMacImeEditing && isMac && typeof ctx.reapplyMacVisibility === "function") {
+      try { ctx.reapplyMacVisibility(); } catch { /* app is quitting */ }
+    }
     const idx = pendingPermissions.indexOf(permEntry);
     if (idx !== -1) {
       resolvePermissionEntry(permEntry, "deny", "Bubble window closed by user");
@@ -977,6 +1019,42 @@ function sendPermissionResponse(res, decisionOrBehavior, message, hookEventName 
     [CLAWD_SERVER_HEADER]: CLAWD_SERVER_ID,
   });
   res.end(responseBody);
+}
+
+// Renderer IME composition state for a bubble (CJK input methods). Kept on the
+// entry so other consumers can tell a composition is in progress.
+function handleCompositionActive(event, active) {
+  const senderWin = BrowserWindow.fromWebContents(event.sender);
+  const perm = pendingPermissions.find((entry) => entry.bubble === senderWin);
+  if (!perm) return;
+  ensureBubblePresentationState(perm);
+  perm.compositionActive = active === true;
+}
+
+// The renderer focuses/blurs a text field inside the bubble. On macOS the flag
+// marks IME editing so visibility/topmost handling can drop the bubble out of
+// always-on-top and keep the pet still (clawd-factory reads __clawdMacImeEditing
+// via isImeEditingActive; the topmost runtime checks it before re-topping).
+function handleImeEditing(event, editing) {
+  const senderWin = BrowserWindow.fromWebContents(event.sender);
+  const perm = pendingPermissions.find(p => p.bubble === senderWin);
+  if (!perm || !perm.bubble || perm.bubble.isDestroyed()) return;
+  perm.textInputActive = editing === true;
+  syncPermissionShortcuts();
+  if (!isMac) return;
+  const wasEditing = perm.bubble.__clawdMacImeEditing === true;
+  if (editing) perm.bubble.__clawdMacImeEditing = true;
+  else delete perm.bubble.__clawdMacImeEditing;
+  if (typeof ctx.reapplyMacVisibility === "function") {
+    try { ctx.reapplyMacVisibility(); } catch { /* app is quitting */ }
+  }
+  if (!editing && wasEditing) {
+    if (typeof ctx.repositionFloatingBubbles === "function") {
+      try { ctx.repositionFloatingBubbles(); } catch {}
+    } else {
+      repositionBubbles();
+    }
+  }
 }
 
 function handleBubbleHeight(event, measurement) {
@@ -1292,7 +1370,7 @@ return {
   showPermissionBubble, resolvePermissionEntry,
   sendPermissionResponse, repositionBubbles, permLog,
   pendingPermissions, PASSTHROUGH_TOOLS,
-  handleBubbleHeight, handleBubbleExpanded, handleDecide, cleanup,
+  handleBubbleHeight, handleBubbleExpanded, handleDecide, handleImeEditing, handleCompositionActive, cleanup,
   showCodexNotifyBubble, clearCodexNotifyBubbles, refreshPassiveNotifyAutoClose,
   dismissPermissionsByAgent,
   dismissInteractivePermissionBubbles,
@@ -1309,4 +1387,6 @@ module.exports.__test = {
   computeBubbleStackLayout,
   shouldSuppressCodexNotifyBubble,
   buildElicitationUpdatedInput,
+  bubbleNeedsTextInput,
+  bubbleFocusOptions,
 };
