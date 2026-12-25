@@ -1611,10 +1611,12 @@ function getHitRectScreen(bounds) {
         hit.top -= shift;
         hit.bottom -= shift;
       } else if (miniEdge === "left" || miniEdge === "right") {
-        // Lying pose: head/chest half sits 11.5% inward and 8% higher. The
-        // left dock mirror flips the inward X shift to the opposite sign.
-        const shiftX = Math.round(bounds.width * 0.115) * (miniEdge === "left" ? 1 : -1);
-        const shiftY = Math.round(bounds.height * -0.08);
+        // Upright lean (styles.css side dock, rest -35deg about 88% +6% -7%):
+        // the visible head/chest sits 7.5% inward and 4% higher than the
+        // un-posed layout. The left dock mirror flips the inward X to the
+        // opposite sign.
+        const shiftX = Math.round(bounds.width * 0.075) * (miniEdge === "left" ? 1 : -1);
+        const shiftY = Math.round(bounds.height * -0.04);
         hit.left += shiftX;
         hit.right += shiftX;
         hit.top += shiftY;

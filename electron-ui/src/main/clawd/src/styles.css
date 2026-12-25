@@ -149,23 +149,29 @@ html.pet-hidden * {
    #pet-motion-stage: #pet-facing-stage keeps the left-edge `scale: -1 1`
    mirror (left dock reuses the right-dock keyframes and is mirrored as a
    whole), and gravity's squash only animates the motion stage while free.
-   Percentages are window-relative and every pose pivots about the pet's own
-   body centre (50% 66%, bottom 50% 70%) so it reads as lying at the frame
-   and poking its head half out: sides turn sideways (rest -77deg, rear half
-   behind the edge), the top dock lies prone over the edge (rest 172deg, head
-   and paws hanging below), and the bottom dock props over the sill (rest
-   -12deg, translate -28%, head/chest/paws above the edge). The hover-peek
-   hit rect in clawd-factory.js `getHitRectScreen` mirrors these rest offsets. */
+   Percentages are window-relative. Side docks keep the pet upright and lean
+   its upper body out around the frame: the pivot sits near the feet
+   (50% 88%), the sprite shifts toward the edge so the lower body stays
+   clipped behind it, and a negative lean swings head/chest/front paws into
+   the room (rest -35deg, translate +6% -7%). The top dock lies prone over the
+   edge (50% 66%, rest 172deg, head and paws hanging below), and the bottom
+   dock props over the sill (50% 70%, rest -12deg, translate -28%,
+   head/chest/paws above the edge). The hover-peek hit rect in
+   clawd-factory.js `getHitRectScreen` mirrors these rest offsets. */
 #pet-container.dock-css #pet-motion-stage {
   rotate: var(--dock-rest-rotate, 0deg);
   translate: var(--dock-rest-x, 0%) var(--dock-rest-y, 0%);
   will-change: translate, rotate;
 }
 
-/* Rotate about the pet's own body centre (66% of the normalized layout) so a
-   lying pose pivots at the edge line instead of swinging the whole body out. */
+/* Side edges pivot near the feet (88% of the normalized layout) so the lower
+   body stays parked behind the frame while the upper body leans out. The top
+   dock keeps its body-centre pivot (66%) so the prone pose hinges at the edge. */
 #pet-container.dock-css.dock-left #pet-motion-stage,
-#pet-container.dock-css.dock-right #pet-motion-stage,
+#pet-container.dock-css.dock-right #pet-motion-stage {
+  transform-origin: 50% 88%;
+}
+
 #pet-container.dock-css.dock-top #pet-motion-stage {
   transform-origin: 50% 66%;
 }
@@ -175,56 +181,60 @@ html.pet-hidden * {
 }
 
 /* Side edges (right dock; left is mirrored by .mini-left).
-   The pet lies on its side along the screen edge: body horizontal, rear half
-   behind the frame, head + chest + front paws poking into the room. */
+   The pet stays upright behind the frame: legs/lower body tucked past the
+   edge (positive X for the right dock) and the upper body leans into the room
+   (negative rotate swings head, chest and front paws left). The negative Y
+   lifts the silhouette so the swung-down foot stays inside the window. Idle
+   sways around the rest lean; the scoot beat leans out a little further and
+   settles back. */
 #pet-container.dock-css.dock-left,
 #pet-container.dock-css.dock-right {
-  --dock-idle-duration: 4.6s;
-  --dock-rest-rotate: -77deg;
-  --dock-rest-x: -11.5%;
-  --dock-rest-y: -8%;
-  --dock-sway-rotate: -79deg;
-  --dock-sway-x: -11%;
-  --dock-sway-y: -9.5%;
-  --dock-scoot-rotate: -83deg;
-  --dock-scoot-x: -14.5%;
-  --dock-scoot-y: -9%;
-  --dock-enter-start-rotate: 3deg;
-  --dock-enter-start-x: 1%;
-  --dock-enter-start-y: -6%;
-  --dock-enter-over-rotate: -89deg;
-  --dock-enter-over-x: -13.5%;
-  --dock-enter-over-y: -10.5%;
-  --dock-enter-settle-rotate: -73deg;
-  --dock-enter-settle-x: -10%;
-  --dock-enter-settle-y: -6.5%;
-  --dock-peek-rotate: -88deg;
-  --dock-peek-x: -15.5%;
-  --dock-peek-y: -11%;
-  --dock-peek-over-rotate: -90deg;
-  --dock-peek-over-x: -17%;
-  --dock-peek-over-y: -12%;
-  --dock-sleep-rotate: -69deg;
-  --dock-sleep-x: -10%;
-  --dock-sleep-y: -6.5%;
-  --dock-sleep-deep-rotate: -65.5deg;
-  --dock-sleep-deep-x: -9.5%;
-  --dock-sleep-deep-y: -5.5%;
-  --dock-happy1-rotate: -82deg;
-  --dock-happy1-x: -13%;
-  --dock-happy1-y: -14%;
-  --dock-happy2-rotate: -72deg;
-  --dock-happy2-x: -10%;
-  --dock-happy2-y: -5.5%;
-  --dock-happy3-rotate: -79deg;
-  --dock-happy3-x: -12%;
-  --dock-happy3-y: -9.5%;
-  --dock-alert1-rotate: -87deg;
-  --dock-alert1-x: -14%;
-  --dock-alert1-y: -14%;
-  --dock-alert2-rotate: -74deg;
-  --dock-alert2-x: -10.5%;
-  --dock-alert2-y: -7%;
+  --dock-idle-duration: 4.8s;
+  --dock-rest-rotate: -35deg;
+  --dock-rest-x: 6%;
+  --dock-rest-y: -7%;
+  --dock-sway-rotate: -32deg;
+  --dock-sway-x: 5.5%;
+  --dock-sway-y: -7.8%;
+  --dock-scoot-rotate: -41deg;
+  --dock-scoot-x: 6.5%;
+  --dock-scoot-y: -7.2%;
+  --dock-enter-start-rotate: 4deg;
+  --dock-enter-start-x: 8%;
+  --dock-enter-start-y: -5%;
+  --dock-enter-over-rotate: -44deg;
+  --dock-enter-over-x: 8.5%;
+  --dock-enter-over-y: -8%;
+  --dock-enter-settle-rotate: -32deg;
+  --dock-enter-settle-x: 5.5%;
+  --dock-enter-settle-y: -7.5%;
+  --dock-peek-rotate: -43deg;
+  --dock-peek-x: 2%;
+  --dock-peek-y: -7.5%;
+  --dock-peek-over-rotate: -46.5deg;
+  --dock-peek-over-x: 0.8%;
+  --dock-peek-over-y: -8%;
+  --dock-sleep-rotate: -22deg;
+  --dock-sleep-x: 7.5%;
+  --dock-sleep-y: 0%;
+  --dock-sleep-deep-rotate: -17deg;
+  --dock-sleep-deep-x: 8.5%;
+  --dock-sleep-deep-y: 0.5%;
+  --dock-happy1-rotate: -41deg;
+  --dock-happy1-x: 7.5%;
+  --dock-happy1-y: -11%;
+  --dock-happy2-rotate: -27deg;
+  --dock-happy2-x: 5%;
+  --dock-happy2-y: -4%;
+  --dock-happy3-rotate: -38deg;
+  --dock-happy3-x: 6.5%;
+  --dock-happy3-y: -8.5%;
+  --dock-alert1-rotate: -14deg;
+  --dock-alert1-x: 1%;
+  --dock-alert1-y: -8%;
+  --dock-alert2-rotate: -39deg;
+  --dock-alert2-x: 6.5%;
+  --dock-alert2-y: -8.5%;
 }
 
 /* Top edge: lying prone over the top edge, head and front paws hanging below
