@@ -143,6 +143,253 @@ html.pet-hidden * {
   scale: -1 1;
 }
 
+/* ── Edge dock poses (non-native themes) ──
+   `.dock-css` is added by the renderer only when the theme has no native mini
+   assets, so native SVG-mini themes are untouched. Transforms live on
+   #pet-motion-stage: #pet-facing-stage keeps the left-edge `scale: -1 1`
+   mirror (left dock reuses the right-dock keyframes and is mirrored as a
+   whole), and gravity's squash only animates the motion stage while free.
+   Percentages are window-relative; the window's centre sits on the screen edge
+   for sides, and the top dock rotates 180deg about the pet's own centre
+   (50% 66% of the normalized layout) so the body hangs below the top edge. */
+#pet-container.dock-css #pet-motion-stage {
+  rotate: var(--dock-rest-rotate, 0deg);
+  translate: var(--dock-rest-x, 0%) var(--dock-rest-y, 0%);
+  will-change: translate, rotate;
+}
+
+#pet-container.dock-css.dock-top #pet-motion-stage {
+  transform-origin: 50% 66%;
+}
+
+/* Side edges (right dock; left is mirrored by .mini-left). */
+#pet-container.dock-css.dock-left,
+#pet-container.dock-css.dock-right {
+  --dock-idle-duration: 3.4s;
+  --dock-rest-rotate: -6deg;
+  --dock-rest-x: -1.5%;
+  --dock-rest-y: 0%;
+  --dock-sway-rotate: -3.5deg;
+  --dock-sway-x: -0.5%;
+  --dock-sway-y: -0.8%;
+  --dock-enter-start-rotate: 5deg;
+  --dock-enter-start-x: 2.5%;
+  --dock-enter-start-y: 0%;
+  --dock-enter-over-rotate: -11deg;
+  --dock-enter-over-x: -3%;
+  --dock-enter-over-y: 0.6%;
+  --dock-enter-settle-rotate: -4.5deg;
+  --dock-enter-settle-x: -0.8%;
+  --dock-enter-settle-y: -0.4%;
+  --dock-peek-rotate: -14deg;
+  --dock-peek-x: -5%;
+  --dock-peek-y: 1.2%;
+  --dock-peek-over-rotate: -16deg;
+  --dock-peek-over-x: -6%;
+  --dock-peek-over-y: 1.6%;
+  --dock-sleep-rotate: -10deg;
+  --dock-sleep-x: -2.5%;
+  --dock-sleep-y: 2.2%;
+  --dock-sleep-deep-rotate: -12.5deg;
+  --dock-sleep-deep-x: -3.5%;
+  --dock-sleep-deep-y: 3%;
+  --dock-happy1-rotate: -2deg;
+  --dock-happy1-x: -0.5%;
+  --dock-happy1-y: -2%;
+  --dock-happy2-rotate: -12deg;
+  --dock-happy2-x: -3%;
+  --dock-happy2-y: 1%;
+  --dock-happy3-rotate: -4.5deg;
+  --dock-happy3-x: -1%;
+  --dock-happy3-y: -1%;
+  --dock-alert1-rotate: 1deg;
+  --dock-alert1-x: 1%;
+  --dock-alert1-y: -1.5%;
+  --dock-alert2-rotate: -8deg;
+  --dock-alert2-x: -2%;
+  --dock-alert2-y: 0.5%;
+}
+
+/* Top edge: upside-down pendulum hang from the top edge. */
+#pet-container.dock-css.dock-top {
+  --dock-idle-duration: 4.8s;
+  --dock-rest-rotate: 180deg;
+  --dock-rest-x: 0%;
+  --dock-rest-y: 2.2%;
+  --dock-sway-rotate: 184.5deg;
+  --dock-sway-x: 0%;
+  --dock-sway-y: 2.6%;
+  --dock-enter-start-rotate: 170deg;
+  --dock-enter-start-x: 0%;
+  --dock-enter-start-y: 0%;
+  --dock-enter-over-rotate: 186deg;
+  --dock-enter-over-x: 0%;
+  --dock-enter-over-y: 1.4%;
+  --dock-enter-settle-rotate: 178.5deg;
+  --dock-enter-settle-x: 0%;
+  --dock-enter-settle-y: 2.5%;
+  --dock-peek-rotate: 174deg;
+  --dock-peek-x: 0%;
+  --dock-peek-y: 4.6%;
+  --dock-peek-over-rotate: 172deg;
+  --dock-peek-over-x: 0%;
+  --dock-peek-over-y: 5.2%;
+  --dock-sleep-rotate: 183.5deg;
+  --dock-sleep-x: 0%;
+  --dock-sleep-y: 3.8%;
+  --dock-sleep-deep-rotate: 185.5deg;
+  --dock-sleep-deep-x: 0%;
+  --dock-sleep-deep-y: 4.4%;
+  --dock-happy1-rotate: 187deg;
+  --dock-happy1-x: 0%;
+  --dock-happy1-y: 1.8%;
+  --dock-happy2-rotate: 170deg;
+  --dock-happy2-x: 0%;
+  --dock-happy2-y: 3.4%;
+  --dock-happy3-rotate: 184deg;
+  --dock-happy3-x: 0%;
+  --dock-happy3-y: 1.9%;
+  --dock-alert1-rotate: 175deg;
+  --dock-alert1-x: 0%;
+  --dock-alert1-y: 0.8%;
+  --dock-alert2-rotate: 184.5deg;
+  --dock-alert2-x: 0%;
+  --dock-alert2-y: 2.4%;
+}
+
+/* Bottom edge: upright peek-up over the bottom edge (lower body clipped). */
+#pet-container.dock-css.dock-bottom {
+  --dock-idle-duration: 3.2s;
+  --dock-rest-rotate: 0deg;
+  --dock-rest-x: 0%;
+  --dock-rest-y: -33%;
+  --dock-sway-rotate: 1.2deg;
+  --dock-sway-x: 0%;
+  --dock-sway-y: -34.5%;
+  --dock-enter-start-rotate: 0deg;
+  --dock-enter-start-x: 0%;
+  --dock-enter-start-y: -22%;
+  --dock-enter-over-rotate: -2deg;
+  --dock-enter-over-x: 0%;
+  --dock-enter-over-y: -35.2%;
+  --dock-enter-settle-rotate: 1deg;
+  --dock-enter-settle-x: 0%;
+  --dock-enter-settle-y: -31.6%;
+  --dock-peek-rotate: 0deg;
+  --dock-peek-x: 0%;
+  --dock-peek-y: -36%;
+  --dock-peek-over-rotate: 1.5deg;
+  --dock-peek-over-x: 0%;
+  --dock-peek-over-y: -36.6%;
+  --dock-sleep-rotate: 0.5deg;
+  --dock-sleep-x: 0%;
+  --dock-sleep-y: -31%;
+  --dock-sleep-deep-rotate: -0.5deg;
+  --dock-sleep-deep-x: 0%;
+  --dock-sleep-deep-y: -30%;
+  --dock-happy1-rotate: 2deg;
+  --dock-happy1-x: 0%;
+  --dock-happy1-y: -35.5%;
+  --dock-happy2-rotate: -2.5deg;
+  --dock-happy2-x: 0%;
+  --dock-happy2-y: -27.5%;
+  --dock-happy3-rotate: 1deg;
+  --dock-happy3-x: 0%;
+  --dock-happy3-y: -34.8%;
+  --dock-alert1-rotate: -1.5deg;
+  --dock-alert1-x: 0%;
+  --dock-alert1-y: -35.6%;
+  --dock-alert2-rotate: 0.8deg;
+  --dock-alert2-x: 0%;
+  --dock-alert2-y: -32.5%;
+}
+
+#pet-container.dock-css.dock-state-enter #pet-motion-stage {
+  animation: dock-enter 600ms cubic-bezier(0.2, 0.85, 0.25, 1.05) both;
+}
+
+#pet-container.dock-css.dock-state-idle #pet-motion-stage {
+  animation: dock-idle-sway var(--dock-idle-duration, 3.4s) ease-in-out infinite;
+}
+
+#pet-container.dock-css.dock-state-peek #pet-motion-stage {
+  animation: dock-peek 420ms cubic-bezier(0.22, 0.9, 0.3, 1.05) both;
+}
+
+#pet-container.dock-css.dock-state-sleep #pet-motion-stage {
+  animation:
+    dock-settle 900ms ease-out forwards,
+    dock-sleep-sway 5.6s ease-in-out 900ms infinite;
+}
+
+#pet-container.dock-css.dock-state-happy #pet-motion-stage {
+  animation: dock-happy 900ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+
+#pet-container.dock-css.dock-state-alert #pet-motion-stage {
+  animation: dock-alert 620ms cubic-bezier(0.3, 0.8, 0.4, 1) both;
+}
+
+#pet-container.dock-css.dock-state-crabwalk #pet-motion-stage {
+  animation: dock-crabwalk 0.42s ease-in-out infinite;
+}
+
+@keyframes dock-enter {
+  0% { rotate: var(--dock-enter-start-rotate); translate: var(--dock-enter-start-x) var(--dock-enter-start-y); }
+  42% { rotate: var(--dock-enter-over-rotate); translate: var(--dock-enter-over-x) var(--dock-enter-over-y); }
+  68% { rotate: var(--dock-enter-settle-rotate); translate: var(--dock-enter-settle-x) var(--dock-enter-settle-y); }
+  100% { rotate: var(--dock-rest-rotate); translate: var(--dock-rest-x) var(--dock-rest-y); }
+}
+
+@keyframes dock-idle-sway {
+  0%, 100% { rotate: var(--dock-rest-rotate); translate: var(--dock-rest-x) var(--dock-rest-y); }
+  50% { rotate: var(--dock-sway-rotate); translate: var(--dock-sway-x) var(--dock-sway-y); }
+}
+
+@keyframes dock-peek {
+  0% { rotate: var(--dock-rest-rotate); translate: var(--dock-rest-x) var(--dock-rest-y); }
+  60% { rotate: var(--dock-peek-over-rotate); translate: var(--dock-peek-over-x) var(--dock-peek-over-y); }
+  100% { rotate: var(--dock-peek-rotate); translate: var(--dock-peek-x) var(--dock-peek-y); }
+}
+
+@keyframes dock-settle {
+  0% { rotate: var(--dock-rest-rotate); translate: var(--dock-rest-x) var(--dock-rest-y); }
+  100% { rotate: var(--dock-sleep-rotate); translate: var(--dock-sleep-x) var(--dock-sleep-y); }
+}
+
+@keyframes dock-sleep-sway {
+  0%, 100% { rotate: var(--dock-sleep-rotate); translate: var(--dock-sleep-x) var(--dock-sleep-y); }
+  50% { rotate: var(--dock-sleep-deep-rotate); translate: var(--dock-sleep-deep-x) var(--dock-sleep-deep-y); }
+}
+
+@keyframes dock-happy {
+  0%, 100% { rotate: var(--dock-rest-rotate); translate: var(--dock-rest-x) var(--dock-rest-y); }
+  18% { rotate: var(--dock-happy1-rotate); translate: var(--dock-happy1-x) var(--dock-happy1-y); }
+  42% { rotate: var(--dock-happy2-rotate); translate: var(--dock-happy2-x) var(--dock-happy2-y); }
+  66% { rotate: var(--dock-happy3-rotate); translate: var(--dock-happy3-x) var(--dock-happy3-y); }
+  84% { rotate: var(--dock-rest-rotate); translate: var(--dock-rest-x) var(--dock-rest-y); }
+}
+
+@keyframes dock-alert {
+  0%, 100% { rotate: var(--dock-rest-rotate); translate: var(--dock-rest-x) var(--dock-rest-y); }
+  25% { rotate: var(--dock-alert1-rotate); translate: var(--dock-alert1-x) var(--dock-alert1-y); }
+  55% { rotate: var(--dock-alert2-rotate); translate: var(--dock-alert2-x) var(--dock-alert2-y); }
+  80% { rotate: var(--dock-rest-rotate); translate: var(--dock-rest-x) var(--dock-rest-y); }
+}
+
+@keyframes dock-crabwalk {
+  0%, 100% { rotate: -4deg; translate: 0 0; }
+  50% { rotate: 4deg; translate: 0 -1.5%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pet-container.dock-css #pet-motion-stage {
+    animation: none !important;
+    rotate: var(--dock-rest-rotate);
+    translate: var(--dock-rest-x) var(--dock-rest-y);
+  }
+}
+
 .clawd-accessory {
   position: absolute;
   left: 0;

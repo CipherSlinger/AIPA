@@ -79,6 +79,10 @@ function createThemeContext(theme, options = {}) {
     return {
       viewBox: theme.viewBox,
       miniModeViewBox: theme.miniMode ? theme.miniMode.viewBox : null,
+      // Themes without native mini assets still dock to screen edges; the
+      // renderer tells them apart so it can keep the normalized layout and
+      // apply the CSS dock poses only to those themes.
+      miniModeSupported: !!(theme.miniMode && theme.miniMode.supported),
       fileViewBoxes: { ...(theme.fileViewBoxes || {}) },
       layout: theme.layout,
       assetsPath: getRendererAssetsPath(),

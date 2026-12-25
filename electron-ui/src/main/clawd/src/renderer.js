@@ -165,6 +165,10 @@ function initWithConfig(cfg) {
   }
   _imgCacheBustSeq = 0;
   _miniViewBox = tc.miniModeViewBox || null;
+  // Native mini themes bring their own mini assets/layout; everything else
+  // docks through the renderer's CSS edge poses while keeping the normalized
+  // layout (so snapping never enlarges the pet).
+  _miniNative = tc.miniModeSupported === true;
   _fileViewBoxes = tc.fileViewBoxes || {};
   _dragSvg = tc.dragSvg || null;
   _dragSvgs = tc.dragSvgs || {};
@@ -536,6 +540,7 @@ function hasRootViewBoxFileOverride(file) {
 
 function shouldUseNormalizedLayout(file, state) {
   if (!_layout || !_layout.contentBox) return false;
+  if (!_miniNative) return true;
   if (_inMiniMode) return false;
   if (hasRootViewBoxFileOverride(file)) return true;
   if ((state && state.startsWith("mini-")) || (file && file.startsWith("mini-"))) return false;
@@ -590,6 +595,7 @@ let _objectChannelFiles = new Set();
 let _discreteSampling = new Map();
 let _imgCacheBustSeq = 0;
 let _miniViewBox = null;
+let _miniNative = false; // theme ships its own mini-mode assets
 let _fileViewBoxes = {};
 let _dragSvg;
 let _dragSvgs;
@@ -741,6 +747,8 @@ window.electronAPI.onThemeConfig((newConfig) => {
   cancelPendingSwap("theme-config");
   clearAllAccessoryRuntimes({ clearAsset: true });
   initWithConfig(newConfig);
+  // Hot theme swap can flip native-mini support while docked.
+  applyDockPresentation();
   syncHeadFollowPresentation(currentState);
   applyPetTintToAllMedia();
 });
@@ -1689,13 +1697,53 @@ window.electronAPI.onDndChange((enabled) => {
   if (dndEnabled) clearTestReactionVisuals();
 });
 
+// ── Edge dock presentation (non-native themes) ──
+// CSS edge poses require the theme's normalized layout, so only themes
+// without native mini assets opt into the `dock-css` gate. All transforms live
+// on #pet-motion-stage: `scale: -1 1` on #pet-facing-stage still mirrors the
+// whole dock for a left-edge snap, and gravity's squash only animates the
+// motion stage while the pet is free (never while docked).
+const DOCK_EDGES = ["left", "right", "top", "bottom"];
+const DOCK_STATE_KEYS = ["enter", "idle", "peek", "sleep", "happy", "alert", "crabwalk"];
+let _miniDockEdge = null;
+
+function dockStateKey(state) {
+  if (typeof state !== "string" || !state.startsWith("mini-")) return null;
+  if (state === "mini-enter" || state === "mini-enter-sleep") return "enter";
+  const key = state.slice("mini-".length);
+  return DOCK_STATE_KEYS.includes(key) ? key : null;
+}
+
+function syncDockStateClass(state) {
+  if (!container) return;
+  const key = container.classList.contains("dock-css") ? dockStateKey(state) : null;
+  for (const k of DOCK_STATE_KEYS) {
+    container.classList.toggle(`dock-state-${k}`, k === key);
+  }
+}
+
+function applyDockPresentation() {
+  if (!container) return;
+  const docked = !_miniNative && !!_miniDockEdge;
+  container.classList.toggle("dock-css", docked);
+  for (const edge of DOCK_EDGES) {
+    container.classList.toggle(`dock-${edge}`, docked && _miniDockEdge === edge);
+  }
+  syncDockStateClass(currentState);
+}
+
 window.electronAPI.onMiniModeChange((enabled, edge, options) => {
   const preEntry = !!(options && options.preEntry);
   _miniPreEntryMode = !!enabled && preEntry;
   _inMiniMode = !!enabled && !preEntry;
+  _miniDockEdge = enabled ? (DOCK_EDGES.includes(edge) ? edge : "right") : null;
   if (enabled) clearTestReactionVisuals();
   miniLeftFlip = !!enabled && edge === "left";
   container.classList.toggle("mini-left", miniLeftFlip);
+  applyDockPresentation();
+  // Dock poses own the pet's orientation, so drop any perspective head-follow
+  // tilt while docked (restored on exit via this same call).
+  syncHeadFollowPresentation(currentState);
   applyMiniFlip(clawdEl, currentState);
   if (miniLeftFlip) {
     applyGlyphFlipCompensation(clawdEl);
@@ -2994,6 +3042,7 @@ function renderStateFile(requestOrState, legacySvg) {
   // Track the latest state name so the Kimi permission pulse can re-trigger
   // swapToFile() with the matching state for eye-tracking decisions.
   currentState = state;
+  syncDockStateClass(state);
   syncHeadFollowPresentation(state);
   const requestedSvg = svg;
   const lowPowerStaticImageOverride = resolveLowPowerStaticImageOverride(state, requestedSvg);
@@ -3650,6 +3699,10 @@ let _headCurrentY = 0;
 let _headFollowFrame = null;
 
 function isHeadFollowState(state) {
+  // A perspective tilt on the <img> would fight the non-native dock pose
+  // (especially top/bottom, where the sprite is flipped vertically). Native
+  // mini themes keep the old head-follow behavior.
+  if (!_miniNative && _inMiniMode) return false;
   return state === "idle" || state === "mini-idle";
 }
 
@@ -3688,7 +3741,7 @@ function headFollowTick() {
 }
 
 function setHeadFollowTarget(nx, ny) {
-  if (!_headTracking) return;
+  if (!_headTracking || !isHeadFollowState(currentState)) return;
   _headTargetX = Math.max(-1, Math.min(1, nx));
   _headTargetY = Math.max(-1, Math.min(1, ny));
   if (_headFollowFrame == null) _headFollowFrame = requestAnimationFrame(headFollowTick);
@@ -3726,7 +3779,7 @@ window.electronAPI.onEyeMove((dx, dy) => {
     return;
   }
 
-  if (_headTracking && clawdEl && clawdEl.tagName === "IMG") {
+  if (_headTracking && clawdEl && clawdEl.tagName === "IMG" && isHeadFollowState(currentState)) {
     const max = _themeMaxOffset > 0 ? _themeMaxOffset : 12;
     setHeadFollowTarget(effectiveDx / max, dy / (max * 0.5));
   }

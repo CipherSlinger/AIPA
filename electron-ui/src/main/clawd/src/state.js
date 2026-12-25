@@ -105,6 +105,34 @@ function idleRestSvg() {
   return choice || SVG_IDLE_FOLLOW;
 }
 
+// Themes without native mini assets still enter mini/dock mode; map the mini
+// state names to their closest base clip so the docked pet is not stuck on
+// idle. State names stay unchanged — tick.js, auto-return and the renderer's
+// dock CSS all key off the mini-* names.
+const NON_NATIVE_MINI_STATE_SOURCE = {
+  "mini-enter": "idle",
+  "mini-enter-sleep": "sleeping",
+  "mini-idle": "idle",
+  "mini-peek": "idle",
+  "mini-sleep": "sleeping",
+  "mini-crabwalk": "idle",
+  "mini-happy": "attention",
+  "mini-alert": "notification",
+};
+
+function resolveStateSvgs(state, themeAtCall) {
+  const direct = STATE_SVGS[state];
+  if (Array.isArray(direct) && direct.length) return direct;
+  if (!state.startsWith("mini-")) return STATE_SVGS.idle;
+  // Native mini themes have their own mini assets; a missing optional state
+  // keeps the historical idle fallback.
+  const nativeMini = !!(themeAtCall && themeAtCall.miniMode && themeAtCall.miniMode.supported);
+  if (nativeMini) return STATE_SVGS.idle;
+  const source = NON_NATIVE_MINI_STATE_SOURCE[state] || "idle";
+  const mapped = STATE_SVGS[source];
+  return Array.isArray(mapped) && mapped.length ? mapped : STATE_SVGS.idle;
+}
+
 function refreshTheme() {
   theme = ctx.theme;
   SVG_IDLE_FOLLOW = theme.states.idle[0];
@@ -237,7 +265,7 @@ function applyState(state, svgOverride) {
     ctx.playSound("confirm");
   }
 
-  const svgs = STATE_SVGS[state] || STATE_SVGS.idle;
+  const svgs = resolveStateSvgs(state, theme);
   const svg = svgOverride || (state === "idle" ? idleRestSvg() : svgs[Math.floor(Math.random() * svgs.length)]);
   currentSvg = svg;
 

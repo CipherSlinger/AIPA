@@ -86,7 +86,12 @@ function usesObjectChannel(theme, state, file, options = {}) {
 function usesNormalizedLayout(theme, state, file) {
   if (!theme || !theme.layout || !theme.layout.contentBox) return false;
   if (hasRootViewBoxFileOverride(theme, file)) return true;
-  if ((state && state.startsWith("mini-")) || (file && file.startsWith("mini-"))) return false;
+  // Only native mini themes draw mini assets with the raw objectScale layout.
+  // Other themes keep their normalized layout while docked (see renderer.js).
+  const nativeMini = !!(theme.miniMode && theme.miniMode.supported);
+  if (nativeMini && ((state && state.startsWith("mini-")) || (file && file.startsWith("mini-")))) {
+    return false;
+  }
   return true;
 }
 

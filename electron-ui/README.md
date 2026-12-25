@@ -347,6 +347,7 @@ agents-a76b2932f5/               ← Project root (= electron-ui/)
 
 - **3D pet themes**: Clawd, Pikachu, Squirtle, Bulbasaur and Charmander 3D animated characters. With **Gaze follows the cursor** enabled in Settings, their eyes track the cursor and 3D characters turn their head toward it while idle.
 - **Restricted areas** (Settings → AI & permissions): every path is allowed by default; folders added to Restricted areas and their subfolders are refused for file access, shells, terminals, diffs, tasks and engine working directories.
+- **Edge docking** (Settings → Appearance & behavior → Dock at screen edges): drag the pet to the top, bottom, left or right screen edge and release to dock it there. 3D themes keep their normal size and play edge-specific clinging animations — leaning out from side edges, hanging upside-down from the top edge, peeking up over the bottom edge — with snap-in, hover peek, sleep, happy and alert motions. Turning docking off exits it immediately.
 - **About page**: shows AIPA identity, version and repository.
 
 ---
@@ -357,6 +358,7 @@ agents-a76b2932f5/               ← Project root (= electron-ui/)
 - **MCP servers**: configured in the Skills inventory MCP tab — the `+` cell adds a server (stdio command/args or http/sse URL), each card's gear edits or removes it, and equipping a server enables it for the engine.
 - **Bubble placement**: follows the pet by default; the placement controls are no longer shown in Settings.
 - **App version**: About and Settings report AIPA's version from `package.json` (not Electron's runtime version).
+- **Appearance & behavior, deduplicated**: the embedded Settings page shows AIPA's panel once — theme, language, settings-window zoom, text size, completion sound, desktop alerts, pet size, DND, launch at login, pet window switches, idle behaviour, startup & system (low-power idle, keep awake while working, hardware acceleration, macOS menu bar/Dock) and organisation. The fork's General and Pet pages are no longer fused into it; pet sound mute lives only in Notifications.
 
 ---
 

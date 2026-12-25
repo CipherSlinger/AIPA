@@ -140,7 +140,7 @@ const SCHEMA = {
   },
   // Mini mode runtime state (persisted so Mini Mode survives restart)
   miniMode: { type: "boolean", default: false },
-  miniEdge: { type: "string", default: "right", enum: ["left", "right"] },
+  miniEdge: { type: "string", default: "right", enum: ["left", "right", "top", "bottom"] },
   preMiniX: { type: "number", default: 0, validate: (v) => Number.isFinite(v) },
   preMiniY: { type: "number", default: 0, validate: (v) => Number.isFinite(v) },
   // Pure data prefs

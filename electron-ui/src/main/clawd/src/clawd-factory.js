@@ -1577,6 +1577,9 @@ function releaseKeepAwake() {
 function getHitRectScreen(bounds) {
   const state = _state.getCurrentState();
   const file = _state.getCurrentSvg() || (activeTheme && activeTheme.states && activeTheme.states.idle[0]);
+  const miniMode = _mini.getMiniMode();
+  const miniEdge = miniMode ? _mini.getMiniEdge() : null;
+  const verticalDock = miniEdge === "top" || miniEdge === "bottom";
   const hit = hitGeometry.getHitRectScreen(
     activeTheme,
     bounds,
@@ -1584,11 +1587,31 @@ function getHitRectScreen(bounds) {
     file,
     _state.getCurrentHitBox(),
     {
-      padX: _mini.getMiniMode() ? _mini.PEEK_OFFSET : 0,
-      padY: _mini.getMiniMode() ? 8 : 0,
+      // Peek slides the window along the edge normal, so pad that axis with
+      // the peek offset and keep only a light pad on the other one.
+      padX: miniMode ? (verticalDock ? 8 : _mini.PEEK_OFFSET) : 0,
+      padY: miniMode ? (verticalDock ? _mini.PEEK_OFFSET : 8) : 0,
     }
   );
-  return hit || { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height };
+  if (hit) {
+    // Non-native themes dock with CSS poses (styles.css .dock-*): the bottom
+    // dock shifts the sprite up inside the window and the top dock nudges it
+    // down, so move the hit rect with it or bottom-head hover never peeks.
+    const nativeMini = !!(activeTheme && activeTheme.miniMode && activeTheme.miniMode.supported);
+    if (miniMode && !nativeMini) {
+      if (miniEdge === "bottom") {
+        const shift = Math.round(bounds.height * 0.33);
+        hit.top -= shift;
+        hit.bottom -= shift;
+      } else if (miniEdge === "top") {
+        const shift = Math.round(bounds.height * 0.022);
+        hit.top += shift;
+        hit.bottom += shift;
+      }
+    }
+    return hit;
+  }
+  return { left: bounds.x, top: bounds.y, right: bounds.x + bounds.width, bottom: bounds.y + bounds.height };
 }
 
 // ── Main tick ──
@@ -3598,7 +3621,14 @@ function getNearestWorkArea(cx, cy) {
 }
 
 function looseClampToDisplays(x, y, w, h) {
-  return computeLooseClamp(screen.getAllDisplays(), getPrimaryWorkAreaSafe(), x, y, w, h);
+  // Drag limits keep the usual 0.25h overhang at the bottom (so the bottom
+  // dock remains reachable without edge pinning) and let the top overhang
+  // follow edge pinning, matching the snap zones in mini.js.
+  return computeLooseClamp(screen.getAllDisplays(), getPrimaryWorkAreaSafe(), x, y, w, h, {
+    marginX: Math.round(w * 0.25),
+    marginTop: Math.round(h * (allowEdgePinningCached ? 0.6 : 0.25)),
+    marginBottom: Math.round(h * 0.25),
+  });
 }
 
 function clampToScreen(x, y, w, h) {
@@ -3629,6 +3659,8 @@ const _miniCtx = {
   stopWakePoll, clampToScreen, getNearestWorkArea,
   get bubbleFollowPet() { return bubbleFollowPet; },
   get pendingPermissions() { return pendingPermissions; },
+  // Snap/dock margins follow the user's edge-pinning preference (see mini.js).
+  get allowEdgePinning() { return allowEdgePinningCached; },
   repositionBubbles: () => repositionFloatingBubbles(),
   buildContextMenu: () => buildContextMenu(),
   buildTrayMenu: () => buildTrayMenu(),
@@ -3843,9 +3875,8 @@ function activateTheme(themeId, variantId) {
   _tick.cleanup();
   _mini.cleanup();
 
-  if (_mini.getMiniMode() && !newTheme.miniMode.supported) {
-    _mini.exitMiniMode();
-  }
+  // Mini/dock mode now works for themes without native mini assets too (the
+  // renderer applies CSS edge poses), so a theme switch keeps the dock.
 
   activeTheme = newTheme;
   _activeThemeContextCache = null;

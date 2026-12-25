@@ -271,7 +271,7 @@ const updateRegistry = {
 
   // ── Mini mode persisted state ──
   miniMode: requireBoolean("miniMode"),
-  miniEdge: requireEnum("miniEdge", ["left", "right"]),
+  miniEdge: requireEnum("miniEdge", ["left", "right", "top", "bottom"]),
   preMiniX: requireFiniteNumber("preMiniX"),
   preMiniY: requireFiniteNumber("preMiniY"),
   positionSaved: requireBoolean("positionSaved"),
