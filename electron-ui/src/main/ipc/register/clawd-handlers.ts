@@ -250,6 +250,16 @@ export function registerClawdHandlers(): void {
         petPrefs.idleActivityFrequency === 'low' || petPrefs.idleActivityFrequency === 'high'
           ? petPrefs.idleActivityFrequency
           : 'medium',
+      // Startup & system rows moved from the fork's General part into the
+      // panel for the embedded window (the fork part is no longer mounted on
+      // Appearance & behavior there). Defaults mirror `clawd/src/prefs.js`.
+      petLowPowerIdleMode: booleanPref(petPrefs.lowPowerIdleMode, false),
+      petKeepAwakeWhileWorking: booleanPref(petPrefs.keepAwakeWhileWorking, false),
+      petDisableHardwareAcceleration: booleanPref(petPrefs.disableHardwareAcceleration, false),
+      petShowTray: booleanPref(petPrefs.showTray, true),
+      // A pre-showDock file is migrated to true in prefs.js; a fresh install
+      // writes an explicit false, so treating a missing key as true matches it.
+      petShowDock: booleanPref(petPrefs.showDock, true),
       // DND is runtime state, not a persisted pref: the live pet is the truth.
       petDoNotDisturb: isClawdDoNotDisturb(),
       launchAtLogin: booleanPref(petPrefs.openAtLogin, false),

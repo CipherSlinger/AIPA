@@ -98,6 +98,12 @@ const TAB_ALIASES = {
 // fork's Permissions part (its local permission-automation rows are not wired
 // to any AIPA runtime; AIPA's own permission mode and restricted areas live in
 // the panel on this page).
+//
+// Appearance & behavior also drops the fork's General and Pet parts. Every
+// row they carried now lives in the AIPA panel on that page (the fork-only
+// startup/system switches and the settings-window scale were moved there), so
+// a fused page would only repeat the same settings under a second heading.
+// The fork tabs stay in SIDEBAR_TABS (and still render) for standalone.
 function visibleSidebarTabs() {
   if (!IS_EMBEDDED) return SIDEBAR_TABS;
   return SIDEBAR_TABS
@@ -106,7 +112,8 @@ function visibleSidebarTabs() {
       if (!Array.isArray(tab.parts)) return tab;
       const parts = tab.parts.filter((part) => (
         part.tab !== "recap" &&
-        !(part.kind === "fork" && part.tab === "permissions")
+        !(part.kind === "fork" && part.tab === "permissions") &&
+        !(part.kind === "fork" && (part.tab === "general" || part.tab === "pet"))
       ));
       return parts.length === tab.parts.length ? tab : { ...tab, parts };
     });

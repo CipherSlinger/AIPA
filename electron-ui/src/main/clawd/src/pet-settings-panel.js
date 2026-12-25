@@ -19,6 +19,17 @@
  *   launch login → settings:update('openAtLogin')  (the OS login-item effect;
  *                  clawd:setPrefs only writes the file for this key)
  *
+ * Embedded AIPA Settings window only (the fork's General/Pet parts are not
+ * mounted on Appearance & behavior there), a few host rows ride the window's
+ * own bridge instead:
+ *
+ *   startup/system → setPetPref → settings:update (lowPowerIdleMode,
+ *                    keepAwakeWhileWorking, disableHardwareAcceleration,
+ *                    showTray, showDock) via pet-settings:summary fields
+ *   settings scale → settings:command('setTextScaleForDisplay')
+ *   pet size       → settings:begin/preview/end-size-preview (P:<ratio>)
+ *   GPU/topmost    → settings:get-startup-render-state + restartClawd
+ *
  * Two security-critical sections were added when the main window was retired:
  *
  *   key pool      → prefs:get/set('apiKeyPool' | 'activeApiKeyId'), via the
@@ -55,6 +66,17 @@
   "use strict";
 
   var TEMPLATE = `
+  <style>
+    /* Size slider: the pet-size control the embedded settings window hosts
+       (the fork slider's model, rendered in the panel's hairline material). */
+    .slider-control { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+    .aipa-range { flex: 1 1 auto; min-width: 90px; max-width: 240px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .aipa-range:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 3px; }
+    .aipa-range:disabled { opacity: 0.45; cursor: default; }
+    .aipa-range-readout { flex: none; min-width: 52px; padding: 0 8px; border: 1px solid var(--control-border); background: var(--control-bg); color: var(--text); font: inherit; font-size: 9.5px; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; cursor: pointer; }
+    .aipa-range-readout:hover, .aipa-range-readout:focus-visible { color: var(--accent-ink); border-color: var(--accent-ink); }
+    .aipa-range-readout:disabled { opacity: 0.45; cursor: default; }
+  </style>
   <div class="panel" id="panel" role="dialog" tabindex="-1" aria-label="Settings">
     <header class="head" id="head">
       <span class="eyebrow" id="eyebrow">SETTINGS</span>
@@ -159,8 +181,8 @@
       rowPetGravityHint: "A pet released in mid-air falls to the floor of its display. While on, Free roam only moves sideways.",
       rowPetEdgePinning: "Allow pinning to screen edges",
       rowPetEdgePinningHint: "Top and bottom decorations (sparkles, buildings, bubbles…) may be clipped by the screen edge.",
-      rowPetMiniMode: "Mini mode at screen edges",
-      rowPetMiniModeHint: "Dragging the pet to a left or right edge collapses it to the side. Turning this off exits mini mode right away and disables that menu item.",
+      rowPetMiniMode: "Dock at screen edges",
+      rowPetMiniModeHint: "Drag the pet to the top, bottom, left or right edge of the screen and release to dock it there. Turning this off exits dock mode right away and disables that menu item.",
       rowPetFullscreenAutoHide: "Auto-hide in fullscreen",
       rowPetFullscreenAutoHideHint: "Hide the pet while a fullscreen app (a game, a video) is in the foreground, and bring it back when fullscreen ends. Windows and macOS.",
       rowPetAlwaysOnTop: "Keep the pet on top of other windows",
@@ -184,6 +206,27 @@
       idleFreqLow: "Rarely",
       idleFreqMedium: "Sometimes",
       idleFreqHigh: "Often",
+      // Embedded settings window extras: the fork's General rows that moved
+      // into this panel when the fork part stopped rendering there.
+      settingsScale: "Settings scale",
+      settingsScaleHint: "Scale the text and controls of this settings window on the current display. Each display remembers its own value.",
+      settingsScaleDown: "Smaller settings scale",
+      settingsScaleUp: "Larger settings scale",
+      sectionStartupSystem: "Startup & system",
+      rowLowPowerIdle: "Low power idle",
+      rowLowPowerIdleHint: "Pause idle SVG animation after AIPA has been still for a few seconds; activity resumes animation immediately.",
+      rowKeepAwakeWhileWorking: "Block sleep while working",
+      rowKeepAwakeWhileWorkingHint: "Prevent the computer from sleeping while an agent task is in progress; sleep is allowed again once tasks finish.",
+      rowDisableHardwareAcceleration: "Disable hardware acceleration",
+      rowDisableHardwareAccelerationHint: "Draw AIPA without the GPU. Turn this on if the pet shows as a black square near a screen edge. Uses a bit more CPU. Takes effect after you restart AIPA. Windows only.",
+      rowDisableHardwareAccelerationPending: "Not applied yet. Restart AIPA to switch.",
+      rowShowInMenuBar: "Show in menu bar",
+      rowShowInMenuBarHint: "Keep a AIPA icon in the macOS menu bar. Either the menu bar or Dock must remain enabled.",
+      rowShowInDock: "Show in Dock",
+      rowShowInDockHint: "Show AIPA in the macOS Dock. Either the menu bar or Dock must remain enabled.",
+      restartApp: "Restart AIPA",
+      petSizeResetTitle: "Reset to default size",
+      petSizeOverMaxHint: "The pet is larger than the slider's maximum. Dragging will bring it within range.",
       modeDefault: "Default",
       modeAcceptEdits: "Accept Edits",
       modeAutoReview: "Auto Review",
@@ -388,8 +431,8 @@
       rowPetGravityHint: "在半空中松手时，桌宠会落到所在显示器的地面。开启后自由漫步只会横向移动。",
       rowPetEdgePinning: "允许贴靠屏幕边缘",
       rowPetEdgePinningHint: "贴边时，顶部和底部的装饰（花花、建筑、气泡等）可能被屏幕边缘裁掉。",
-      rowPetMiniMode: "侧边自动迷你模式",
-      rowPetMiniModeHint: "把桌宠拖到左右边缘松手会收起。关闭后立即退出迷你模式，并禁用菜单里的这一项。",
+      rowPetMiniMode: "贴靠屏幕边缘自动挂靠",
+      rowPetMiniModeHint: "把桌宠拖到屏幕的上、下、左、右任一边缘松手，它会挂靠在该边缘并收起。关闭后立即退出挂靠，并禁用菜单里的这一项。",
       rowPetFullscreenAutoHide: "全屏时自动隐藏",
       rowPetFullscreenAutoHideHint: "全屏应用（游戏、视频）在前台时隐藏桌宠，退出全屏后恢复。仅 Windows 与 macOS。",
       rowPetAlwaysOnTop: "桌宠保持在最前",
@@ -413,6 +456,25 @@
       idleFreqLow: "很少",
       idleFreqMedium: "偶尔",
       idleFreqHigh: "经常",
+      settingsScale: "设置页缩放",
+      settingsScaleHint: "缩放本设置窗口在当前显示器上的文字与控件。每块屏幕分别记忆。",
+      settingsScaleDown: "减小设置页缩放",
+      settingsScaleUp: "增大设置页缩放",
+      sectionStartupSystem: "启动与系统",
+      rowLowPowerIdle: "低功耗 idle",
+      rowLowPowerIdleHint: "AIPA 静止几秒后暂停 idle SVG 动画；有活动时会立即恢复动画。",
+      rowKeepAwakeWhileWorking: "工作时阻止休眠",
+      rowKeepAwakeWhileWorkingHint: "有任务进行中时阻止电脑休眠；任务完成后恢复允许休眠。",
+      rowDisableHardwareAcceleration: "关闭硬件加速",
+      rowDisableHardwareAccelerationHint: "不使用 GPU 绘制 AIPA。如果桌宠靠近屏幕边缘时变成黑色方块，请打开此项。会多占用一些 CPU。重启 AIPA 后生效。仅限 Windows。",
+      rowDisableHardwareAccelerationPending: "尚未生效，重启 AIPA 后切换。",
+      rowShowInMenuBar: "在菜单栏显示",
+      rowShowInMenuBarHint: "在 macOS 菜单栏中保留 AIPA 图标。菜单栏或 Dock 至少需要保留一个入口。",
+      rowShowInDock: "在 Dock 显示",
+      rowShowInDockHint: "在 macOS Dock 中显示 AIPA。菜单栏或 Dock 至少需要保留一个入口。",
+      restartApp: "重启 AIPA",
+      petSizeResetTitle: "重置为默认大小",
+      petSizeOverMaxHint: "当前比滑块上限还大，拖动后会缩到上限以内。",
       modeDefault: "默认",
       modeAcceptEdits: "接受编辑",
       modeAutoReview: "自动复核",
@@ -617,8 +679,8 @@
       rowPetGravityHint: "공중에서 놓으면 펫이 디스플레이 바닥으로 떨어집니다. 켜져 있는 동안 자유 이동은 좌우로만 움직입니다.",
       rowPetEdgePinning: "화면 가장자리 고정 허용",
       rowPetEdgePinningHint: "가장자리에 붙을 때 위/아래 장식(반짝이, 건물, 말풍선 등)이 잘릴 수 있습니다.",
-      rowPetMiniMode: "가장자리에서 미니 모드",
-      rowPetMiniModeHint: "펫을 좌우 가장자리로 끌면 옆으로 접힙니다. 끄면 즉시 미니 모드가 해제되고 메뉴 항목도 꺼집니다.",
+      rowPetMiniMode: "화면 가장자리에 자동 고정",
+      rowPetMiniModeHint: "펫을 화면의 위, 아래, 왼쪽 또는 오른쪽 가장자리로 끌어다 놓으면 그 가장자리에 고정되어 접힙니다. 끄면 즉시 고정 모드가 해제되고 메뉴 항목도 비활성화됩니다.",
       rowPetFullscreenAutoHide: "전체 화면에서 자동 숨기기",
       rowPetFullscreenAutoHideHint: "전체 화면 앱(게임, 영상)이 앞에 있을 때 펫을 숨기고 끝나면 다시 표시합니다. Windows 및 macOS.",
       rowPetAlwaysOnTop: "펫을 다른 창 위에 유지",
@@ -642,6 +704,25 @@
       idleFreqLow: "드물게",
       idleFreqMedium: "가끔",
       idleFreqHigh: "자주",
+      settingsScale: "설정 창 배율",
+      settingsScaleHint: "이 설정 창의 텍스트와 컨트롤을 현재 디스플레이 기준으로 조절합니다. 디스플레이마다 따로 기억됩니다.",
+      settingsScaleDown: "설정 창 배율 줄이기",
+      settingsScaleUp: "설정 창 배율 키우기",
+      sectionStartupSystem: "시작 및 시스템",
+      rowLowPowerIdle: "저전력 idle",
+      rowLowPowerIdleHint: "AIPA가 몇 초 동안 가만히 있으면 idle SVG 애니메이션을 일시 중지하고, 활동이 있으면 즉시 다시 재생합니다.",
+      rowKeepAwakeWhileWorking: "작업 중 절전 차단",
+      rowKeepAwakeWhileWorkingHint: "에이전트 작업이 진행 중일 때 컴퓨터가 절전 모드로 들어가지 않도록 막고, 작업이 끝나면 다시 절전을 허용합니다.",
+      rowDisableHardwareAcceleration: "하드웨어 가속 끄기",
+      rowDisableHardwareAccelerationHint: "GPU 없이 AIPA를 그립니다. 화면 가장자리에서 펫이 검은 사각형으로 보이면 켜세요. CPU를 조금 더 사용합니다. AIPA를 다시 시작하면 적용됩니다. Windows 전용.",
+      rowDisableHardwareAccelerationPending: "아직 적용되지 않았습니다. AIPA를 다시 시작하면 바뀝니다.",
+      rowShowInMenuBar: "메뉴바에 표시",
+      rowShowInMenuBarHint: "macOS 메뉴바에 AIPA 아이콘을 유지합니다. 메뉴바 또는 Dock 중 하나는 반드시 켜져 있어야 합니다.",
+      rowShowInDock: "Dock에 표시",
+      rowShowInDockHint: "macOS Dock에 AIPA를 표시합니다. 메뉴바 또는 Dock 중 하나는 반드시 켜져 있어야 합니다.",
+      restartApp: "AIPA 재시작",
+      petSizeResetTitle: "기본 크기로 되돌리기",
+      petSizeOverMaxHint: "펫이 슬라이더 최대치보다 큽니다. 끌어서 줄이면 범위 안으로 들어옵니다.",
       modeDefault: "기본",
       modeAcceptEdits: "편집 허용",
       modeAutoReview: "자동 검토",
@@ -816,6 +897,22 @@
   function isWinOrMac() {
     return isMacPlatform() || /win/i.test((navigator && navigator.platform) || "");
   }
+  function isWinPlatform() {
+    return /win/i.test((navigator && navigator.platform) || "");
+  }
+  // The merged Settings window's own bridge. Present when the panel is hosted
+  // in settings.html (window.settingsAPI), absent in the 550px pet surface.
+  // `isEmbedded` marks AIPA's host; standalone keeps the fork's General/Pet
+  // pages, so the embedded-only rows (settings scale, startup/system, the
+  // continuous size slider) are added to the panel only there.
+  function settingsHost() {
+    return window.settingsAPI && typeof window.settingsAPI === "object"
+      ? window.settingsAPI : null;
+  }
+  function isEmbeddedSettings() {
+    var host = settingsHost();
+    return !!(host && host.isEmbedded === true);
+  }
 
   // ── Pages ────────────────────────────────────────────────────────────────
   // The settings used to be one long scroll with a jump bar. They are five
@@ -919,6 +1016,11 @@
       failed: false,
       heightFrame: null,
       fitFrame: null,
+      // Host-side state read through window.settingsAPI in the embedded
+      // Settings window (null until answered; harmless in other hosts).
+      sizeContext: null,
+      startup: null,
+      sizeSlider: null,
       // Key pool (sanitized rows; no key material ever lands here).
       pool: [],
       poolActiveId: "",
@@ -1017,6 +1119,14 @@
         petRoamConstrainAxis: null,
         petIdleBehavior: "",
         petIdleActivityFrequency: "",
+        // Startup & system rows (embedded Settings window).
+        petLowPowerIdleMode: null,
+        petKeepAwakeWhileWorking: null,
+        petDisableHardwareAcceleration: null,
+        petShowTray: null,
+        petShowDock: null,
+        // Settings-window zoom (per display, percent; 0 = not loaded).
+        displayScale: 0,
         orgDepartmentCount: 0,
         orgActiveDepartment: "",
       };
@@ -1077,6 +1187,12 @@
         petIdleActivityFrequency:
           IDLE_FREQUENCIES.indexOf(textValue(source.petIdleActivityFrequency)) !== -1
             ? textValue(source.petIdleActivityFrequency) : "",
+        petLowPowerIdleMode: booleanOrNull(source.petLowPowerIdleMode),
+        petKeepAwakeWhileWorking: booleanOrNull(source.petKeepAwakeWhileWorking),
+        petDisableHardwareAcceleration: booleanOrNull(source.petDisableHardwareAcceleration),
+        petShowTray: booleanOrNull(source.petShowTray),
+        petShowDock: booleanOrNull(source.petShowDock),
+        displayScale: 0,
         orgDepartmentCount: typeof source.orgDepartmentCount === "number" &&
           isFinite(source.orgDepartmentCount) && source.orgDepartmentCount > 0
           ? Math.min(5000, Math.round(source.orgDepartmentCount)) : 0,
@@ -1587,6 +1703,162 @@
         paint: function (v) { state.summary.petIdleActivityFrequency = v; },
         focusId: function (v) { return "petIdleFrequency-" + v; },
         invoke: function (v) { return call("setPetPref", ["idleActivityFrequency", v]); },
+      });
+    }
+
+    // ── Embedded Settings host extras ────────────────────────────────────────
+    // The rows the fork's General/Pet tabs used to contribute to Appearance &
+    // behavior on the embedded Settings window are read/written through the
+    // window's own bridge (window.settingsAPI): the settings-window zoom, the
+    // continuous pet-size slider and the startup "restart pending" state.
+    // They are only built when `isEmbeddedSettings()` is true; standalone
+    // keeps its fork pages untouched.
+    var SIZE_UI_MIN = 1;
+    var SIZE_UI_MAX = 100;
+    var SIZE_UI_DEFAULT = 30;
+    var SIZE_PREFS_MAX = 30; // ratio percent at UI 100 (matches settings-size-slider.js)
+    var SETTINGS_SCALE_MIN = 80;
+    var SETTINGS_SCALE_MAX = 160;
+    var SETTINGS_SCALE_STEP = 5;
+
+    function clampSizeUi(ui) {
+      var n = Math.round(Number(ui));
+      if (!isFinite(n)) n = SIZE_UI_DEFAULT;
+      return Math.max(SIZE_UI_MIN, Math.min(SIZE_UI_MAX, n));
+    }
+    function sizeKeyFromUi(ui) {
+      var ratio = Math.round((clampSizeUi(ui) * SIZE_PREFS_MAX / SIZE_UI_MAX) * 10) / 10;
+      return "P:" + ratio;
+    }
+    // Mirrors the prefsSizeToUi mapping the fork slider used; legacy S/M/L
+    // values map to the presets the embedded factory migrates them to.
+    function sizeUiFromSummary() {
+      var raw = String(state.summary.petSize || "");
+      var ratio = 0;
+      if (raw.indexOf("P:") === 0) ratio = parseFloat(raw.slice(2));
+      else if (raw === "S") ratio = 8;
+      else if (raw === "M") ratio = 10;
+      else if (raw === "L") ratio = 15;
+      if (!isFinite(ratio) || ratio <= 0) ratio = 9;
+      return clampSizeUi(Math.round(ratio * SIZE_UI_MAX / SIZE_PREFS_MAX));
+    }
+    function normalizeSizeContext(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      var ui = Number(raw.ui);
+      if (!isFinite(ui) || ui < SIZE_UI_MIN || ui > SIZE_UI_MAX) return null;
+      return {
+        ui: Math.round(ui),
+        synced: raw.synced === true,
+        overMax: raw.overMax === true,
+      };
+    }
+    function loadHostExtras() {
+      if (!isEmbeddedSettings()) return Promise.resolve(null);
+      var host = settingsHost();
+      if (!host) return Promise.resolve(null);
+      var scalePromise = typeof host.getTextScaleContext === "function"
+        ? Promise.resolve().then(function () { return host.getTextScaleContext(); }).catch(function () { return null; })
+        : Promise.resolve(null);
+      var sizePromise = typeof host.getSizeContext === "function"
+        ? Promise.resolve().then(function () { return host.getSizeContext(); }).catch(function () { return null; })
+        : Promise.resolve(null);
+      var startupPromise = typeof host.getStartupRenderState === "function"
+        ? Promise.resolve().then(function () { return host.getStartupRenderState(); }).catch(function () { return null; })
+        : Promise.resolve(null);
+      return Promise.all([scalePromise, sizePromise, startupPromise]).then(function (values) {
+        return { scale: values[0], sizeContext: values[1], startup: values[2] };
+      });
+    }
+    function applyHostExtras(extras) {
+      if (!extras || typeof extras !== "object") return;
+      if (extras.scale && isFinite(Number(extras.scale.percent))) {
+        var pct = Math.round(Number(extras.scale.percent));
+        if (pct > 0) {
+          state.summary.displayScale = Math.max(SETTINGS_SCALE_MIN,
+            Math.min(SETTINGS_SCALE_MAX, pct));
+        }
+      }
+      var ctx = normalizeSizeContext(extras.sizeContext);
+      if (ctx) state.sizeContext = ctx;
+      if (extras.startup && typeof extras.startup === "object") {
+        state.startup = {
+          hardwareAccelerationDisabled:
+            typeof extras.startup.hardwareAccelerationDisabled === "boolean"
+              ? extras.startup.hardwareAccelerationDisabled : null,
+          petAlwaysOnTop:
+            typeof extras.startup.petAlwaysOnTop === "boolean"
+              ? extras.startup.petAlwaysOnTop : null,
+        };
+      }
+    }
+    function refreshDisplayScale() {
+      if (!isEmbeddedSettings()) return Promise.resolve(null);
+      var host = settingsHost();
+      if (!host || typeof host.getTextScaleContext !== "function") return Promise.resolve(null);
+      return Promise.resolve().then(function () { return host.getTextScaleContext(); }).then(function (context) {
+        if (state.closing || !context || !isFinite(Number(context.percent))) return null;
+        var rawPct = Math.round(Number(context.percent));
+        if (rawPct <= 0) return null;
+        var pct = Math.max(SETTINGS_SCALE_MIN, Math.min(SETTINGS_SCALE_MAX, rawPct));
+        if (state.summary.displayScale !== pct) {
+          state.summary.displayScale = pct;
+          var readout = sh.getElementById("settingsScale-value");
+          if (readout) {
+            readout.textContent = pct + "%";
+          } else if (state.settingsTab === "pet") {
+            render();
+          }
+        }
+        return pct;
+      }).catch(function () { return null; });
+    }
+    function refreshSizeContext() {
+      if (!isEmbeddedSettings()) return Promise.resolve(null);
+      var host = settingsHost();
+      if (!host || typeof host.getSizeContext !== "function") return Promise.resolve(null);
+      return Promise.resolve().then(function () { return host.getSizeContext(); }).then(function (raw) {
+        if (state.closing) return null;
+        var next = normalizeSizeContext(raw);
+        if (!next) return null;
+        state.sizeContext = next;
+        var slider = state.sizeSlider;
+        if (slider && slider.el && sh.contains(slider.el) && !slider.isDragging()) {
+          slider.paint(next.ui, !next.synced && next.overMax);
+        }
+        return next;
+      }).catch(function () { return null; });
+    }
+    function isRestartPending(startupValue, savedValue) {
+      return typeof startupValue === "boolean"
+        && typeof savedValue === "boolean"
+        && startupValue !== savedValue;
+    }
+    function invokeRestartApp() {
+      var host = settingsHost();
+      if (!host || typeof host.command !== "function") return;
+      Promise.resolve(host.command("restartClawd", { confirmed: true })).catch(function () {});
+    }
+    function writeDisplayScale(percent) {
+      var next = Math.max(SETTINGS_SCALE_MIN, Math.min(SETTINGS_SCALE_MAX,
+        Math.round(percent / SETTINGS_SCALE_STEP) * SETTINGS_SCALE_STEP));
+      writeThroughControl("displayScale", next, {
+        read: function () { return state.summary.displayScale; },
+        paint: function (v) { state.summary.displayScale = v; },
+        focusId: function () { return next >= SETTINGS_SCALE_MAX
+          ? "settingsScale-minus" : "settingsScale-plus"; },
+        invoke: function (v) {
+          var host = settingsHost();
+          if (!host || typeof host.command !== "function") {
+            return Promise.resolve({ ok: false, error: t().saveFailed });
+          }
+          return Promise.resolve(host.command("setTextScaleForDisplay", { value: v / 100 }))
+            .then(function (result) {
+              if (result && result.status === "ok") return { ok: true, value: v };
+              return { ok: false, error: (result && result.message) || t().saveFailed };
+            }, function (err) {
+              return { ok: false, error: errorText(err) || t().saveFailed };
+            });
+        },
       });
     }
 
@@ -2331,7 +2603,53 @@
       if (value <= 10) return "M";
       return "L";
     }
-    function petSizeRow() {
+    // Settings-window zoom: the fork's General-tab text-scale slider now lives
+    // in this panel for embedded AIPA. A stepper keeps the panel's material and
+    // still commits the same per-display `setTextScaleForDisplay` command.
+    function displayScaleRow() {
+      var copy = t();
+      var made = makeRow(copy.settingsScale);
+      var percent = state.summary.displayScale;
+      if (!percent) {
+        made.control.appendChild(readOnlyValue(copy.missing, { missing: true }));
+        return made.row;
+      }
+      var host = settingsHost();
+      var writable = !!host && typeof host.command === "function";
+      var stepper = document.createElement("div");
+      stepper.className = "stepper";
+      stepper.setAttribute("role", "group");
+      stepper.setAttribute("aria-label", copy.settingsScale);
+      function stepButton(glyph, id, delta, disabled, ariaLabel) {
+        var button = document.createElement("button");
+        button.className = "step";
+        button.id = id;
+        button.type = "button";
+        button.textContent = glyph;
+        button.setAttribute("aria-label", ariaLabel);
+        button.disabled = disabled;
+        button.addEventListener("click", function (event) {
+          event.preventDefault();
+          writeDisplayScale(percent + delta);
+        });
+        return button;
+      }
+      var readout = document.createElement("span");
+      readout.className = "step-value";
+      readout.id = "settingsScale-value";
+      readout.textContent = percent + "%";
+      readout.setAttribute("aria-live", "polite");
+      stepper.appendChild(stepButton("−", "settingsScale-minus", -SETTINGS_SCALE_STEP,
+        !writable || percent <= SETTINGS_SCALE_MIN, copy.settingsScaleDown));
+      stepper.appendChild(readout);
+      stepper.appendChild(stepButton("+", "settingsScale-plus", SETTINGS_SCALE_STEP,
+        !writable || percent >= SETTINGS_SCALE_MAX, copy.settingsScaleUp));
+      made.control.appendChild(stepper);
+      made.control.appendChild(noteNode(copy.settingsScaleHint, ""));
+      return made.row;
+    }
+
+    function petSizeSegmentedRow() {
       var copy = t();
       var made = makeRow(copy.petSize);
       var options = [
@@ -2343,6 +2661,166 @@
         copy.petSize, "petSize", options, petSizeLabel(state.summary.petSize),
         writePetSize, { canWrite: canPetPrefWrite() }));
       return made.row;
+    }
+
+    // Continuous proportional size (P:<ratio>) with the same live preview the
+    // fork Pet tab offered. Only the embedded Settings window has the preview
+    // endpoints through window.settingsAPI; elsewhere the S/M/L presets stay.
+    function petSizeSliderRow() {
+      var copy = t();
+      var made = makeRow(copy.petSize);
+      var host = settingsHost();
+      var context = state.sizeContext;
+      var initialUi = context ? context.ui : sizeUiFromSummary();
+      var initialOverMax = !!(context && !context.synced && context.overMax
+        && initialUi === context.ui);
+      var control = document.createElement("div");
+      control.className = "slider-control";
+      var slider = document.createElement("input");
+      slider.type = "range";
+      slider.className = "aipa-range";
+      slider.id = "petSize-slider";
+      slider.min = String(SIZE_UI_MIN);
+      slider.max = String(SIZE_UI_MAX);
+      slider.step = "1";
+      slider.setAttribute("aria-label", copy.petSize);
+      var readout = document.createElement("button");
+      readout.type = "button";
+      readout.className = "aipa-range-readout";
+      readout.id = "petSize-readout";
+      readout.title = copy.petSizeResetTitle;
+      readout.setAttribute("aria-label", copy.petSizeResetTitle);
+      control.appendChild(slider);
+      control.appendChild(readout);
+      made.control.appendChild(control);
+      var warning = noteNode(copy.petSizeOverMaxHint, "");
+      warning.hidden = true;
+      made.control.appendChild(warning);
+
+      var writable = !!host && typeof host.previewSize === "function"
+        && typeof host.endSizePreview === "function";
+      slider.disabled = !writable;
+      readout.disabled = !writable;
+
+      function paint(ui, overMax) {
+        var next = clampSizeUi(ui);
+        slider.value = String(next);
+        readout.textContent = overMax ? "100%+" : next + "%";
+        readout.classList.toggle("over-max", !!overMax);
+        warning.hidden = !overMax;
+      }
+      paint(initialUi, initialOverMax);
+
+      var dragging = false;
+      // Previews run one at a time and the latest drag value coalesces, so a
+      // slow preview can never land after the commit and resize the pet to a
+      // stale size. `commit` waits for the queue to drain before ending.
+      var previewQueued = null;
+      var previewRunning = false;
+      var previewChain = Promise.resolve();
+      function drainPreview() {
+        if (previewRunning) return previewChain;
+        previewRunning = true;
+        previewChain = (function loop() {
+          if (previewQueued === null) {
+            previewRunning = false;
+            return Promise.resolve();
+          }
+          var ui = previewQueued;
+          previewQueued = null;
+          var begin = typeof host.beginSizePreview === "function"
+            ? Promise.resolve().then(function () { return host.beginSizePreview(); }).catch(function () {})
+            : Promise.resolve();
+          return begin.then(function () {
+            if (!host || typeof host.previewSize !== "function") return null;
+            return host.previewSize(sizeKeyFromUi(ui));
+          }).catch(function () {}).then(loop);
+        })();
+        return previewChain;
+      }
+      function sendPreview(ui) {
+        if (!host || typeof host.previewSize !== "function") return;
+        previewQueued = ui;
+        drainPreview();
+      }
+      function stopPreviewQueue() {
+        previewQueued = null;
+        return previewChain ? previewChain.catch(function () {}) : Promise.resolve();
+      }
+      function refreshThenRepaint() {
+        refreshSizeContext().then(function (ctx) {
+          if (state.closing || !sh.contains(slider)) return;
+          var nextUi = ctx ? ctx.ui : sizeUiFromSummary();
+          var overMax = !!(ctx && !ctx.synced && ctx.overMax && nextUi === ctx.ui);
+          paint(nextUi, overMax);
+        });
+      }
+      function commit(ui) {
+        if (!host || typeof host.endSizePreview !== "function") return;
+        dragging = false;
+        var key = sizeKeyFromUi(ui);
+        stopPreviewQueue().then(function () {
+          return host.endSizePreview(key);
+        }).then(function (result) {
+          if (state.closing) return;
+          if (result && result.status && result.status !== "ok") {
+            setNote((result && result.message) || copy.saveFailed, "error");
+            refreshThenRepaint();
+            return;
+          }
+          state.summary.petSize = key;
+          setNote(copy.saved, "ok");
+          refreshSizeContext().then(function () {
+            if (state.closing) return;
+            state.focusKey = "petSize-readout";
+            render();
+          });
+        }).catch(function (err) {
+          if (state.closing) return;
+          setNote(errorText(err) || copy.saveFailed, "error");
+          refreshThenRepaint();
+        });
+      }
+      slider.addEventListener("input", function () {
+        dragging = true;
+        var ui = clampSizeUi(slider.value);
+        paint(ui, false);
+        sendPreview(ui);
+      });
+      slider.addEventListener("change", function () {
+        commit(clampSizeUi(slider.value));
+      });
+      slider.addEventListener("blur", function () {
+        if (!dragging) return;
+        dragging = false;
+        stopPreviewQueue().then(function () {
+          if (host && typeof host.endSizePreview === "function") {
+            return host.endSizePreview(null);
+          }
+          return null;
+        }).catch(function () {});
+        refreshThenRepaint();
+      });
+      readout.addEventListener("click", function (event) {
+        event.preventDefault();
+        paint(SIZE_UI_DEFAULT, false);
+        commit(SIZE_UI_DEFAULT);
+      });
+      state.sizeSlider = {
+        el: slider,
+        paint: paint,
+        isDragging: function () { return dragging; },
+      };
+      return made.row;
+    }
+
+    function petSizeRow() {
+      var host = settingsHost();
+      var canSlider = isEmbeddedSettings() && host
+        && typeof host.getSizeContext === "function"
+        && typeof host.previewSize === "function"
+        && typeof host.endSizePreview === "function";
+      return canSlider ? petSizeSliderRow() : petSizeSegmentedRow();
     }
     function petSoundRow() {
       var copy = t();
@@ -2361,21 +2839,43 @@
     // One switch row with an optional extra hint line. All of these write
     // through the pet's `settings:update` (see the preload), which persists
     // the pref and runs its live effect; a build that cannot report the value
-    // paints "missing" rather than guessing.
-    function petWindowSwitchRow(label, id, value, onToggle, hint, extraHint) {
+    // paints "missing" rather than guessing. `opts` adds a locked switch
+    // (`disabled`) and the restart-pending note + button the fork tab showed.
+    function petWindowSwitchRow(label, id, value, onToggle, hint, extraHint, opts) {
       var made = makeRow(label);
+      var options = opts || {};
       if (value !== true && value !== false) {
         made.control.appendChild(readOnlyValue(t().missing, { missing: true }));
         return made.row;
       }
       made.control.appendChild(switchControl(
-        label, id, value, onToggle, !canPetPrefWrite(), t().on, t().off));
+        label, id, value, onToggle, !canPetPrefWrite() || !!options.disabled, t().on, t().off));
       if (hint) made.control.appendChild(noteNode(hint, ""));
       if (extraHint) made.control.appendChild(noteNode(extraHint, ""));
+      if (options.pendingHint) {
+        made.control.appendChild(noteNode(options.pendingHint, ""));
+        if (typeof options.onRestart === "function") {
+          var restart = document.createElement("button");
+          restart.className = "action";
+          restart.id = id + "-restart";
+          restart.type = "button";
+          restart.textContent = t().restartApp;
+          restart.addEventListener("click", function (event) {
+            event.preventDefault();
+            options.onRestart();
+          });
+          made.control.appendChild(restart);
+        }
+      }
       return made.row;
     }
 
-    function petWindowRows() {
+    function restartOptionsFor(startupValue, savedValue) {
+      if (!isRestartPending(startupValue, savedValue)) return null;
+      return { pendingHint: t().rowDisableHardwareAccelerationPending, onRestart: invokeRestartApp };
+    }
+
+    function petWindowRows(embedded) {
       var copy = t();
       var rows = [
         petWindowSwitchRow(copy.rowPetKeepSize, "petKeepSizeAcrossDisplays",
@@ -2407,12 +2907,21 @@
       var fsSwitch = fsRow.querySelector(".switch");
       if (!isWinOrMac() && fsSwitch) fsSwitch.disabled = true;
       rows.push(fsRow);
+      // macOS keeps the launch topmost level until restart; in the embedded
+      // window the fork Pet part is gone, so carry its restart-pending note.
+      var topOpts = null;
+      if (embedded && isMacPlatform()) {
+        topOpts = restartOptionsFor(
+          state.startup && state.startup.petAlwaysOnTop,
+          state.summary.petAlwaysOnTop);
+      }
       rows.push(petWindowSwitchRow(copy.rowPetAlwaysOnTop, "petAlwaysOnTop",
         state.summary.petAlwaysOnTop,
         writePetSwitch("petAlwaysOnTop", "petAlwaysOnTop", "petAlwaysOnTop"),
         copy.rowPetAlwaysOnTopHint,
         isMacPlatform() && state.summary.petAlwaysOnTop !== null
-          ? copy.rowPetAlwaysOnTopMacNote : ""));
+          ? copy.rowPetAlwaysOnTopMacNote : "",
+        topOpts));
       rows.push(petWindowSwitchRow(copy.rowPetEyeTracking, "petEyeTracking",
         state.summary.petEyeTracking,
         writePetSwitch("eyeTrackingEnabled", "petEyeTracking", "petEyeTracking"),
@@ -2424,6 +2933,49 @@
       rows.push(petIdleBehaviorRow());
       rows.push(petRoamStyleRow());
       rows.push(petIdleFrequencyRow());
+      return rows;
+    }
+
+    // Startup & system rows moved from the fork General tab (embedded only).
+    function startupSystemRows() {
+      var copy = t();
+      var rows = [
+        petWindowSwitchRow(copy.rowLowPowerIdle, "petLowPowerIdle",
+          state.summary.petLowPowerIdleMode,
+          writePetSwitch("lowPowerIdleMode", "petLowPowerIdleMode", "petLowPowerIdle"),
+          copy.rowLowPowerIdleHint),
+        petWindowSwitchRow(copy.rowKeepAwakeWhileWorking, "petKeepAwakeWhileWorking",
+          state.summary.petKeepAwakeWhileWorking,
+          writePetSwitch("keepAwakeWhileWorking", "petKeepAwakeWhileWorking", "petKeepAwakeWhileWorking"),
+          copy.rowKeepAwakeWhileWorkingHint),
+      ];
+      // Windows-only, like the startup read it backs (AIPA reads it before
+      // app.whenReady). The restart button appears once the saved value differs
+      // from what this process launched with.
+      if (isWinPlatform()) {
+        rows.push(petWindowSwitchRow(copy.rowDisableHardwareAcceleration,
+          "petDisableHardwareAcceleration", state.summary.petDisableHardwareAcceleration,
+          writePetSwitch("disableHardwareAcceleration", "petDisableHardwareAcceleration",
+            "petDisableHardwareAcceleration"),
+          copy.rowDisableHardwareAccelerationHint,
+          "", restartOptionsFor(
+            state.startup && state.startup.hardwareAccelerationDisabled,
+            state.summary.petDisableHardwareAcceleration)));
+      }
+      // macOS presence: one of the two must stay enabled (the settings
+      // controller rejects a both-off write), so the other switch locks.
+      if (isMacPlatform()) {
+        var showTray = state.summary.petShowTray === true;
+        var showDock = state.summary.petShowDock === true;
+        rows.push(petWindowSwitchRow(copy.rowShowInMenuBar, "petShowTray",
+          state.summary.petShowTray,
+          writePetSwitch("showTray", "petShowTray", "petShowTray"),
+          copy.rowShowInMenuBarHint, "", { disabled: showTray && !showDock }));
+        rows.push(petWindowSwitchRow(copy.rowShowInDock, "petShowDock",
+          state.summary.petShowDock,
+          writePetSwitch("showDock", "petShowDock", "petShowDock"),
+          copy.rowShowInDockHint, "", { disabled: showDock && !showTray }));
+      }
       return rows;
     }
 
@@ -3840,6 +4392,14 @@
       "petAlwaysOnTop": "pet",
       "petEyeTracking": "pet",
       "petTestReactions": "pet",
+      // Embedded Settings window: startup/system rows and the size slider.
+      "petLowPowerIdle": "pet",
+      "petKeepAwakeWhileWorking": "pet",
+      "petDisableHardwareAcceleration": "pet",
+      "petShowTray": "pet",
+      "petShowDock": "pet",
+      "petSize-slider": "pet",
+      "petSize-readout": "pet",
     };
     var FOCUS_PREFIX_TAB = [
       ["pool-", "general"],
@@ -3852,6 +4412,7 @@
       ["petIdleBehavior-", "pet"],
       ["petIdleFrequency-", "pet"],
       ["petRoamStyle-", "pet"],
+      ["settingsScale-", "pet"],
       ["theme-", "pet"],
       ["lang-", "pet"],
       ["plugin-", "extensions"],
@@ -3928,8 +4489,24 @@
         ];
       }
       if (tab === "pet") {
-        return [
-          { key: "appearance", title: copy.appearanceLanguage, rows: [themeRow(), languageRow()] },
+        // Embedded AIPA renders only this panel on Appearance & behavior (the
+        // fork General/Pet parts are filtered out in settings-renderer.js), so
+        // the panel carries their unique rows and drops the ones another tab
+        // already owns: sound effects live in Notifications, and the full
+        // pet-settings door opens the very window we are in.
+        var embedded = isEmbeddedSettings();
+        var appearanceRows = [themeRow(), languageRow()];
+        if (embedded) appearanceRows.push(displayScaleRow());
+        var petRows = [petSizeRow()];
+        if (!embedded) petRows.push(petSoundRow());
+        petRows.push(
+          dndRow(),
+          boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
+            writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
+        );
+        if (!embedded) petRows.push(petSettingsRow());
+        var defs = [
+          { key: "appearance", title: copy.appearanceLanguage, rows: appearanceRows },
           {
             // Appearance and behaviour are one decision: how the assistant
             // looks (text size, pet, theme) and how it interrupts (sound,
@@ -3945,28 +4522,21 @@
                 canPrefWrite()),
             ],
           },
-          {
-            key: "pet", title: copy.pet, rows: [
-              petSizeRow(),
-              petSoundRow(),
-              dndRow(),
-              boolSwitchRow(copy.launchAtLogin, "launchAtLogin", state.summary.launchAtLogin,
-                writePetBool("openAtLogin", "launchAtLogin", "launchAtLogin"), canPetPrefWrite()),
-              // Still the door to the settings the pet's own window keeps;
-              // the pet's body controls are above it now.
-              petSettingsRow(),
-            ],
-          },
+          { key: "pet", title: copy.pet, rows: petRows },
           {
             // The old Pet tab's window/movement/reaction switches. They were
             // the reason to open the clawd window at all; everything still
             // there is unrelated to the pet body.
-            key: "petWindow", title: copy.sectionPetWindow, rows: petWindowRows(),
-          },
-          {
-            key: "org", title: copy.organisation, rows: [organisationRow()],
+            key: "petWindow", title: copy.sectionPetWindow, rows: petWindowRows(embedded),
           },
         ];
+        if (embedded) {
+          defs.push({
+            key: "startup", title: copy.sectionStartupSystem, rows: startupSystemRows(),
+          });
+        }
+        defs.push({ key: "org", title: copy.organisation, rows: [organisationRow()] });
+        return defs;
       }
       return [
         {
@@ -3995,6 +4565,7 @@
       }
       sectionsEl.textContent = "";
       state.pathEl = null;
+      state.sizeSlider = null;
 
       renderTabs();
       sectionsEl.setAttribute("aria-labelledby", "tab-" + state.settingsTab);
@@ -4314,6 +4885,9 @@
       state.mcpNoteTone = "";
       state.dialog = null;
       state.dialogReturn = "";
+      state.sizeContext = null;
+      state.startup = null;
+      state.sizeSlider = null;
       // A reload (a fresh window, or a host re-show) starts on the page a
       // one-shot directive names, else General. Repaints never reset it.
       state.settingsTab = tabForName(hostApi.directive && hostApi.directive.tab) || "general";
@@ -4324,6 +4898,7 @@
       pendingWrites = Object.create(null);
       render();
 
+      var extrasPromise = loadHostExtras();
       var pending;
       if (hostApi && typeof hostApi.load === "function") {
         try {
@@ -4340,15 +4915,18 @@
       }
 
       Promise.resolve(pending).then(function (raw) {
-        if (state.closing) return;
-        state.summary = normalize(raw);
-        state.failed = false;
-        render();
-        loadPool();
-        loadPermissions();
-        loadFolders();
-        // Widgets live in the Widgets center and MCP servers in the Skills
-        // inventory now, so Settings no longer reads either list.
+        return Promise.resolve(extrasPromise).then(function (extras) {
+          if (state.closing) return;
+          state.summary = normalize(raw);
+          applyHostExtras(extras);
+          state.failed = false;
+          render();
+          loadPool();
+          loadPermissions();
+          loadFolders();
+          // Widgets live in the Widgets center and MCP servers in the Skills
+          // inventory now, so Settings no longer reads either list.
+        });
       }).catch(function () {
         if (state.closing) return;
         state.summary = emptySummary();
@@ -4497,6 +5075,28 @@
     }
     window.addEventListener("resize", onWindowResize);
 
+    // The embedded Settings window re-resolves the settings-window scale when
+    // it moves to another display or a commit lands, and the pet size can
+    // change from the menu while this window is open. Repaint the two host
+    // extras in place so focus is not lost.
+    var unsubscribeTextScale = null;
+    if (isEmbeddedSettings()) {
+      var hostForEvents = settingsHost();
+      if (hostForEvents && typeof hostForEvents.onTextScaleContextChanged === "function") {
+        try {
+          unsubscribeTextScale = hostForEvents.onTextScaleContextChanged(function () {
+            refreshDisplayScale();
+          });
+        } catch (err) { unsubscribeTextScale = null; }
+      }
+    }
+    function onWindowFocus() {
+      if (state.closing || !isEmbeddedSettings()) return;
+      refreshSizeContext();
+      refreshDisplayScale();
+    }
+    window.addEventListener("focus", onWindowFocus);
+
     // ── Boot ─────────────────────────────────────────────────────────────────
     if (typeof ResizeObserver === "function") {
       observer = new ResizeObserver(function () {
@@ -4521,6 +5121,10 @@
         observer = null;
       }
       window.removeEventListener("resize", onWindowResize);
+      window.removeEventListener("focus", onWindowFocus);
+      if (typeof unsubscribeTextScale === "function") {
+        try { unsubscribeTextScale(); } catch (err) { /* gone */ }
+      }
       try { sh.innerHTML = ""; } catch (err) { /* gone */ }
     }
 

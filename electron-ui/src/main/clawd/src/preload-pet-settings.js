@@ -268,6 +268,10 @@ const { contextBridge, ipcRenderer } = require("electron");
     "keepSizeAcrossDisplays", "gravity", "allowEdgePinning", "disableMiniMode",
     "fullscreenAutoHide", "petAlwaysOnTop", "eyeTrackingEnabled",
     "testReactionsEnabled", "roamConstrainAxis",
+    // Startup & system, moved from the fork's General tab into the panel for
+    // embedded AIPA (low power idle, sleep block, GPU switch, macOS presence).
+    "lowPowerIdleMode", "keepAwakeWhileWorking", "disableHardwareAcceleration",
+    "showTray", "showDock",
     // Enum: how often idle activities play.
     "idleActivityFrequency",
   ];
