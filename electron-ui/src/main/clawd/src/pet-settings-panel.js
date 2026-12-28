@@ -41,9 +41,6 @@
  *   restricted areas → folders:restricted / folders:restrict-dialog / folders:unrestrict;
  *                   answer to fs:showOpenDialog, and the list is re-read after
  *                   the dialog. No renderer channel adds a root.
- *   organisation  → pet-settings:summary (department count, active department);
- *                   "Open organisation" asks the surface router for `org`.
- *                   The tree editor stays in that surface, never here.
  *
  * DND is deliberately still a status row: the pet keeps it as module-level
  * runtime state (`doNotDisturb` in the pet's main loop), and its prefs schema
@@ -306,14 +303,6 @@
       navMcp: "MCP",
       navShortcuts: "Shortcuts",
       navVersion: "Version",
-      navOrg: "Organisation",
-      organisation: "Organisation",
-      orgDepartments: "{n} departments",
-      orgDepartmentOne: "{n} department",
-      orgActive: "Active · {name}",
-      orgNoActive: "No active department",
-      openOrganisation: "Open organisation",
-      orgHint: "Edit the chart, teams and roles in the organisation surface.",
       plugins: "Widgets",
       pluginsHint: "Installed widgets and the extra tools they add. Changes apply without restarting the pet.",
       pluginInstalled: "Installed",
@@ -554,14 +543,6 @@
       navMcp: "MCP",
       navShortcuts: "快捷键",
       navVersion: "版本",
-      navOrg: "组织",
-      organisation: "组织结构",
-      orgDepartments: "{n} 个部门",
-      orgDepartmentOne: "{n} 个部门",
-      orgActive: "当前 · {name}",
-      orgNoActive: "未设置当前部门",
-      openOrganisation: "打开组织结构",
-      orgHint: "在组织结构窗口中编辑层级、团队和角色。",
       plugins: "组件",
       pluginsHint: "已安装的组件及其附加工具。更改无需重启桌宠即可生效。",
       pluginInstalled: "已安装",
@@ -802,14 +783,6 @@
       navMcp: "MCP",
       navShortcuts: "단축키",
       navVersion: "버전",
-      navOrg: "조직",
-      organisation: "조직",
-      orgDepartments: "부서 {n}개",
-      orgDepartmentOne: "부서 {n}개",
-      orgActive: "활성 · {name}",
-      orgNoActive: "활성 부서 없음",
-      openOrganisation: "조직 열기",
-      orgHint: "조직 창에서 구조, 팀, 역할을 편집하세요.",
       plugins: "위젯",
       pluginsHint: "설치된 위젯과 추가 도구입니다. 변경은 펫을 재시작하지 않고 적용됩니다.",
       pluginInstalled: "설치됨",
@@ -936,7 +909,6 @@
     behavior: "pet",
     permissions: "general",
     pet: "pet",
-    org: "pet",
     appearance: "pet",
     plugins: "extensions",
     mcp: "extensions",
@@ -951,7 +923,6 @@
     navBehavior: "pet",
     navPermissions: "general",
     navPet: "pet",
-    navOrg: "pet",
     navAppearance: "pet",
     navPlugins: "extensions",
     navMcp: "extensions",
@@ -1127,8 +1098,6 @@
         petShowDock: null,
         // Settings-window zoom (per display, percent; 0 = not loaded).
         displayScale: 0,
-        orgDepartmentCount: 0,
-        orgActiveDepartment: "",
       };
     }
     var ENGINE_IDS = ["codex", "claude", "gemini", "qwen", "deepseek"];
@@ -1193,10 +1162,6 @@
         petShowTray: booleanOrNull(source.petShowTray),
         petShowDock: booleanOrNull(source.petShowDock),
         displayScale: 0,
-        orgDepartmentCount: typeof source.orgDepartmentCount === "number" &&
-          isFinite(source.orgDepartmentCount) && source.orgDepartmentCount > 0
-          ? Math.min(5000, Math.round(source.orgDepartmentCount)) : 0,
-        orgActiveDepartment: textValue(source.orgActiveDepartment),
       };
     }
     function configured(summary) {
@@ -3062,44 +3027,6 @@
       made.control.appendChild(readOnlyValue(chord || copy.missing, { missing: !chord }));
       return made.row;
     }
-    /**
-     * The Organisation section is a summary and one door, not a second tree
-     * editor. The org surface owns the chart, its teams and its roles; this
-     * row only says how many departments exist, which one is active, and asks
-     * that surface to open (without closing Settings).
-     */
-    function organisationRow() {
-      var copy = t();
-      var made = makeRow(copy.organisation);
-      var count = state.summary.orgDepartmentCount;
-      var countText = count === 1
-        ? fill(copy.orgDepartmentOne, { n: String(count) })
-        : fill(copy.orgDepartments, { n: String(count) });
-      made.control.appendChild(readOnlyValue(count > 0 ? countText : copy.missing, {
-        missing: !(count > 0),
-      }));
-      var active = state.summary.orgActiveDepartment;
-      made.control.appendChild(noteNode(
-        active ? fill(copy.orgActive, { name: active }) : copy.orgNoActive, ""));
-      var surface = window.petSurfaceAPI;
-      if (surface && typeof surface.openSurface === "function") {
-        var open = document.createElement("button");
-        open.className = "action";
-        open.id = "org-open";
-        open.type = "button";
-        open.textContent = copy.openOrganisation;
-        open.setAttribute("aria-label", copy.openOrganisation);
-        open.addEventListener("click", function (event) {
-          event.preventDefault();
-          // Opening a surface is not a hand-off: Settings stays open.
-          surface.openSurface("org");
-        });
-        made.control.appendChild(open);
-      }
-      made.control.appendChild(noteNode(copy.orgHint, ""));
-      return made.row;
-    }
-
     function petSettingsRow() {
       var copy = t();
       var made = makeRow(copy.petSettings);
@@ -4381,7 +4308,6 @@
       "petSoundMuted": "pet",
       "launchAtLogin": "pet",
       "pet-settings-open": "pet",
-      "org-open": "pet",
       // The old Pet tab's controls live in the "pet" page (the same one the
       // Appearance page's pet section uses).
       "petKeepSizeAcrossDisplays": "pet",
@@ -4535,7 +4461,6 @@
             key: "startup", title: copy.sectionStartupSystem, rows: startupSystemRows(),
           });
         }
-        defs.push({ key: "org", title: copy.organisation, rows: [organisationRow()] });
         return defs;
       }
       return [

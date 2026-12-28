@@ -92,12 +92,13 @@ const TAB_ALIASES = {
   version: "aipa-about",
 };
 
-// In the embedded AIPA window, drop pages that have no runtime behind them:
-// Remote & connections (SSH/LAN runtimes are standalone-only), the Footprints
-// (recap) part of Sessions (the recap journal never starts here), and the
-// fork's Permissions part (its local permission-automation rows are not wired
-// to any AIPA runtime; AIPA's own permission mode and restricted areas live in
-// the panel on this page).
+// In the embedded AIPA window, drop pages that belong to the standalone
+// Settings window only: Sessions & footprints (its session HUD/quota-ring and
+// recap pages have no runtime behind them here) and Remote & connections
+// (SSH/LAN runtimes are standalone-only). The fork's Permissions part of
+// AI & permissions is dropped too (its local permission-automation rows are
+// not wired to any AIPA runtime; AIPA's own permission mode and restricted
+// areas live in the panel on this page).
 //
 // Appearance & behavior also drops the fork's General and Pet parts. Every
 // row they carried now lives in the AIPA panel on that page (the fork-only
@@ -118,7 +119,12 @@ function visibleSidebarTabs() {
     sectionLabel: "sectionNotifications",
   };
   return SIDEBAR_TABS
-    .filter((tab) => tab.id !== "remote-ssh" && tab.id !== "theme" && tab.id !== "notifications")
+    .filter((tab) => (
+      tab.id !== "remote-ssh" &&
+      tab.id !== "theme" &&
+      tab.id !== "notifications" &&
+      tab.id !== "sessions"
+    ))
     .map((tab) => {
       if (!Array.isArray(tab.parts)) return tab;
       const parts = tab.parts.filter((part) => (
@@ -387,11 +393,13 @@ function installFusedTabs() {
 
 installFusedTabs();
 
-// Embedded AIPA: drop the tab object for the hidden Remote & connections
-// page and the three tabs merged into Appearance & behavior, so nothing can
-// render an old page directly. (The fused pages already captured their part
-// sources.)
+// Embedded AIPA: drop the tab object for the hidden Sessions & footprints and
+// Remote & connections pages and the three tabs merged into Appearance &
+// behavior, so nothing can render an old page directly. (The fused pages
+// already captured their part sources.)
 if (IS_EMBEDDED) {
+  delete core.tabs.sessions;
+  delete core.tabs.recap;
   delete core.tabs["remote-ssh"];
   delete core.tabs["theme"];
   delete core.tabs["animOverrides"];

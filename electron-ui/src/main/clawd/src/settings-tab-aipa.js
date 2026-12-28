@@ -15,8 +15,9 @@
  *     `close`) from values the window already has;
  *   - it hides the panel's own rail and header, which the window's sidebar
  *     and title bar replace;
- *   - it shims the two page globals the panel probes (`petSurfaceAPI`), so the
- *     Organisation row's "Open" works from this window too.
+ *   - it shims the two page globals the panel probes (`petSurfaceAPI`), so
+ *     panel actions that ask the surface router for a door still resolve from
+ *     this window.
  *
  * The panel is mounted on every tab entry and destroyed on exit. That is
  * deliberate: the fork's Pet tab and our Appearance page write the same prefs
