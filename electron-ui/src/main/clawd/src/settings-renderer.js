@@ -103,16 +103,22 @@ const TAB_ALIASES = {
 // row they carried now lives in the AIPA panel on that page (the fork-only
 // startup/system switches and the settings-window scale were moved there), so
 // a fused page would only repeat the same settings under a second heading.
-// Theme & animation is merged into Appearance & behavior in the same way: its
-// two parts (theme, then its animation & sound part) follow the AIPA panel
-// instead of keeping a sidebar entry of their own. The fork tabs stay in
-// SIDEBAR_TABS (and still render) for standalone.
+// Theme & animation and Notifications are merged into Appearance & behavior in
+// the same way: their parts follow the AIPA panel in a fixed reading order —
+// pet theme list, animation & sound, then notifications — instead of keeping
+// sidebar entries of their own. The fork tabs stay in SIDEBAR_TABS (and still
+// render) for standalone.
 function visibleSidebarTabs() {
   if (!IS_EMBEDDED) return SIDEBAR_TABS;
   const themeTab = SIDEBAR_TABS.find((tab) => tab.id === "theme");
   const themeParts = themeTab && Array.isArray(themeTab.parts) ? themeTab.parts : [];
+  const notificationsPart = {
+    kind: "fork",
+    tab: "notifications",
+    sectionLabel: "sectionNotifications",
+  };
   return SIDEBAR_TABS
-    .filter((tab) => tab.id !== "remote-ssh" && tab.id !== "theme")
+    .filter((tab) => tab.id !== "remote-ssh" && tab.id !== "theme" && tab.id !== "notifications")
     .map((tab) => {
       if (!Array.isArray(tab.parts)) return tab;
       const parts = tab.parts.filter((part) => (
@@ -126,7 +132,7 @@ function visibleSidebarTabs() {
             ? { ...part, sectionLabel: "sectionTheme" }
             : part
         ));
-        return { ...tab, parts: [...parts, ...mergedParts] };
+        return { ...tab, parts: [...parts, ...mergedParts, notificationsPart] };
       }
       return parts.length === tab.parts.length ? tab : { ...tab, parts };
     });
@@ -136,10 +142,11 @@ const KNOWN_TAB_IDS = new Set(visibleSidebarTabs().map((tab) => tab.id));
 
 function resolveTabId(tabId) {
   if (typeof tabId !== "string" || !tabId) return null;
-  // Embedded AIPA folds Theme & animation into Appearance & behavior: a saved
-  // state or route naming the old tab lands on the merged page. Standalone
-  // keeps the `theme` tab and still maps `animOverrides` onto it.
-  const mergedAlias = IS_EMBEDDED && (tabId === "theme" || tabId === "animOverrides")
+  // Embedded AIPA folds Theme & animation and Notifications into Appearance &
+  // behavior: a saved state or route naming an old tab lands on the merged
+  // page. Standalone keeps those tabs and still maps `animOverrides` onto theme.
+  const mergedAlias = IS_EMBEDDED
+    && (tabId === "theme" || tabId === "animOverrides" || tabId === "notifications")
     ? "aipa-appearance"
     : null;
   const resolved = mergedAlias || TAB_ALIASES[tabId] || tabId;
@@ -381,13 +388,14 @@ function installFusedTabs() {
 installFusedTabs();
 
 // Embedded AIPA: drop the tab object for the hidden Remote & connections
-// page and the two tabs merged into Appearance & behavior, so nothing can
+// page and the three tabs merged into Appearance & behavior, so nothing can
 // render an old page directly. (The fused pages already captured their part
 // sources.)
 if (IS_EMBEDDED) {
   delete core.tabs["remote-ssh"];
   delete core.tabs["theme"];
   delete core.tabs["animOverrides"];
+  delete core.tabs["notifications"];
 }
 
 // The window's title strip (frameless — see settings-window.js). The name is

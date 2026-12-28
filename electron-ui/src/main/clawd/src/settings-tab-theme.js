@@ -102,13 +102,19 @@
     for (const section of getThemeSections(runtime.themeList)) {
       const sectionEl = document.createElement("section");
       sectionEl.className = "theme-section";
-      sectionEl.setAttribute("aria-labelledby", `theme-section-${section.id}`);
-
-      const title = document.createElement("h2");
-      title.id = `theme-section-${section.id}`;
-      title.className = "theme-section-title";
-      title.textContent = section.title;
-      sectionEl.appendChild(title);
+      if (section.title) {
+        const title = document.createElement("h2");
+        title.id = `theme-section-${section.id}`;
+        title.className = "theme-section-title";
+        title.textContent = section.title;
+        sectionEl.setAttribute("aria-labelledby", title.id);
+        sectionEl.appendChild(title);
+      } else {
+        // The bundled themes are the default list, not a subgroup the user
+        // needs named: with external imports gone, a "Built-in" heading over
+        // the only list just repeats the section it opens.
+        sectionEl.setAttribute("aria-label", t("themeTitle"));
+      }
 
       const grid = document.createElement("div");
       grid.className = "theme-grid";
@@ -136,7 +142,9 @@
       groups.user.push(theme);
     }
     return [
-      { id: "builtin", title: t("themeGroupBuiltIn"), themes: groups.builtin },
+      // Built-in themes lead the grid without a heading; only the extra groups
+      // (imported Codex Pets, user themes) need a title to tell them apart.
+      { id: "builtin", title: null, themes: groups.builtin },
       { id: "imported-codex-pets", title: t("themeGroupImportedCodexPets"), themes: groups.importedCodexPets },
       { id: "user", title: t("themeGroupUserThemes"), themes: groups.user },
     ].filter((section) => section.themes.length > 0);
@@ -861,12 +869,6 @@
     nameText.className = "theme-card-name-text";
     nameText.textContent = localizeField(theme.name) || theme.id;
     name.appendChild(nameText);
-    if (theme.builtin) {
-      const badge = document.createElement("span");
-      badge.className = "theme-card-badge";
-      badge.textContent = t("themeBadgeBuiltin");
-      name.appendChild(badge);
-    }
     if (theme.managedCodexPet) {
       const badge = document.createElement("span");
       badge.className = "theme-card-badge accent";

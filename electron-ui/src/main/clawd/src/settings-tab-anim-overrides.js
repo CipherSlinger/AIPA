@@ -24,6 +24,7 @@
   let mountedSubtabBody = null;
   let mountedSubtabs = null;
   let mountedHost = null;
+  const mountedOverrideDisclosures = new Set();
 
   function t(key) {
     return helpers.t(key);
@@ -1007,6 +1008,7 @@
     row.appendChild(rowControl);
 
     state.mountedControls.idleVisualPicker = {
+      control,
       syncFromData: () => {
         if (!document.body || !document.body.contains(row)) return;
         const latest = runtime.animationOverridesData && runtime.animationOverridesData.idleDefaultVisual;
@@ -1081,23 +1083,37 @@
   }
 
   function clearSubtabControls() {
-    if (typeof ops.clearMountedControls === "function") {
-      ops.clearMountedControls();
-      return;
-    }
-    if (state.mountedControls.idleVisualPicker
-      && typeof state.mountedControls.idleVisualPicker.dispose === "function") {
-      state.mountedControls.idleVisualPicker.dispose();
+    // Release only what this subtab mounted. The anim/sound part is fused into
+    // the Theme and Appearance & behavior pages alongside sibling parts (the
+    // theme's customization pickers, Notifications' switches and volume
+    // slider), so a global clear would dispose controls that are still on
+    // screen and leave them inert after a subtab switch.
+    const idle = state.mountedControls.idleVisualPicker;
+    if (idle) {
+      if (idle.control && state.mountedControls.settingsSelects) {
+        state.mountedControls.settingsSelects.delete(idle.control);
+      }
+      if (typeof idle.dispose === "function") idle.dispose();
       state.mountedControls.idleVisualPicker = null;
     }
-    if (state.mountedControls.animMapSwitches && typeof state.mountedControls.animMapSwitches.clear === "function") {
-      state.mountedControls.animMapSwitches.clear();
+    const mapSwitches = state.mountedControls.animMapSwitches;
+    if (mapSwitches && typeof mapSwitches.forEach === "function") {
+      for (const [, meta] of mapSwitches) {
+        if (meta && meta.control && typeof helpers.disposeMountedDisposable === "function") {
+          helpers.disposeMountedDisposable(meta.control);
+        }
+      }
+      mapSwitches.clear();
     }
     state.mountedControls.animMapReset = null;
-    if (state.mountedControls.animOverrideTimingSliders
-      && typeof state.mountedControls.animOverrideTimingSliders.clear === "function") {
-      state.mountedControls.animOverrideTimingSliders.clear();
+    for (const key of ["animOverrideTimingSliders", "animOverrideStatusControls", "animOverrideWideHitboxToggles"]) {
+      const map = state.mountedControls[key];
+      if (map && typeof map.clear === "function") map.clear();
     }
+    for (const disclosure of mountedOverrideDisclosures) {
+      if (typeof helpers.disposeMountedDisposable === "function") helpers.disposeMountedDisposable(disclosure);
+    }
+    mountedOverrideDisclosures.clear();
   }
 
   function renderSubtabBody(body) {
@@ -1166,6 +1182,7 @@
     parent.appendChild(subtitle);
     if (mountedSubtabs) mountedSubtabs.dispose();
     if (mountedHost) mountedHost.dispose();
+    mountedOverrideDisclosures.clear();
     mountedHost = helpers.createSubpageHost({ disposeBody: clearSubtabControls });
     const switcher = buildSubtabSwitcher();
     mountedSubtabs = switcher.control;
@@ -1555,7 +1572,7 @@
     row.appendChild(summary);
     row.appendChild(body);
 
-    helpers.registerMountedDisposable(helpers.attachSettingsDisclosure({
+    const disclosure = helpers.attachSettingsDisclosure({
       root: row,
       trigger: summary,
       body,
@@ -1564,7 +1581,9 @@
         if (nextExpanded) runtime.expandedOverrideRowIds.add(card.id);
         else runtime.expandedOverrideRowIds.delete(card.id);
       },
-    }), { scope: "animation-overrides" });
+    });
+    mountedOverrideDisclosures.add(disclosure);
+    helpers.registerMountedDisposable(disclosure, { scope: "animation-overrides" });
     if (card && card.id) {
       const controls = getMountedOverrideStatusControls();
       const current = controls.get(card.id) || { cardId: card.id };
