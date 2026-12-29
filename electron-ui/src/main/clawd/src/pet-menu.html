@@ -649,8 +649,18 @@ body { position: relative; }
     return document.documentElement.dataset.mode === "light";
   }
 
+  // The shelf labels follow the pet's three languages; a region-tagged
+  // setting such as zh-TW or ko-KR shares its base language's words instead
+  // of dropping to English next to the factory's localized rows.
+  function langKey(lang) {
+    var code = String(lang || "").toLowerCase();
+    if (code.indexOf("zh") === 0) return "zh";
+    if (code.indexOf("ko") === 0) return "ko";
+    return "en";
+  }
+
   function inlineLabel(key, fallback) {
-    var dict = INLINE_LABELS[document.documentElement.lang] || INLINE_LABELS.en;
+    var dict = INLINE_LABELS[langKey(document.documentElement.lang)] || INLINE_LABELS.en;
     return dict[key] || fallback || key;
   }
 
@@ -1032,8 +1042,18 @@ body { position: relative; }
     var list = enabledPetals(petals);
     if (!list.length) return;
     var index = list.indexOf(document.activeElement);
-    index = index < 0 ? 0 : (index + direction + list.length) % list.length;
+    // From the ring itself there is no current row: down/right starts at the
+    // first petal, up/left wraps to the last.
+    if (index < 0) index = direction < 0 ? 0 : -1;
+    index = (index + direction + list.length) % list.length;
     list[index].focus();
+  }
+
+  /** Home / End land on the first / last enabled petal. */
+  function focusEnd(last) {
+    var list = enabledPetals(petals);
+    if (!list.length) return;
+    list[last ? list.length - 1 : 0].focus();
   }
 
   /**
@@ -1068,6 +1088,10 @@ body { position: relative; }
       return;
     }
     if (view !== "outer" && (event.key === "0" || event.key === "Backspace")) {
+      // In a hosted panel's text field Backspace and 0 are text, not the
+      // step-back chord. Panels that leave these keys to bubble (the brief's
+      // filter and capture inputs) rely on this guard.
+      if (eventIsEditable(event)) return;
       event.preventDefault();
       if (event.repeat) return;
       stepBackOne();
@@ -1100,6 +1124,9 @@ body { position: relative; }
     } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
       focusStep(-1);
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      focusEnd(event.key === "End");
     }
   });
 

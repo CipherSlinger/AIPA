@@ -185,7 +185,12 @@ body { position: relative; }
   transition: opacity 160ms ease, color 120ms linear, background 120ms linear;
 }
 .surface-clear-close svg { display: block; width: 13px; height: 13px; }
-html:hover .surface-clear-close {
+/* Clear mode only, and low specificity: :where() keeps this at one class so
+   the button's own :hover/:focus-visible rules below can lift it to opacity 1
+   in amber (a plain `html:hover .surface-clear-close` outranked them and
+   pinned the mark at 0.42). Other surfaces never match `data-clear="true"`,
+   so their hidden clear-close stays at opacity 0 even under window hover. */
+:where(html[data-clear="true"]:hover) .surface-clear-close {
   opacity: 0.42;
   pointer-events: auto;
 }

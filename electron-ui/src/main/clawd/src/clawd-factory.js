@@ -2269,8 +2269,9 @@ function openPetSurface(panelId, directive) {
   // chord paths call this directly), it closes after the window exists rather
   // than sitting beside the surface the user just asked for. Focus is not
   // handed back to the app the menu interrupted: the surface is about to take
-  // it, and restoring focus in between would flash the desktop.
-  if (_petMenu) {
+  // it, and restoring focus in between would flash the desktop. If the window
+  // did not open, the ring stays up so the user still has a menu to choose from.
+  if (opened && _petMenu) {
     try { _petMenu.close(false); } catch (err) {
       console.warn("Clawd: pet menu could not close for a surface:", err && err.message);
     }

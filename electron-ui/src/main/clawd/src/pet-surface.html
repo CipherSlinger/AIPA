@@ -135,6 +135,16 @@
   };
   var CLOSE_LABELS = { en: "Close", zh: "关闭", ko: "닫기" };
 
+  // The pet speaks en / zh / ko; region-tagged settings (zh-TW, ko-KR) use the
+  // same table as their base language, matching the panel modules' own lang()
+  // helpers instead of falling back to English chrome around a localized panel.
+  function langKey(lang) {
+    var code = String(lang || "").toLowerCase();
+    if (code.indexOf("zh") === 0) return "zh";
+    if (code.indexOf("ko") === 0) return "ko";
+    return "en";
+  }
+
   // The surface row, the plate's foot and the transparent shadow gutter. The
   // panel reports the content it wants; this is the chrome around it. Keep in
   // step with the row height / bottom padding / --shadow-pad in pet-surface.css
@@ -231,11 +241,12 @@
   function paintRow(id, lang) {
     var glyph = GLYPHS[id] || "";
     if (markEl) markEl.innerHTML = glyph;
-    var names = SURFACE_NAMES[lang] || SURFACE_NAMES.en;
+    var key = langKey(lang);
+    var names = SURFACE_NAMES[key] || SURFACE_NAMES.en;
     var name = names[id] || id;
     if (nameEl) nameEl.textContent = NAME_IN_ROW[id] ? name : "";
     if (closeBtn) {
-      var label = (CLOSE_LABELS[lang] || CLOSE_LABELS.en) + " " + name;
+      var label = (CLOSE_LABELS[key] || CLOSE_LABELS.en) + " " + name;
       closeBtn.setAttribute("aria-label", label);
       closeBtn.title = label;
     }
@@ -283,7 +294,7 @@
       clearCloseBtn.hidden = !isClear;
       if (isClear) {
         var lang = document.documentElement.lang;
-        var clearLabel = (CLOSE_LABELS[lang] || CLOSE_LABELS.en);
+        var clearLabel = (CLOSE_LABELS[langKey(lang)] || CLOSE_LABELS.en);
         clearCloseBtn.setAttribute("aria-label", clearLabel);
         clearCloseBtn.title = clearLabel;
       }
@@ -292,8 +303,18 @@
     document.documentElement.dataset.mode = mode;
     paintRow(surfaceId, document.documentElement.lang);
 
-    // One fresh host. A shadow root cannot be re-attached to the same host,
-    // and a fresh window is a fresh mount anyway.
+    // A second show (main's refreshEnvironment after a language or theme
+    // switch) re-mounts the panel in place. Tear the previous controller down
+    // first, and give the new mount a fresh host element: a shadow root cannot
+    // be re-attached to the host that already carries one, so clearing the old
+    // host's children would make attachShadow throw and close the surface.
+    if (mounted && typeof mounted.destroy === "function") {
+      try { mounted.destroy(); } catch (err) { /* already gone */ }
+    }
+    mounted = null;
+    var nextHost = hostEl.cloneNode(false);
+    if (hostEl.parentNode) hostEl.parentNode.replaceChild(nextHost, hostEl);
+    hostEl = nextHost;
     hostEl.textContent = "";
     hostEl.dataset.panel = surfaceId;
 

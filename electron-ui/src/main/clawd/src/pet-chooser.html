@@ -356,6 +356,15 @@ kbd {
     }
   };
 
+  // Region-tagged settings (zh-TW, ko-KR) share the base language's copy;
+  // anything the pet does not speak falls back to English, as before.
+  function langKey(lang) {
+    var code = String(lang || "").toLowerCase();
+    if (code.indexOf("zh") === 0) return "zh";
+    if (code.indexOf("ko") === 0) return "ko";
+    return "en";
+  }
+
   // The plate's base height is the window's creation height (pet-chooser.js
   // HEIGHT). The page only asks for more when its content genuinely overflows.
   var BASE_HEIGHT = 128;
@@ -365,8 +374,9 @@ kbd {
   var copy = STRINGS.en;
 
   function applyCopy(lang, mode) {
-    copy = STRINGS[lang] || STRINGS.en;
-    document.documentElement.lang = STRINGS[lang] ? lang : "en";
+    var key = langKey(lang);
+    copy = STRINGS[key] || STRINGS.en;
+    document.documentElement.lang = key;
     document.documentElement.dataset.mode = mode === "light" ? "light" : "dark";
     eyebrow.textContent = copy.eyebrow;
     newTaskLabel.textContent = copy.newTask;
@@ -382,9 +392,23 @@ kbd {
     }
   }
 
+  function focusRow(index) {
+    var row = rows[index];
+    if (!row) return;
+    try { row.focus({ preventScroll: true }); } catch (err) {
+      try { row.focus(); } catch (err2) { /* gone */ }
+    }
+  }
+
   function setSelected(index) {
-    selected = Math.max(0, Math.min(rows.length - 1, index));
+    var next = Math.max(0, Math.min(rows.length - 1, index));
+    var changed = next !== selected;
+    selected = next;
     applySelection();
+    // Focus follows the highlighted row so keyboard and hover describe one
+    // state: Space activates the row the plate shows as selected, and the
+    // focus-visible ring lands where the user is looking.
+    if (changed) focusRow(selected);
   }
 
   function choose(action) {
@@ -421,6 +445,7 @@ kbd {
     applyCopy(data.lang, data.mode);
     applySelection();
     panel.classList.add("visible");
+    focusRow(selected);
     requestHeight();
     window.setTimeout(function () {
       if (api) api.ready();

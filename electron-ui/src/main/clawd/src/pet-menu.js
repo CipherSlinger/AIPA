@@ -517,12 +517,16 @@ module.exports = function initPetMenu(ctx) {
     if (!isSender(event)) return;
     if (typeof id !== "string" || !id) return;
     if (typeof ctx.openSurface !== "function") return;
+    var opened = false;
     try {
-      ctx.openSurface(id, directive && typeof directive === "object" ? directive : null);
+      opened = ctx.openSurface(id, directive && typeof directive === "object" ? directive : null) !== false;
     } catch (err) {
       console.warn("Clawd: pet surface could not open:", err && err.message);
+      opened = false;
     }
-    close(false);
+    // Keep the ring up when the surface failed to open (unknown id, window
+    // creation failure) so the user is not left with nothing on screen.
+    if (opened) close(false);
   };
   ipcMain.on("pet-menu-ready", handleReady);
   ipcMain.on("pet-menu-action", handleAction);
