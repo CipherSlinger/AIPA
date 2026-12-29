@@ -55,6 +55,8 @@ function formatTokenCount(value) {
   }
   if (n >= 1000) {
     const formatted = (n / 1000).toFixed(n >= 10000 ? 0 : 1);
+    // 999,500-999,999 rounds to "1000k"; that is one million, not 1000k.
+    if (Number(formatted) >= 1000) return "1m";
     return `${formatted.replace(/\.0$/, "")}k`;
   }
   return String(Math.round(n));
@@ -125,6 +127,15 @@ const EVENT_CHIP_MAP = {
   WorktreeCreate: { key: "sessionWorktree", cls: "chip-worktree" },
 };
 
+function mapChipEntry(map, key) {
+  // Own-property lookup only: an event/state named "constructor", "toString"
+  // or "__proto__" must fall back to the default chip, not inherit a member of
+  // Object.prototype and render "undefined".
+  return typeof key === "string" && Object.prototype.hasOwnProperty.call(map, key)
+    ? map[key]
+    : null;
+}
+
 function makeChipInfo(entry) {
   return entry ? { label: t(entry.key), cls: entry.cls } : null;
 }
@@ -146,12 +157,12 @@ function stateChipInfo(session) {
   if (session.badge === "interrupted") return { label: t("sessionBadgeInterrupted"), cls: "chip-interrupted" };
   if (session.pendingAttention) return makeChipInfo(EVENT_CHIP_MAP.PermissionRequest);
   const rawEvent = session && session.lastEvent && session.lastEvent.rawEvent;
-  const eventChip = makeChipInfo(EVENT_CHIP_MAP[rawEvent]);
+  const eventChip = makeChipInfo(mapChipEntry(EVENT_CHIP_MAP, rawEvent));
   if (eventChip && (hasActiveSubagents(session) || (session.badge !== "done" && session.badge !== "interrupted"))) return eventChip;
-  if (hasActiveSubagents(session)) return makeChipInfo(STATE_CHIP_MAP[session.effectiveState] || STATE_CHIP_MAP.juggling);
+  if (hasActiveSubagents(session)) return makeChipInfo(mapChipEntry(STATE_CHIP_MAP, session.effectiveState) || STATE_CHIP_MAP.juggling);
 
   if (session.badge === "running") {
-    const stateChip = makeChipInfo(STATE_CHIP_MAP[session.state]);
+    const stateChip = makeChipInfo(mapChipEntry(STATE_CHIP_MAP, session.state));
     if (stateChip) {
       return session.startupRecovered
         ? { label: `${t("sessionRecovered")} · ${stateChip.label}`, cls: `${stateChip.cls} chip-recovered` }
