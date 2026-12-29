@@ -425,6 +425,8 @@
       loadToken: 0,
       heightFrame: null,
       creating: false,
+      hintText: "",
+      hintError: false,
       guideOpen: false,
       dialog: null,
     };
@@ -456,20 +458,32 @@
     }
     function pluginName(row) {
       var manifest = row && typeof row === "object" ? row : {};
-      var useZh = lang() === "zh";
+      var code = lang();
       // v2 row: `titleAll` is the full locale map, `title` the resolved one.
       // Legacy rows carry only name / nameEn; both paths end in an id.
       var all = manifest.titleAll && typeof manifest.titleAll === "object" ? manifest.titleAll : {};
-      var fromAll = useZh ? (all.zh || all["zh-CN"]) : all.en;
-      var primary = useZh ? manifest.name : manifest.nameEn;
+      var fromAll = code === "zh" ? (all.zh || all["zh-CN"])
+        : (code === "ko" ? (all.ko || all.en) : all.en);
+      var primary = code === "zh" ? manifest.name : manifest.nameEn;
       return fromAll || manifest.title || primary || manifest.name || manifest.id || "";
     }
     function pluginDescription(row) {
       var manifest = row && typeof row === "object" ? row : {};
-      var useZh = lang() === "zh";
+      var code = lang();
       var all = manifest.descriptionAll && typeof manifest.descriptionAll === "object" ? manifest.descriptionAll : {};
-      var fromAll = useZh ? (all.zh || all["zh-CN"]) : all.en;
+      var fromAll = code === "zh" ? (all.zh || all["zh-CN"])
+        : (code === "ko" ? (all.ko || all.en) : all.en);
       return fromAll || manifest.description || manifest.descriptionEn || "";
+    }
+    function pluginLabel(id) {
+      for (var i = 0; i < state.plugins.length; i++) {
+        var row = state.plugins[i];
+        if (row && row.id === id) {
+          var label = pluginName(row);
+          if (label) return label;
+        }
+      }
+      return id;
     }
     function knownWidget(pluginId) {
       for (var i = 0; i < state.widgets.length; i++) {
@@ -501,7 +515,9 @@
       newToolNameLabel.textContent = strings.newToolNameLabel;
       createBtn.textContent = state.creating ? strings.creating : strings.create;
       createBtn.disabled = state.creating;
-      newToolHint.textContent = strings.createHint;
+      newToolHint.textContent = state.creating ? strings.creating
+        : (state.hintText || strings.createHint);
+      newToolHint.classList.toggle("is-error", !state.creating && state.hintError);
       refreshBtn.textContent = strings.refresh;
       refreshBtn.title = strings.refresh;
       footHint.textContent = strings.footHint;
@@ -817,7 +833,7 @@
       }
       var ok = false;
       try { ok = pluginsApi.openPlugin(id) !== false; } catch (err) { ok = false; }
-      if (!ok) setNotice(fmt(t().openedFailed, { name: id }));
+      if (!ok) setNotice(fmt(t().openedFailed, { name: pluginLabel(id) }));
     }
 
     function openFolder(id) {
@@ -827,9 +843,9 @@
       }
       Promise.resolve(pluginsApi.openFolder(id)).then(function (ok) {
         if (state.closing) return;
-        if (!ok) setNotice(fmt(t().folderFailed, { name: id }));
+        if (!ok) setNotice(fmt(t().folderFailed, { name: pluginLabel(id) }));
       }).catch(function () {
-        if (!state.closing) setNotice(fmt(t().folderFailed, { name: id }));
+        if (!state.closing) setNotice(fmt(t().folderFailed, { name: pluginLabel(id) }));
       });
     }
 
@@ -847,7 +863,7 @@
       Promise.resolve(answer).then(function (result) {
         if (state.closing) return;
         if (!result || result.ok !== true) {
-          setNotice(fmt(t().pinFailed, { name: id }));
+          setNotice(fmt(t().pinFailed, { name: pluginLabel(id) }));
           return;
         }
         if (result.focused === true) setNotice(t().pinnedExisting);
@@ -855,7 +871,7 @@
         else setNotice(t().pinnedNow);
         load(false);
       }).catch(function () {
-        if (!state.closing) setNotice(fmt(t().pinFailed, { name: id }));
+        if (!state.closing) setNotice(fmt(t().pinFailed, { name: pluginLabel(id) }));
       });
     }
 
@@ -899,8 +915,8 @@
       attempt = attempt || 1;
       var id = idForAttempt(base, attempt);
       state.creating = true;
-      newToolHint.textContent = t().creating;
-      newToolHint.classList.remove("is-error");
+      state.hintText = "";
+      state.hintError = false;
       paintChrome();
       Promise.resolve(pluginsApi.create(id, name)).then(function (result) {
         if (state.closing) return;
@@ -908,14 +924,14 @@
         // step to the next suffix and try again a bounded number of times.
         if (result && result.ok !== true &&
             (result.code === "exists" || result.code === "reserved_id") &&
-            attempt + 1 < CREATE_ATTEMPTS) {
+            attempt < CREATE_ATTEMPTS) {
           state.creating = false;
           return runCreate(name, base, attempt + 1);
         }
         state.creating = false;
         if (!result || result.ok !== true) {
-          newToolHint.textContent = createCodeMessage(result && result.code);
-          newToolHint.classList.add("is-error");
+          state.hintText = createCodeMessage(result && result.code);
+          state.hintError = true;
           paintChrome();
           return;
         }
@@ -924,16 +940,16 @@
         adoptPlugins({ ok: true, rows: Array.isArray(result.plugins) ? result.plugins : [] });
         state.loading = false;
         newToolName.value = "";
-        newToolHint.textContent = t().createHint;
-        newToolHint.classList.remove("is-error");
+        state.hintText = "";
+        state.hintError = false;
         render();
         setNotice(fmt(t().created, { name: name || id }));
         openPlugin(id);
       }).catch(function () {
         if (state.closing) return;
         state.creating = false;
-        newToolHint.textContent = t().createFailed;
-        newToolHint.classList.add("is-error");
+        state.hintText = t().createFailed;
+        state.hintError = true;
         paintChrome();
       });
     }
@@ -942,12 +958,14 @@
     // The create action is a write, so it confirms first. The dialog is a
     // single-confirm box in the panel's own grammar; Escape cancels.
     function openDialog(options) {
+      var opener = sh.activeElement || document.activeElement;
       state.dialog = {
         title: options.title || "",
         body: options.body || "",
         confirm: options.confirm || "OK",
         cancel: options.cancel || "Cancel",
         onConfirm: options.onConfirm,
+        opener: opener && opener !== sh ? opener : null,
       };
       paintDialog();
     }
@@ -973,14 +991,14 @@
       cancel.type = "button";
       cancel.addEventListener("click", function (event) {
         event.preventDefault();
-        closeDialog();
+        closeDialog(true);
       });
       var confirm = el("button", "act primary dialog-confirm", dialog.confirm);
       confirm.type = "button";
       confirm.addEventListener("click", function (event) {
         event.preventDefault();
         var action = state.dialog ? state.dialog.onConfirm : null;
-        closeDialog();
+        closeDialog(false);
         if (typeof action === "function") action();
       });
       actions.appendChild(cancel);
@@ -990,9 +1008,14 @@
       try { confirm.focus({ preventScroll: true }); } catch (err) { /* gone */ }
     }
 
-    function closeDialog() {
+    function closeDialog(restoreFocus) {
+      var dialog = state.dialog;
       state.dialog = null;
       paintDialog();
+      if (restoreFocus && dialog && dialog.opener && dialog.opener.isConnected &&
+          typeof dialog.opener.focus === "function") {
+        try { dialog.opener.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      }
     }
 
     // ── Data ────────────────────────────────────────────────────────────────
@@ -1035,13 +1058,20 @@
         load(false);
         return;
       }
-      Promise.resolve(pluginsApi.reload()).then(function (answer) {
-        if (state.closing) return;
-        adoptPlugins(answer);
+      state.loadToken += 1;
+      var token = state.loadToken;
+      var reloadPromise = Promise.resolve(pluginsApi.reload());
+      var widgetPromise = widgetsApi && typeof widgetsApi.list === "function"
+        ? Promise.resolve(widgetsApi.list()).catch(function () { return []; })
+        : Promise.resolve([]);
+      Promise.all([reloadPromise, widgetPromise]).then(function (results) {
+        if (state.closing || token !== state.loadToken) return;
+        adoptPlugins(results[0]);
+        state.widgets = Array.isArray(results[1]) ? results[1] : [];
         state.loading = false;
         render();
       }).catch(function () {
-        if (!state.closing) load(false);
+        if (!state.closing && token === state.loadToken) load(false);
       });
     }
 
@@ -1084,6 +1114,8 @@
       }
     });
     newToolName.addEventListener("input", function () {
+      state.hintText = "";
+      state.hintError = false;
       newToolHint.textContent = t().createHint;
       newToolHint.classList.remove("is-error");
     });
@@ -1094,15 +1126,21 @@
       render();
     });
 
+    var unsubscribePlugins = null;
     if (pluginsApi && typeof pluginsApi.onUpdate === "function") {
-      pluginsApi.onUpdate(function () { load(false); });
+      unsubscribePlugins = pluginsApi.onUpdate(function () { load(false); });
     }
 
-    window.addEventListener("focus", function () {
+    var onWindowFocus = function () {
       if (!state.closing) load(false);
-    });
+    };
+    window.addEventListener("focus", onWindowFocus);
 
     window.addEventListener("resize", reportHeight);
+
+    dialogLayer.addEventListener("click", function (event) {
+      if (event.target === dialogLayer) closeDialog(true);
+    });
 
     // A pointer-down anywhere outside the open card menu dismisses it. The
     // menu's own pointer-downs are in the composed path, so a click on an item
@@ -1120,15 +1158,37 @@
     // Escape first, then a confirm box; the surface itself closes only when
     // neither is up.
     sh.addEventListener("keydown", function (event) {
-      if (event.key !== "Escape" || event.repeat || event.isComposing || event.keyCode === 229) return;
+      if (event.isComposing || event.keyCode === 229) return;
+      if (state.dialog) {
+        if (event.key === "Escape") {
+          if (event.repeat) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeDialog(true);
+          return;
+        }
+        if (event.key === "Tab") {
+          var focusables = Array.prototype.slice.call(
+            dialogLayer.querySelectorAll("button:not([disabled])"),
+          );
+          if (focusables.length) {
+            var at = focusables.indexOf(sh.activeElement);
+            var next = event.shiftKey
+              ? (at <= 0 ? focusables.length - 1 : at - 1)
+              : (at < 0 || at >= focusables.length - 1 ? 0 : at + 1);
+            event.preventDefault();
+            event.stopPropagation();
+            try { focusables[next].focus({ preventScroll: true }); } catch (err) { /* gone */ }
+          }
+          return;
+        }
+        return;
+      }
+      if (event.key !== "Escape" || event.repeat) return;
       event.preventDefault();
       event.stopPropagation();
       if (menuEl) {
         closeCardMenu();
-        return;
-      }
-      if (state.dialog) {
-        closeDialog();
         return;
       }
       if (typeof hostOptions.close === "function") hostOptions.close();
@@ -1149,6 +1209,11 @@
       state.loadToken += 1;
       closeCardMenu();
       bodyEl.removeEventListener("scroll", closeCardMenu);
+      if (typeof unsubscribePlugins === "function") {
+        try { unsubscribePlugins(); } catch (err) { /* gone */ }
+        unsubscribePlugins = null;
+      }
+      window.removeEventListener("focus", onWindowFocus);
       if (state.noticeTimer) clearTimeout(state.noticeTimer);
       if (state.heightFrame) {
         try { window.cancelAnimationFrame(state.heightFrame); } catch (err) { /* gone */ }

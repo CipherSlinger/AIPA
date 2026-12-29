@@ -70,6 +70,10 @@
       searchPlaceholder: "Search workflows",
       searchLabel: "Search workflows",
       clearSearch: "Clear search",
+      loadFailed: "Couldn't load workflows",
+      loadFailedSub: "Check the preferences store and try again.",
+      retry: "Retry",
+      copySuffix: " (copy)",
       readOnly: "Read-only bridge · open AIPA to edit",
       footIdle: "Editable here",
       back: "Back",
@@ -178,6 +182,10 @@
       searchPlaceholder: "搜索工作流",
       searchLabel: "搜索工作流",
       clearSearch: "清除搜索",
+      loadFailed: "没能载入工作流",
+      loadFailedSub: "检查偏好设置后重试。",
+      retry: "重试",
+      copySuffix: "（副本）",
       readOnly: "只读桥接 · 打开 AIPA 编辑",
       footIdle: "可在此编辑",
       back: "返回",
@@ -286,6 +294,10 @@
       searchPlaceholder: "워크플로 검색",
       searchLabel: "워크플로 검색",
       clearSearch: "검색 지우기",
+      loadFailed: "워크플로를 불러오지 못했습니다",
+      loadFailedSub: "환경설정을 확인한 뒤 다시 시도하세요.",
+      retry: "다시 시도",
+      copySuffix: " (사본)",
       readOnly: "읽기 전용 브리지 · AIPA에서 편집",
       footIdle: "여기서 편집 가능",
       back: "뒤로",
@@ -393,6 +405,7 @@
   ];
   var DEFAULT_ICON = "\u{1F4CB}";
   var MAX_WORKFLOWS = 50;
+  var MAX_NAME = 50;
   var MAX_STEPS = 20;
   var MAX_TRASH = 20;
   var TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -453,6 +466,8 @@
       },
       loadToken: 0,
       loading: false,
+      loaded: false,
+      loadFailed: false,
       booted: false,
       closing: false,
       heightFrame: null,
@@ -655,7 +670,10 @@
       var text = "";
       var isError = false;
       var isOk = false;
-      if (state.save.status === "failed" && !state.save.inflight && !state.save.pending) {
+      if (state.loadFailed) {
+        text = copy.loadFailed;
+        isError = true;
+      } else if (state.save.status === "failed" && !state.save.inflight && !state.save.pending) {
         text = copy.saveFailed + (state.save.error ? ": " + errorText(state.save.error) : "");
         isError = true;
       } else if (state.notice) {
@@ -819,7 +837,9 @@
       } else {
         newBtn.textContent = copy.newWorkflow;
         newBtn.hidden = state.view === "editor";
-        newBtn.disabled = state.workflows.length >= MAX_WORKFLOWS;
+        newBtn.disabled = !state.loaded || state.workflows.length >= MAX_WORKFLOWS;
+        newBtn.title = !state.loaded ? copy.loadFailed
+          : (state.workflows.length >= MAX_WORKFLOWS ? copy.limitReached : copy.newWorkflow);
         trashBtn.textContent = fmt(copy.trashBtn, { n: state.trash.length });
         trashBtn.hidden = state.view === "editor";
         var trashActive = state.view === "trash";
@@ -837,6 +857,14 @@
       if (kind === "search") {
         title.textContent = copy.noMatches;
         sub.textContent = copy.noMatchesSub;
+      } else if (kind === "failed") {
+        title.textContent = copy.loadFailed;
+        sub.textContent = copy.loadFailedSub;
+        var retry = button("act", copy.retry, function () { reload(); });
+        wrap.appendChild(title);
+        wrap.appendChild(sub);
+        wrap.appendChild(retry);
+        return wrap;
       } else {
         title.textContent = copy.emptyTitle;
         sub.textContent = copy.emptySub;
@@ -908,7 +936,7 @@
       if (!rows.length) {
         listEl.hidden = true;
         emptyEl.hidden = false;
-        emptyEl.appendChild(makeEmpty(state.query ? "search" : "empty"));
+        emptyEl.appendChild(makeEmpty(state.query ? "search" : (state.loadFailed ? "failed" : "empty")));
         reportHeight();
         return;
       }
@@ -1342,7 +1370,7 @@
     }
 
     function openEditor(id) {
-      if (!editable) return;
+      if (!editable || !state.loaded) return;
       var raw = id ? findWorkflow(id) : null;
       if (id && !raw) return;
       state.view = "editor";
@@ -1375,7 +1403,10 @@
       state.save.error = "";
       clearSavedTimer();
       render();
-      state.focusRequest = { selector: "#workflowNameInput" };
+      state.focusRequest = {
+        selector: "#workflowNameInput:not([disabled])",
+        fallback: "#editor .field-input:not([disabled])",
+      };
       applyFocus();
     }
 
@@ -1388,8 +1419,14 @@
       steps.splice(next, 0, moved);
       state.draft.steps = steps;
       markDraftDirty();
+      var sameDir = delta < 0 ? "first-child" : "nth-child(2)";
+      var otherDir = delta < 0 ? "nth-child(2)" : "first-child";
       state.focusRequest = {
-        selector: '.step-card[data-step-index="' + next + '"] .step-tools .icon-btn:' + (delta < 0 ? "first-child" : "nth-child(2)"),
+        selector: '.step-card[data-step-index="' + next + '"] .step-tools .icon-btn:' + sameDir + ":not([disabled])",
+        fallback: [
+          '.step-card[data-step-index="' + next + '"] .step-tools .icon-btn:' + otherDir + ":not([disabled])",
+          '.step-card[data-step-index="' + next + '"] .step-title-input',
+        ],
       };
       render();
     }
@@ -1407,7 +1444,8 @@
       markDraftDirty();
       var focusIndex = Math.max(0, Math.min(index, state.draft.steps.length - 1));
       state.focusRequest = {
-        selector: '.step-card[data-step-index="' + focusIndex + '"] .step-tools .icon-btn:nth-child(3)',
+        selector: '.step-card[data-step-index="' + focusIndex + '"] .step-tools .icon-btn:nth-child(3):not([disabled])',
+        fallback: '.step-card[data-step-index="' + focusIndex + '"] .step-title-input',
       };
       render();
     }
@@ -1641,9 +1679,12 @@
         return;
       }
       var now = Date.now();
+      var suffix = t().copySuffix;
+      var baseName = workflowName(raw);
+      var copyName = baseName.slice(0, Math.max(1, MAX_NAME - suffix.length)) + suffix;
       var copy = Object.assign({}, raw, {
         id: genId("wf"),
-        name: (workflowName(raw) + " (copy)").slice(0, 50),
+        name: copyName,
         createdAt: now,
         updatedAt: now,
         runCount: 0,
@@ -1672,8 +1713,11 @@
       state.workflows = workflows;
       enqueueSave(state.workflows, state.trash, null, 0);
       setNotice(t().moved, false);
+      var same = delta < 0 ? "nth-child(3)" : "nth-child(4)";
+      var other = delta < 0 ? "nth-child(4)" : "nth-child(3)";
       state.focusRequest = {
-        selector: delta < 0 ? ".detail-actions .act:nth-child(3)" : ".detail-actions .act:nth-child(4)",
+        selector: ".detail-actions .act:" + same + ":not([disabled])",
+        fallback: [".detail-actions .act:" + other + ":not([disabled])", "#backBtn"],
       };
       render();
     }
@@ -1941,8 +1985,19 @@
       state.focusRequest = null;
       if (!request) return;
       if (typeof request === "string") request = { selector: request };
-      var el = request.selector ? sh.querySelector(request.selector) : null;
-      if (!el && request.fallback) el = sh.querySelector(request.fallback);
+      function pick(selector) {
+        if (!selector) return null;
+        var candidates = Array.prototype.slice.call(sh.querySelectorAll(selector));
+        for (var i = 0; i < candidates.length; i++) {
+          if (!candidates[i].disabled) return candidates[i];
+        }
+        return null;
+      }
+      var el = pick(request.selector);
+      if (!el && request.fallback) {
+        var fallbacks = Array.isArray(request.fallback) ? request.fallback : [request.fallback];
+        for (var f = 0; f < fallbacks.length && !el; f++) el = pick(fallbacks[f]);
+      }
       if (el) tryFocus(el);
       else focusPanel();
     }
@@ -1975,7 +2030,7 @@
         var row = incoming[i];
         if (!row || typeof row !== "object") continue;
         if (typeof row.id !== "string" || !row.id || seen[row.id]) continue;
-        if (typeof row.name !== "string" || !Array.isArray(row.steps)) continue;
+        if (typeof row.name !== "string" || !row.name.trim() || !Array.isArray(row.steps)) continue;
         seen[row.id] = true;
         workflows.push(row);
       }
@@ -1989,7 +2044,11 @@
       if (state.closing) return;
       var token = ++state.loadToken;
       if (!api) {
-        adopt({});
+        state.loading = false;
+        state.loadFailed = true;
+        state.loaded = false;
+        state.workflows = [];
+        state.trash = [];
         render();
         return;
       }
@@ -2013,13 +2072,26 @@
           return;
         }
         state.loading = false;
-        var removed = adopt(payload || {});
+        if (!payload || payload.ok === false) {
+          state.loadFailed = true;
+          state.loaded = false;
+          state.workflows = [];
+          state.trash = [];
+          render();
+          return;
+        }
+        state.loadFailed = false;
+        state.loaded = true;
+        var removed = adopt(payload);
         if (removed > 0) enqueueSave(state.workflows, state.trash, null, 0);
         render();
       }).catch(function () {
         if (state.closing || token !== state.loadToken) return;
         state.loading = false;
-        adopt({});
+        state.loadFailed = true;
+        state.loaded = false;
+        state.workflows = [];
+        state.trash = [];
         render();
       });
     }
@@ -2074,7 +2146,9 @@
       if (sort === state.sort) return;
       state.sort = sort;
       render();
-      focusPanel();
+      var active = sortControl.querySelector('.seg[data-sort="' + state.sort + '"]');
+      if (active) tryFocus(active);
+      else focusPanel();
     }
 
     // ── Events ───────────────────────────────────────────────────────────────
@@ -2105,7 +2179,7 @@
     }
     newBtn.addEventListener("click", function (event) {
       event.preventDefault();
-      if (!editable) return;
+      if (!editable || !state.loaded) return;
       if (state.workflows.length >= MAX_WORKFLOWS) {
         setNotice(t().limitReached, true);
         return;
@@ -2156,7 +2230,9 @@
         if (event.key === "Enter") {
           event.preventDefault();
           event.stopPropagation();
-          confirmDialog();
+          var active = sh.activeElement;
+          if (active && active.id === "dialogCancel") closeDialog(true);
+          else confirmDialog();
           return;
         }
         if (event.key === "Tab") {
@@ -2267,6 +2343,10 @@
       if (state.notice && state.notice.timer) clearTimeout(state.notice.timer);
       clearUndo();
       clearSavedTimer();
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
       if (observer) {
         try { observer.disconnect(); } catch (err) { /* gone */ }
         observer = null;

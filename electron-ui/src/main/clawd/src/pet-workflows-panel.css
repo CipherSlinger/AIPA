@@ -425,6 +425,7 @@
   letter-spacing: 0.03em;
   color: var(--muted);
 }
+.empty-box .act { margin-top: 7px; }
 
 /* ── Detail ───────────────────────────────────────────────────────────────── */
 .detail {

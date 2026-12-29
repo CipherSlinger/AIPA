@@ -511,6 +511,7 @@
   letter-spacing: 0.03em;
   color: var(--muted);
 }
+.empty-box .mini { margin-top: 7px; }
 
 /* ── Detail ───────────────────────────────────────────────────────────────── */
 .detail {

@@ -166,6 +166,13 @@
       trashRestored: "Restored.", trashRestoreFailed: "Could not restore: {error}",
       trashRemoved: "Deleted forever.", trashRemoveFailed: "Could not delete: {error}",
       readFailed: "Could not read automations. Try again.",
+      readFailedSub: "Check that automations can be read, then try again.",
+      retry: "Retry",
+      jobDeleteBody: "Move “{name}” to Recently deleted? You can restore it for 30 days.",
+      discardTitle: "Discard changes?",
+      discardBody: "Your edits to this automation will be lost.",
+      discard: "Discard",
+      keepEditing: "Keep editing",
       actionWorkflow: "Workflow", actionPrompt: "Prompt", actionSkill: "Skill",
       editorNew: "New automation", editorEdit: "Edit automation", editorBack: "Cancel",
       fieldName: "Name", namePlaceholder: "Nightly briefing",
@@ -268,6 +275,13 @@
       trashRestored: "已恢复。", trashRestoreFailed: "无法恢复：{error}",
       trashRemoved: "已永久删除。", trashRemoveFailed: "无法删除：{error}",
       readFailed: "没能读取自动化，请重试。",
+      readFailedSub: "确认可以读取自动化后重试。",
+      retry: "重试",
+      jobDeleteBody: "将“{name}”移入最近删除？30 天内可恢复。",
+      discardTitle: "放弃更改？",
+      discardBody: "对这个自动化的编辑将丢失。",
+      discard: "放弃",
+      keepEditing: "继续编辑",
       actionWorkflow: "工作流", actionPrompt: "提示词", actionSkill: "技能",
       editorNew: "新建自动化", editorEdit: "编辑自动化", editorBack: "取消",
       fieldName: "名称", namePlaceholder: "每晚简报",
@@ -370,6 +384,13 @@
       trashRestored: "복원했습니다.", trashRestoreFailed: "복원할 수 없습니다: {error}",
       trashRemoved: "영구 삭제했습니다.", trashRemoveFailed: "삭제할 수 없습니다: {error}",
       readFailed: "자동화를 읽지 못했습니다. 다시 시도하세요.",
+      readFailedSub: "자동화를 읽을 수 있는지 확인한 뒤 다시 시도하세요.",
+      retry: "다시 시도",
+      jobDeleteBody: "“{name}”을(를) 최근 삭제됨으로 이동할까요? 30일 동안 복원할 수 있습니다.",
+      discardTitle: "변경 사항을 버릴까요?",
+      discardBody: "이 자동화에 대한 편집 내용이 사라집니다.",
+      discard: "버리기",
+      keepEditing: "계속 편집",
       actionWorkflow: "워크플로", actionPrompt: "프롬프트", actionSkill: "스킬",
       editorNew: "새 자동화", editorEdit: "자동화 편집", editorBack: "취소",
       fieldName: "이름", namePlaceholder: "매일 밤 브리핑",
@@ -473,7 +494,9 @@
       booted: false,
       closing: false,
       loading: false,
+      readFailed: false,
       loadToken: 0,
+      editorPreviewToken: 0,
       reloadTimer: null,
       heightFrame: null,
       statusTimer: null,
@@ -588,6 +611,9 @@
         failureStreak: finite(raw.failureStreak) ? raw.failureStreak : 0,
         lastStatus: (status === "success" || status === "error" || status === "skipped" || status === "running")
           ? status : null,
+        quietOnSuccess: raw.quietOnSuccess === true,
+        retryOnFailure: raw.retryOnFailure === true,
+        missedRunPolicy: raw.missedRunPolicy === "skip" ? "skip" : "run",
         lastRunAt: finite(raw.lastRunAt) ? raw.lastRunAt : 0,
         nextRunAt: finite(raw.nextRunAt) ? raw.nextRunAt : null,
         dailyCostLimitUsd: finite(raw.dailyCostLimitUsd) ? raw.dailyCostLimitUsd : undefined,
@@ -718,9 +744,8 @@
       };
     }
     function adoptJobs(raw) {
-      if (!raw || typeof raw !== "object") return false;
-      var list = Array.isArray(raw.jobs) ? raw.jobs : [];
-      state.jobs = list.map(normalizeJob).filter(function (job) { return job !== null; });
+      if (!raw || typeof raw !== "object" || !Array.isArray(raw.jobs)) return false;
+      state.jobs = raw.jobs.map(normalizeJob).filter(function (job) { return job !== null; });
       state.limits = raw.limits ? normalizeLimits(raw.limits) : null;
       state.approvals = asArray(raw.approvals).map(normalizeApproval)
         .filter(function (a) { return a !== null; });
@@ -728,7 +753,10 @@
     }
     function adoptRuns(raw) {
       if (!raw || typeof raw !== "object") return false;
-      var list = Array.isArray(raw.rows) ? raw.rows : asArray(raw);
+      var list;
+      if (Array.isArray(raw)) list = raw;
+      else if (Array.isArray(raw.rows)) list = raw.rows;
+      else return false;
       var rows = list.map(normalizeRun).filter(function (row) { return row !== null; });
       rows.sort(function (a, b) {
         if (b.startedAt !== a.startedAt) return b.startedAt - a.startedAt;
@@ -991,6 +1019,19 @@
       if (kind === "search") {
         title.textContent = copy.noMatches;
         sub.textContent = copy.noMatchesSub;
+      } else if (kind === "failed") {
+        title.textContent = copy.readFailed;
+        sub.textContent = copy.readFailedSub;
+        var retry = el("button", "mini is-primary", copy.retry);
+        retry.type = "button";
+        retry.addEventListener("click", function (event) {
+          event.preventDefault();
+          reload(true);
+        });
+        wrap.appendChild(title);
+        wrap.appendChild(sub);
+        wrap.appendChild(retry);
+        return wrap;
       } else if (kind === "jobs") {
         title.textContent = copy.jobsEmptyTitle;
         sub.textContent = copy.jobsEmptySub;
@@ -1029,7 +1070,7 @@
           }
         })
         .catch(function (err) {
-          showStatus(fmt(t().approvalFailed, { error: String(err) }), true);
+          showStatus(fmt(t().approvalFailed, { error: errorText("unexpected_error") }), true);
         })
         .then(finish, finish);
     }
@@ -1091,21 +1132,20 @@
       var body = el("span", "live-body");
       body.appendChild(el("span", "live-name", job.name));
       var meta = el("span", "live-meta");
+      var sep = function () { if (meta.childNodes.length) appendSep(meta); };
       var age = relativeAge(job.lastRunAt);
-      if (age) {
-        meta.appendChild(document.createTextNode(age));
-        appendSep(meta);
-      }
+      if (age) meta.appendChild(document.createTextNode(age));
       var agentLabel = agentRowText(job.runningAgent);
       if (agentLabel) {
-        appendSep(meta);
+        sep();
         meta.appendChild(el("span", "agent", agentLabel));
       } else if (isDegradedAgent(job.runningAgent)) {
-        appendSep(meta);
+        sep();
         var liveWarn = el("span", "agent is-warn", agentDegradedText(job.runningAgent));
         liveWarn.title = copy.agentDegradedHint;
         meta.appendChild(liveWarn);
       }
+      sep();
       meta.appendChild(el("span", null, statusText("running")));
       body.appendChild(meta);
       row.appendChild(body);
@@ -1170,7 +1210,8 @@
       if (!runs.length) {
         listEl.hidden = true;
         emptyEl.hidden = false;
-        emptyEl.appendChild(makeEmpty(state.query || state.outcome !== "all" ? "search" : "empty"));
+        emptyEl.appendChild(makeEmpty(state.readFailed ? "failed"
+          : (state.query || state.outcome !== "all" ? "search" : "empty")));
         return;
       }
       for (var i = 0; i < runs.length; i++) listEl.appendChild(makeRunRow(runs[i]));
@@ -1364,7 +1405,7 @@
         })
         .catch(function (err) {
           state.budget.busy = false;
-          state.budget.error = fmt(copy.budgetFailed, { error: String(err) });
+          state.budget.error = fmt(copy.budgetFailed, { error: errorText("unexpected_error") });
           paintBudget();
         });
     }
@@ -1386,12 +1427,14 @@
             state.trash.entries = null;
             state.trash.error = true;
           }
+          paintTrashToggle();
           paintTrash();
         })
         .catch(function () {
           state.trash.loading = false;
           state.trash.entries = null;
           state.trash.error = true;
+          paintTrashToggle();
           paintTrash();
         });
     }
@@ -1411,7 +1454,7 @@
       }
       if (trash.error) {
         var retry = el("div", "trash-note is-error", copy.trashUnreadable + " ");
-        var btn = el("button", "mini", copy.budgetEdit);
+        var btn = el("button", "mini", copy.retry);
         btn.type = "button";
         btn.addEventListener("click", function (event) { event.preventDefault(); loadTrash(); });
         retry.appendChild(btn);
@@ -1592,7 +1635,7 @@
         })
         .catch(function (err) {
           state.busyId = "";
-          showStatus(fmt(t().trashRestoreFailed, { error: String(err) }), true);
+          showStatus(fmt(t().trashRestoreFailed, { error: errorText("unexpected_error") }), true);
         });
     }
     function trashRemove(id) {
@@ -1607,7 +1650,7 @@
         })
         .catch(function (err) {
           state.busyId = "";
-          showStatus(fmt(t().trashRemoveFailed, { error: String(err) }), true);
+          showStatus(fmt(t().trashRemoveFailed, { error: errorText("unexpected_error") }), true);
         });
     }
     function toggleTrash() {
@@ -1697,7 +1740,7 @@
         event.preventDefault();
         openAutomationConfirm({
           title: copy.deleteLabel,
-          body: copy.trashConfirm,
+          body: fmt(copy.jobDeleteBody, { name: job.name }),
           confirm: copy.confirm,
           cancel: copy.cancel,
           onConfirm: function () { deleteJob(job); },
@@ -1726,7 +1769,7 @@
         })
         .catch(function (err) {
           state.busyId = "";
-          showStatus(fmt(t().toggleFailed, { error: String(err) }), true);
+          showStatus(fmt(t().toggleFailed, { error: errorText("unexpected_error") }), true);
           reload(true);
         });
     }
@@ -1748,7 +1791,7 @@
         })
         .catch(function (err) {
           state.busyId = "";
-          showStatus(fmt(t().runStartFailed, { error: String(err) }), true);
+          showStatus(fmt(t().runStartFailed, { error: errorText("unexpected_error") }), true);
           reload(true);
         });
     }
@@ -1765,7 +1808,7 @@
         })
         .catch(function (err) {
           state.busyId = "";
-          showStatus(fmt(t().jobCloneFailed, { error: String(err) }), true);
+          showStatus(fmt(t().jobCloneFailed, { error: errorText("unexpected_error") }), true);
           reload(true);
         });
     }
@@ -1787,7 +1830,7 @@
         })
         .catch(function (err) {
           state.busyId = "";
-          showStatus(fmt(t().jobDeleteFailed, { error: String(err) }), true);
+          showStatus(fmt(t().jobDeleteFailed, { error: errorText("unexpected_error") }), true);
           reload(true);
           focusPanel();
         });
@@ -1807,11 +1850,16 @@
         })
         .catch(function (err) {
           state.busyId = "";
-          showStatus(fmt(t().toggleFailed, { error: String(err) }), true);
+          showStatus(fmt(t().toggleFailed, { error: errorText("unexpected_error") }), true);
           reload(true);
         });
     }
 
+    function paintTrashToggle() {
+      trashToggleBtn.textContent = state.trash.entries && state.trash.open
+        ? fmt(t().recentlyDeleted, { n: state.trash.entries.length })
+        : t().recentlyDeletedNone;
+    }
     function paintJobs() {
       var copy = t();
       editorWrapEl.hidden = true;
@@ -1823,9 +1871,7 @@
       jobsEmptyEl.hidden = true;
 
       newJobBtn.textContent = copy.newJob;
-      trashToggleBtn.textContent = state.trash.entries && state.trash.open
-        ? fmt(copy.recentlyDeleted, { n: state.trash.entries.length })
-        : copy.recentlyDeletedNone;
+      paintTrashToggle();
       var paused = state.limits && state.limits.pausedAll;
       pauseBtn.textContent = paused ? copy.resumeAll : copy.pauseAll;
       pauseBtn.classList.toggle("is-armed", !!paused);
@@ -1840,7 +1886,7 @@
         jobsListEl.hidden = true;
         jobsEmptyEl.hidden = false;
         jobsEmptyEl.textContent = "";
-        jobsEmptyEl.appendChild(makeEmpty("jobs"));
+        jobsEmptyEl.appendChild(makeEmpty(state.readFailed ? "failed" : "jobs"));
         return;
       }
       for (var i = 0; i < state.jobs.length; i++) jobsListEl.appendChild(makeJobRow(state.jobs[i]));
@@ -1889,6 +1935,7 @@
         returnId: job ? job.id : "new",
         error: "",
         saving: false,
+        dirty: false,
         previewInvalid: false,
         form: {
           name: job ? job.name : "",
@@ -1952,6 +1999,22 @@
           }
         });
       }
+    }
+    function requestCloseEditor(focusBack) {
+      var ed = state.editor;
+      if (!ed) return;
+      if (!ed.dirty) {
+        closeEditor(focusBack);
+        return;
+      }
+      var copy = t();
+      openAutomationConfirm({
+        title: copy.discardTitle,
+        body: copy.discardBody,
+        confirm: copy.discard,
+        cancel: copy.keepEditing,
+        onConfirm: function () { closeEditor(focusBack); },
+      });
     }
     function field(labelText, control, hintText) {
       var wrap = el("div", "field");
@@ -2038,6 +2101,7 @@
         clearTimeout(state.editorPreviewTimer);
         state.editorPreviewTimer = null;
       }
+      state.editorPreviewToken += 1;
       editorWrapEl.textContent = "";
       editorWrapEl.hidden = false;
       var frame = el("div", "editor");
@@ -2045,7 +2109,7 @@
       var head = el("div", "editor-head");
       var back = el("button", "back-btn", "‹ " + copy.editorBack);
       back.type = "button";
-      back.addEventListener("click", function (event) { event.preventDefault(); closeEditor(true); });
+      back.addEventListener("click", function (event) { event.preventDefault(); requestCloseEditor(true); });
       head.appendChild(back);
       head.appendChild(el("span", "editor-title", ed.editing ? copy.editorEdit : copy.editorNew));
       frame.appendChild(head);
@@ -2072,6 +2136,7 @@
       }
       scroll.appendChild(field(copy.fieldAction, choices(actionItems, ed.form.actionKind, function (value) {
         ed.form.actionKind = value;
+        ed.dirty = true;
         updateActionGroups();
         clearEditorError();
         updateSaveState();
@@ -2135,6 +2200,7 @@
       ];
       scroll.appendChild(field(copy.fieldSchedule, choices(scheduleItems, ed.form.scheduleKind, function (value) {
         ed.form.scheduleKind = value;
+        ed.dirty = true;
         updateScheduleGroups();
         schedulePreview();
         clearEditorError();
@@ -2235,7 +2301,7 @@
       refs.cancel.type = "button";
       refs.cancel.setAttribute("aria-label", copy.cancel);
       refs.cancel.title = copy.cancel;
-      refs.cancel.addEventListener("click", function (event) { event.preventDefault(); closeEditor(true); });
+      refs.cancel.addEventListener("click", function (event) { event.preventDefault(); requestCloseEditor(true); });
       foot.appendChild(refs.cancel);
       refs.save = el("button", "sao-circle sao-circle--ok");
       refs.save.type = "button";
@@ -2248,12 +2314,18 @@
       editorWrapEl.appendChild(frame);
       state.editorRefs = refs;
 
+      frame.addEventListener("input", function () {
+        if (state.editor) state.editor.dirty = true;
+      });
+      frame.addEventListener("change", function () {
+        if (state.editor) state.editor.dirty = true;
+      });
       frame.addEventListener("keydown", function (event) {
         if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          closeEditor(true);
+          requestCloseEditor(true);
           return;
         }
         if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -2440,6 +2512,7 @@
       var ed = state.editor;
       var refs = state.editorRefs;
       if (!ed) return;
+      var previewToken = ++state.editorPreviewToken;
       if (state.editorPreviewTimer) {
         clearTimeout(state.editorPreviewTimer);
         state.editorPreviewTimer = null;
@@ -2475,7 +2548,8 @@
         state.editorPreviewTimer = null;
         Promise.resolve(api.previewTrigger(trigger))
           .then(function (result) {
-            if (state.editor !== ed || !state.editorRefs || !state.editorRefs.preview) return;
+            if (state.editor !== ed || state.editorPreviewToken !== previewToken ||
+                !state.editorRefs || !state.editorRefs.preview) return;
             if (result && result.ok === true && Array.isArray(result.runs)) {
               ed.previewInvalid = false;
               refs.preview.classList.remove("is-error");
@@ -2496,7 +2570,7 @@
           .catch(function () {
             // A preview outage is not a reason the user cannot save: main
             // validates the same schedule again. Leave the prior state alone.
-            if (state.editor !== ed) return;
+            if (state.editor !== ed || state.editorPreviewToken !== previewToken) return;
             refs.preview.textContent = "";
             refs.preview.classList.remove("is-error");
             updateSaveState();
@@ -2545,39 +2619,58 @@
         .catch(function (err) {
           if (state.editor !== ed) return;
           ed.saving = false;
-          ed.error = String(err);
+          ed.error = errorText("unexpected_error");
           renderEditorError();
           updateSaveState();
         });
     }
 
     // ── Catalogue ────────────────────────────────────────────────────────────
-    var catalogLoading = false;
+    var catalogPromise = null;
     function loadCatalog() {
-      if (catalogLoading || !api) return Promise.resolve();
-      catalogLoading = true;
+      if (!api) return Promise.resolve();
+      if (catalogPromise) return catalogPromise;
       var workflows = typeof api.loadWorkflows === "function"
         ? Promise.resolve(api.loadWorkflows()).catch(function () { return []; })
         : Promise.resolve([]);
       var skills = typeof api.loadSkills === "function"
         ? Promise.resolve(api.loadSkills()).catch(function () { return []; })
         : Promise.resolve([]);
-      return Promise.all([workflows, skills]).then(function (result) {
-        catalogLoading = false;
+      catalogPromise = Promise.all([workflows, skills]).then(function (result) {
         state.workflows = asArray(result[0]).map(normalizeWorkflow)
           .filter(function (w) { return w !== null; });
         state.skills = asArray(result[1]).map(normalizeSkill)
           .filter(function (s) { return s !== null; });
         state.catalogLoaded = true;
       }).catch(function () {
-        catalogLoading = false;
         state.catalogLoaded = true;
+      }).then(function () {
+        catalogPromise = null;
       });
+      return catalogPromise;
     }
     function refreshEditorCatalogs() {
       if (!state.editor) return;
+      var active = sh.activeElement;
+      var fields = Array.prototype.slice.call(editorWrapEl.querySelectorAll("input, select, textarea"));
+      var index = active ? fields.indexOf(active) : -1;
+      var selStart = null;
+      var selEnd = null;
+      if (index >= 0 && typeof active.selectionStart === "number") {
+        selStart = active.selectionStart;
+        selEnd = active.selectionEnd;
+      }
       buildEditorDom();
       render();
+      if (index >= 0) {
+        var next = editorWrapEl.querySelectorAll("input, select, textarea")[index];
+        if (next) {
+          try { next.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+          if (selStart !== null && typeof next.setSelectionRange === "function") {
+            try { next.setSelectionRange(selStart, selEnd); } catch (err2) { /* not a text field */ }
+          }
+        }
+      }
     }
 
     // ── Render dispatch ──────────────────────────────────────────────────────
@@ -2653,7 +2746,23 @@
     function setView(view) {
       var next = view === "jobs" ? "jobs" : "runs";
       if (state.view === next) return;
-      if (state.editor) closeEditor(false);
+      if (state.editor) {
+        if (state.editor.dirty) {
+          var copy = t();
+          openAutomationConfirm({
+            title: copy.discardTitle,
+            body: copy.discardBody,
+            confirm: copy.discard,
+            cancel: copy.keepEditing,
+            onConfirm: function () {
+              closeEditor(false);
+              setView(next);
+            },
+          });
+          return;
+        }
+        closeEditor(false);
+      }
       state.view = next;
       state.selectedKey = "";
       render();
@@ -2690,6 +2799,9 @@
       if (state.closing || !api) {
         adoptJobs(null);
         adoptRuns(null);
+        state.readFailed = true;
+        state.loading = false;
+        showStatus(t().readFailed, true);
         render();
         if (preserve) restoreScroll(preserve);
         return;
@@ -2708,7 +2820,8 @@
         state.loading = false;
         var jobsOk = adoptJobs(result[0]);
         var runsOk = adoptRuns(result[1]);
-        if (!jobsOk || !runsOk) {
+        state.readFailed = !jobsOk || !runsOk;
+        if (state.readFailed) {
           showStatus(t().readFailed, true);
         } else if (state.statusText === t().readFailed) {
           clearStatus();
@@ -2718,6 +2831,7 @@
       }).catch(function () {
         if (state.closing || token !== state.loadToken) return;
         state.loading = false;
+        state.readFailed = true;
         showStatus(t().readFailed, true);
         render();
         if (snap) restoreScroll(snap);
@@ -2867,7 +2981,21 @@
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        if (state.editor) { closeEditor(true); return; }
+        if (state.editor) { requestCloseEditor(true); return; }
+        if (state.view === "runs") {
+          if (state.selectedKey) { goBackToList(); return; }
+          if (state.query) {
+            searchInput.value = "";
+            selectFromSearch("");
+            return;
+          }
+        } else if (state.budget.open) {
+          state.budget.open = false;
+          state.budget.draft = null;
+          state.budget.error = "";
+          paintBudget();
+          return;
+        }
         if (typeof hostOptions.close === "function") hostOptions.close();
         return;
       }
@@ -2889,7 +3017,7 @@
           if (!listEl.hidden) {
             var rows = Array.prototype.slice.call(listEl.querySelectorAll(".row"));
             if (!rows.length) return;
-            var index = rows.indexOf(document.activeElement);
+            var index = rows.indexOf(sh.activeElement);
             index = index < 0 ? 0 : (index + delta + rows.length) % rows.length;
             try { rows[index].focus(); } catch (err) { /* gone */ }
           } else if (!detailEl.hidden) {
@@ -2899,7 +3027,7 @@
           var targets = Array.prototype.slice.call(
             jobsListEl.querySelectorAll(".job-main, .job-actions .mini, .trash-entry .mini"));
           if (!targets.length) return;
-          var current = targets.indexOf(document.activeElement);
+          var current = targets.indexOf(sh.activeElement);
           current = current < 0 ? 0 : (current + delta + targets.length) % targets.length;
           try { targets[current].focus(); } catch (err) { /* gone */ }
         }
@@ -2913,7 +3041,7 @@
       }
 
       if ((event.key === "Enter" || event.key === " ") && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        var active = document.activeElement;
+        var active = sh.activeElement;
         if (active && active.classList && active.classList.contains("row")) {
           event.preventDefault();
           event.stopPropagation();
@@ -2954,6 +3082,10 @@
       if (state.statusTimer) {
         clearTimeout(state.statusTimer);
         state.statusTimer = null;
+      }
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
       }
       if (observer) {
         try { observer.disconnect(); } catch (err) { /* gone */ }

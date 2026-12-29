@@ -72,6 +72,8 @@
       footIdle: "Editable here",
       loading: "Loading…",
       loadFailed: "Couldn't load experts",
+      loadFailedSub: "Check the preferences store and try again.",
+      retry: "Retry",
       back: "Back",
       cancel: "Cancel",
       confirm: "Confirm",
@@ -148,6 +150,8 @@
       footIdle: "可在此编辑",
       loading: "载入中…",
       loadFailed: "没能载入专家",
+      loadFailedSub: "检查偏好设置后重试。",
+      retry: "重试",
       back: "返回",
       cancel: "取消",
       confirm: "确认",
@@ -224,6 +228,8 @@
       footIdle: "여기서 편집 가능",
       loading: "불러오는 중…",
       loadFailed: "전문가를 불러오지 못했습니다",
+      loadFailedSub: "환경설정을 확인한 뒤 다시 시도하세요.",
+      retry: "다시 시도",
       back: "뒤로",
       cancel: "취소",
       confirm: "확인",
@@ -708,7 +714,7 @@
         newBtn.textContent = copy.newPersona;
         newBtn.hidden = state.view === "editor";
         newBtn.disabled = !state.loaded || state.personas.length >= MAX_PERSONAS;
-        newBtn.title = !state.loaded ? copy.loading
+        newBtn.title = !state.loaded ? (state.loadFailed ? copy.loadFailed : copy.loading)
           : (state.personas.length >= MAX_PERSONAS ? copy.limitReached : copy.newPersona);
       }
       paintStatus();
@@ -722,6 +728,13 @@
       if (kind === "search") {
         title.textContent = copy.noMatches;
         sub.textContent = copy.noMatchesSub;
+      } else if (kind === "failed") {
+        title.textContent = copy.loadFailed;
+        sub.textContent = copy.loadFailedSub;
+        wrap.appendChild(title);
+        wrap.appendChild(sub);
+        wrap.appendChild(button("act", copy.retry, function () { reload(); }));
+        return wrap;
       } else {
         title.textContent = copy.emptyTitle;
         sub.textContent = copy.emptySub;
@@ -793,7 +806,7 @@
       if (!rows.length) {
         listEl.hidden = true;
         emptyEl.hidden = false;
-        emptyEl.appendChild(makeEmpty(state.query ? "search" : "empty"));
+        emptyEl.appendChild(makeEmpty(state.query ? "search" : (state.loadFailed ? "failed" : "empty")));
         reportHeight();
         return;
       }
@@ -1151,7 +1164,10 @@
       state.save.error = "";
       clearSavedTimer();
       render();
-      state.focusRequest = { selector: "#personaNameInput" };
+      state.focusRequest = {
+        selector: "#personaNameInput:not([disabled])",
+        fallback: "#editor .field-input:not([disabled])",
+      };
       applyFocus();
     }
 
@@ -1322,7 +1338,9 @@
       var now = Date.now();
       var copy = copyOwn(raw, {});
       copy.id = genId();
-      copy.name = (personaName(raw) + t().copySuffix).slice(0, MAX_NAME);
+      var suffix = t().copySuffix;
+      var baseName = personaName(raw);
+      copy.name = baseName.slice(0, Math.max(1, MAX_NAME - suffix.length)) + suffix;
       copy.createdAt = now;
       copy.updatedAt = now;
       // A duplicate is a custom expert, not a second copy of the preset: the
@@ -1349,8 +1367,11 @@
       state.sort = "order";
       enqueueSave(state.personas, null, 0);
       setNotice(t().moved, false);
+      var same = delta < 0 ? "nth-child(3)" : "nth-child(4)";
+      var other = delta < 0 ? "nth-child(4)" : "nth-child(3)";
       state.focusRequest = {
-        selector: delta < 0 ? ".detail-actions .act:nth-child(3)" : ".detail-actions .act:nth-child(4)",
+        selector: ".detail-actions .act:" + same + ":not([disabled])",
+        fallback: [".detail-actions .act:" + other + ":not([disabled])", "#backBtn"],
       };
       render();
     }
@@ -1469,8 +1490,19 @@
       state.focusRequest = null;
       if (!request) return;
       if (typeof request === "string") request = { selector: request };
-      var el = request.selector ? sh.querySelector(request.selector) : null;
-      if (!el && request.fallback) el = sh.querySelector(request.fallback);
+      function pick(selector) {
+        if (!selector) return null;
+        var candidates = Array.prototype.slice.call(sh.querySelectorAll(selector));
+        for (var i = 0; i < candidates.length; i++) {
+          if (!candidates[i].disabled) return candidates[i];
+        }
+        return null;
+      }
+      var el = pick(request.selector);
+      if (!el && request.fallback) {
+        var fallbacks = Array.isArray(request.fallback) ? request.fallback : [request.fallback];
+        for (var f = 0; f < fallbacks.length && !el; f++) el = pick(fallbacks[f]);
+      }
       if (el) tryFocus(el);
       else focusPanel();
     }
@@ -1503,7 +1535,7 @@
         var row = incoming[i];
         if (!row || typeof row !== "object") continue;
         if (typeof row.id !== "string" || !row.id || seen[row.id]) continue;
-        if (typeof row.name !== "string") continue;
+        if (typeof row.name !== "string" || !row.name.trim()) continue;
         seen[row.id] = true;
         personas.push(row);
       }
@@ -1517,8 +1549,11 @@
       if (state.closing) return;
       var token = ++state.loadToken;
       if (!api) {
-        state.loaded = true;
-        adopt({});
+        state.loading = false;
+        state.loaded = false;
+        state.loadFailed = true;
+        state.personas = [];
+        state.models = [];
         render();
         return;
       }
@@ -1535,21 +1570,27 @@
           return;
         }
         state.loading = false;
-        if (payload && payload.ok === false) {
+        if (!payload || payload.ok === false) {
           // A failed read is not an empty catalogue. Keep the gate closed so
           // the first save cannot write an empty list over the real store.
           state.loadFailed = true;
+          state.loaded = false;
+          state.personas = [];
+          state.models = [];
           render();
           return;
         }
         state.loaded = true;
         state.loadFailed = false;
-        adopt(payload || {});
+        adopt(payload);
         render();
       }).catch(function () {
         if (state.closing || token !== state.loadToken) return;
         state.loading = false;
         state.loadFailed = true;
+        state.loaded = false;
+        state.personas = [];
+        state.models = [];
         render();
       });
     }
@@ -1601,7 +1642,9 @@
       if (sort === state.sort) return;
       state.sort = sort;
       render();
-      focusPanel();
+      var active = sortControl.querySelector('.seg[data-sort="' + state.sort + '"]');
+      if (active) tryFocus(active);
+      else focusPanel();
     }
 
     // ── Events ───────────────────────────────────────────────────────────────
@@ -1661,7 +1704,9 @@
         if (event.key === "Enter") {
           event.preventDefault();
           event.stopPropagation();
-          confirmDialog();
+          var active = sh.activeElement;
+          if (active && active.id === "dialogCancel") closeDialog(true);
+          else confirmDialog();
           return;
         }
         if (event.key === "Tab") {
@@ -1763,6 +1808,10 @@
       }
       if (state.notice && state.notice.timer) clearTimeout(state.notice.timer);
       clearSavedTimer();
+      if (dialogCloseTimer) {
+        clearTimeout(dialogCloseTimer);
+        dialogCloseTimer = null;
+      }
       if (observer) {
         try { observer.disconnect(); } catch (err) { /* gone */ }
         observer = null;
