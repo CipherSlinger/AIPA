@@ -176,7 +176,13 @@ function getTabIcon(tabId) {
 let sidebarTabs = null;
 
 function renderSidebar() {
-  document.title = core.helpers.t("settingsWindowTitle");
+  const windowTitle = core.helpers.t("settingsWindowTitle");
+  document.title = windowTitle;
+  // The frameless title strip is drawn once at module load, before the
+  // snapshot (and its language) has arrived; keep its name in step with
+  // document.title on every sidebar repaint, including a language switch.
+  const surfaceName = document.getElementById("settingsSurfaceName");
+  if (surfaceName) surfaceName.textContent = windowTitle;
   const sidebar = document.getElementById("sidebar");
   if (!sidebar) return;
   const panels = sidebarTabs?.panels;

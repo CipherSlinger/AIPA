@@ -7521,3 +7521,29 @@ html[data-mode="dark"] .settings-option-list .settings-option-item {
    gutter intact. */
 .sidebar-item { gap: 7px; font-size: 11px; }
 .sidebar-item.active { padding-right: 16px; }
+
+/* ── Unfused AIPA pages: page head aligns with the panel inset ───────────────
+   AI & permissions and About mount the pet panel directly: the pane drops
+   its padding so the panel body can own the inset. The head was left flush
+   with the pane edge while the rows below sat 30px in (and 22px lower than
+   on the fused Appearance page / Shortcuts). Give the head the same margin
+   the pane would have supplied; the adapter's body then only pads its sides. */
+.aipa-page:not(.aipa-page-fused) > .page-head {
+  margin: 22px 30px 16px;
+}
+
+/* ── Narrow window (down to the 640px minimum): shortcuts stack cleanly ──────
+   At ≤760px the 180px label plus the value field and three actions cannot
+   share one line: the value was squeezed to an ellipsis and the label was
+   clipped by the row edge. Put the label on its own line and let the value
+   and actions wrap underneath. */
+@media (max-width: 760px) {
+  .content .shortcut-row { flex-wrap: wrap; }
+  .content .shortcut-row .row-text { flex: 1 1 100%; min-width: 0; }
+  .content .shortcut-row-control {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .content .shortcut-value { flex: 1 1 140px; min-width: 120px; max-width: none; }
+}

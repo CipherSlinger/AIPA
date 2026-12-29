@@ -952,7 +952,7 @@
           .then((result) => {
             if (result && result.status === "ok") {
               mirrorThemeSelectionResult(theme.id, result);
-              if (isThemePageActive()) ops.requestRender({ content: true });
+              if (isThemePageActive()) ops.requestRender({ content: true, preserveScroll: true });
             }
             return result;
           })
@@ -978,7 +978,7 @@
   function handleRemoveCodexPet(theme) {
     if (!window.settingsAPI || typeof window.settingsAPI.removeCodexPet !== "function") return;
     runtime.codexPetRemovalPendingThemeId = theme.id;
-    if (isThemePageActive()) ops.requestRender({ content: true });
+    if (isThemePageActive()) ops.requestRender({ content: true, preserveScroll: true });
     window.settingsAPI.removeCodexPet(theme.id)
       .then((result) => {
         if (!result || result.status === "cancel") return null;
@@ -988,7 +988,7 @@
         }
         ops.showToast(formatCodexPetRemoveOk(result));
         return ops.fetchThemes().then(() => {
-          if (isThemePageActive()) ops.requestRender({ content: true });
+          if (isThemePageActive()) ops.requestRender({ content: true, preserveScroll: true });
         });
       })
       .catch((err) => {
@@ -996,7 +996,7 @@
       })
       .finally(() => {
         runtime.codexPetRemovalPendingThemeId = null;
-        if (isThemePageActive()) ops.requestRender({ content: true });
+        if (isThemePageActive()) ops.requestRender({ content: true, preserveScroll: true });
       });
   }
 
@@ -1017,7 +1017,7 @@
         }
         ops.showToast(t("toastThemeDeleted"));
         ops.fetchThemes().then(() => {
-          if (isThemePageActive()) ops.requestRender({ content: true });
+          if (isThemePageActive()) ops.requestRender({ content: true, preserveScroll: true });
         });
       })
       .catch((err) => {

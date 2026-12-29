@@ -152,6 +152,11 @@
     },
     shortcutFailures: {},
     shortcutFailureToastShown: false,
+    // Pending scroll restore for a preserveScroll content re-render. The pet
+    // panel loads its rows asynchronously after mount, so the pane is still
+    // short when the synchronous restore runs; the panel's reportHeight hook
+    // re-applies this once the real rows exist (and a user gesture clears it).
+    pendingContentScroll: null,
     about: {
       infoCache: null,
       clickCount: 0,
@@ -2296,6 +2301,45 @@
     };
   }
 
+  function clearPendingContentScroll() {
+    const pending = runtime.pendingContentScroll;
+    if (!pending) return;
+    runtime.pendingContentScroll = null;
+    if (typeof pending.cleanup === "function") {
+      try { pending.cleanup(); } catch (_) {}
+    }
+  }
+
+  function setPendingContentScroll(root, tabId, top) {
+    clearPendingContentScroll();
+    if (!root || typeof top !== "number") return;
+    const cancel = () => clearPendingContentScroll();
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"];
+    for (const name of events) root.addEventListener(name, cancel, { passive: true });
+    runtime.pendingContentScroll = {
+      root,
+      tabId,
+      top,
+      cleanup() {
+        for (const name of events) root.removeEventListener(name, cancel);
+      },
+    };
+  }
+
+  // Re-apply the pending pane scroll after the hosted panel repaints its rows.
+  // Called from the AIPA panel adapter's reportHeight hook.
+  function applyPendingContentScroll() {
+    const pending = runtime.pendingContentScroll;
+    if (!pending) return false;
+    const root = document.getElementById("content");
+    if (!root || root !== pending.root || state.activeTab !== pending.tabId) {
+      clearPendingContentScroll();
+      return false;
+    }
+    if (root.scrollTop !== pending.top) root.scrollTop = pending.top;
+    return true;
+  }
+
   function requestRender({
     sidebar = false,
     content = false,
@@ -2313,6 +2357,7 @@
         ? normalizePersistedScrollTop(Number(contentRoot.scrollTop))
         : null;
       const scrollTabId = state.activeTab;
+      clearPendingContentScroll();
       renderHooks.content();
       if (scrollTop !== null
         && document.getElementById("content") === contentRoot
@@ -2323,6 +2368,7 @@
           if (state.activeTab !== scrollTabId) return;
           contentRoot.scrollTop = scrollTop;
         });
+        setPendingContentScroll(contentRoot, scrollTabId, scrollTop);
       }
     }
     if (modal && typeof renderHooks.modal === "function") renderHooks.modal();
@@ -2451,6 +2497,7 @@
       return false;
     }
     captureActiveTabScrollPosition();
+    clearPendingContentScroll();
     const content = document.getElementById("content");
     const prevTab = tabs[prevTabId];
     if (prevTab && typeof prevTab.onExit === "function") {
@@ -2483,7 +2530,7 @@
     if (state.activeTab === "agents" || state.activeTab === "sessions") {
       requestRender({
         content: true,
-        preserveScroll: state.activeTab === "sessions",
+        preserveScroll: true,
       });
     }
   }
@@ -2899,7 +2946,7 @@
             sidebar: true,
             content: true,
             modal: !!runtime.assetPicker.state,
-            preserveScroll: state.activeTab === "sessions",
+            preserveScroll: true,
           });
         });
         return;
@@ -2908,7 +2955,7 @@
       requestRender({
         sidebar: true,
         content: true,
-        preserveScroll: state.activeTab === "sessions",
+        preserveScroll: true,
       });
       return;
     }
@@ -2920,7 +2967,7 @@
           sidebar: true,
           content: true,
           modal: true,
-          preserveScroll: state.activeTab === "sessions",
+          preserveScroll: true,
         });
       });
       return;
@@ -2936,7 +2983,7 @@
     requestRender({
       sidebar: true,
       content: true,
-      preserveScroll: state.activeTab === "sessions",
+      preserveScroll: true,
     });
   }
 
@@ -3176,6 +3223,7 @@
     applyBootstrap,
     applyAgentMetadata,
     applyChanges,
+    applyPendingContentScroll,
     clearMountedControls,
     syncMountedSizeControl,
     showToast,

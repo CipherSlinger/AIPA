@@ -181,7 +181,7 @@
       // that inset and the block must sit flush inside it.
       ".panel { display: flex; flex-direction: column; height: 100%; }",
       ".body { padding: 0; background: transparent; }",
-      ":host-context(.aipa-page:not(.aipa-page-fused)) .body { padding: 22px 30px 16px; }",
+      ":host-context(.aipa-page:not(.aipa-page-fused)) .body { padding: 0 30px 16px; }",
       ".foot { padding: 8px 0 2px; border-top: 1px solid var(--hairline); background: transparent; }",
       ":host-context(.aipa-page:not(.aipa-page-fused)) .foot { padding: 8px 30px 4px; }",
       ".sections { gap: 0; }",
@@ -193,7 +193,7 @@
       ".field { align-items: center; gap: 12px; min-height: 36px; padding: 6px 2px; border-bottom: 1px solid var(--hairline); }",
       ".field:hover { background: color-mix(in srgb, var(--text) 2.5%, transparent); }",
       ".fields .field:last-child { border-bottom: 1px solid var(--hairline); }",
-      ".field-label { flex: 0 1 38%; width: auto; min-width: 180px; padding-top: 0; font-size: 11.5px; font-weight: 500; line-height: 1.35; letter-spacing: 0; text-transform: none; color: var(--text); }",
+      ".field-label { flex: 0 0 34%; width: auto; min-width: 150px; padding-top: 0; font-size: 11.5px; font-weight: 500; line-height: 1.35; letter-spacing: 0; text-transform: none; color: var(--text); }",
       ".field-control { flex: 1 1 auto; gap: 4px; }",
       ".field-value { padding-top: 0; font-size: 11.5px; line-height: 1.45; letter-spacing: 0; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }",
       ".field-value.is-missing, .field-value.is-ok { color: var(--muted); }",
@@ -210,7 +210,7 @@
       // a six-option picker wraps to two tidy rows at 640px instead of
       // squeezing every label into a 30px cell.
       ".seg-group { display: flex; flex-wrap: wrap; gap: 0; padding: 0; border: 1px solid var(--control-border); background: transparent; }",
-      ".seg { flex: 1 1 auto; min-width: 54px; padding: 5px 8px; border: 0; border-left: 1px solid var(--control-border); border-radius: 0; background: transparent; font-size: 9.5px; font-weight: 700; line-height: 1.2; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }",
+      ".seg { flex: 1 1 auto; min-width: 48px; padding: 5px 6px; border: 0; border-left: 1px solid var(--control-border); border-radius: 0; background: transparent; font-size: 9.5px; font-weight: 700; line-height: 1.2; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }",
       ".seg:first-child { border-left: 0; }",
       ".seg:hover, .seg:focus-visible { background: color-mix(in srgb, var(--text) 5%, transparent); }",
       ".seg[aria-pressed='true'] { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 0 0 0 1px var(--accent-ink); }",
@@ -253,6 +253,14 @@
       ".foot-note::before { content: '\\25C6'; display: inline-block; margin-right: 6px; font-size: 7px; color: var(--accent); vertical-align: 1px; }",
       ".foot-note.is-ok { color: var(--ok); }",
       ".foot-note.is-error { color: var(--error); }",
+      // The continuous size slider: let the track shrink inside a narrow
+      // control column instead of pushing the readout past the row edge.
+      ".aipa-range { min-width: 60px; }",
+      ".aipa-range-readout { min-width: 46px; padding: 0 6px; }",
+      // The About repo link is one long token; at the 640px minimum window
+      // width it must wrap inside the value column, not clip at the edge.
+      ".about-link { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: right; }",
+
     ].join("\n");
     sh.appendChild(style);
   }
@@ -285,8 +293,17 @@
         }
       })(),
       directive: { tab: page },
-      // The window owns the viewport; the panel must not resize it.
-      reportHeight: function () {},
+      // The window owns the viewport; the panel must not resize it. The hook
+      // still fires after every panel repaint, which is when a pending pane
+      // scroll (from a broadcast re-render) can finally land: the rows only
+      // get their real height once the async summary has rendered.
+      reportHeight: function () {
+        try {
+          if (coreRef && coreRef.ops && typeof coreRef.ops.applyPendingContentScroll === "function") {
+            coreRef.ops.applyPendingContentScroll();
+          }
+        } catch (err) { /* the window is closing */ }
+      },
       // Escape is the window's own key: no close callback means the panel
       // leaves it alone.
       load: function () {

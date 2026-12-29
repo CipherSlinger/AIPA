@@ -1138,9 +1138,9 @@
         if (!isAnimOverridesPage() || mountedSubtabBody !== body) return;
         if (normalizeSubtab() !== subtab) return;
         if (runtime.animationOverridesData === null) return;
-        mountedHost.render(body, renderSubtabBody, {
-          scrollTop: getSubtabScrollPositions()[subtab] || 0,
-        });
+        mountedHost.render(body, renderSubtabBody, IS_EMBEDDED
+          ? {}
+          : { scrollTop: getSubtabScrollPositions()[subtab] || 0 });
       });
       return;
     }
@@ -1192,9 +1192,12 @@
       parent.appendChild(panel);
     }
     const body = mountedSubtabs.panels.get(normalizeSubtab());
-    mountedHost.render(body, renderSubtabBody, {
-      scrollTop: getSubtabScrollPositions()[normalizeSubtab()] || 0,
-    });
+    // Embedded AIPA fuses this part below the AIPA panel: the subtab switch
+    // must keep the page's own scroll, not restore a per-subtab offset that
+    // starts at 0 (which jumped the whole page to the top).
+    mountedHost.render(body, renderSubtabBody, IS_EMBEDDED
+      ? {}
+      : { scrollTop: getSubtabScrollPositions()[normalizeSubtab()] || 0 });
   }
 
   function buildSubtabSwitcher() {
@@ -1215,14 +1218,15 @@
       options: entries.map((entry) => ({ value: entry.key, label: entry.label })),
       renderLabel(button, option) { button.dataset.animOverridesSubtab = option.value; },
       onBeforeChange(_value, previousSubtab) {
+        if (IS_EMBEDDED) return;
         const scroller = document.getElementById("content");
         if (scroller) getSubtabScrollPositions()[previousSubtab] = scroller.scrollTop;
       },
       onChange(value) {
         runtime.animOverridesSubtab = value;
-        mountedHost.render(control.panels.get(value), renderSubtabBody, {
-          scrollTop: getSubtabScrollPositions()[value] || 0,
-        });
+        mountedHost.render(control.panels.get(value), renderSubtabBody, IS_EMBEDDED
+          ? {}
+          : { scrollTop: getSubtabScrollPositions()[value] || 0 });
       },
     });
     wrap.appendChild(control.element);
@@ -1411,12 +1415,18 @@
     themeBtn.textContent = t("animOverridesOpenThemeTab");
     themeBtn.addEventListener("click", () => {
       if (ops.selectTab("theme")) return;
-      if (!IS_EMBEDDED) return;
+      const content = document.getElementById("content");
+      if (!content) return;
+      if (!IS_EMBEDDED) {
+        // Standalone already sits on the fused Theme page; its theme list is
+        // the first part, so the equivalent of opening the tab is top.
+        content.scrollTop = 0;
+        return;
+      }
       // Embedded AIPA fuses the theme list into this page; scrolling to its
       // part is the equivalent of opening the old Theme tab.
-      const content = document.getElementById("content");
       const themePart = document.querySelector(".settings-fused-part.is-continued");
-      if (content && themePart) content.scrollTop = Math.max(0, themePart.offsetTop - 24);
+      if (themePart) content.scrollTop = Math.max(0, themePart.offsetTop - 24);
     });
     primaryActions.appendChild(themeBtn);
 
