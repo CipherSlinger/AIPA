@@ -1739,18 +1739,25 @@ function applyDockPresentation() {
 // Left/right docks on non-native themes paint ONE canvas (`.clawd-dock-pet`)
 // instead of showing the plain <img>: the standing body stays upright behind
 // the frame while the head bends at the neck into the room. Every animation
-// frame redraws the decoded WebP frame in horizontal destination bands:
-//   - below the neck line: upright and undistorted (angle 0) — the real
-//     standing body, clipped by the screen edge;
-//   - neck zone (bendZone tall): strips whose rotation ramps smoothly from 0
-//     at the bottom to the full head tilt θ at the top, all pivoting on one
-//     fixed neck joint (pivotX, neckY);
-//   - above the neck zone: the head rotates rigidly by θ about that joint.
-// Every band samples the SAME decoded frame and the bands partition the
-// destination rows exactly (integer device-pixel rows, no overlap), so there
-// is no cut, no gap and no ghosting — one continuous bent-neck silhouette
-// with the sprite's natural proportions. The whole-body lean/translate of the
-// single-layer side pose is neutralised in CSS under `.dock-layered`.
+// frame redraws the decoded WebP frame as a rubber-hose centreline bend:
+//   - below the neck line y0 = neckY*H: upright and undistorted (angle 0) —
+//     the real standing body, clipped by the screen edge;
+//   - neck zone (bendZone tall, y0 up to y1 = y0 - bendH): the source
+//     vertical centreline x = cx (pivotX*W) bends along a true circular arc
+//     of length bendH. At height u in [0,1] the local bend angle is
+//     α(u) = θ * smoothstep(u) and the centreline point P(u) integrates
+//     dP/ds = (sin α, -cos α) upward from (cx, y0). Each horizontal source
+//     strip is rigidly rotated by α(ym) about its OWN centreline point P(ym),
+//     so strips keep their full thickness and length — no fixed-pivot
+//     overlap/pinch collapse;
+//   - above y1: the head is one rigid block rotated by θ about P(1) (its
+//     face never shears).
+// Strips overlap by a couple of canvas pixels and are painted opaque
+// bottom-to-top so the outer side of the bend opens no hairline gaps and the
+// inner side composes cleanly over opaque pixels — one continuous bent-neck
+// silhouette with the sprite's natural proportions. The whole-body
+// lean/translate of the single-layer side pose is neutralised in CSS under
+// `.dock-layered`.
 //
 // Frame source: the base <img> cannot be sampled per tick (an animated WebP
 // drawn through ctx.drawImage() freezes in Electron's Chromium while the
@@ -1779,16 +1786,23 @@ const DOCK_PET_MIME_BY_EXT = {
 // five share the 45x45 viewBox / 512px sprite, but their head/neck
 // proportions differ (clawd's boxy head sits low, squirtle and charmander
 // have short necks, bulbasaur's head starts below its bulb), so the neck
-// joint and bend zone are measured per theme. bendZone stays shallow enough
-// that the eyes sit in the rigid head band — the face never shears.
+// line, bend span (bendZone = arc length / box height) and centreline x are
+// measured per theme. neckY is the bottom of the bend zone (under the chin /
+// at the shoulders); bendZone = bendH / H should be as large as the face
+// allows — a wider zone means a larger bend radius (gentler curvature,
+// smoother rubber-hose arc, no inner-side fold). The bend top y1 = neckY -
+// bendZone stays below the eyes, so the face rides rigidly in the rotated
+// head. pivotX is the visible neck centreline: it sits near the middle of the
+// exposed body cross-section (not behind the wall) so neither side of the
+// bend has to fold over itself.
 const DOCK_PET_NECK_BY_THEME = {
-  "pikachu-3d": { neckY: 0.63, bendZone: 0.06, pivotX: 0.62 },
-  "clawd-3d": { neckY: 0.66, bendZone: 0.06, pivotX: 0.62 },
-  "squirtle-3d": { neckY: 0.53, bendZone: 0.07, pivotX: 0.58 },
-  "bulbasaur-3d": { neckY: 0.74, bendZone: 0.07, pivotX: 0.64 },
-  "charmander-3d": { neckY: 0.55, bendZone: 0.08, pivotX: 0.60 },
+  "pikachu-3d": { neckY: 0.67, bendZone: 0.09, pivotX: 0.40 },
+  "clawd-3d": { neckY: 0.80, bendZone: 0.115, pivotX: 0.32 },
+  "squirtle-3d": { neckY: 0.64, bendZone: 0.13, pivotX: 0.40 },
+  "bulbasaur-3d": { neckY: 0.81, bendZone: 0.08, pivotX: 0.38 },
+  "charmander-3d": { neckY: 0.62, bendZone: 0.10, pivotX: 0.38 },
 };
-const DOCK_PET_DEFAULT_NECK = { neckY: 0.64, bendZone: 0.07, pivotX: 0.60 };
+const DOCK_PET_DEFAULT_NECK = { neckY: 0.68, bendZone: 0.11, pivotX: 0.40 };
 // Pose keyframes: [progress, headTiltDeg, dx, dy]. dx/dy are fractions of the
 // sprite box. Negative dx shifts the sprite into the room, away from the
 // wall, for both edges (the left dock mirrors the whole facing stage, so the
@@ -2026,44 +2040,92 @@ function paintDockPet(layer, now, reducedMotion) {
     const neckRow = Math.min(height - 1, Math.max(1, Math.round(neck.neckY * height)));
     const bendRows = Math.max(1, Math.round(neck.bendZone * height));
     const topRow = Math.max(0, neckRow - bendRows);
-    const pivotX = neck.pivotX * width;
-    const pivotY = neckRow;
+    const bendH = Math.max(1, neckRow - topRow);
+    const cx = neck.pivotX * width;
     const tx = pose.dx * width;
     const ty = pose.dy * height;
     const theta = (pose.theta * Math.PI) / 180;
-    const drawBand = (y0, y1, angle) => {
-      const bandH = y1 - y0;
-      if (bandH <= 0) return;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, y0, width, bandH);
-      ctx.clip();
-      ctx.translate(tx, ty);
-      if (angle) {
-        ctx.translate(pivotX, pivotY);
-        ctx.rotate(angle);
-        ctx.translate(-pivotX, -pivotY);
+    // Every band draws the full decoded frame through a clip in source space
+    // (uniform sampling across band edges, identical to the single-frame draw).
+    // Centreline arc: P(u) for u in [0,1] from y0 (neckRow) up to y1 (topRow),
+    // integrating dP/ds = (sin α, -cos α) with α = θ * smoothstep(u). The
+    // midpoint table gives P at any u by linear interpolation.
+    const ARC_STEPS = 64;
+    const arcX = new Float64Array(ARC_STEPS + 1);
+    const arcY = new Float64Array(ARC_STEPS + 1);
+    arcX[0] = cx;
+    arcY[0] = neckRow;
+    for (let i = 1; i <= ARC_STEPS; i++) {
+      const uMid = (i - 0.5) / ARC_STEPS;
+      const a = theta * smoothPoseUnit(uMid);
+      arcX[i] = arcX[i - 1] + Math.sin(a) * bendH / ARC_STEPS;
+      arcY[i] = arcY[i - 1] - Math.cos(a) * bendH / ARC_STEPS;
+    }
+    const tipX = arcX[ARC_STEPS];
+    const tipY = arcY[ARC_STEPS];
+    const sinT = Math.sin(theta);
+    const cosT = Math.cos(theta);
+    // Pose (centreline point + local rotation) for a source row ym.
+    const poseAtRow = (ym) => {
+      if (ym >= neckRow) return { x: cx, y: ym, a: 0 };
+      if (ym <= topRow) {
+        const d = topRow - ym;
+        return { x: tipX + sinT * d, y: tipY - cosT * d, a: theta };
       }
+      const u = (neckRow - ym) / bendH;
+      const f = u * ARC_STEPS;
+      const i = Math.min(ARC_STEPS - 1, Math.floor(f));
+      const t = f - i;
+      return {
+        x: arcX[i] + (arcX[i + 1] - arcX[i]) * t,
+        y: arcY[i] + (arcY[i + 1] - arcY[i]) * t,
+        a: theta * smoothPoseUnit(u),
+      };
+    };
+    // Overlap ~0.55% of width (about two strip heights): covers the wedge
+    // opening between adjacent strips and keeps every destination pixel deep
+    // inside some strip's interior so anti-aliased strip edges never moiré
+    // on smooth gradients.
+    const overlap = Math.max(1.25, width * 0.0055);
+    // Draw source rows [ya, yb] rigidly rotated about its own centreline
+    // point P(ym) so source row ym lands on P(ym) + (tx, ty). The clip lives
+    // in source space so the whole frame is sampled uniformly (no per-strip
+    // sub-rect resampling). Bands are drawn bottom-to-top with overlap:
+    // opaque pixels over opaque pixels, no seams.
+    const drawBand = (ya, yb) => {
+      const sa = Math.max(0, ya - overlap);
+      const sb = Math.min(height, yb + overlap);
+      if (sb - sa <= 0) return;
+      const ym = (ya + yb) / 2;
+      const p = poseAtRow(ym);
+      ctx.save();
+      ctx.translate(p.x + tx, p.y + ty);
+      if (p.a) ctx.rotate(p.a);
+      ctx.beginPath();
+      ctx.rect(-cx, sa - ym, width, sb - sa);
+      ctx.clip();
+      ctx.translate(-cx, -ym);
       try {
         ctx.drawImage(source, 0, 0, width, height);
       } catch {}
       ctx.restore();
     };
     // Upright standing body below the neck (clipped by the screen edge).
-    drawBand(neckRow, height, 0);
-    // Neck bend: thin strips (at most 28 so high-DPR canvases stay cheap),
-    // angle ramps 0 -> θ up the zone, all strips rotate about the same neck
-    // joint. Bands are integer destination rows with no overlap.
-    const stripH = Math.max(1, Math.ceil((neckRow - topRow) / 28));
-    for (let y = neckRow; y > topRow; ) {
-      const y0 = Math.max(topRow, y - stripH);
-      const mid = (y0 + y) / 2;
-      const ramp = (neckRow - mid) / Math.max(1, neckRow - topRow);
-      drawBand(y0, y, theta * smoothPoseUnit(ramp));
-      y = y0;
+    drawBand(neckRow, height);
+    // Neck bend: strips along the arc. 64 strips keep each strip's rigid
+    // rotation close to the continuous bend map at the silhouette (the
+    // per-strip angle error scales as θ·r/N) while staying cheap; each strip
+    // rotates by its own angle about its own centreline point (no shared-
+    // pivot collapse).
+    const BEND_STRIPS = 64;
+    const stripH = bendH / BEND_STRIPS;
+    for (let i = 0; i < BEND_STRIPS; i++) {
+      const ya = neckRow - (i + 1) * stripH;
+      const yb = neckRow - i * stripH;
+      drawBand(Math.max(topRow, ya), Math.min(neckRow, yb));
     }
-    // Rigid head above the bend zone.
-    if (topRow > 0) drawBand(0, topRow, theta);
+    // Rigid head above the bend zone (rotated by θ about the arc tip).
+    if (topRow > 0) drawBand(0, topRow);
   }
   layer.dirty = false;
   layer.lastSource = source;
