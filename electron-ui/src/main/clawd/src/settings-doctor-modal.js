@@ -28,6 +28,8 @@
     repairRunId: 0,
     modalEntering: false,
     modalEnteringTimer: null,
+    returnFocusEl: null,
+    keydownBound: false,
   };
 
   const AGENT_WARNING_STATUSES = new Set([
@@ -575,10 +577,10 @@
     const fixConfirm = renderFixConfirm(core);
     const modalClass = options.entering ? "doctor-modal doctor-modal-entering" : "doctor-modal";
     return (
-      `<div class="${modalClass}">` +
+      `<div class="${modalClass}" role="dialog" aria-modal="true" aria-labelledby="doctorModalTitle" tabindex="-1">` +
         `<div class="doctor-modal-header">` +
           `<div class="doctor-title-row">` +
-            `<h2>${escape(core, t(core, "doctorTitle"))}</h2>` +
+            `<h2 id="doctorModalTitle">${escape(core, t(core, "doctorTitle"))}</h2>` +
             `<div class="doctor-overall ${overallClass(result)}">` +
               `<span class="doctor-overall-dot"></span>` +
               `<span>${escape(core, overallText(core, result))}</span>` +
@@ -608,8 +610,58 @@
     );
   }
 
+  function modalFocusables(modal) {
+    if (!modal) return [];
+    return Array.from(modal.querySelectorAll(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter((el) => el.getClientRects().length > 0);
+  }
+
+  function handleDoctorKeydown(ev) {
+    if (!state.modalOpen) return;
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      closeModal();
+      return;
+    }
+    if (ev.key !== "Tab") return;
+    const rootEl = document.getElementById("modalRoot");
+    const modal = rootEl && rootEl.querySelector(".doctor-modal");
+    if (!modal) return;
+    const focusables = modalFocusables(modal);
+    if (focusables.length === 0) {
+      ev.preventDefault();
+      modal.focus({ preventScroll: true });
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (!modal.contains(active)) {
+      ev.preventDefault();
+      (ev.shiftKey ? last : first).focus({ preventScroll: true });
+      return;
+    }
+    if (ev.shiftKey && (active === first || active === modal)) {
+      ev.preventDefault();
+      last.focus({ preventScroll: true });
+    } else if (!ev.shiftKey && active === last) {
+      ev.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+  }
+
+  function bindDoctorKeydown() {
+    if (state.keydownBound) return;
+    state.keydownBound = true;
+    document.addEventListener("keydown", handleDoctorKeydown, true);
+  }
+
   function closeModal() {
     disposeDoctorDisclosures();
+    const returnFocusEl = state.returnFocusEl;
+    state.returnFocusEl = null;
     state.modalOpen = false;
     state.connectionRunId += 1;
     state.repairRunId += 1;
@@ -628,6 +680,9 @@
     state.lastRepairFeedback = null;
     const rootEl = document.getElementById("modalRoot");
     if (rootEl) rootEl.innerHTML = "";
+    if (returnFocusEl && document.contains(returnFocusEl) && typeof returnFocusEl.focus === "function") {
+      returnFocusEl.focus({ preventScroll: true });
+    }
   }
 
   function stopConnectionCountdown() {
@@ -650,7 +705,14 @@
 
   function mountModal(core, result) {
     const opening = !state.modalOpen;
-    if (opening) startModalEntering();
+    if (opening) {
+      bindDoctorKeydown();
+      const prev = document.activeElement;
+      if (prev && prev !== document.body && typeof prev.focus === "function") {
+        state.returnFocusEl = prev;
+      }
+      startModalEntering();
+    }
     const entering = state.modalEntering;
     state.modalOpen = true;
     const rootEl = document.getElementById("modalRoot");
@@ -745,6 +807,11 @@
         },
       });
       state.disclosureControllers.push(controller);
+    }
+    // Move focus into the dialog on open, and keep it there across the
+    // innerHTML refreshes that runChecks/notice timers trigger.
+    if (modal && (opening || !modal.contains(document.activeElement))) {
+      modal.focus({ preventScroll: true });
     }
   }
 
@@ -876,11 +943,20 @@
   function renderSidebarIndicator(sidebar, core) {
     const item = document.createElement("div");
     item.className = "sidebar-item doctor-indicator";
+    item.setAttribute("role", "button");
+    item.setAttribute("tabindex", "0");
+    item.setAttribute("aria-label", t(core, "doctorSidebarLabel"));
+    item.setAttribute("aria-haspopup", "dialog");
     item.innerHTML =
       `<span class="doctor-indicator-dot"></span>` +
       `<span class="sidebar-item-label">${escape(core, t(core, "doctorSidebarLabel"))}</span>` +
       `<span class="doctor-indicator-status">${escape(core, t(core, "doctorStatusUnknown"))}</span>`;
     item.addEventListener("click", () => runAndOpen(core));
+    item.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar") return;
+      ev.preventDefault();
+      runAndOpen(core);
+    });
     sidebar.appendChild(item);
     state.indicator = item;
     state.dot = item.querySelector(".doctor-indicator-dot");

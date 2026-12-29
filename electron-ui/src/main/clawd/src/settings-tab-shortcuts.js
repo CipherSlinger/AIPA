@@ -216,6 +216,12 @@
     attachGlobalListeners();
     core.tabs.shortcuts = {
       render,
+      // Leaving by keyboard (Enter on a sidebar tab) fires no mousedown, so
+      // the global recording session would otherwise stay live on the next
+      // page and swallow the user's next chord.
+      onExit() {
+        if (state.shortcutRecordingActionId) ops.finishShortcutRecording();
+      },
     };
   }
 
