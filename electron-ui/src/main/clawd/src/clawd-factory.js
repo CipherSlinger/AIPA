@@ -1611,20 +1611,18 @@ function getHitRectScreen(bounds) {
         hit.top -= shift;
         hit.bottom -= shift;
       } else if (miniEdge === "left" || miniEdge === "right") {
-        // Leaning side peek (styles.css side dock: whole sprite rotated
-        // -58deg about 50% 78%, rest translate 9% -6%): the visible
-        // silhouette is the head and upper torso leaning out around the
-        // frame, roughly x 15-50% and y 35-85% of the window (ear tips reach
-        // inward and up, chest/hip cut at the frame). Shift the rect inward
-        // by 6% of the window width and up by 5% of the height so hover-peek
-        // covers the whole silhouette; the left dock mirror flips the inward
-        // X to the opposite sign.
-        const shiftX = Math.round(bounds.width * 0.06) * (miniEdge === "left" ? 1 : -1);
-        const shiftY = Math.round(bounds.height * -0.05);
+        // Layered side peek (styles.css .dock-layered: upright body standing
+        // behind the frame plus a head tilted at the neck, head shifted ~10%
+        // of the sprite box into the room): the visible silhouette spans
+        // roughly x 9-51% and y 37-95% of the window (ear tips reach inward,
+        // standing chest/leg/foot reach down to the bottom edge). Shift the
+        // rect inward by 12% of the window width so hover-peek covers the
+        // whole silhouette; the left dock mirror flips the inward X to the
+        // opposite sign. No vertical shift: the standing body fills the base
+        // rect's height down to the feet.
+        const shiftX = Math.round(bounds.width * 0.12) * (miniEdge === "left" ? 1 : -1);
         hit.left += shiftX;
         hit.right += shiftX;
-        hit.top += shiftY;
-        hit.bottom += shiftY;
       }
     }
     return hit;

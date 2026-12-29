@@ -630,6 +630,7 @@ function setViewportOffset(offsetY) {
   if (pendingNext) {
     applyObjectScaleStyle(pendingNext, getObjectSvgName(pendingNext), currentState);
   }
+  syncDockHeadLayer();
   refreshAccessoryLayout();
 }
 
@@ -798,6 +799,7 @@ function applyPetTintToElement(element) {
 function applyPetTintToAllMedia() {
   for (const element of getPetMediaElements()) applyPetTintToElement(element);
   applyPetTintToJugglingFront();
+  syncDockHeadLayer();
 }
 
 function setPetTintPayload(payload) {
@@ -1720,6 +1722,7 @@ function syncDockStateClass(state) {
   for (const k of DOCK_STATE_KEYS) {
     container.classList.toggle(`dock-state-${k}`, k === key);
   }
+  syncDockHeadLayer();
 }
 
 function applyDockPresentation() {
@@ -1730,6 +1733,51 @@ function applyDockPresentation() {
     container.classList.toggle(`dock-${edge}`, docked && _miniDockEdge === edge);
   }
   syncDockStateClass(currentState);
+}
+
+// ── Layered side dock head layer ──
+// Side docks split the sprite into two synced layers: the base <img> stands
+// upright behind the frame (body) and an <img> clone right after it shares
+// the same animated src, box and tint, so styles.css can clip it to the head
+// plus a neck skirt and pivot it at the neck joint (`.dock-layered`). The
+// clone only exists for left/right docks on non-native themes with an <img>
+// base and a state whose fixed neck split stays clean: sleep and happy use
+// sprites whose pose changes too much across the loop for a static head/body
+// cut, and crabwalk keeps the single-layer crab walk.
+const DOCK_LAYERED_EDGES = ["left", "right"];
+const DOCK_SINGLE_LAYER_STATES = ["sleep", "happy", "crabwalk"];
+const DOCK_HEAD_LAYOUT_STYLES = ["width", "height", "left", "top", "bottom", "filter"];
+
+function syncDockHeadLayer() {
+  if (!container) return;
+  const dockedSide = container.classList.contains("dock-css")
+    && DOCK_LAYERED_EDGES.some((edge) => container.classList.contains(`dock-${edge}`));
+  // mini-enter-sleep reuses the dock-enter animation with the curled sleeping
+  // sprite, so it takes the single-layer path too.
+  const singleLayerState = DOCK_SINGLE_LAYER_STATES.some((k) => container.classList.contains(`dock-state-${k}`))
+    || currentState === "mini-enter-sleep";
+  const layered = dockedSide && !singleLayerState && !!clawdEl && clawdEl.tagName === "IMG";
+  container.classList.toggle("dock-layered", layered);
+  let head = mediaLayer.querySelector("img.clawd-dock-head");
+  if (!layered) {
+    if (head) head.remove();
+    return;
+  }
+  if (!head) {
+    head = document.createElement("img");
+    head.className = "clawd-dock-head";
+    head.setAttribute("aria-hidden", "true");
+    head.draggable = false;
+  }
+  const src = clawdEl.getAttribute("src") || "";
+  if (head.getAttribute("src") !== src) head.setAttribute("src", src);
+  for (const prop of DOCK_HEAD_LAYOUT_STYLES) {
+    const value = clawdEl.style[prop];
+    if (head.style[prop] !== value) head.style[prop] = value;
+  }
+  // Keep the clone immediately after the displayed base img so any fading-out
+  // previous base stays underneath both live layers.
+  if (clawdEl.nextSibling !== head) clawdEl.after(head);
 }
 
 window.electronAPI.onMiniModeChange((enabled, edge, options) => {
@@ -2773,6 +2821,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
     applyObjectScaleStyle(clawdEl, file, state);
     applyPetTintToElement(clawdEl);
     applyMiniFlip(clawdEl, state);
+    syncDockHeadLayer();
     refreshAccessoryLayout();
     notifyPetVisualReadyOnce();
     settleSuccessfulVisual(visualRequest, file, "bridge", {
@@ -2854,6 +2903,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedAssetUrl = url;
       applyMiniFlip(next, commitState);
       syncHeadFollowPresentation(commitState);
+      syncDockHeadLayer();
       refreshAccessoryLayout();
       notifyPetVisualReadyOnce();
       settleSuccessfulVisual(next.__clawdVisualRequest, file, "object", {
@@ -2973,6 +3023,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedState = commitState;
       currentDisplayedAssetUrl = url;
       applyMiniFlip(next, commitState);
+      syncDockHeadLayer();
       refreshAccessoryLayout();
       notifyPetVisualReadyOnce();
       settleSuccessfulVisual(next.__clawdVisualRequest, file, "img", {
@@ -3105,6 +3156,7 @@ function renderStateFile(requestOrState, legacySvg) {
       currentDisplayedState = state;
       applyMiniFlip(clawdEl, state);
       syncHeadFollowPresentation(state);
+      syncDockHeadLayer();
       refreshAccessoryLayout();
     }
     if (alreadyPending && pendingChannelMatches) {
