@@ -1971,18 +1971,31 @@ export function updateAutomationJob(id: string, input: AutomationInput): Automat
     const name = validateName(input?.name)
     const trigger = validateTrigger(input?.trigger)
     const action = validateAction(input?.action)
-    const personaId = validatePersonaId(input?.personaId)
-    const effort = normalizeJobEffort(input?.effort)
-    const departmentId = normalizeDepartmentId(input?.departmentId)
+    // The pet Run activity panel edits only the core fields and marks its
+    // payload `preserveOmitted`: the settings that panel cannot show (persona,
+    // department, effort, alert policy, chain) keep their stored values when
+    // absent, while an explicit null/'' still clears them. The React editor
+    // sends the whole form without the flag, so omitted still means cleared
+    // there exactly as before. Exposed fields (quiet, retry, missed policy,
+    // spend limit) keep their omission-clears rule for both surfaces.
+    const preserveOmitted = input?.preserveOmitted === true
+    const keeps = (key: keyof AutomationInput): boolean => {
+      if (!preserveOmitted) return false
+      if (!input || typeof input !== 'object') return true
+      return input[key] === undefined
+    }
+    const personaId = keeps('personaId') ? job.personaId : validatePersonaId(input?.personaId)
+    const effort = keeps('effort') ? job.effort : normalizeJobEffort(input?.effort)
+    const departmentId = keeps('departmentId') ? job.departmentId : normalizeDepartmentId(input?.departmentId)
     const quietOnSuccess = validateQuietOnSuccess(input?.quietOnSuccess)
-    const alertPolicy = validateAlertPolicy(input?.alertPolicy)
+    const alertPolicy = keeps('alertPolicy') ? job.alertPolicy : validateAlertPolicy(input?.alertPolicy)
     const retryOnFailure = validateRetryOnFailure(input?.retryOnFailure)
     const missedRunPolicy = validateMissedRunPolicy(input?.missedRunPolicy)
     const dailyCostLimitUsd = validateDailyCostLimit(input?.dailyCostLimitUsd)
     // Refused before anything is mutated, so a loop leaves the job exactly as it
     // was — including a chain it already had. The name used is the new one: the
     // refusal should name the job the user is looking at.
-    const chain = validateChain(input?.chain, { id, name })
+    const chain = keeps('chain') ? job.chain : validateChain(input?.chain, { id, name })
     const enabled = input?.enabled !== false
 
     const previousTrigger = JSON.stringify(job.trigger)

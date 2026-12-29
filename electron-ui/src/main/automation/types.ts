@@ -1097,6 +1097,16 @@ export interface AutomationInput {
   sourceConversation?: string
   sourceTitle?: string
   sourceDraftedAt?: string
+  /**
+   * Internal marker set by the pet Run activity bridge on `automation:update`
+   * only. That panel edits a subset of the job model and cannot show persona,
+   * department, effort, alert policy or chain, so its payload omits them; this
+   * flag tells the update path to keep the stored values for those five fields
+   * when they are absent or `undefined`, while an explicit `null`/`''` still
+   * clears them. The React editor sends the whole form without this flag, so
+   * its omission-clears contract is unchanged. Never persisted on the job.
+   */
+  preserveOmitted?: boolean
 }
 
 /** What the scheduler asks the main process to execute. */

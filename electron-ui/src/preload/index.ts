@@ -2812,6 +2812,9 @@ const electronAPI = {
   // ── Automations (main-process scheduler) ──
   automationList: () =>
     ipcRenderer.invoke('automation:list') as Promise<{
+      /** Present on success; `ok: false` with `error` on a failed store read. */
+      ok?: boolean
+      error?: string
       jobs: AutomationJobData[]
       limits: AutomationLimitsData | null
     }>,

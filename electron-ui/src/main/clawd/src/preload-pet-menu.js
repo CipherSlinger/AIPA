@@ -422,10 +422,12 @@ contextBridge.exposeInMainWorld("notesPanelAPI", {
 // run is AIPA's job, and the footer is the only hand-off.
 contextBridge.exposeInMainWorld("runPanelAPI", {
   loadJobs: () => ipcRenderer.invoke("automation:list").then(function (listed) {
-    var jobs = listed && Array.isArray(listed.jobs) ? listed.jobs : [];
-    return { jobs: jobs, limits: listed && listed.limits ? listed.limits : null };
+    // `{ok:false,error}` (or no job array) is a failed read, not an empty
+    // store; null keeps the panel's read-failure state reachable.
+    if (!listed || listed.ok === false || !Array.isArray(listed.jobs)) return null;
+    return { jobs: listed.jobs, limits: listed.limits ? listed.limits : null };
   }).catch(function () {
-    return { jobs: [], limits: null };
+    return null;
   }),
   loadRunActivity: () => ipcRenderer.invoke("automation:runActivity"),
   onUpdate: (cb) => subscribe("pet-menu-runs-updated", cb),

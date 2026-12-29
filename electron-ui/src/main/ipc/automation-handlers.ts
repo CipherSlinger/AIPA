@@ -49,10 +49,14 @@ export function registerAutomationHandlers(): void {
         subject: hold.subject,
         since: hold.since,
       }))
-      return { ...listed, approvals }
+      return { ok: true, ...listed, approvals }
     } catch (err) {
       console.error('[automation:list]', err)
-      return { jobs: [], limits: null, approvals: [] }
+      // A failed read is not an empty store: the preload/panel and the React
+      // consumers tell the two apart by `ok: false` (absent `ok` is the legacy
+      // success shape). No `jobs` key here, so an unreadable store keeps
+      // surfacing as an error instead of painting "no jobs".
+      return { ok: false, error: 'unexpected_error' }
     }
   })
 

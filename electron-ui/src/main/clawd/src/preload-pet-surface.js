@@ -1001,7 +1001,12 @@ var RUN_PANEL_MAX = {
   cron: 120,
   skillDir: 256,
   workflowId: 200,
+  personaId: 200,
+  departmentId: 100,
+  chainTarget: 128,
 };
+// Must match AUTOMATION_EFFORT_LEVELS in src/main/automation/job-effort.ts.
+var RUN_PANEL_EFFORT_LEVELS = ["auto", "low", "medium", "high", "max"];
 
 function runPanelString(value, max) {
   if (typeof value !== "string") return null;
@@ -1065,7 +1070,49 @@ function runPanelAction(raw) {
   return null;
 }
 
-function runPanelInput(raw) {
+function runPanelHas(raw, key) {
+  return Object.prototype.hasOwnProperty.call(raw, key) && raw[key] !== undefined;
+}
+
+// Optional bounded id/string field: absent/undefined means "not sent" (the
+// scheduler keeps the stored value on a panel update), null or a blank string
+// is an explicit clear, anything else must be a bounded string. Returns null
+// on a malformed value so the whole request is refused, like every field here.
+function runPanelOptionalId(raw, key, max) {
+  if (!runPanelHas(raw, key)) return { present: false };
+  var value = raw[key];
+  if (value === null) return { present: true, value: null };
+  if (typeof value !== "string") return null;
+  var text = value.trim();
+  if (!text) return { present: true, value: null };
+  if (text.length > max) return null;
+  return { present: true, value: text };
+}
+
+function runPanelChain(raw) {
+  if (!runPanelHas(raw, "chain")) return { present: false };
+  var value = raw.chain;
+  if (value === null || value === "") return { present: true, value: null };
+  if (typeof value !== "object" || Array.isArray(value)) return null;
+  var out = {};
+  var sides = ["onSuccess", "onFailure"];
+  for (var i = 0; i < sides.length; i += 1) {
+    var side = sides[i];
+    if (!runPanelHas(value, side)) continue;
+    var target = value[side];
+    if (target === null) {
+      out[side] = null;
+      continue;
+    }
+    if (typeof target !== "string") return null;
+    var id = target.trim();
+    if (id.length > RUN_PANEL_MAX.chainTarget) return null;
+    out[side] = id;
+  }
+  return { present: true, value: out };
+}
+
+function runPanelInput(raw, preserveOmitted) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   var name = runPanelString(raw.name, RUN_PANEL_MAX.name);
   var trigger = runPanelTrigger(raw.trigger);
@@ -1085,6 +1132,12 @@ function runPanelInput(raw) {
     (typeof raw.dailyCostLimitUsd !== "number" || !isFinite(raw.dailyCostLimitUsd) || raw.dailyCostLimitUsd <= 0)) {
     return null;
   }
+  var persona = runPanelOptionalId(raw, "personaId", RUN_PANEL_MAX.personaId);
+  if (!persona) return null;
+  var department = runPanelOptionalId(raw, "departmentId", RUN_PANEL_MAX.departmentId);
+  if (!department) return null;
+  var chain = runPanelChain(raw);
+  if (!chain) return null;
   var input = {
     name: name,
     enabled: raw.enabled !== false,
@@ -1097,6 +1150,30 @@ function runPanelInput(raw) {
   if (typeof raw.dailyCostLimitUsd === "number" && isFinite(raw.dailyCostLimitUsd) && raw.dailyCostLimitUsd > 0) {
     input.dailyCostLimitUsd = raw.dailyCostLimitUsd;
   }
+  // These fields are not shown by the Run activity editor, but a caller may
+  // still send them explicitly (including null/'' to clear). Passing them
+  // through lets an explicit edit reach the scheduler instead of being
+  // stripped here.
+  if (persona.present) input.personaId = persona.value;
+  if (department.present) input.departmentId = department.value;
+  if (runPanelHas(raw, "effort")) {
+    var effort = raw.effort;
+    if (effort === null || effort === "") input.effort = null;
+    else if (typeof effort === "string" && RUN_PANEL_EFFORT_LEVELS.indexOf(effort) !== -1) input.effort = effort;
+    else return null;
+  }
+  if (runPanelHas(raw, "alertPolicy")) {
+    var alertPolicy = raw.alertPolicy;
+    if (alertPolicy === null || alertPolicy === "" || alertPolicy === "always" || alertPolicy === "after_streak") {
+      input.alertPolicy = alertPolicy;
+    } else {
+      return null;
+    }
+  }
+  if (chain.present) input.chain = chain.value;
+  // On update, tell the scheduler this is a partial edit from a surface that
+  // does not expose every field, so absent stored-only fields are preserved.
+  if (preserveOmitted === true) input.preserveOmitted = true;
   return input;
 }
 
@@ -1111,11 +1188,13 @@ function runPanelInvalid() {
 contextBridge.exposeInMainWorld("runPanelAPI", {
   // Read: jobs, limits, and the held approvals (same list call).
   loadJobs: () => ipcRenderer.invoke("automation:list").then(function (listed) {
-    var jobs = listed && Array.isArray(listed.jobs) ? listed.jobs : [];
-    var approvals = listed && Array.isArray(listed.approvals) ? listed.approvals : [];
+    // `{ok:false,error}` is a failed read; a payload without a job array is not
+    // an empty store either. Absent `ok` is the legacy success shape.
+    if (!listed || listed.ok === false || !Array.isArray(listed.jobs)) return null;
+    var approvals = Array.isArray(listed.approvals) ? listed.approvals : [];
     return {
-      jobs: jobs,
-      limits: listed && listed.limits ? listed.limits : null,
+      jobs: listed.jobs,
+      limits: listed.limits ? listed.limits : null,
       approvals: approvals,
     };
   }).catch(function () {
@@ -1152,7 +1231,7 @@ contextBridge.exposeInMainWorld("runPanelAPI", {
   },
   updateJob: (id, input) => {
     var jobId = runPanelId(id);
-    var normalized = runPanelInput(input);
+    var normalized = runPanelInput(input, true);
     return jobId && normalized ? ipcRenderer.invoke("automation:update", jobId, normalized) : runPanelInvalid();
   },
   cloneJob: (id) => {

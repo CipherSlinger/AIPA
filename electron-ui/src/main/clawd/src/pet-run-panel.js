@@ -744,7 +744,7 @@
       };
     }
     function adoptJobs(raw) {
-      if (!raw || typeof raw !== "object" || !Array.isArray(raw.jobs)) return false;
+      if (!raw || typeof raw !== "object" || raw.ok === false || !Array.isArray(raw.jobs)) return false;
       state.jobs = raw.jobs.map(normalizeJob).filter(function (job) { return job !== null; });
       state.limits = raw.limits ? normalizeLimits(raw.limits) : null;
       state.approvals = asArray(raw.approvals).map(normalizeApproval)
