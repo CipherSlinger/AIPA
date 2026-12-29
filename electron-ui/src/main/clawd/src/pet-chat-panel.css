@@ -233,12 +233,6 @@
 }
 
 /* ── One-line tools ───────────────────────────────────────────────────────── */
-.tool-list {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-top: 5px;
-}
 .tool-line {
   display: flex;
   align-items: center;
@@ -467,30 +461,7 @@
   border-color: color-mix(in srgb, var(--error) 48%, transparent);
   color: var(--error);
 }
-.notice.handoff {
-  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
-}
 .notice.info { color: var(--muted); }
-.notice-btn {
-  appearance: none;
-  flex: none;
-  padding: 3px 7px;
-  border: 1px solid var(--accent-ink);
-  border-radius: 0;
-  background: var(--amber-fill, #dea620);
-  color: var(--ink, #241a05);
-  font: inherit;
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  cursor: pointer;
-  outline: none;
-}
-.notice-btn:hover,
-.notice-btn:focus-visible { background: var(--accent, #f3af12); }
-.notice-btn:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
 
 /* ── Answer cards: permission / question / plan ───────────────────────────── */
 /* A card is part of the conversation, not an overlay: it sits in the list at

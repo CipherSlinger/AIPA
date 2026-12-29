@@ -118,6 +118,8 @@
       permissionNeeded: "PERMISSION",
       permissionDetail: "This turn needs your approval to continue.",
       alwaysAllowHint: "Allows this request and remembers the same tool/command for future turns.",
+      alwaysDeny: "Always deny",
+      alwaysDenyHint: "Denies this request and remembers the same tool/command for future turns.",
       questionNeeded: "QUESTION · {name}",
       planNeeded: "PLAN APPROVAL",
       planFrom: "From {name}",
@@ -168,6 +170,7 @@
       planStepPending: "Pending",
       planShow: "Show the plan",
       planHide: "Hide the plan",
+      planFeedback: "Optional rejection feedback…",
     },
     zh: {
       eyebrow: "对话",
@@ -201,6 +204,8 @@
       permissionNeeded: "需要授权",
       permissionDetail: "这一轮需要你确认后才能继续。",
       alwaysAllowHint: "批准本次请求，并记住这个工具/命令，以后自动允许。",
+      alwaysDeny: "始终拒绝",
+      alwaysDenyHint: "拒绝本次请求，并记住这个工具/命令，以后自动拒绝。",
       questionNeeded: "提问 · {name}",
       planNeeded: "需要批准计划",
       planFrom: "来自 {name}",
@@ -249,6 +254,7 @@
       planStepPending: "待开始",
       planShow: "展开计划",
       planHide: "收起计划",
+      planFeedback: "可选的驳回说明…",
     },
     ko: {
       eyebrow: "대화",
@@ -282,6 +288,8 @@
       permissionNeeded: "권한 승인 필요",
       permissionDetail: "계속하려면 승인이 필요합니다.",
       alwaysAllowHint: "이번 요청을 승인하고 같은 도구/명령을 다음에도 자동으로 허용합니다.",
+      alwaysDeny: "항상 거부",
+      alwaysDenyHint: "이번 요청을 거부하고 같은 도구/명령을 다음에도 자동으로 거부합니다.",
       questionNeeded: "질문 · {name}",
       planNeeded: "계획 승인 필요",
       planFrom: "보낸 곳: {name}",
@@ -330,6 +338,7 @@
       planStepPending: "대기 중",
       planShow: "계획 펼치기",
       planHide: "계획 접기",
+      planFeedback: "선택적 반려 사유…",
     },
   };
 
@@ -478,7 +487,10 @@
       if (role !== "user" && role !== "assistant") return null;
       var content = message && message.content !== undefined ? message.content : entry.content;
       if (typeof content === "string") {
-        return content.trim() ? { role: role, text: content } : null;
+        if (!content.trim()) return null;
+        return role === "user"
+          ? { role: "user", text: content }
+          : { role: "assistant", parts: [{ type: "text", text: content }] };
       }
       if (!Array.isArray(content)) return null;
       if (role === "user") {
@@ -645,7 +657,7 @@
         expanded: false,
       };
     }
-    function appendToolResult(container, part, message) {
+    function appendToolResult(container, part, message, key) {
       var result = part.result;
       if (!result) return;
       if (!result.text && !result.images) return;
@@ -675,6 +687,7 @@
       head.appendChild(preview);
       var toggle = make("button", "tool-result-toggle", result.expanded ? "▾" : "▸");
       toggle.type = "button";
+      toggle.setAttribute("data-result-key", key || "");
       toggle.setAttribute("aria-expanded", result.expanded ? "true" : "false");
       toggle.setAttribute("aria-label", result.expanded ? t().hideResult : t().showResult);
       toggle.addEventListener("click", function (event) {
@@ -682,6 +695,16 @@
         event.stopPropagation();
         result.expanded = !result.expanded;
         renderAssistant(message);
+        // renderAssistant rebuilds the message body; put keyboard focus back on
+        // the same toggle instead of dropping it to the document.
+        var body = message._body;
+        if (!body) return;
+        var toggles = body.querySelectorAll(".tool-result-toggle");
+        for (var ti = 0; ti < toggles.length; ti++) {
+          if (toggles[ti].getAttribute("data-result-key") !== (key || "")) continue;
+          try { toggles[ti].focus({ preventScroll: true }); } catch (err) { try { toggles[ti].focus(); } catch (err2) { /* gone */ } }
+          break;
+        }
       });
       head.appendChild(toggle);
       wrap.appendChild(head);
@@ -984,7 +1007,7 @@
           body.appendChild(line);
           // The result belongs under the line it answers, collapsed to one
           // clipped line until the user asks for the text.
-          appendToolResult(body, part, message);
+          appendToolResult(body, part, message, (part.id || "tool") + ":" + i);
         }
       }
     }
@@ -1158,7 +1181,7 @@
       if (request._setEnabled) request._setEnabled(false);
       if (request._status) {
         var positive = status === "allowed" || status === "accepted" || status === "approved";
-        var negative = status === "denied" || status === "rejected" || status === "expired";
+        var negative = status === "denied" || status === "declined" || status === "rejected" || status === "expired";
         request._status.hidden = false;
         request._status.textContent = label || "";
         request._status.className = "answer-status " + (positive ? "is-good" : negative ? "is-bad" : "is-muted");
@@ -1204,6 +1227,49 @@
         request._status.className = "answer-status is-bad";
       }
       updateComposer();
+      // Disabling the pressed button dropped focus to the document; put it
+      // back on the card so a keyboard user can retry immediately.
+      if (request._node) {
+        var activeEl = sh.activeElement;
+        if (!activeEl || activeEl === document.body || activeEl === panel || request._node.contains(activeEl)) {
+          var target = firstFocusable(request._node);
+          if (target) {
+            try { target.focus({ preventScroll: true }); } catch (err) { try { target.focus(); } catch (err2) { /* gone */ } }
+          }
+        }
+      }
+    }
+    function firstFocusable(root) {
+      if (!root) return null;
+      var nodes = root.querySelectorAll("button, input, textarea, select, [tabindex]");
+      for (var i = 0; i < nodes.length; i++) {
+        var node = nodes[i];
+        if (node.disabled || node.hidden || node.tabIndex < 0) continue;
+        if (node.closest && node.closest("[hidden]")) continue;
+        return node;
+      }
+      return null;
+    }
+    function focusPendingAnswerOrComposer() {
+      for (var i = 0; i < state.answers.length; i++) {
+        var answer = state.answers[i];
+        if ((answer.status === "pending" || answer.status === "answering") &&
+            answer._node && answer._node.parentNode === listEl) {
+          var target = firstFocusable(answer._node);
+          if (target) {
+            try { target.focus({ preventScroll: true }); } catch (err) { try { target.focus(); } catch (err2) { /* gone */ } }
+            return;
+          }
+        }
+      }
+      focusInput();
+    }
+    function restoreFocusAfterAnswer(request) {
+      var activeEl = sh.activeElement;
+      // Leave focus alone if the user already moved on to another control.
+      if (activeEl && activeEl !== document.body && activeEl !== panel &&
+          !(request._node && request._node.contains(activeEl))) return;
+      focusPendingAnswerOrComposer();
     }
     function sendAnswer(request, method, args, status, label) {
       if (!request || request.status !== "pending") return;
@@ -1217,11 +1283,14 @@
       updateComposer();
       invokeAnswer(method, args).then(function (result) {
         if (state.closing) return;
-        if (result === false) { failAnswer(request); return; }
+        // A rejected bridge shape is a failed answer, not a decision: preloads
+        // return `false`, a main handler may return `{ ok: false, error }`.
+        if (result === false || (isObject(result) && result.ok === false)) { failAnswer(request); return; }
         // The request may have been retired by the server while the invoke was
         // in flight; that outcome wins and no local decision is painted.
         if (request.status !== "answering") return;
         setAnswerStatus(request, status, label);
+        restoreFocusAfterAnswer(request);
       }).catch(function () {
         if (state.closing) return;
         failAnswer(request);
@@ -1258,12 +1327,16 @@
         result: result,
       }, status, label);
     }
-    function answerPlan(request, approved, status, label) {
-      sendAnswer(request, "respondPlanApproval", {
+    function answerPlan(request, approved, feedback, status, label) {
+      var args = {
         sessionId: request.sessionId,
         requestId: request.requestId,
         approved: approved,
-      }, status, label);
+      };
+      if (!approved && typeof feedback === "string" && feedback.trim()) {
+        args.feedback = feedback.trim();
+      }
+      sendAnswer(request, "respondPlanApproval", args, status, label);
     }
     function answerHandoff(actions) {
       actions.appendChild(make("div", "answer-sub", t().cannotAnswerHere));
@@ -1294,15 +1367,19 @@
       var title = typeof payload.title === "string" && payload.title ? payload.title : toolName;
       var toolInput = isObject(payload.toolInput) ? payload.toolInput : {};
       var target = permissionTarget(payload);
+      var answerable = !!(answerSessionId(payload) && answerRequestId(payload));
       var request = {
         kind: "permission",
         sessionId: answerSessionId(payload),
         requestId: answerRequestId(payload),
         // Kept for "Always allow/deny": main builds the standing rule from
-        // the same tool identity the engine sent in the request.
-        toolName: toolName,
+        // the same tool identity the engine sent in the request. Never send
+        // the display fallback "tool" as a rule identity.
+        toolName: typeof payload.toolName === "string" ? payload.toolName.trim() : "",
         toolInput: toolInput,
-        status: "pending",
+        // A malformed request has no path to an answer; it must not count as
+        // pending and lock the composer forever.
+        status: answerable ? "pending" : "handoff",
         // An edit approval must sit after the diff it approves. The diff
         // inserter looks for this flag on the card.
         isEdit: /^(Edit|Write|MultiEdit|apply_patch)$/i.test(toolName) ||
@@ -1329,16 +1406,17 @@
       head.appendChild(make("span", "answer-eyebrow", t().permissionNeeded + " · " + clipText(toolName, 40)));
       head.appendChild(make("span", "answer-title", clipText(title, 160)));
       node.appendChild(head);
-      node.appendChild(make("div", "answer-sub",
-        typeof payload.description === "string" && payload.description
-          ? clipText(payload.description, 240)
-          : t().permissionDetail));
+      if (typeof payload.description === "string" && payload.description) {
+        node.appendChild(make("div", "answer-sub", clipText(payload.description, 240)));
+      } else if (answerable) {
+        node.appendChild(make("div", "answer-sub", t().permissionDetail));
+      }
       if (target) node.appendChild(make("pre", "answer-target", target));
 
       var actions = make("div", "answer-actions");
       var status = make("div", "answer-status");
       status.hidden = true;
-      if (request.sessionId && request.requestId) {
+      if (answerable) {
         var allowBtn = makeButton("answer-btn allow", t().allow, function () {
           answerPermission(request, true, "allowed", t().answeredAllowed);
         });
@@ -1353,13 +1431,21 @@
         var denyBtn = makeButton("answer-btn deny", t().deny, function () {
           answerPermission(request, false, "denied", t().answeredDenied);
         });
+        var alwaysDenyBtn = makeButton("answer-btn deny always-deny", t().alwaysDeny, function () {
+          // Same standing-rule path as Always allow, answering with deny.
+          answerPermissionAlways(request, false, "denied", t().answeredDenied);
+        });
+        alwaysDenyBtn.title = t().alwaysDenyHint;
+        alwaysDenyBtn.setAttribute("aria-label", t().alwaysDeny + " — " + t().alwaysDenyHint);
         actions.appendChild(allowBtn);
         actions.appendChild(alwaysBtn);
         actions.appendChild(denyBtn);
+        actions.appendChild(alwaysDenyBtn);
         request._setEnabled = function (enabled) {
           allowBtn.disabled = !enabled;
           alwaysBtn.disabled = !enabled;
           denyBtn.disabled = !enabled;
+          alwaysDenyBtn.disabled = !enabled;
         };
       } else {
         // A malformed request cannot be answered on this bridge. Keep the
@@ -1376,11 +1462,11 @@
 
     // ── Question card ──────────────────────────────────────────────────────────
     function questionId(question, index) {
-      return typeof question.id === "string" && question.id ? question.id : "q" + index;
+      return question && typeof question.id === "string" && question.id ? question.id : "q" + index;
     }
     function questionOptions(question) {
       var out = [];
-      if (!Array.isArray(question.options)) return out;
+      if (!isObject(question) || !Array.isArray(question.options)) return out;
       for (var i = 0; i < question.options.length; i++) {
         var option = question.options[i];
         if (isObject(option) && typeof option.label === "string" && option.label) {
@@ -1395,7 +1481,16 @@
     function questionAnswer(question, draft) {
       var options = questionOptions(question);
       var multi = question.multiple === true || question.multiSelect === true;
-      if (options.length && multi) return Array.isArray(draft.selected) ? draft.selected.slice() : [];
+      if (options.length && multi) {
+        var picked = Array.isArray(draft.selected) ? draft.selected.slice() : [];
+        if (draft.other) {
+          // An "Other" tick with no text is still an incomplete answer.
+          var custom = draft.text.trim();
+          if (!custom) return [];
+          picked.push(custom);
+        }
+        return picked;
+      }
       if (options.length) return draft.other ? draft.text.trim() : (draft.option || "");
       return draft.text.trim();
     }
@@ -1423,9 +1518,20 @@
       } else if (request._formMode === "schema") {
         var required = request._required || [];
         for (var j = 0; j < required.length; j++) {
-          if (!hasAnswer(request._drafts[required[j]])) {
+          var key = required[j];
+          var draftValue = request._drafts[key];
+          if (!hasAnswer(draftValue)) {
             complete = false;
             break;
+          }
+          var prop = request._schemaProperties ? request._schemaProperties[key] : null;
+          var propType = isObject(prop) ? prop.type : "";
+          if ((propType === "number" || propType === "integer") && typeof draftValue === "string") {
+            var parsed = Number(draftValue.trim());
+            if (!isFinite(parsed) || (propType === "integer" && Math.floor(parsed) !== parsed)) {
+              complete = false;
+              break;
+            }
           }
         }
       }
@@ -1443,115 +1549,118 @@
       request._questions = questions;
       request._drafts = {};
       for (var i = 0; i < questions.length; i++) {
-        var question = questions[i];
-        var id = questionId(question, i);
-        var header = typeof question.header === "string" && question.header ? clipText(question.header, 160) : id;
-        var text = typeof question.question === "string" && question.question ? clipText(question.question, 600) : header;
-        var options = questionOptions(question);
-        var multi = question.multiple === true || question.multiSelect === true;
-        var secret = question.isSecret === true;
-        var draft = { option: "", other: false, text: "", selected: [] };
-        request._drafts[id] = draft;
-        var field = make("div", "answer-field");
-        field.appendChild(make("div", "answer-qhead", header));
-        field.appendChild(make("div", "answer-qtext", text));
-        if (options.length) {
-          var choices = make("div", "answer-choices");
-          choices.setAttribute("role", multi ? "group" : "radiogroup");
-          choices.setAttribute("aria-label", text);
-          var rows = [];
-          for (var j = 0; j < options.length; j++) {
-            (function (option) {
-              var row = buildChoiceRow(multi ? "is-multi" : "", "");
-              row.setAttribute("role", multi ? "checkbox" : "radio");
-              row.setAttribute("aria-checked", "false");
-              var mark = make("span", multi ? "answer-box" : "answer-radio");
-              row.appendChild(mark);
-              var copy = make("span", "answer-choice-copy");
-              copy.appendChild(make("span", "answer-choice-label", option.label));
-              if (option.description) copy.appendChild(make("span", "answer-choice-desc", option.description));
-              row.appendChild(copy);
-              row.addEventListener("click", function (event) {
+        // One scope per question: every draft, row list and sync() closure must
+        // belong to its own field, not be shared by the last question painted.
+        (function (question, index) {
+          var id = questionId(question, index);
+          var header = typeof question.header === "string" && question.header ? clipText(question.header, 160) : id;
+          var text = question && typeof question.question === "string" && question.question ? clipText(question.question, 600) : header;
+          var options = questionOptions(question);
+          var multi = !!question && (question.multiple === true || question.multiSelect === true);
+          var secret = !!question && question.isSecret === true;
+          var draft = { option: "", other: false, text: "", selected: [] };
+          request._drafts[id] = draft;
+          var field = make("div", "answer-field");
+          field.appendChild(make("div", "answer-qhead", header));
+          field.appendChild(make("div", "answer-qtext", text));
+          if (options.length) {
+            var choices = make("div", "answer-choices");
+            choices.setAttribute("role", multi ? "group" : "radiogroup");
+            choices.setAttribute("aria-label", text);
+            var rows = [];
+            for (var j = 0; j < options.length; j++) {
+              (function (option) {
+                var row = buildChoiceRow(multi ? "is-multi" : "", "");
+                row.setAttribute("role", multi ? "checkbox" : "radio");
+                row.setAttribute("aria-checked", "false");
+                var mark = make("span", multi ? "answer-box" : "answer-radio");
+                row.appendChild(mark);
+                var copy = make("span", "answer-choice-copy");
+                copy.appendChild(make("span", "answer-choice-label", option.label));
+                if (option.description) copy.appendChild(make("span", "answer-choice-desc", option.description));
+                row.appendChild(copy);
+                row.addEventListener("click", function (event) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (multi) {
+                    var at = draft.selected.indexOf(option.label);
+                    if (at === -1) draft.selected.push(option.label);
+                    else draft.selected.splice(at, 1);
+                  } else {
+                    draft.option = option.label;
+                    draft.other = false;
+                  }
+                  sync();
+                });
+                choices.appendChild(row);
+                rows.push({ row: row, value: option.label });
+              })(options[j]);
+            }
+            var otherRow = null;
+            var otherInput = null;
+            var sync = function (focusOther) {
+              for (var k = 0; k < rows.length; k++) {
+                var selected = multi
+                  ? draft.selected.indexOf(rows[k].value) !== -1
+                  : !draft.other && draft.option === rows[k].value;
+                rows[k].row.classList.toggle("is-selected", selected);
+                rows[k].row.setAttribute("aria-checked", selected ? "true" : "false");
+              }
+              if (otherRow) {
+                otherRow.classList.toggle("is-selected", draft.other);
+                otherRow.setAttribute("aria-checked", draft.other ? "true" : "false");
+              }
+              if (otherInput) {
+                otherInput.hidden = !draft.other;
+                if (focusOther && draft.other) {
+                  try { otherInput.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+                }
+              }
+              refreshAnswerComplete(request);
+            };
+            if (question.isOther === true) {
+              otherRow = buildChoiceRow(multi ? "is-multi" : "", "");
+              otherRow.setAttribute("role", multi ? "checkbox" : "radio");
+              otherRow.setAttribute("aria-checked", "false");
+              otherRow.appendChild(make("span", multi ? "answer-box" : "answer-radio"));
+              var otherCopy = make("span", "answer-choice-copy");
+              otherCopy.appendChild(make("span", "answer-choice-label", t().other));
+              otherRow.appendChild(otherCopy);
+              otherRow.addEventListener("click", function (event) {
                 event.preventDefault();
                 event.stopPropagation();
-                if (multi) {
-                  var at = draft.selected.indexOf(option.label);
-                  if (at === -1) draft.selected.push(option.label);
-                  else draft.selected.splice(at, 1);
-                } else {
-                  draft.option = option.label;
-                  draft.other = false;
-                }
-                sync();
+                draft.other = multi ? !draft.other : true;
+                sync(true);
               });
-              choices.appendChild(row);
-              rows.push({ row: row, value: option.label });
-            })(options[j]);
-          }
-          var otherRow = null;
-          var otherInput = null;
-          var sync = function () {
-            for (var k = 0; k < rows.length; k++) {
-              var selected = multi
-                ? draft.selected.indexOf(rows[k].value) !== -1
-                : !draft.other && draft.option === rows[k].value;
-              rows[k].row.classList.toggle("is-selected", selected);
-              rows[k].row.setAttribute("aria-checked", selected ? "true" : "false");
+              choices.appendChild(otherRow);
+              otherInput = make("input", "answer-input");
+              otherInput.type = secret ? "password" : "text";
+              otherInput.placeholder = secret ? t().secretText : t().freeText;
+              otherInput.setAttribute("aria-label", t().other);
+              otherInput.value = draft.text;
+              otherInput.hidden = true;
+              otherInput.addEventListener("input", function () {
+                draft.text = otherInput.value;
+                refreshAnswerComplete(request);
+              });
             }
-            if (otherRow) {
-              otherRow.classList.toggle("is-selected", draft.other);
-              otherRow.setAttribute("aria-checked", draft.other ? "true" : "false");
-            }
-            if (otherInput) {
-              otherInput.hidden = multi || !draft.other;
-              if (draft.other) {
-                try { otherInput.focus({ preventScroll: true }); } catch (err) { /* gone */ }
-              }
-            }
-            refreshAnswerComplete(request);
-          };
-          if (!multi && question.isOther === true) {
-            otherRow = buildChoiceRow("", "");
-            otherRow.setAttribute("role", "radio");
-            otherRow.setAttribute("aria-checked", "false");
-            otherRow.appendChild(make("span", "answer-radio"));
-            var otherCopy = make("span", "answer-choice-copy");
-            otherCopy.appendChild(make("span", "answer-choice-label", t().other));
-            otherRow.appendChild(otherCopy);
-            otherRow.addEventListener("click", function (event) {
-              event.preventDefault();
-              event.stopPropagation();
-              draft.other = true;
-              sync();
-            });
-            choices.appendChild(otherRow);
-            otherInput = make("input", "answer-input");
-            otherInput.type = secret ? "password" : "text";
-            otherInput.placeholder = secret ? t().secretText : t().freeText;
-            otherInput.setAttribute("aria-label", t().other);
-            otherInput.value = draft.text;
-            otherInput.hidden = true;
-            otherInput.addEventListener("input", function () {
-              draft.text = otherInput.value;
+            field.appendChild(choices);
+            if (otherInput) field.appendChild(otherInput);
+            if (multi) field.appendChild(make("div", "answer-hint", t().multiHint));
+          } else {
+            var inputEl = make("input", "answer-input");
+            inputEl.type = secret ? "password" : "text";
+            inputEl.placeholder = secret ? t().secretText : t().freeText;
+            inputEl.setAttribute("aria-label", text);
+            inputEl.value = "";
+            inputEl.addEventListener("input", function () {
+              draft.text = inputEl.value;
               refreshAnswerComplete(request);
             });
+            field.appendChild(inputEl);
           }
-          field.appendChild(choices);
-          if (otherInput) field.appendChild(otherInput);
-          if (multi) field.appendChild(make("div", "answer-hint", t().multiHint));
-        } else {
-          var inputEl = make("input", "answer-input");
-          inputEl.type = secret ? "password" : "text";
-          inputEl.placeholder = secret ? t().secretText : t().freeText;
-          inputEl.setAttribute("aria-label", text);
-          inputEl.value = "";
-          inputEl.addEventListener("input", function () {
-            draft.text = inputEl.value;
-            refreshAnswerComplete(request);
-          });
-          field.appendChild(inputEl);
-        }
-        body.appendChild(field);
+          body.appendChild(field);
+        })(isObject(questions[i]) ? questions[i] : {}, i);
       }
       request._refreshComplete = function () { refreshAnswerComplete(request); };
     }
@@ -1656,7 +1765,12 @@
         });
       } else {
         inputEl = make("input", "answer-input");
-        inputEl.type = prop.format === "password" ? "password" : "text";
+        var numeric = prop.type === "number" || prop.type === "integer";
+        inputEl.type = prop.format === "password" ? "password" : numeric ? "number" : "text";
+        if (numeric && prop.format !== "password") {
+          inputEl.step = prop.type === "integer" ? "1" : "any";
+          inputEl.setAttribute("inputmode", "decimal");
+        }
         inputEl.placeholder = prop.format === "password" ? t().secretText : t().freeText;
         inputEl.setAttribute("aria-label", label);
         inputEl.addEventListener("input", function () {
@@ -1738,10 +1852,18 @@
         } else if (typeof value === "boolean" || typeof value === "number") {
           content[key] = value;
         } else if (typeof value === "string" && value.trim()) {
-          // An array-shaped property without an enum is answered line by line.
-          content[key] = properties[key] && properties[key].type === "array"
-            ? value.split("\n").map(function (line) { return line.trim(); }).filter(Boolean)
-            : value.trim();
+          var prop = isObject(properties[key]) ? properties[key] : {};
+          var trimmed = value.trim();
+          if (prop.type === "number" || prop.type === "integer") {
+            // JSON schema numbers must cross the bridge as numbers, not strings.
+            var numeric = Number(trimmed);
+            if (isFinite(numeric)) content[key] = numeric;
+          } else if (prop.type === "array") {
+            // An array-shaped property without an enum is answered line by line.
+            content[key] = trimmed.split("\n").map(function (line) { return line.trim(); }).filter(Boolean);
+          } else {
+            content[key] = trimmed;
+          }
         }
       }
       return content;
@@ -1780,6 +1902,7 @@
       var status = make("div", "answer-status");
       status.hidden = true;
       var answerable = !!(request.sessionId && request.requestId);
+      if (!answerable) request.status = "handoff";
       if (!answerable) {
         var raw = message || (Array.isArray(payload.codexQuestions)
           ? payload.codexQuestions.map(function (q) { return q && (q.question || q.header || q.id); }).filter(Boolean).join("\n")
@@ -1801,8 +1924,8 @@
           var buttons = actions.querySelectorAll("button");
           for (var i = 0; i < buttons.length; i++) buttons[i].disabled = !enabled;
         };
-      } else if (Array.isArray(payload.codexQuestions) && payload.codexQuestions.length) {
-        renderCodexQuestions(request, body, payload.codexQuestions);
+      } else if (Array.isArray(payload.codexQuestions) && payload.codexQuestions.some(isObject)) {
+        renderCodexQuestions(request, body, payload.codexQuestions.filter(isObject));
       } else {
         renderSchemaQuestions(request, body, payload.requestedSchema, message);
       }
@@ -1845,11 +1968,12 @@
       var content = typeof payload.planContent === "string" ? payload.planContent : "";
       var from = typeof payload.from === "string" ? payload.from : "";
       var filePath = typeof payload.planFilePath === "string" ? payload.planFilePath : "";
+      var answerable = !!(answerSessionId(payload) && answerRequestId(payload));
       var request = {
         kind: "plan",
         sessionId: answerSessionId(payload),
         requestId: answerRequestId(payload),
-        status: "pending",
+        status: answerable ? "pending" : "handoff",
         _node: null,
         _actions: null,
         _status: null,
@@ -1871,6 +1995,7 @@
         paintPlan();
       });
       function paintPlan() {
+        pre.hidden = !content;
         pre.textContent = (expanded || lines.length <= 6)
           ? content
           : clipText(lines.slice(0, 6).join("\n"), 2000) + "\n…";
@@ -1881,21 +2006,32 @@
       node.appendChild(pre);
       node.appendChild(toggle);
 
+      // Optional rejection feedback: forwarded with a Reject, ignored on
+      // Approve (matching the renderer's own plan approval card).
+      var feedbackEl = make("textarea", "answer-input answer-textarea plan-feedback");
+      feedbackEl.rows = 2;
+      feedbackEl.placeholder = t().planFeedback;
+      feedbackEl.setAttribute("aria-label", t().planFeedback);
+      feedbackEl.disabled = !answerable;
+      feedbackEl.hidden = !answerable;
+      node.appendChild(feedbackEl);
+
       var actions = make("div", "answer-actions");
       var status = make("div", "answer-status");
       status.hidden = true;
-      if (request.sessionId && request.requestId) {
+      if (answerable) {
         var approveBtn = makeButton("answer-btn allow", t().approve, function () {
-          answerPlan(request, true, "approved", t().answeredApproved);
+          answerPlan(request, true, "", "approved", t().answeredApproved);
         });
         var rejectBtn = makeButton("answer-btn deny", t().reject, function () {
-          answerPlan(request, false, "rejected", t().answeredRejected);
+          answerPlan(request, false, feedbackEl.value, "rejected", t().answeredRejected);
         });
         actions.appendChild(approveBtn);
         actions.appendChild(rejectBtn);
         request._setEnabled = function (enabled) {
           approveBtn.disabled = !enabled;
           rejectBtn.disabled = !enabled;
+          feedbackEl.disabled = !enabled;
         };
       } else {
         answerHandoff(actions);
@@ -2062,10 +2198,9 @@
         clearTimeout(state.stopTimer);
         state.stopTimer = null;
       }
-      if (state.current) {
-        state.current.streaming = false;
-        if (state.current._node) state.current._node.classList.remove("is-streaming");
-      }
+      var activeBefore = sh.activeElement;
+      var activeInPending = !!(activeBefore && activeBefore.closest &&
+        activeBefore.closest(".answer-card") && !activeBefore.closest(".answer-card.is-settled"));
       state.running = false;
       state.stopping = false;
       markRunningToolsDone();
@@ -2074,10 +2209,21 @@
       // dead button that would write into a finished turn.
       settlePendingAnswers(t().requestEnded);
       pruneEmptyAssistant();
+      // Close every assistant block the turn streamed (an answer card can have
+      // detached the current block), and start the next turn on a clean slate.
+      for (var si = 0; si < state.messages.length; si++) {
+        var smsg = state.messages[si];
+        if (smsg.role === "assistant" && smsg.streaming) {
+          smsg.streaming = false;
+          if (smsg._node) smsg._node.classList.remove("is-streaming");
+        }
+      }
+      state.current = null;
       // The checklist describes the turn that just ended. Nothing is in
       // progress any more, so the card goes away with the turn.
       clearPlan();
       updateComposer();
+      if (activeInPending) focusInput();
     }
 
     // ── Live plan checklist ────────────────────────────────────────────────────
@@ -2098,7 +2244,7 @@
         steps.push({
           step: text.length > 300 ? text.slice(0, 300) + "…" : text,
           status: row.status === "completed" ? "completed"
-            : row.status === "in_progress" ? "in_progress" : "pending",
+            : row.status === "in_progress" || row.status === "inProgress" ? "in_progress" : "pending",
         });
         if (steps.length >= 20) break;
       }
@@ -2230,6 +2376,7 @@
     function engineReasonText() {
       var reason = state.engine && state.engine.reason;
       if (reason === "probe_failed") return t().engineProbeFailed;
+      if (reason === "load_failed") return t().loadFailed;
       return t().engineUnavailable;
     }
     function showEmpty() {
@@ -2256,17 +2403,25 @@
       footNote.textContent = copy.readOnly;
       showEmpty();
     }
+    function growInput() {
+      input.style.height = "auto";
+      var next = input.scrollHeight + 2;
+      if (next < 38) next = 38;
+      if (next > 96) next = 96;
+      input.style.height = next + "px";
+    }
     function updateComposer() {
       var unavailable = !engineAvailable();
       var pending = pendingAnswerCount();
       input.disabled = unavailable;
       // While an answer is pending the turn is paused: sending is blocked, but
-      // Enter keeps its normal Send meaning and never approves.
+      // Enter keeps its normal Send meaning and never approves. A session
+      // switch in flight also locks Send until the history read resolves.
       sendBtn.disabled = unavailable || !state.booted || state.running || state.stopping ||
-        pending > 0 || !input.value.trim();
+        state.sessionLoading || pending > 0 || !input.value.trim();
       stopBtn.hidden = !state.running;
       stopBtn.disabled = state.stopping;
-      newSessionBtn.disabled = state.running || state.stopping || pending > 0;
+      newSessionBtn.disabled = !state.booted || state.running || state.stopping || pending > 0;
       composer.classList.toggle("is-unavailable", unavailable);
       composer.classList.toggle("is-blocked", !unavailable && pending > 0);
       if (unavailable) composerHint.textContent = engineReasonText();
@@ -2277,6 +2432,7 @@
       } else composerHint.textContent = t().composerHint;
       composerCount.textContent = input.value.length ? String(input.value.length) : "";
       stopBtn.textContent = state.stopping ? t().stopping : t().stop;
+      growInput();
     }
     function focusPanel() {
       try { panel.focus({ preventScroll: true }); } catch (err) { try { panel.focus(); } catch (err2) { /* gone */ } }
@@ -2307,6 +2463,7 @@
       state.cancelled = false;
       state.userScrolled = false;
       updateComposer();
+      focusInput();
       scrollToEnd(true);
 
       var options = {};
@@ -2334,8 +2491,7 @@
           if (reason === "no_authenticated_engine") {
             state.engine = { available: false, kind: "none", reason: reason };
           }
-          showError(t().sendFailed + (reason ? ": " + reason : ""));
-          updateComposer();
+          restoreAfterFailedSend(userMessage, text, reason);
           return;
         }
         // The send was accepted. The turn's end is owned by `result` /
@@ -2346,9 +2502,20 @@
         if (state.closing) return;
         state.running = false;
         state.stopping = false;
-        showError(t().sendFailed + ": " + String(err));
-        updateComposer();
+        restoreAfterFailedSend(userMessage, text, String(err));
       });
+    }
+
+    // A turn that never started must not keep the optimistic user row or
+    // swallow what the user typed: drop the row, put the draft back, and say
+    // why it failed.
+    function restoreAfterFailedSend(userMessage, text, reason) {
+      removeMessage(userMessage);
+      if (!input.value.trim()) input.value = text;
+      showError(t().sendFailed + (reason ? ": " + reason : ""));
+      updateChrome();
+      updateComposer();
+      focusInput();
     }
 
     function stopTurn() {
@@ -2356,6 +2523,7 @@
       state.stopping = true;
       state.cancelled = true;
       updateComposer();
+      focusInput();
       // If the engine never answers the abort (a dead app-server), stop the UI
       // from claiming a turn that cannot be stopped any more.
       state.stopTimer = setTimeout(function () {
@@ -2392,7 +2560,7 @@
     }
 
     function newSession() {
-      if (state.closing || state.running || state.stopping || pendingAnswerCount() > 0) return;
+      if (state.closing || !state.booted || state.running || state.stopping || pendingAnswerCount() > 0) return;
       state.loadToken += 1;
       state.sessionLoading = false;
       state.messages = [];
@@ -2450,11 +2618,39 @@
         case "toolUse": {
           noteTurnActivity();
           var used = isObject(payload.event) ? payload.event : {};
+          var toolId = typeof used.id === "string" ? used.id : "";
+          var toolName = typeof used.name === "string" && used.name ? used.name : "tool";
+          // Codex announces a file change on item/started and again on
+          // item/completed with the same card id (the final input replaces the
+          // partial one). Reuse the existing line instead of drawing a second
+          // one, and leave a line that already finished finished.
+          if (toolId) {
+            var existing = null;
+            for (var mi = state.messages.length - 1; mi >= 0 && !existing; mi--) {
+              var emsg = state.messages[mi];
+              if (emsg.role !== "assistant") continue;
+              var eparts = asArray(emsg.parts);
+              for (var pi = eparts.length - 1; pi >= 0; pi--) {
+                if (eparts[pi].type === "tool" && eparts[pi].id === toolId) {
+                  existing = { message: emsg, part: eparts[pi] };
+                  break;
+                }
+              }
+            }
+            if (existing) {
+              if (existing.part.name !== toolName) {
+                existing.part.name = toolName;
+                renderAssistant(existing.message);
+              }
+              scrollToEnd(false);
+              break;
+            }
+          }
           var current = ensureCurrent();
           current.parts.push({
             type: "tool",
-            id: typeof used.id === "string" ? used.id : "",
-            name: typeof used.name === "string" && used.name ? used.name : "tool",
+            id: toolId,
+            name: toolName,
             done: false,
           });
           renderAssistant(current);
@@ -2493,18 +2689,21 @@
           break;
         }
         case "permissionRequest": {
-          noteTurnActivity();
-          addAnswer(buildPermissionCard(payload));
+          var permissionCard = buildPermissionCard(payload);
+          if (permissionCard.status !== "handoff") noteTurnActivity();
+          addAnswer(permissionCard);
           break;
         }
         case "elicitation": {
-          noteTurnActivity();
-          addAnswer(buildElicitationCard(payload));
+          var elicitCard = buildElicitationCard(payload);
+          if (elicitCard.status !== "handoff") noteTurnActivity();
+          addAnswer(elicitCard);
           break;
         }
         case "planApprovalRequest": {
-          noteTurnActivity();
-          addAnswer(buildPlanCard(payload));
+          var planCardReq = buildPlanCard(payload);
+          if (planCardReq.status !== "handoff") noteTurnActivity();
+          addAnswer(planCardReq);
           break;
         }
         case "serverRequestResolved": {
@@ -2533,8 +2732,8 @@
           }
           endTurn();
           if (cancelledTurn) showInfo(t().stopped);
-          else if (outcome === "error") showError(errorFromResult(payload));
-          else if (outcome === "interrupted") showInfo(t().stopped);
+          else if (outcome === "error" || outcome === "failed") showError(errorFromResult(payload));
+          else if (outcome === "interrupted" || outcome === "cancelled") showInfo(t().stopped);
           updateChrome();
           scrollToEnd(false);
           break;
@@ -2604,11 +2803,23 @@
     });
     // Follow the tail until the user scrolls up. Programmatic scrolls set a
     // flag first so they never count as the user leaving the bottom.
+    var lastScrollTop = 0;
     listEl.addEventListener("scroll", function () {
-      if (!state.programmaticScroll && !atBottom()) state.userScrolled = true;
+      var top = listEl.scrollTop;
+      if (!state.programmaticScroll) {
+        // Scrolling up leaves the tail; returning to the bottom resumes it.
+        if (top < lastScrollTop - 1) state.userScrolled = true;
+        else if (atBottom() && top >= lastScrollTop - 1) state.userScrolled = false;
+        else if (!atBottom()) state.userScrolled = true;
+      }
+      lastScrollTop = top;
     }, { passive: true });
-    listEl.addEventListener("wheel", function () { state.userScrolled = true; }, { passive: true });
-    listEl.addEventListener("touchstart", function () { state.userScrolled = true; }, { passive: true });
+    listEl.addEventListener("wheel", function (event) {
+      if (event.deltaY < 0) state.userScrolled = true;
+    }, { passive: true });
+    listEl.addEventListener("touchstart", function () {
+      if (!atBottom()) state.userScrolled = true;
+    }, { passive: true });
 
     sh.addEventListener("keydown", function (event) {
       if (event.isComposing || event.keyCode === 229) return;
@@ -2623,6 +2834,14 @@
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        // A field inside an answer card is its own Escape layer: leave the
+        // field (keeping the draft) and return to the composer, rather than
+        // closing the whole panel while the user is only cancelling typing.
+        if (editable && target && target.closest && target.closest(".answer-card")) {
+          try { target.blur(); } catch (err) { /* gone */ }
+          focusInput();
+          return;
+        }
         if (typeof hostOptions.close === "function") hostOptions.close();
       }
     });
@@ -2662,6 +2881,7 @@
       state.loadToken += 1;
       var token = state.loadToken;
       state.sessionLoading = true;
+      updateComposer();
       var pending;
       try {
         pending = api && typeof api.load === "function"
@@ -2880,6 +3100,7 @@
         state.booted = true;
         seedFreshComposer(directive);
         state.engine = { available: false, kind: "none", reason: "load_failed" };
+        showError(t().loadFailed);
         renderAll();
         panel.classList.add("visible");
         reportHeight();
@@ -2924,6 +3145,10 @@
     updateChrome();
     updateComposer();
     showEmpty();
+    panel.classList.add("visible");
+    reportHeight();
+    var sheetLink = sh.querySelector("link");
+    if (sheetLink) sheetLink.addEventListener("load", growInput);
     boot();
 
     return {
