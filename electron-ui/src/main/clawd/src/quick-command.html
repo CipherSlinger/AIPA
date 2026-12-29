@@ -590,6 +590,15 @@ kbd {
 .result-phase[hidden] { display: none !important; }
 
 .result-head { padding-bottom: 8px; }
+/* A history read puts the remembered ask in the result eyebrow; a long ask
+   must ellipsize inside the head instead of widening the plate. */
+.result-head .eyebrow { flex: 0 1 auto; min-width: 0; }
+.result-head .eyebrow-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The pill is the ring's status chip: one word, uppercase mono, amber or
    error ink. It names what the card is (REPLY / ERROR / RUNNING). */
 .result-pill {
@@ -667,7 +676,7 @@ kbd {
 .result-note {
   margin: 8px 0 0;
   padding-top: 6px;
-  border-top: 1px solid var(--line, var(--border));
+  border-top: 1px solid var(--row-line);
   font-size: 11px;
   line-height: 1.45;
   color: var(--muted);
@@ -1041,7 +1050,7 @@ kbd {
        after it answers. Same plate, same tokens; the body scrolls inside it. -->
   <div class="result-phase" id="resultPhase" hidden>
     <div class="head result-head" id="resultHead">
-      <span class="eyebrow" id="resultEyebrow">Quick answer</span>
+      <span class="eyebrow" id="resultEyebrow"><span class="eyebrow-label" id="resultEyebrowText">Quick answer</span></span>
       <span class="spacer"></span>
       <span class="result-pill" id="resultPill" data-mode="answer" hidden></span>
       <span class="status" id="resultStatus" aria-live="polite"></span>
@@ -1090,6 +1099,7 @@ kbd {
   var askPhase = document.getElementById("askPhase");
   var resultPhase = document.getElementById("resultPhase");
   var resultEyebrow = document.getElementById("resultEyebrow");
+  var resultEyebrowText = document.getElementById("resultEyebrowText");
   var resultPill = document.getElementById("resultPill");
   var resultStatus = document.getElementById("resultStatus");
   var resultHead = document.getElementById("resultHead");
@@ -1763,22 +1773,22 @@ kbd {
   function requestResultHeight() {
     if (!inResult) return;
     // The window is fixed; measure what the plate would need if it were free
-    // to grow: the head + the answer's full height + the footer + the gutter.
-    // The card asks for that, main clamps it into the result band and the work
-    // area, and the body's own overflow scrolls whatever does not fit.
-    //
-    // The answer is now block DOM (headings, lists, wells), not a single
-    // pre-wrap line box, so its natural height is the body's scrollHeight
-    // with the body free to size to its content. Read the text's own height
-    // instead: the body may already be clipped by the previous, shorter
-    // window, which would make scrollHeight plateau one step behind growth.
+    // to grow. Everything outside the body (the gutter, the panel's own
+    // padding, the head, the margins and the footer) is fixed chrome and is
+    // already `panel height - body height`; adding the head/footer again would
+    // double-count them and open the card ~50px taller than its content needs.
+    // The body's natural height is its own border-box for the text plus the
+    // optional note. Read the text's own scrollHeight (not the body's), since
+    // the body may already be clipped by the previous, shorter window.
     var rect = panel.getBoundingClientRect();
-    var head = resultHead ? resultHead.offsetHeight : 0;
-    var foot = resultFoot ? resultFoot.offsetHeight : 0;
-    var bodyPad = 20;                      // .result-body 10px top + bottom
-    var stack = 16;                        // body 8px top + foot 8px top
     var chrome = Math.round(rect.height - resultBody.getBoundingClientRect().height);
-    var wanted = Math.round(chrome + head + foot + stack + resultText.scrollHeight + bodyPad);
+    var content = resultText.scrollHeight;
+    if (resultNote && !resultNote.hidden) {
+      content += resultNote.offsetHeight + 8; // .result-note margin-top
+    }
+    // 16px window gutter (body padding 8 top + bottom), 20px body padding
+    // (10 top + bottom) and the body's 2px hairline border.
+    var wanted = Math.round(chrome + 16 + content + 22);
     // The phase flag tracks the plate being result-shaped, not the history read
     // specifically: a live card is in the result phase too and must keep main
     // there. `inResult` is false only on the input bar (including after Back).
@@ -1808,7 +1818,8 @@ kbd {
     resultMeta.hidden = true;
     resultPill.hidden = true;
     resultProgress.hidden = true;
-    resultEyebrow.textContent = labels.ask;
+    resultEyebrowText.textContent = labels.ask;
+    resultEyebrow.title = "";
     resultStatus.textContent = "";
     if ((state || "running") === "running") {
       resultStatus.textContent = (data && data.label) || labels.thinking;
@@ -1843,7 +1854,8 @@ kbd {
 
     if (state === "running") {
       resultPhase.dataset.mode = "running";
-      resultEyebrow.textContent = labels.ask;
+      resultEyebrowText.textContent = labels.ask;
+      resultEyebrow.title = "";
       resultStatus.textContent = data.label || labels.thinking;
       resultPill.hidden = true;
       resultProgress.hidden = false;
@@ -1854,7 +1866,8 @@ kbd {
 
     if (state === "streaming") {
       resultPhase.dataset.mode = "running";
-      resultEyebrow.textContent = labels.replyTitle || labels.ask;
+      resultEyebrowText.textContent = labels.replyTitle || labels.ask;
+      resultEyebrow.title = "";
       resultStatus.textContent = "";
       resultPill.hidden = true;
       resultProgress.hidden = false;
@@ -1869,7 +1882,8 @@ kbd {
     readingHistory = false;
     backBtn.hidden = true;
     resultPhase.dataset.mode = mode;
-    resultEyebrow.textContent = data.title || (mode === "error" ? labels.errorTitle : labels.replyTitle);
+    resultEyebrowText.textContent = data.title || (mode === "error" ? labels.errorTitle : labels.replyTitle);
+    resultEyebrow.title = "";
     resultStatus.textContent = "";
     resultProgress.hidden = true;
     // Paint the final answer synchronously so the frame that shows Done also
@@ -1922,6 +1936,7 @@ kbd {
     resultPhase.hidden = true;
     askPhase.hidden = false;
     resultPhase.dataset.mode = "answer";
+    resultEyebrow.title = "";
     resultPill.hidden = true;
     resultMeta.hidden = true;
     resultProgress.hidden = true;
@@ -2210,7 +2225,8 @@ kbd {
     readingHistory = true;
     enterResult("answer", {});
     resultPhase.dataset.mode = "answer";
-    resultEyebrow.textContent = entry.text;
+    resultEyebrowText.textContent = entry.text;
+    resultEyebrow.title = entry.text;
     resultStatus.textContent = "";
     resultProgress.hidden = true;
     paintMarkdown(entry.answer);
@@ -2601,8 +2617,12 @@ kbd {
       return;
     }
     // On the result card Enter dismisses it, the same as clicking Done. The
-    // input's own Enter (send) only exists on the ask phase.
+    // input's own Enter (send) only exists on the ask phase. A focused footer
+    // button owns Enter: let its own activation run (Copy copies, Back returns
+    // to the ask, Done closes) instead of dismissing the card out from under it.
     if (inResult && event.key === "Enter" && !event.isComposing) {
+      var focused = event.target;
+      if (focused && typeof focused.closest === "function" && focused.closest("button")) return;
       event.preventDefault();
       if (api) api.close();
     }
@@ -2642,6 +2662,13 @@ kbd {
   function copyAnswer() {
     var text = resultText ? (resultText.innerText || resultText.textContent || "") : "";
     if (!text.trim()) return;
+    // A fresh click starts from the neutral label: a failed retry must not
+    // leave the previous "Copied" showing.
+    if (copyResetTimer) {
+      window.clearTimeout(copyResetTimer);
+      copyResetTimer = 0;
+    }
+    copyBtn.textContent = labels.copy;
     var markCopied = function () {
       copyBtn.textContent = labels.copied;
       if (copyResetTimer) window.clearTimeout(copyResetTimer);
@@ -2651,8 +2678,9 @@ kbd {
       }, 1400);
     };
     var fallback = function () {
+      var field = null;
       try {
-        var field = document.createElement("textarea");
+        field = document.createElement("textarea");
         field.value = text;
         field.setAttribute("readonly", "");
         field.style.position = "fixed";
@@ -2660,22 +2688,43 @@ kbd {
         document.body.appendChild(field);
         field.select();
         var ok = document.execCommand("copy");
-        document.body.removeChild(field);
         if (ok) markCopied();
-      } catch (err) { /* the answer stays visible; nothing else to try */ }
+      } catch (err) {
+        /* the answer stays visible; nothing else to try */
+      } finally {
+        if (field && field.parentNode) field.parentNode.removeChild(field);
+      }
     };
     // Main owns the OS clipboard: the card is often shown without focus, and
-    // an unfocused window cannot copy through the web API.
+    // an unfocused window cannot copy through the web API. Main answers on
+    // `quick-command-copy-result`; a refused copy falls back instead of
+    // claiming success. An older bridge that returns nothing still counts as
+    // sent (the old preload's fire-and-forget copy).
     if (api && typeof api.copyText === "function") {
-      api.copyText(text);
-      markCopied();
-      return;
+      try {
+        var sent = api.copyText(text);
+        if (sent && typeof sent.then === "function") {
+          sent.then(function (ok) {
+            if (ok === false) fallback();
+            else markCopied();
+          }, fallback);
+          return;
+        }
+        markCopied();
+        return;
+      } catch (err) {
+        /* the bridge refused: try the web clipboard below */
+      }
     }
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      navigator.clipboard.writeText(text).then(markCopied).catch(fallback);
-    } else {
-      fallback();
+      try {
+        navigator.clipboard.writeText(text).then(markCopied, fallback);
+        return;
+      } catch (err) {
+        /* fall through to execCommand */
+      }
     }
+    fallback();
   }
   copyBtn.addEventListener("click", function (event) {
     event.preventDefault();

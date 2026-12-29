@@ -58,6 +58,27 @@ contextBridge.exposeInMainWorld("quickCommandAPI", {
   },
   // The card's Copy action. The main process owns the OS clipboard: a hidden
   // or unfocused window cannot use the web clipboard API reliably, and this
-  // page is often shown without focus once the answer lands.
-  copyText: (text) => ipcRenderer.send("quick-command-copy", { text: String(text || "") }),
+  // page is often shown without focus once the answer lands. Resolves to
+  // whether main actually wrote the clipboard, so the page can fall back
+  // instead of showing "Copied" for a copy that failed.
+  copyText: (text) => new Promise((resolve) => {
+    let settled = false;
+    let timer = 0;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      ipcRenderer.removeListener("quick-command-copy-result", onResult);
+      resolve(ok === true);
+    };
+    const onResult = (_event, ok) => finish(ok === true);
+    ipcRenderer.on("quick-command-copy-result", onResult);
+    // A bridge that never answers (main gone) must not leave the button dead.
+    timer = setTimeout(() => finish(false), 1500);
+    try {
+      ipcRenderer.send("quick-command-copy", { text: String(text || "") });
+    } catch {
+      finish(false);
+    }
+  }),
 });

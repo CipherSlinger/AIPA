@@ -769,8 +769,15 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     if (isLinux) barWin.setSkipTaskbar(true)
     // No guardAlwaysOnTop: it would fight every legitimate loss of topmost and
     // glue this page back over the application the user switched to.
+    //
+    // Every handler below belongs to this window. A replaced bar can deliver
+    // its late `closed` event after the next window exists; without this guard
+    // that event would clear the new window's reference and state.
+    const win = barWin
+    const isCurrent = () => barWin === win && !win.isDestroyed()
 
-    barWin.on('blur', () => {
+    win.on('blur', () => {
+      if (!isCurrent()) return
       // Click-away dismisses an idle bar, but never a start the user already
       // committed to with Enter: the turn is already being accepted.
       if (Date.now() < blurArmedAt) return
@@ -781,7 +788,8 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       if (resultSession) return
       close(false)
     })
-    barWin.on('closed', () => {
+    win.on('closed', () => {
+      if (barWin !== win) return
       clearRevealTimer()
       barWin = null
       barLoaded = false
@@ -793,8 +801,8 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       barHeight = HEIGHT
     })
 
-    barWin.webContents.once('did-finish-load', () => {
-      if (!barWin || barWin.isDestroyed()) return
+    win.webContents.once('did-finish-load', () => {
+      if (!isCurrent()) return
       // A result that landed while the page was loading takes precedence over
       // the state this window was created with; it is the freshest answer.
       const result = queuedResult ?? page.result
@@ -845,13 +853,16 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
       })
       barLoaded = true
     })
-    barWin.webContents.on('did-fail-load', (_event, _code, _desc, _url, isMainFrame) => {
-      if (isMainFrame === false) return
+    win.webContents.on('did-fail-load', (_event, _code, _desc, _url, isMainFrame) => {
+      if (isMainFrame === false || !isCurrent()) return
       close()
     })
-    barWin.webContents.on('render-process-gone', () => close())
+    win.webContents.on('render-process-gone', () => {
+      if (!isCurrent()) return
+      close()
+    })
 
-    barWin.loadFile(path.join(__dirname, 'clawd', 'src', 'quick-command.html'))
+    win.loadFile(path.join(__dirname, 'clawd', 'src', 'quick-command.html'))
 
     // If the page never reports that it painted, showing it would leave an
     // invisible window that still swallows clicks and the keyboard.
@@ -1472,11 +1483,21 @@ export default function initQuickCommand(ctx: QuickCommandContext) {
     if (!isSender(event)) return
     const payload = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null
     const text = typeof payload?.text === 'string' ? payload.text : ''
-    if (!text.trim()) return
+    let copied = false
+    if (text.trim()) {
+      try {
+        clipboard.writeText(text)
+        copied = true
+      } catch (err) {
+        console.warn('Clawd: quick command copy failed:', cleanErrorText(err))
+      }
+    }
+    // Tell the card whether the clipboard was actually written; a failed copy
+    // falls back to the page's own clipboard path instead of claiming success.
     try {
-      clipboard.writeText(text)
-    } catch (err) {
-      console.warn('Clawd: quick command copy failed:', cleanErrorText(err))
+      event.sender.send('quick-command-copy-result', copied)
+    } catch {
+      // The window went away between the guard and the reply.
     }
   }
   ipcMain.on('quick-command-copy', handleCopy)
