@@ -11,15 +11,28 @@ const checkboxLabel = document.getElementById("checkbox-label");
 const confirmButton = document.getElementById("confirm");
 const cancelButton = document.getElementById("cancel");
 const closeButton = document.getElementById("close");
+let submitted = false;
 
 function submit(action) {
+  if (submitted) return;
+  submitted = true;
+  confirmButton.disabled = true;
+  cancelButton.disabled = true;
+  closeButton.disabled = true;
+  checkbox.disabled = true;
   bridge.submit({
     action,
     suppressFutureConfirmation: checkbox.checked,
   });
 }
 
-bridge.onState((state = {}) => {
+bridge.onState((rawState) => {
+  const state = rawState && typeof rawState === "object" ? rawState : {};
+  submitted = false;
+  confirmButton.disabled = false;
+  cancelButton.disabled = false;
+  closeButton.disabled = false;
+  checkbox.disabled = false;
   const isError = state.kind === "error";
   document.documentElement.lang = state.lang || "en";
   document.title = state.title || "Clawd";

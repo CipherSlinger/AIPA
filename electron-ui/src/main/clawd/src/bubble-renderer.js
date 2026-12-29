@@ -554,19 +554,26 @@ function bubbleText(lang, key, vars) {
 }
 
 function getSuggestionLabel(s, lang) {
+  if (!s || typeof s !== "object") return bubbleText(lang, "alwaysAllow");
   if (s.type === "setMode") {
     if (s.mode === "acceptEdits") return bubbleText(lang, "autoAcceptEdits");
     if (s.mode === "plan") return bubbleText(lang, "switchToPlanMode");
-    return s.mode;
+    return typeof s.mode === "string" ? s.mode : bubbleText(lang, "alwaysAllow");
   }
   if (s.type === "addRules") {
     // Support both flat (toolName/ruleContent) and nested (rules:[]) formats
-    const rule = Array.isArray(s.rules) && s.rules[0] ? s.rules[0] : s;
-    const rc = rule.ruleContent || s.ruleContent;
-    const tn = rule.toolName || s.toolName || "";
+    const rule = Array.isArray(s.rules) && s.rules[0] && typeof s.rules[0] === "object"
+      ? s.rules[0]
+      : s;
+    const rc = typeof rule.ruleContent === "string"
+      ? rule.ruleContent
+      : (typeof s.ruleContent === "string" ? s.ruleContent : "");
+    const tn = typeof rule.toolName === "string"
+      ? rule.toolName
+      : (typeof s.toolName === "string" ? s.toolName : "");
     if (rc) {
       if (rc.includes("**")) {
-        const dir = rc.split("**")[0].replace(/[\\/]$/, "").split(/[\\/]/).pop() || rc;
+        const dir = rc.split("**")[0].replace(/[\\/]$/, "").split(/[\\/]/).pop().trim() || rc;
         return bubbleText(lang, "allowInDir", { tool: tn, dir });
       }
       const short = rc.length > 30 ? rc.slice(0, 29) + "\u2026" : rc;
@@ -915,7 +922,10 @@ function applyPresentationView() {
   const detailDiffers = typeof data.detailText === "string"
     && data.detailText
     && data.detailText !== compactPreview;
-  const needsExpansion = !data.isKiroDesktopNotify && !codexUserInputMode && (
+  const isReadOnlyNotify = data.isKiroDesktopNotify
+    || data.toolName === "CodexExec"
+    || data.toolName === "KimiPermission";
+  const needsExpansion = !isReadOnlyNotify && !codexUserInputMode && (
     currentIsPlanReview
     || elicitationMode
     || detailDiffers
@@ -998,7 +1008,8 @@ function nativeQuestionCopy(data) {
 }
 
 function getQuestionLabel(question, questionIndex) {
-  return question.header || bubbleText(currentLang, "questionLabel", { index: questionIndex + 1 });
+  return (question && typeof question === "object" && typeof question.header === "string" && question.header)
+    || bubbleText(currentLang, "questionLabel", { index: questionIndex + 1 });
 }
 
 function ensureElicitationAnswer(questionIndex) {
@@ -1027,9 +1038,9 @@ function setElicitationSelection(question, questionIndex, optionKey, checked) {
 
 function getOptionAnswerLabel(question, optionKey) {
   const optionIndex = Number(optionKey);
-  const options = Array.isArray(question.options) ? question.options : [];
+  const options = question && Array.isArray(question.options) ? question.options : [];
   const option = Number.isInteger(optionIndex) ? options[optionIndex] : null;
-  return option && option.label ? option.label : "";
+  return option && typeof option === "object" && typeof option.label === "string" ? option.label : "";
 }
 
 function getElicitationAnswerText(questionIndex) {
@@ -1123,22 +1134,23 @@ function createQuestionSummary(question, questionIndex) {
 }
 
 function createElicitationQuestionCard(question, questionIndex) {
+  const q = question && typeof question === "object" ? question : {};
   const questionCard = document.createElement("div");
   questionCard.className = "question-card";
 
   const header = document.createElement("div");
   header.className = "question-header";
-  header.textContent = getQuestionLabel(question, questionIndex);
+  header.textContent = getQuestionLabel(q, questionIndex);
   questionCard.appendChild(header);
 
   const text = document.createElement("div");
   text.className = "question-text";
-  text.textContent = question.question || "";
+  text.textContent = typeof q.question === "string" ? q.question : "";
   questionCard.appendChild(text);
 
   const hint = document.createElement("div");
   hint.className = "question-hint";
-  hint.textContent = question.multiSelect
+  hint.textContent = q.multiSelect
     ? bubbleText(currentLang, "chooseAtLeastOneOption")
     : bubbleText(currentLang, "chooseOneOption");
   questionCard.appendChild(hint);
@@ -1147,17 +1159,18 @@ function createElicitationQuestionCard(question, questionIndex) {
   optionList.className = "option-list";
 
   const answer = ensureElicitationAnswer(questionIndex);
-  const options = Array.isArray(question.options) ? question.options : [];
+  const options = Array.isArray(q.options) ? q.options : [];
   options.forEach((option, optionIndex) => {
+    if (!option || typeof option !== "object") return;
     const optionKey = String(optionIndex);
     const label = document.createElement("label");
     label.className = "option-item";
 
     const input = document.createElement("input");
-    input.type = question.multiSelect ? "checkbox" : "radio";
+    input.type = q.multiSelect ? "checkbox" : "radio";
     input.name = `elicitation-${questionIndex}`;
-    input.value = option.label || "";
-    input.setAttribute("data-answer", option.label || "");
+    input.value = typeof option.label === "string" ? option.label : "";
+    input.setAttribute("data-answer", typeof option.label === "string" ? option.label : "");
     input.checked = answer.selected.includes(optionKey);
 
     const copy = document.createElement("span");
@@ -1165,10 +1178,10 @@ function createElicitationQuestionCard(question, questionIndex) {
 
     const optionLabel = document.createElement("span");
     optionLabel.className = "option-item-label";
-    optionLabel.textContent = option.label || String(optionIndex + 1);
+    optionLabel.textContent = (typeof option.label === "string" && option.label) || String(optionIndex + 1);
     copy.appendChild(optionLabel);
 
-    if (option.description) {
+    if (typeof option.description === "string" && option.description) {
       const optionDescription = document.createElement("span");
       optionDescription.className = "option-item-description";
       optionDescription.textContent = option.description;
@@ -1180,12 +1193,12 @@ function createElicitationQuestionCard(question, questionIndex) {
     optionList.appendChild(label);
 
     input.addEventListener("change", () => {
-      setElicitationSelection(question, questionIndex, optionKey, input.checked);
+      setElicitationSelection(q, questionIndex, optionKey, input.checked);
       updateElicitationSubmitState();
     });
   });
 
-  if (question.allowOther === false) {
+  if (q.allowOther === false) {
     questionCard.appendChild(optionList);
     return questionCard;
   }
@@ -1195,7 +1208,7 @@ function createElicitationQuestionCard(question, questionIndex) {
   otherLabel.className = "option-item option-item-other";
 
   const otherInput = document.createElement("input");
-  otherInput.type = question.multiSelect ? "checkbox" : "radio";
+  otherInput.type = q.multiSelect ? "checkbox" : "radio";
   otherInput.name = `elicitation-${questionIndex}`;
   otherInput.value = ELICITATION_OTHER_KEY;
   otherInput.setAttribute("data-other", "true");
@@ -1240,7 +1253,7 @@ function createElicitationQuestionCard(question, questionIndex) {
         const target = presetInputs[presetInputs.length - 1];
         if (target) {
           target.focus();
-          if (!question.multiSelect) target.click();
+          if (!q.multiSelect) target.click();
         }
       }
     }
@@ -1258,7 +1271,7 @@ function createElicitationQuestionCard(question, questionIndex) {
   };
 
   otherInput.addEventListener("change", () => {
-    setElicitationSelection(question, questionIndex, ELICITATION_OTHER_KEY, otherInput.checked);
+    setElicitationSelection(q, questionIndex, ELICITATION_OTHER_KEY, otherInput.checked);
     updateOtherTextarea();
   });
   // ArrowDown on Other moves focus into the textarea when it is visible.
@@ -1271,7 +1284,7 @@ function createElicitationQuestionCard(question, questionIndex) {
       }
     }
   });
-  if (!question.multiSelect) {
+  if (!q.multiSelect) {
     optionList.querySelectorAll("input[type=radio]").forEach(r => {
       if (r !== otherInput) {
         r.addEventListener("change", () => updateOtherTextarea({ updateSubmitState: false }));
@@ -1351,15 +1364,16 @@ function renderElicitationForm(data) {
 }
 
 function createCodexUserInputQuestionCard(question, questionIndex, hintKey = "answerInCodex") {
+  const q = question && typeof question === "object" ? question : {};
   const questionCard = document.createElement("div");
   questionCard.className = "question-card";
   const header = document.createElement("div");
   header.className = "question-header";
-  header.textContent = getQuestionLabel(question, questionIndex);
+  header.textContent = getQuestionLabel(q, questionIndex);
   questionCard.appendChild(header);
   const text = document.createElement("div");
   text.className = "question-text";
-  text.textContent = question.question || "";
+  text.textContent = typeof q.question === "string" ? q.question : "";
   questionCard.appendChild(text);
   const hint = document.createElement("div");
   hint.className = "question-hint";
@@ -1367,17 +1381,18 @@ function createCodexUserInputQuestionCard(question, questionIndex, hintKey = "an
   questionCard.appendChild(hint);
   const optionList = document.createElement("div");
   optionList.className = "option-list";
-  const options = Array.isArray(question.options) ? question.options : [];
+  const options = Array.isArray(q.options) ? q.options : [];
   for (const option of options) {
+    if (!option || typeof option !== "object") continue;
     const item = document.createElement("div");
     item.className = "option-item option-item-readonly";
     const copy = document.createElement("span");
     copy.className = "option-item-copy";
     const label = document.createElement("span");
     label.className = "option-item-label";
-    label.textContent = option.label || "";
+    label.textContent = typeof option.label === "string" ? option.label : "";
     copy.appendChild(label);
-    if (option.description) {
+    if (typeof option.description === "string" && option.description) {
       const description = document.createElement("span");
       description.className = "option-item-description";
       description.textContent = option.description;
@@ -1386,7 +1401,7 @@ function createCodexUserInputQuestionCard(question, questionIndex, hintKey = "an
     item.appendChild(copy);
     optionList.appendChild(item);
   }
-  if (question.isOther) {
+  if (q.isOther) {
     const other = document.createElement("div");
     other.className = "option-item option-item-other option-item-readonly";
     const label = document.createElement("span");
@@ -1473,6 +1488,7 @@ function renderCodexUserInputPreview(data) {
 }
 
 function show(data) {
+  if (!data || typeof data !== "object") return;
   const isPassiveRefresh = data.toolName === "CodexExec"
     || data.toolName === "KimiPermission"
     || isNativeQuestionData(data)
@@ -1806,6 +1822,7 @@ function show(data) {
     if (Array.isArray(data.suggestions)) {
       const seenLabels = new Set();
       data.suggestions.forEach((s, i) => {
+        if (!s || typeof s !== "object") return;
         const label = getSuggestionLabel(s, data.lang);
         if (seenLabels.has(label)) return;
         seenLabels.add(label);
@@ -2027,6 +2044,7 @@ planFeedbackBack.addEventListener("click", () => {
 
 btnExpand.addEventListener("click", () => {
   if (btnExpand.disabled || currentData?.isKiroDesktopNotify) return;
+  if (currentData && (currentData.toolName === "CodexExec" || currentData.toolName === "KimiPermission")) return;
   window.bubbleAPI.setExpanded(true);
 });
 

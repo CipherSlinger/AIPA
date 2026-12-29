@@ -19,6 +19,11 @@ const STRINGS = {
 };
 
 let currentPayload = null;
+let drawerWasOpen = false;
+
+function safeCount(value) {
+  return Number.isFinite(value) ? value : 0;
+}
 
 function text(lang, key, values = {}) {
   const strings = STRINGS[lang] || STRINGS.en;
@@ -38,8 +43,8 @@ function rowActionLabel(lang, action) {
 function renderDrawer(payload) {
   const lang = payload.lang || "en";
   title.textContent = text(lang, "title", {
-    total: payload.totalCount,
-    hidden: payload.hiddenCount,
+    total: safeCount(payload.totalCount),
+    hidden: safeCount(payload.hiddenCount),
   });
   closeButton.textContent = text(lang, "close");
   closeButton.setAttribute("aria-label", text(lang, "close"));
@@ -55,6 +60,7 @@ function renderDrawer(payload) {
   }
 
   for (const session of sessions) {
+    if (!session || typeof session !== "object") continue;
     const section = document.createElement("section");
     section.className = "queue-session";
     const heading = document.createElement("h2");
@@ -63,19 +69,21 @@ function renderDrawer(payload) {
     section.appendChild(heading);
 
     for (const entry of Array.isArray(session.entries) ? session.entries : []) {
+      if (!entry || typeof entry !== "object") continue;
       const row = document.createElement("button");
       row.type = "button";
       row.className = "queue-row";
+      if (row.dataset) row.dataset.uiEntryId = String(entry.uiEntryId == null ? "" : entry.uiEntryId);
       row.classList.toggle("visible", entry.visible === true);
       row.disabled = payload.switchingLocked === true;
       if (row.disabled) row.title = text(lang, "locked");
 
       const tool = document.createElement("span");
       tool.className = "queue-row-tool";
-      tool.textContent = entry.toolLabel || "Request";
+      tool.textContent = typeof entry.toolLabel === "string" && entry.toolLabel ? entry.toolLabel : "Request";
       const summary = document.createElement("span");
       summary.className = "queue-row-summary";
-      summary.textContent = entry.summary || "";
+      summary.textContent = typeof entry.summary === "string" ? entry.summary : "";
       const action = document.createElement("span");
       action.className = "queue-row-action";
       action.textContent = rowActionLabel(lang, entry.action);
@@ -116,17 +124,71 @@ function acknowledge(payload) {
   requestAnimationFrame(sendAcknowledgement);
 }
 
+function focusElement(el) {
+  if (el && typeof el.focus === "function") {
+    try { el.focus(); } catch {}
+  }
+}
+
+// Keep keyboard focus with the drawer across payload rebuilds: opening moves
+// focus to the first control, closing returns it to the launcher, and a list
+// refresh re-focuses the same row when it still exists.
+function restoreFocus(activeBefore, wasDrawerOpen, drawerOpen, focusedRowId) {
+  if (drawerOpen && !wasDrawerOpen) {
+    focusElement(closeButton);
+    return;
+  }
+  if (!drawerOpen && wasDrawerOpen) {
+    focusElement(launcher);
+    return;
+  }
+  if (!drawerOpen) return;
+  const activeNow = typeof document !== "undefined" ? document.activeElement : null;
+  if (activeNow && typeof document !== "undefined" && document.body && activeNow !== document.body) return;
+  if (!activeBefore || !activeBefore.classList || !activeBefore.classList.contains("queue-row")) return;
+  let target = null;
+  if (focusedRowId && typeof list.querySelectorAll === "function") {
+    for (const row of list.querySelectorAll(".queue-row")) {
+      if (row.dataset && row.dataset.uiEntryId === focusedRowId) {
+        target = row;
+        break;
+      }
+    }
+  }
+  if (target && target.disabled) target = null;
+  if (!target && typeof list.querySelectorAll === "function") {
+    for (const row of list.querySelectorAll(".queue-row")) {
+      if (!row.disabled) {
+        target = row;
+        break;
+      }
+    }
+  }
+  focusElement(target || closeButton);
+}
+
 function render(payload) {
   if (!payload || !Number.isInteger(payload.revision)) return;
   currentPayload = payload;
   const lang = payload.lang || "en";
-  card.classList.toggle("drawer", payload.drawerOpen === true);
-  launcherCopy.textContent = text(lang, "pending", { count: payload.hiddenCount });
+  const drawerOpen = payload.drawerOpen === true;
+  const wasDrawerOpen = drawerWasOpen;
+  drawerWasOpen = drawerOpen;
+  const activeBefore = typeof document !== "undefined" && document.activeElement
+    ? document.activeElement
+    : null;
+  const focusedRowId = activeBefore && activeBefore.classList && activeBefore.classList.contains("queue-row")
+    && activeBefore.dataset
+    ? activeBefore.dataset.uiEntryId
+    : null;
+  card.classList.toggle("drawer", drawerOpen);
+  launcherCopy.textContent = text(lang, "pending", { count: safeCount(payload.hiddenCount) });
   launcherAction.textContent = payload.switchingLocked
     ? text(lang, "locked")
     : text(lang, "view");
   launcher.disabled = payload.switchingLocked === true;
   renderDrawer(payload);
+  restoreFocus(activeBefore, wasDrawerOpen, drawerOpen, focusedRowId);
   acknowledge(payload);
 }
 

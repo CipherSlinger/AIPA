@@ -1350,10 +1350,17 @@ const _updateBubbleCtx = {
   reapplyMacVisibility,
   getPetWindowBounds: () => (win && !win.isDestroyed() ? win.getBounds() : null),
   getBubblePolicy: getRuntimeBubblePolicy,
-  getBubbleWorkArea: (bounds) => getNearestWorkArea(
-    bounds && typeof bounds.x === "number" ? bounds.x : 0,
-    bounds && typeof bounds.y === "number" ? bounds.y : 0,
-  ),
+  // update-bubble.js calls this with (followPet, petBounds) like the legacy
+  // main.js context; resolve the nearest display around the pet window, not
+  // around the boolean cast to a bounds object.
+  getBubbleWorkArea: (_followPet, petBounds) => {
+    const b = petBounds && typeof petBounds.x === "number"
+      ? petBounds
+      : (win && !win.isDestroyed() ? win.getBounds() : null);
+    const x = b ? b.x + (b.width || 0) / 2 : 0;
+    const y = b ? b.y + (b.height || 0) / 2 : 0;
+    return getNearestWorkArea(x, y);
+  },
   getUpdateBubbleAnchorRect: () => (win && !win.isDestroyed() ? win.getBounds() : null),
   getTextScale: () => 1,
   // The card's Copy action writes through this. null disables Copy with a
@@ -1399,10 +1406,17 @@ const _attentionBubbleCtx = {
   // update-bubble policy's auto-close must never dismiss them, so this
   // instance reports "always on, never auto-closed".
   getBubblePolicy: () => ({ enabled: true, autoCloseMs: 0 }),
-  getBubbleWorkArea: (bounds) => getNearestWorkArea(
-    bounds && typeof bounds.x === "number" ? bounds.x : 0,
-    bounds && typeof bounds.y === "number" ? bounds.y : 0,
-  ),
+  // update-bubble.js calls this with (followPet, petBounds) like the legacy
+  // main.js context; resolve the nearest display around the pet window, not
+  // around the boolean cast to a bounds object.
+  getBubbleWorkArea: (_followPet, petBounds) => {
+    const b = petBounds && typeof petBounds.x === "number"
+      ? petBounds
+      : (win && !win.isDestroyed() ? win.getBounds() : null);
+    const x = b ? b.x + (b.width || 0) / 2 : 0;
+    const y = b ? b.y + (b.height || 0) / 2 : 0;
+    return getNearestWorkArea(x, y);
+  },
   getUpdateBubbleAnchorRect: () => (win && !win.isDestroyed() ? win.getBounds() : null),
   getTextScale: () => 1,
   get clipboard() {

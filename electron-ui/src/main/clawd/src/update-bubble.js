@@ -167,6 +167,28 @@ function findNearestY(rect, avoidRects, workArea, edgeMargin, gap) {
     });
 }
 
+// Anchor rects arrive either as {left, top, right, bottom} (pet geometry)
+// or as BrowserWindow bounds {x, y, width, height} (clawd-factory's ctx).
+// Accept both so a plain bounds rect never turns the layout math into NaN.
+function normalizeAnchorRect(rect) {
+  if (!rect || typeof rect !== "object") return null;
+  if (
+    Number.isFinite(rect.left)
+    && Number.isFinite(rect.top)
+    && Number.isFinite(rect.right)
+    && Number.isFinite(rect.bottom)
+  ) return rect;
+  if (isUsableRect(rect)) {
+    return {
+      left: rect.x,
+      top: rect.y,
+      right: rect.x + rect.width,
+      bottom: rect.y + rect.height,
+    };
+  }
+  return null;
+}
+
 function computeUpdateBubbleBounds({
   bubbleFollowPet,
   followPreference = "auto",
@@ -174,7 +196,7 @@ function computeUpdateBubbleBounds({
   width,
   edgeMargin,
   gap,
-  height,
+  height: rawHeight,
   reservedHeight,
   hudReservedOffset = 0,
   workArea,
@@ -184,7 +206,16 @@ function computeUpdateBubbleBounds({
   avoidRects = [],
 }) {
   const permissionStackOffset = Math.max(0, Number(reservedHeight) || 0);
-  const followRect = anchorRect || hitRect;
+  // The updater/attention payload can be long. Keep the window inside the
+  // work area so the action row is never pushed off-screen; the card scrolls
+  // its own overflow when the content is taller than this box.
+  const maxBubbleHeight = Math.max(1, Math.floor(workArea.height - edgeMargin * 2));
+  const requestedHeight = Number(rawHeight);
+  const height = Math.max(
+    1,
+    Math.min(Number.isFinite(requestedHeight) && requestedHeight > 0 ? requestedHeight : 1, maxBubbleHeight)
+  );
+  const followRect = normalizeAnchorRect(anchorRect) || normalizeAnchorRect(hitRect);
   const blockers = normalizeAvoidRects(avoidRects);
   const minX = workArea.x;
   const maxX = workArea.x + workArea.width - width;

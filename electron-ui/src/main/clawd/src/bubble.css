@@ -186,7 +186,8 @@ body { padding: 6px; }
   font-weight: 600;
   color: var(--header-color);
   letter-spacing: 0.02em;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ── Irreversible-action hint (display-only badge) ── */
@@ -199,6 +200,7 @@ body { padding: 6px; }
   color: var(--irreversible-color);
   background: var(--irreversible-bg);
   border: 1px solid var(--irreversible-border);
+  overflow-wrap: anywhere;
 }
 
 /* ── Tool pill ── */
@@ -444,6 +446,7 @@ body { padding: 6px; }
   text-transform: uppercase;
   color: var(--cmd-color);
   opacity: 0.85;
+  overflow-wrap: anywhere;
 }
 
 .question-text {
@@ -499,6 +502,7 @@ body { padding: 6px; }
 .option-item-copy {
   display: flex;
   flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
 }
@@ -507,6 +511,7 @@ body { padding: 6px; }
   font-size: 12px;
   line-height: 1.4;
   color: var(--text-primary);
+  overflow-wrap: anywhere;
 }
 
 .option-item-description {
@@ -576,6 +581,13 @@ body { padding: 6px; }
 }
 .btn:active:not(:disabled) { transform: scale(0.96); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn:focus-visible,
+.btn-suggestion:focus-visible,
+.question-summary:focus-visible {
+  outline: 2px solid #d97757;
+  outline-offset: 2px;
+}
 
 .btn-allow {
   background: #d97757;
@@ -651,6 +663,7 @@ body { padding: 6px; }
   font-size: 11px;
   line-height: 1.35;
   padding: 2px 4px;
+  overflow-wrap: anywhere;
 }
 
 /* ── Plan feedback form ── */

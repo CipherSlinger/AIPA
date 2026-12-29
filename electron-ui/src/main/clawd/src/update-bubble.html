@@ -82,7 +82,16 @@ body { padding: 6px; }
   opacity: 0;
   transform: translateX(60px);
   transition: opacity 0.35s var(--ease-spring), transform 0.4s var(--ease-spring);
-  overflow: hidden;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.card::-webkit-scrollbar { width: 6px; }
+.card::-webkit-scrollbar-track { background: transparent; }
+.card::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 3px; }
+.card.measuring {
+  max-height: none;
+  overflow: visible;
 }
 .card[data-mode="checking"],
 .card[data-mode="available"] {
@@ -107,22 +116,28 @@ body { padding: 6px; }
 
 .header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 .title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.35;
   color: var(--header-color);
   letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
 }
 .pill {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   min-width: 78px;
+  max-width: 55%;
   padding: 3px 8px;
   border-radius: 6px;
   font-size: 11px;
@@ -131,6 +146,9 @@ body { padding: 6px; }
   letter-spacing: 0.05em;
   text-transform: uppercase;
   background: #52525b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pill[data-mode="checking"] { background: #5a9eab; }
 .pill[data-mode="available"] { background: #5b8dd9; }
@@ -143,7 +161,13 @@ body { padding: 6px; }
   line-height: 1.5;
   color: var(--text-main);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 112px;
+  overflow-y: auto;
 }
+.message::-webkit-scrollbar { width: 6px; }
+.message::-webkit-scrollbar-track { background: transparent; }
+.message::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 3px; }
 .summary {
   display: flex;
   flex-direction: column;
@@ -163,6 +187,7 @@ body { padding: 6px; }
   font-size: 12px;
   color: var(--text-muted);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 .detail {
   display: none;
@@ -194,6 +219,7 @@ body { padding: 6px; }
 }
 .btn {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   padding: 7px 0;
   border-radius: 8px;
@@ -203,7 +229,12 @@ body { padding: 6px; }
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s var(--ease-spring);
+  overflow-wrap: anywhere;
   outline: none;
+}
+.btn:focus-visible {
+  outline: 2px solid #d97757;
+  outline-offset: 2px;
 }
 .btn:active:not(:disabled) { transform: scale(0.96); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -233,7 +264,7 @@ body { padding: 6px; }
 </style>
 </head>
 <body>
-<div class="card" id="card">
+<div class="card" id="card" aria-live="polite">
   <div class="header">
     <div class="title" id="title"></div>
     <div class="pill" id="modePill"></div>
@@ -279,6 +310,14 @@ function modeLabel(mode, lang) {
     "up-to-date": "最新版本",
     error: "失敗",
   };
+  const ja = {
+    checking: "確認中",
+    available: "アップデート可能",
+    downloading: "ダウンロード中",
+    ready: "準備完了",
+    "up-to-date": "最新バージョン",
+    error: "エラー",
+  };
   const en = {
     checking: "Checking",
     available: "Available",
@@ -309,6 +348,7 @@ function modeLabel(mode, lang) {
     ko,
     en,
     "zh-TW": zhTW,
+    ja,
     "pt-BR": ptBR,
     es,
   };
@@ -319,7 +359,13 @@ function modeLabel(mode, lang) {
 
 function reportHeight() {
   requestAnimationFrame(() => {
-    window.updateBubbleAPI.reportHeight(card.offsetHeight + 16);
+    // Measure the natural card height even when the current window is shorter:
+    // main grows the window to this report, and the card only scrolls when the
+    // work-area cap keeps the window smaller than the content.
+    card.classList.add("measuring");
+    const naturalHeight = card.offsetHeight;
+    card.classList.remove("measuring");
+    window.updateBubbleAPI.reportHeight(naturalHeight + 16);
   });
 }
 

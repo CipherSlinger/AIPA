@@ -400,6 +400,14 @@ function computeBubbleStackLayout({
     yBottom = wa.y + wa.height - margin;
   }
 
+  // Degenerate case (totalH taller than the usable work area): anchor the
+  // stack to the TOP of the work area so the OLDEST request stays reachable
+  // and newer ones overflow off the bottom (matching the followPet side
+  // branch). Without this a fixed-corner or corner-fallback stack pushed the
+  // oldest bubble above wa.y entirely off-screen.
+  const minYBottom = wa.y + margin + totalH;
+  if (yBottom < minYBottom) yBottom = minYBottom;
+
   // Default upward stacking loop: newest (i=N-1) sits at yBottom, the rest
   // grow upward. Combined with the below-branch's downward iteration above,
   // the invariant holds: oldest highest on screen, newest lowest.
@@ -1097,6 +1105,19 @@ function handleBubbleHeight(event, measurement) {
 // content-sized in both states: expansion widens it and lets main cap the
 // height to the work area (the renderer then scrolls .detail-scroll); collapse
 // returns to the last compact measurement, so no stale tall frame remains.
+// The renderer waits for this channel after an explicit expand to focus the
+// newly visible radio/textarea (preload-bubble.js onRestoreActiveControl).
+function restoreBubbleActiveControl(perm, senderWin) {
+  const interaction = perm && perm.interaction;
+  const capabilities = interaction && typeof interaction === "object"
+    && interaction.capabilities && typeof interaction.capabilities === "object"
+    ? interaction.capabilities
+    : {};
+  if (capabilities.answerQuestions !== true && capabilities.planFeedback !== true) return;
+  if (!senderWin || !senderWin.webContents || typeof senderWin.webContents.send !== "function") return;
+  try { senderWin.webContents.send("permission-restore-active-control"); } catch { /* window went away */ }
+}
+
 function handleBubbleExpanded(event, expanded) {
   const senderWin = BrowserWindow.fromWebContents(event.sender);
   const perm = pendingPermissions.find(p => p.bubble === senderWin);
@@ -1113,17 +1134,31 @@ function handleBubbleExpanded(event, expanded) {
   const wantsExpanded = expanded === true;
   if (wantsExpanded === perm.expanded) {
     sendPermissionPresentation(perm, getCurrentBubbleHeightCap());
-    if (wantsExpanded && typeof senderWin.focus === "function") {
-      try { senderWin.focus(); } catch { /* focus is best-effort */ }
+    if (wantsExpanded) {
+      if (typeof senderWin.focus === "function") {
+        try { senderWin.focus(); } catch { /* focus is best-effort */ }
+      }
+      restoreBubbleActiveControl(perm, senderWin);
     }
     return true;
   }
 
   if (wantsExpanded) {
+    // Switching expanded cards while an IME composition is active would
+    // collapse the bubble the user is typing into and abort the composition.
+    const expandedSiblings = pendingPermissions.filter(
+      (other) => other !== perm && other && other.expanded === true
+    );
+    if (expandedSiblings.some((other) => other.compositionActive === true)) {
+      for (const other of expandedSiblings) {
+        sendPermissionPresentation(other, getCurrentBubbleHeightCap());
+      }
+      sendPermissionPresentation(perm, getCurrentBubbleHeightCap());
+      return false;
+    }
     // One expanded card at a time: collapse siblings first so the stack still
     // reads oldest→newest and the expanded card owns the work-area budget.
-    for (const other of pendingPermissions) {
-      if (other === perm || other.expanded !== true) continue;
+    for (const other of expandedSiblings) {
       ensureBubblePresentationState(other);
       other.expanded = false;
       other.measurementEpoch += 1;
@@ -1139,6 +1174,7 @@ function handleBubbleExpanded(event, expanded) {
     if (typeof senderWin.focus === "function") {
       try { senderWin.focus(); } catch { /* focus is best-effort */ }
     }
+    restoreBubbleActiveControl(perm, senderWin);
   } else {
     perm.expanded = false;
     perm.measurementEpoch += 1;
