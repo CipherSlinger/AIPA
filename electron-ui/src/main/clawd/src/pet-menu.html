@@ -289,10 +289,6 @@ body { position: relative; }
 }
 .petal .glyph svg { display: block; width: 100%; height: 100%; }
 
-/* The shortcut numeral rides the circle's top-right, quiet until the icon is
-   live. It is a numeral, i.e. text, so it uses the muted ink and clears 4.5:1:
-   the faint grey sat at 3.9:1 on the disc and 3.6:1 on the rows. */
-
 /* The flyout label: SAO's icons are icon-only, so the word appears beside the
    circle only while the pointer or the keyboard is on it. */
 .petal .label {
@@ -326,8 +322,6 @@ body { position: relative; }
 .petal:focus-visible .face { background: var(--amber); }
 .petal:hover .glyph,
 .petal:focus-visible .glyph { color: var(--ink); }
-/* The numeral is faint ink on the pale disc; over the amber fill that same
-   faint grey drops under 3:1, so it takes the ink the glyph uses. */
 .petal:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 
 /* A disabled petal keeps its place (STOP with no turn) but stops being an
@@ -363,36 +357,6 @@ body { position: relative; }
   opacity: 0.9;
   animation: arcDrain var(--arc-ms, 1000ms) linear forwards;
 }
-
-/* The shortcut numeral: the digit 1–5 that picks this petal from the
-   keyboard. It rides the circle's top-right at rest, quiet, and takes the
-   amber ink once the disc fills so it stays legible over the lit face. */
-.petal .num {
-  position: absolute;
-  top: 5px;
-  right: 8px;
-  min-width: 10px;
-  padding: 0 2px;
-  border: 1px solid color-mix(in srgb, var(--col-border) 70%, transparent);
-  background: var(--label-bg);
-  color: var(--muted);
-  font-size: 7px;
-  font-weight: 700;
-  line-height: 10px;
-  text-align: center;
-  letter-spacing: 0;
-  pointer-events: none;
-  opacity: 0.72;
-  transition: color 130ms linear, border-color 130ms linear, opacity 130ms linear, background 130ms linear;
-}
-.petal:hover .num,
-.petal:focus-visible .num {
-  color: var(--ink);
-  border-color: var(--amber);
-  background: var(--amber);
-  opacity: 1;
-}
-.petal[aria-disabled="true"] .num { opacity: 0.35; }
 
 /* The disc breathes once on entry after the column settles: a 1px lift and a
    brief inner rim, never a bounce. Each petal starts with its own delay. */
@@ -904,7 +868,6 @@ body { position: relative; }
       '<span class="face">' +
         '<span class="glyph">' + GLYPH[meta.glyph] + '</span>' +
         '<span class="label"></span>' +
-        (meta.key ? '<span class="num" aria-hidden="true">' + meta.key + '</span>' : '') +
         (meta.arc ? '<span class="arc" aria-hidden="true"></span>' : '') +
       '</span>';
     // The factory's label table first; then the page's own HUD words (the
