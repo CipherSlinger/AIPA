@@ -1771,7 +1771,11 @@ function applyDockPresentation() {
 // single-layer pose, as before.
 const DOCK_PET_EDGES = ["left", "right"];
 const DOCK_SINGLE_LAYER_STATES = ["sleep", "happy", "crabwalk"];
-const DOCK_PET_LAYOUT_STYLES = ["width", "height", "left", "top", "bottom", "filter"];
+// The canvas spans the full window width and the same vertical box as the
+// base img, so the bent head has the full window width to tilt into without
+// being clipped at the sprite box's 5% inset. The sprite box itself stays
+// centered at its original 5%..95% location (offsetX = (width - spriteW)/2).
+const DOCK_PET_LAYOUT_STYLES = ["height", "top", "bottom", "filter"];
 const DOCK_PET_MIME_BY_EXT = {
   webp: "image/webp",
   png: "image/png",
@@ -1803,6 +1807,62 @@ const DOCK_PET_NECK_BY_THEME = {
   "charmander-3d": { neckY: 0.62, bendZone: 0.10, pivotX: 0.38 },
 };
 const DOCK_PET_DEFAULT_NECK = { neckY: 0.68, bendZone: 0.11, pivotX: 0.40 };
+// Screen-edge line in sprite-box fractions (right dock; left dock is the
+// same painting mirrored by `.mini-left`): the window shows x 0..51.4% while
+// the sprite box spans 5%..95% of the window, so the edge sits at
+// (0.514-0.05)/0.9 of the sprite box.
+const DOCK_PET_EDGE_X = (0.514 - 0.05) / 0.9;
+// One-hand-on-the-edge grip paw. The sprite is a flat image, so the pet's
+// own edge-side paw/forearm is sampled from the current frame and composited
+// on the canvas at the screen-edge line around shoulder height — overlapping
+// the body's edge side and extending across the edge line so the OS window
+// clip trims its outer tip, reading as a paw hooked over the frame. Per
+// theme: src = source patch rect (frame fractions), root = patch pivot in
+// frame fractions (wrist/shoulder end that stays attached to the body),
+// x/y = destination root offset from the edge line (canvas fractions;
+// negative x = into the room) and height, scale, rot = rotation in degrees
+// about the root (negative swings a hanging arm out toward the edge),
+// feather = [left, top, right, bottom] border fade fractions so the patch
+// border that cuts through the body blends in, gripRot/gripX = extra press
+// when the head pokes further out (peek/enter).
+const DOCK_PET_PAW_BY_THEME = {
+  "pikachu-3d": {
+    src: [0.31, 0.62, 0.48, 0.82], root: [0.42, 0.67], flipX: true,
+    x: -0.0725, y: 0.667, scale: 1.00, rot: -18, gripRot: -5, gripX: 0.006,
+    feather: [0.20, 0.20, 0.0, 0.15],
+  },
+  "clawd-3d": {
+    src: [0.72, 0.61, 0.90, 0.87], root: [0.735, 0.70],
+    x: -0.140, y: 0.712, scale: 0.95, rot: -8, gripRot: -4, gripX: 0.005,
+    feather: [0.12, 0.08, 0.0, 0.05],
+  },
+  "squirtle-3d": {
+    src: [0.60, 0.51, 0.80, 0.80], root: [0.63, 0.56],
+    x: -0.158, y: 0.563, scale: 1.00, rot: -15, gripRot: -5, gripX: 0.005,
+    feather: [0.14, 0.12, 0.0, 0.0],
+  },
+  "bulbasaur-3d": {
+    src: [0.585, 0.71, 0.75, 0.895], root: [0.635, 0.75],
+    x: -0.086, y: 0.767, scale: 1.00, rot: -18, gripRot: -5, gripX: 0.005,
+    feather: [0.15, 0.15, 0.0, 0.0],
+  },
+  "charmander-3d": {
+    src: [0.575, 0.51, 0.79, 0.71], root: [0.625, 0.565],
+    x: -0.136, y: 0.608, scale: 1.00, rot: -12, gripRot: -5, gripX: 0.005,
+    feather: [0.12, 0.12, 0.0, 0.0],
+  },
+};
+// Per-theme adjustment to the inward pose offset (fractions of the sprite
+// box, positive = back toward the edge). The rest pose shifts the whole pet
+// further into the room; on the widest-reaching themes (long tail, antennae,
+// bulb) a small bias keeps the tilted silhouette from touching the window's
+// inner edge while still sitting deeper inside than before.
+const DOCK_PET_DX_BIAS_BY_THEME = {
+  "pikachu-3d": 0.008,
+  "clawd-3d": 0.012,
+  "bulbasaur-3d": 0.006,
+  "charmander-3d": 0.015,
+};
 // Pose keyframes: [progress, headTiltDeg, dx, dy]. dx/dy are fractions of the
 // sprite box. Negative dx shifts the sprite into the room, away from the
 // wall, for both edges (the left dock mirrors the whole facing stage, so the
@@ -1810,36 +1870,36 @@ const DOCK_PET_DEFAULT_NECK = { neckY: 0.68, bendZone: 0.11, pivotX: 0.40 };
 // room. The body stays vertical in every pose — only the head bends.
 const DOCK_PET_POSES = {
   enter: { duration: 640, loop: false, keys: [
-    [0.00, 0, 0.020, 0.008],
-    [0.45, -34, -0.085, -0.006],
-    [0.72, -21.5, -0.050, 0.004],
-    [1.00, -26, -0.060, 0.000],
+    [0.00, 0, -0.020, 0.008],
+    [0.45, -34, -0.095, -0.006],
+    [0.72, -21.5, -0.090, 0.004],
+    [1.00, -26, -0.100, 0.000],
   ] },
   idle: { duration: 4800, loop: true, keys: [
-    [0.00, -26, -0.060, 0.000],
-    [0.16, -30.5, -0.071, -0.007],
-    [0.36, -23.5, -0.068, 0.003],
-    [0.54, -29.5, -0.070, -0.006],
-    [0.72, -23, -0.066, 0.002],
-    [0.88, -28, -0.066, -0.004],
-    [1.00, -26, -0.060, 0.000],
+    [0.00, -26, -0.100, 0.000],
+    [0.16, -30.5, -0.111, -0.007],
+    [0.36, -23.5, -0.108, 0.003],
+    [0.54, -29.5, -0.110, -0.006],
+    [0.72, -23, -0.106, 0.002],
+    [0.88, -28, -0.106, -0.004],
+    [1.00, -26, -0.100, 0.000],
   ] },
   peek: { duration: 460, loop: false, keys: [
-    [0.00, -26, -0.060, 0.000],
-    [0.45, -38, -0.090, -0.016],
-    [0.70, -33, -0.076, -0.008],
-    [0.86, -36, -0.085, -0.013],
-    [1.00, -36, -0.085, -0.013],
+    [0.00, -26, -0.100, 0.000],
+    [0.45, -38, -0.106, -0.016],
+    [0.70, -33, -0.102, -0.008],
+    [0.86, -36, -0.103, -0.013],
+    [1.00, -36, -0.103, -0.013],
   ] },
   alert: { duration: 620, loop: false, keys: [
-    [0.00, -26, -0.060, 0.000],
-    [0.22, -32, -0.072, -0.018],
-    [0.50, -19, -0.050, 0.002],
-    [0.74, -28, -0.064, -0.010],
-    [1.00, -26, -0.060, 0.000],
+    [0.00, -26, -0.100, 0.000],
+    [0.22, -32, -0.108, -0.018],
+    [0.50, -19, -0.092, 0.002],
+    [0.74, -28, -0.103, -0.010],
+    [1.00, -26, -0.100, 0.000],
   ] },
 };
-const DOCK_PET_REST = { theta: -26, dx: -0.060, dy: 0 };
+const DOCK_PET_REST = { theta: -26, dx: -0.100, dy: 0 };
 const DOCK_PET_STATE_BLEND_MS = 220;
 const DOCK_PET_STATES = ["enter", "idle", "peek", "alert"];
 let _dockPetRafId = 0;
@@ -1854,6 +1914,24 @@ function dockPetNeckForSource(src) {
     if (base.startsWith(`${prefix}-`)) return neck;
   }
   return DOCK_PET_DEFAULT_NECK;
+}
+
+function dockPetPawForSource(src) {
+  const base = String(src || "").split(/[?#]/)[0].split(/[\\/]/).pop().toLowerCase();
+  if (!base) return null;
+  for (const [prefix, paw] of Object.entries(DOCK_PET_PAW_BY_THEME)) {
+    if (base.startsWith(`${prefix}-`)) return paw;
+  }
+  return null;
+}
+
+function dockPetDxBiasForSource(src) {
+  const base = String(src || "").split(/[?#]/)[0].split(/[\\/]/).pop().toLowerCase();
+  if (!base) return 0;
+  for (const [prefix, bias] of Object.entries(DOCK_PET_DX_BIAS_BY_THEME)) {
+    if (base.startsWith(`${prefix}-`)) return bias;
+  }
+  return 0;
 }
 
 function prefersReducedMotion() {
@@ -1901,6 +1979,14 @@ function syncDockPetCanvasStyles(layer) {
       canvas.style[prop] = value;
       layer.dirty = true;
     }
+  }
+  if (canvas.style.width !== "100%") {
+    canvas.style.width = "100%";
+    layer.dirty = true;
+  }
+  if (canvas.style.left !== "0px") {
+    canvas.style.left = "0px";
+    layer.dirty = true;
   }
 }
 
@@ -1968,8 +2054,17 @@ function paintDockPet(layer, now, reducedMotion) {
   if (!(cssW > 0 && cssH > 0)) return;
   const rawDpr = Number(window.devicePixelRatio);
   const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? Math.min(rawDpr, 3) : 1;
-  const width = Math.max(1, Math.round(cssW * dpr));
+  // The canvas spans the full window width; the sprite box stays square at
+  // the img's box size, centered horizontally (offX mirrors the img's 5%
+  // inset). Height matches the img box, so the canvas CSS box keeps the same
+  // height with width:100% (height:auto from the backing aspect).
+  const host = canvas.parentElement;
+  const cssWinW = host && host.clientWidth > 0 ? host.clientWidth : cssW;
+  const width = Math.max(1, Math.round(cssWinW * dpr));
   const height = Math.max(1, Math.round(cssH * dpr));
+  const spriteW = Math.max(1, Math.round(cssW * dpr));
+  const spriteH = height;
+  const offX = (width - spriteW) / 2;
   let resized = false;
   // Reallocating the backing store clears and resets the canvas, so only do
   // it when the rendered box actually changed size.
@@ -1997,6 +2092,7 @@ function paintDockPet(layer, now, reducedMotion) {
       }
     }
   }
+  if (layer.dxBias) pose = { theta: pose.theta, dx: pose.dx + layer.dxBias, dy: pose.dy };
   const entry = layer.ready ? layer.frames.get(layer.frameIndex) : null;
   const srcFrame = entry ? entry.image : null;
   let source = srcFrame;
@@ -2015,7 +2111,7 @@ function paintDockPet(layer, now, reducedMotion) {
     if (sctx) {
       sctx.clearRect(0, 0, width, height);
       try {
-        sctx.drawImage(img, 0, 0, width, height);
+        sctx.drawImage(img, offX, 0, spriteW, spriteH);
         source = scratch;
       } catch {}
     }
@@ -2037,13 +2133,13 @@ function paintDockPet(layer, now, reducedMotion) {
   ctx.clearRect(0, 0, width, height);
   if (source) {
     const neck = layer.neck || DOCK_PET_DEFAULT_NECK;
-    const neckRow = Math.min(height - 1, Math.max(1, Math.round(neck.neckY * height)));
-    const bendRows = Math.max(1, Math.round(neck.bendZone * height));
+    const neckRow = Math.min(spriteH - 1, Math.max(1, Math.round(neck.neckY * spriteH)));
+    const bendRows = Math.max(1, Math.round(neck.bendZone * spriteH));
     const topRow = Math.max(0, neckRow - bendRows);
     const bendH = Math.max(1, neckRow - topRow);
-    const cx = neck.pivotX * width;
-    const tx = pose.dx * width;
-    const ty = pose.dy * height;
+    const cx = neck.pivotX * spriteW;
+    const tx = pose.dx * spriteW;
+    const ty = pose.dy * spriteH;
     const theta = (pose.theta * Math.PI) / 180;
     // Every band draws the full decoded frame through a clip in source space
     // (uniform sampling across band edges, identical to the single-frame draw).
@@ -2086,7 +2182,7 @@ function paintDockPet(layer, now, reducedMotion) {
     // opening between adjacent strips and keeps every destination pixel deep
     // inside some strip's interior so anti-aliased strip edges never moiré
     // on smooth gradients.
-    const overlap = Math.max(1.25, width * 0.0055);
+    const overlap = Math.max(1.25, spriteW * 0.0055);
     // Draw source rows [ya, yb] rigidly rotated about its own centreline
     // point P(ym) so source row ym lands on P(ym) + (tx, ty). The clip lives
     // in source space so the whole frame is sampled uniformly (no per-strip
@@ -2099,14 +2195,14 @@ function paintDockPet(layer, now, reducedMotion) {
       const ym = (ya + yb) / 2;
       const p = poseAtRow(ym);
       ctx.save();
-      ctx.translate(p.x + tx, p.y + ty);
+      ctx.translate(p.x + tx + offX, p.y + ty);
       if (p.a) ctx.rotate(p.a);
       ctx.beginPath();
-      ctx.rect(-cx, sa - ym, width, sb - sa);
+      ctx.rect(-cx, sa - ym, spriteW, sb - sa);
       ctx.clip();
       ctx.translate(-cx, -ym);
       try {
-        ctx.drawImage(source, 0, 0, width, height);
+        ctx.drawImage(source, 0, 0, spriteW, spriteH);
       } catch {}
       ctx.restore();
     };
@@ -2126,6 +2222,94 @@ function paintDockPet(layer, now, reducedMotion) {
     }
     // Rigid head above the bend zone (rotated by θ about the arc tip).
     if (topRow > 0) drawBand(0, topRow);
+    // Grip paw on the screen edge: sample the pet's own edge-side paw from
+    // the same frame and plant it on the edge line at shoulder height,
+    // overlapping the body's edge side. The patch pivots about its root
+    // (wrist/shoulder end) so the root stays attached to the body while the
+    // paw swings out to the edge; borders that cut through the body are
+    // feathered so the join blends into the body underneath. Drawn last so
+    // it sits in front; the OS window clip trims anything past the edge.
+    // Left dock mirrors the whole facing stage, so the same painting works
+    // for both edges. Breathing dy carries the paw with the shoulder, and a
+    // little extra press follows the head poking further out on peek/enter.
+    const paw = layer.paw;
+    if (paw) {
+      const grip = Math.max(0, Math.min(1, (Math.abs(pose.theta) - 26) / 12));
+      const srcW = source.displayWidth || source.width || spriteW;
+      const srcH = source.displayHeight || source.height || spriteH;
+      const [sx0, sy0, sx1, sy1] = paw.src;
+      const scale = paw.scale * (1 + grip * 0.03);
+      const sw = (sx1 - sx0) * spriteW * scale;
+      const sh = (sy1 - sy0) * spriteH * scale;
+      const pw = Math.max(1, Math.ceil(sw));
+      const ph = Math.max(1, Math.ceil(sh));
+      let scratch = layer.pawCanvas;
+      if (!scratch) {
+        scratch = document.createElement("canvas");
+        layer.pawCanvas = scratch;
+      }
+      if (scratch.width !== pw) scratch.width = pw;
+      if (scratch.height !== ph) scratch.height = ph;
+      const sctx = scratch.getContext("2d");
+      if (sctx) {
+        sctx.setTransform(1, 0, 0, 1, 0, 0);
+        sctx.globalCompositeOperation = "source-over";
+        sctx.imageSmoothingEnabled = true;
+        if ("imageSmoothingQuality" in sctx) sctx.imageSmoothingQuality = "high";
+        sctx.clearRect(0, 0, pw, ph);
+        try {
+          if (paw.flipX) {
+            sctx.save();
+            sctx.translate(sw, 0);
+            sctx.scale(-1, 1);
+          }
+          sctx.drawImage(
+            source,
+            sx0 * srcW, sy0 * srcH, (sx1 - sx0) * srcW, (sy1 - sy0) * srcH,
+            0, 0, sw, sh
+          );
+          if (paw.flipX) sctx.restore();
+        } catch {}
+        const feather = paw.feather;
+        if (feather) {
+          // Multiply alpha by a soft ramp away from each cut border.
+          sctx.globalCompositeOperation = "destination-in";
+          const stops = [[0, 0], [0.35, 0.3], [0.7, 0.78], [1, 1]];
+          const edges = [
+            [feather[0], 0, 0, pw * feather[0], 0],
+            [feather[1], 0, 0, 0, ph * feather[1]],
+            [feather[2], pw, 0, pw * (1 - feather[2]), 0],
+            [feather[3], 0, ph, 0, ph * (1 - feather[3])],
+          ];
+          for (const [f, x0g, y0g, x1g, y1g] of edges) {
+            if (!(f > 0)) continue;
+            const grad = sctx.createLinearGradient(x0g, y0g, x1g, y1g);
+            for (const [t, a] of stops) grad.addColorStop(t, `rgba(0,0,0,${a})`);
+            sctx.fillStyle = grad;
+            sctx.fillRect(0, 0, pw, ph);
+          }
+          sctx.globalCompositeOperation = "source-over";
+        }
+        const rx = paw.root[0];
+        const ry = paw.root[1];
+        let rootLocalX = (rx - sx0) / (sx1 - sx0);
+        if (paw.flipX) rootLocalX = 1 - rootLocalX;
+        const rootLocalY = (ry - sy0) / (sy1 - sy0);
+        const px = offX + (DOCK_PET_EDGE_X + paw.x + grip * (paw.gripX || 0)) * spriteW;
+        const py = paw.y * spriteH + ty;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(((paw.rot + grip * (paw.gripRot || 0)) * Math.PI) / 180);
+        try {
+          ctx.drawImage(
+            scratch,
+            -rootLocalX * sw, -rootLocalY * sh,
+            sw, sh
+          );
+        } catch {}
+        ctx.restore();
+      }
+    }
   }
   layer.dirty = false;
   layer.lastSource = source;
@@ -2228,6 +2412,7 @@ function teardownDockPet() {
     }
     if (layer.canvas) layer.canvas.remove();
     layer.posterCanvas = null;
+    layer.pawCanvas = null;
   }
   // Defensive: no dock-pet canvas may survive a teardown.
   if (mediaLayer) {
@@ -2344,6 +2529,8 @@ function syncDockPetCanvas() {
       token: ++_dockPetToken,
       src,
       neck: dockPetNeckForSource(src),
+      paw: dockPetPawForSource(src),
+      dxBias: dockPetDxBiasForSource(src),
       canvas,
       posterCanvas: null,
       decoder: null,

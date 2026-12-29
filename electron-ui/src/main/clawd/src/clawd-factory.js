@@ -1614,18 +1614,20 @@ function getHitRectScreen(bounds) {
         // Neck-bend side peek (renderer.js `.clawd-dock-pet` canvas): the
         // standing body sits upright behind the frame and the head arcs at
         // the neck ~26-38deg into the room around the visible neck
-        // centreline, so the visible silhouette spans roughly x 5-51% and
-        // y 28-95% of the window (ears/antennae/bulb/head tips reach inward
-        // and above the upright head box, chest/legs/feet stand down to the
-        // bottom edge). Shift the rect inward by 15% of the window width and
-        // lift its top by 6% of the window height so hover-peek covers the
-        // whole silhouette; the left dock mirror flips the inward X to the
-        // opposite sign. Bottom stays unshifted: the feet fill the base
-        // rect's bottom edge.
+        // centreline with one grip paw composited on the edge. The rest pose
+        // sits deeper in the room (dx ~-10% of the sprite box, full-width
+        // canvas), so the visible silhouette spans the full visible strip
+        // x 0-51.4% and roughly y 27-97% of the window (ears/antennae/bulb/
+        // tail reach the room side and above the upright head box, chest/
+        // legs/feet stand down to the bottom edge). Shift the rect inward by
+        // 15% of the window width and lift its top by 8% of the window height
+        // so hover-peek covers the whole silhouette; the left dock mirror
+        // flips the inward X to the opposite sign. Bottom stays unshifted:
+        // the feet fill the base rect's bottom edge.
         const shiftX = Math.round(bounds.width * 0.15) * (miniEdge === "left" ? 1 : -1);
         hit.left += shiftX;
         hit.right += shiftX;
-        hit.top -= Math.round(bounds.height * 0.06);
+        hit.top -= Math.round(bounds.height * 0.08);
       }
     }
     return hit;
