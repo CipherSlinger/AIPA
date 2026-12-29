@@ -860,6 +860,10 @@
   function closeDueMenu(restoreFocus) {
     if (!dueMenu.open) return;
     var anchor = dueMenu.anchor;
+    // Hiding the popover removes the focused answer from the layout. If the
+    // keyboard was in the chooser — Escape, a chosen answer, a click-away or a
+    // repaint — hand focus back to the marker so it never falls to the page.
+    var hadFocus = dueMenuEl.contains(sh.activeElement);
     dueMenu.open = false;
     dueMenu.anchor = null;
     dueMenu.taskId = "";
@@ -870,7 +874,7 @@
     dueMenuEl.textContent = "";
     if (!anchor) return;
     anchor.setAttribute("aria-expanded", "false");
-    if (!restoreFocus) return;
+    if (!restoreFocus && !hadFocus) return;
     try { anchor.focus({ preventScroll: true }); } catch (err) { anchor.focus(); }
   }
 
@@ -1139,8 +1143,42 @@
    * at the top, because the range line names rows 1–4 and those must be the
    * ones in sight when the desk first appears.
    */
+  /**
+   * Describe the list control that currently owns focus, if any. The rows are
+   * rebuilt on every payload, which removes the focused button from the DOM;
+   * remembering which row and which affordance held focus lets the rebuild put
+   * it back instead of dropping the keyboard onto the document, where the
+   * panel's own chords would stop hearing it.
+   */
+  function focusedRowControl() {
+    var active = sh.activeElement;
+    if (!active || !listEl.contains(active)) return null;
+    var wrap = active.closest ? active.closest(".row-wrap") : null;
+    if (!wrap || !wrap.dataset.id) return null;
+    if (active.classList.contains("done")) return { id: wrap.dataset.id, part: ".done" };
+    if (active.classList.contains("start")) return { id: wrap.dataset.id, part: ".start" };
+    if (active.classList.contains("defer")) return { id: wrap.dataset.id, part: ".defer" };
+    if (active.classList.contains("row")) return { id: wrap.dataset.id, part: ".row" };
+    return null;
+  }
+
+  /** Put focus back on the freshly rebuilt twin of the control that had it. */
+  function restoreRowControl(identity) {
+    if (!identity) return;
+    var wraps = listEl.querySelectorAll(".row-wrap");
+    for (var i = 0; i < wraps.length; i++) {
+      if (wraps[i].dataset.id !== identity.id) continue;
+      var target = wraps[i].querySelector(identity.part);
+      if (!target) return;
+      try { target.focus({ preventScroll: true }); } catch (err) { target.focus(); }
+      try { target.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (err) { /* older engines */ }
+      return;
+    }
+  }
+
   function renderRows(tasks, resetScroll) {
     var previousTop = listEl.scrollTop;
+    var focused = focusedRowControl();
     listEl.textContent = "";
     for (var i = 0; i < tasks.length; i++) listEl.appendChild(buildRow(tasks[i], i));
     var hasRows = tasks.length > 0;
@@ -1153,8 +1191,11 @@
       ? ""
       : (activeFilter() ? labels().filterEmpty : labels().empty);
     // A shorter desk clamps the restored offset on its own, which is exactly
-    // what should happen when rows have left the card.
+    // what should happen when rows have left the card. Restore the offset
+    // before putting focus back, so focus can scroll the row into view when
+    // the list moved under it.
     listEl.scrollTop = resetScroll ? 0 : previousTop;
+    restoreRowControl(focused);
     updateRangeFact();
   }
 
@@ -1166,10 +1207,14 @@
 
   function hideUndo() {
     clearUndoTimer();
+    // Hiding the strip removes the focused Undo button from the layout; hand
+    // focus back to the dialog so the keyboard stays in the card.
+    var hadFocus = sh.activeElement === undoBtn;
     undoEl.hidden = true;
     undoTextEl.textContent = "";
     undoBtn.textContent = labels().undo;
     undoBtn.disabled = false;
+    if (hadFocus && !state.closing) focusPanel();
   }
 
   /**
@@ -1318,6 +1363,11 @@
     renderRows(visibleTasks(), first);
     applyUndo();
 
+    // A repaint can remove the control that had focus (a row filtered or
+    // finished elsewhere, the chooser's anchor). Keep the keyboard in the card
+    // rather than letting it fall to the document, where its chords are gone.
+    if (!first && !state.closing && !sh.activeElement) focusPanel();
+
     if (first) {
       panel.classList.add("visible");
       requestAnimationFrame(focusPanel);
@@ -1464,10 +1514,14 @@
     for (var i = 0; i < wraps.length; i++) {
       if (wraps[i].dataset.id !== id) continue;
       var btn = wraps[i].querySelector(".done");
-      if (!btn) return;
+      if (!btn) break;
       try { btn.focus({ preventScroll: true }); } catch (err) { btn.focus(); }
       return;
     }
+    // A one-off finish removed its row, so the pressed control is gone. Keep
+    // the keyboard inside the dialog rather than letting focus fall to the
+    // document, where the card's own chords would no longer hear it.
+    if (!sh.activeElement && !state.closing) focusPanel();
   }
 
   function runAction(action, onSettled) {
@@ -1543,10 +1597,26 @@
     // the same rule on its side of the boundary.
     var offer = state.payload.undo;
     if (!offer || undoBusy) return;
+    // Disabling a focused button makes the browser drop focus to the document,
+    // so remember that the keyboard was on Undo before the busy guard is set.
+    var hadFocus = undoEl.contains(sh.activeElement);
     undoBusy = true;
     undoBtn.disabled = true;
     clearUndoTimer();
-    runAction({ type: "undo", id: offer.id });
+    // Whatever the answer — a payload with no offer, an error that keeps the
+    // offer, or a rejected IPC call — the gesture is over. Release the busy
+    // guard and let applyUndo re-evaluate the control and re-arm its clock, so
+    // a rejected Undo cannot wedge the button for the rest of the card's life.
+    runAction({ type: "undo", id: offer.id }, function () {
+      undoBusy = false;
+      applyUndo();
+      if (!hadFocus || sh.activeElement || state.closing) return;
+      if (!undoEl.hidden && !undoBtn.disabled) {
+        try { undoBtn.focus({ preventScroll: true }); } catch (err) { undoBtn.focus(); }
+        return;
+      }
+      focusPanel();
+    });
   }
 
   function openTasks() {

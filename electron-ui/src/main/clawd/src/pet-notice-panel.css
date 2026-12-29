@@ -868,13 +868,19 @@
   margin-top: 8px;
   padding: 5px 8px;
   border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  /* The strip sits over whatever wallpaper is behind the menu; its own row
+     slab keeps the sentence readable, the way every notice row does. */
+  background:
+    linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)),
+    var(--surface);
 }
 .strip[data-tone="ok"] { color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
 .strip[data-tone="error"] {
   --k: var(--danger-ink);
   border-color: color-mix(in srgb, var(--danger) 34%, transparent);
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  background:
+    linear-gradient(color-mix(in srgb, var(--danger) 8%, transparent), color-mix(in srgb, var(--danger) 8%, transparent)),
+    var(--surface);
 }
 .strip .status-action { flex: none; }
 

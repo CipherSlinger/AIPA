@@ -729,7 +729,9 @@
   margin-top: 9px;
   padding: 7px 8px;
   border-top: 1px solid var(--hairline);
-  background: var(--footer-bg);
+  /* The menu no longer defines --footer-bg; fall back to the same header slab
+     so the footer stays legible over a photograph like the head does. */
+  background: var(--footer-bg, var(--head-bg));
 }
 .open-tasks,
 .new-task { white-space: nowrap; }
@@ -847,7 +849,9 @@
   padding: 1px 6px;
   border: 1px solid var(--hairline);
   background: color-mix(in srgb, var(--accent) 5%, transparent);
-  color: var(--text-secondary);
+  /* The menu defines no --text-secondary; keep the quiet muted ink instead of
+     letting the declaration fall back to the bright body text. */
+  color: var(--text-secondary, var(--muted));
 }
 .row::before {
   transition: top 160ms var(--ease-out-quart), bottom 160ms var(--ease-out-quart), opacity 140ms ease, box-shadow 160ms ease;

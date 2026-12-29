@@ -61,6 +61,7 @@
     var api = window.noticeCenterAPI || null;
 
     var panel = sh.getElementById("panel");
+    var eyebrowEl = sh.getElementById("eyebrow");
     var countEl = sh.getElementById("count");
     var clearBtn = sh.getElementById("clearBtn");
     var filtersEl = sh.getElementById("filters");
@@ -105,6 +106,7 @@
 
     var STRINGS = {
       en: {
+        eyebrow: "NOTICE LOG",
         clear: "CLEAR ALL",
         all: "ALL",
         unread: "UNREAD",
@@ -128,6 +130,7 @@
         noticeCenterYesterday: "Yesterday",
       },
       zh: {
+        eyebrow: "通知中心",
         clear: "清空全部",
         all: "全部",
         unread: "未读",
@@ -147,6 +150,7 @@
         noticeCenterYesterday: "昨天",
       },
       ko: {
+        eyebrow: "알림 센터",
         clear: "모두 지우기",
         all: "전체",
         unread: "안 읽음",
@@ -207,6 +211,11 @@
     var statusTimers = {};
     var observer = null;
     var unsubscribeUpdate = null;
+    // One write per gesture: a second click on the same control while its
+    // answer is in flight is ignored instead of sending a duplicate action.
+    var pendingDismiss = Object.create(null);
+    var clearBusy = false;
+    var clearUndoBusy = false;
 
     function strings() {
       return STRINGS[state.payload.lang] || STRINGS.en;
@@ -431,6 +440,8 @@
 
     function applyChrome() {
       var s = strings();
+      eyebrowEl.textContent = s.eyebrow || "NOTICE LOG";
+      panel.setAttribute("aria-label", s.eyebrow || "NOTICE LOG");
       clearBtn.textContent = s.clear;
       clearBtn.disabled = state.payload.notices.length === 0;
       countEl.textContent = String(state.payload.unread);
@@ -621,29 +632,41 @@
       detail.className = "detail";
 
       var meta = Array.isArray(notice.meta) ? notice.meta : [];
-      if (meta.length) {
+      var metaRows = [];
+      for (var i = 0; i < meta.length; i++) {
+        // A malformed entry from an older or hand-written payload must not
+        // take the whole list down; keep every entry that names a row.
+        var entry = meta[i];
+        if (!entry || typeof entry !== "object") continue;
+        var labelText = typeof entry.label === "string" ? entry.label : "";
+        var valueText = typeof entry.value === "string" ? entry.value : "";
+        if (!labelText && !valueText) continue;
+        var metaRow = document.createElement("span");
+        metaRow.className = "meta-row";
+        var label = document.createElement("span");
+        label.className = "meta-label";
+        label.textContent = labelText;
+        var value = document.createElement("span");
+        value.className = "meta-value";
+        value.textContent = valueText;
+        metaRow.appendChild(label);
+        metaRow.appendChild(value);
+        metaRows.push(metaRow);
+      }
+      if (metaRows.length) {
         var metaWrap = document.createElement("span");
         metaWrap.className = "meta";
-        for (var i = 0; i < meta.length; i++) {
-          var metaRow = document.createElement("span");
-          metaRow.className = "meta-row";
-          var label = document.createElement("span");
-          label.className = "meta-label";
-          label.textContent = String(meta[i].label || "");
-          var value = document.createElement("span");
-          value.className = "meta-value";
-          value.textContent = String(meta[i].value || "");
-          metaRow.appendChild(label);
-          metaRow.appendChild(value);
-          metaWrap.appendChild(metaRow);
-        }
+        for (var m = 0; m < metaRows.length; m++) metaWrap.appendChild(metaRows[m]);
         detail.appendChild(metaWrap);
       }
 
       var facts = document.createElement("span");
       facts.className = "facts";
-      facts.appendChild(fact(petString("noticeCenterKind"), kindLabel(notice.kind)));
-      facts.appendChild(fact(petString("noticeCenterTime"), absoluteTime(notice.at)));
+      facts.appendChild(fact(petString("noticeCenterKind"), kindLabel(notice.kind || "system")));
+      // An undated row has no moment to name; an empty TIME fact would read
+      // as a missing value rather than an absent one.
+      var when = absoluteTime(notice.at);
+      if (when) facts.appendChild(fact(petString("noticeCenterTime"), when));
       detail.appendChild(facts);
 
       var actions = document.createElement("span");
@@ -879,7 +902,10 @@
         setRowStatus(id, { kind: "copy-failed" });
         return;
       }
-      Promise.resolve(api.copy(id))
+      // Call through a promise chain so a synchronous throw from a broken
+      // bridge becomes a rejection the row can report, not an uncaught error.
+      Promise.resolve()
+        .then(function () { return api.copy(id); })
         .then(function (result) {
           setRowStatus(id, result && result.ok ? { kind: "copied" } : { kind: "copy-failed" });
         })
@@ -893,9 +919,18 @@
       var row = findRow(id);
       var btn = row ? row.querySelector(".act--save") : null;
       if (btn && btn.disabled) return Promise.resolve();
+      // Disabling a focused button sends focus to the document; remember the
+      // keyboard was on it so the answer can hand it back.
+      var hadFocus = !!btn && sh.activeElement === btn;
       if (btn) btn.disabled = true;
       return runAction({ type: "save-task", id }).then(function () {
         if (btn) btn.disabled = false;
+        if (!hadFocus || sh.activeElement || state.closing) return;
+        if (btn && btn.isConnected) {
+          try { btn.focus({ preventScroll: true }); } catch (err) { btn.focus(); }
+        } else {
+          focusPanel();
+        }
       });
     }
 
@@ -930,7 +965,54 @@
       return header;
     }
 
-    function renderList(notices) {
+    /**
+     * Describe the list control that currently owns focus. Every paint rebuilds
+     * the rows, which removes the focused node from the DOM; remembering which
+     * row and affordance held focus lets the repaint put it back instead of
+     * dropping the keyboard onto the document, where the list's keys stop
+     * reaching the shadow root.
+     */
+    function focusedListControl() {
+      var active = sh.activeElement;
+      if (!active || !listEl.contains(active)) return null;
+      var row = active.closest ? active.closest(".row") : null;
+      if (!row || !row.dataset.id) return null;
+      if (active.classList.contains("row")) return { id: row.dataset.id, selector: ".row", index: 0 };
+      if (active.classList.contains("expand")) return { id: row.dataset.id, selector: ".expand", index: 0 };
+      if (active.classList.contains("dismiss")) return { id: row.dataset.id, selector: ".dismiss", index: 0 };
+      if (active.classList.contains("status-action")) return { id: row.dataset.id, selector: ".status-action", index: 0 };
+      if (active.classList.contains("act")) {
+        var acts = row.querySelectorAll(".act");
+        var index = Array.prototype.indexOf.call(acts, active);
+        if (index >= 0) return { id: row.dataset.id, selector: ".act", index: index };
+      }
+      return { id: row.dataset.id, selector: ".row", index: 0 };
+    }
+
+    function restoreListControl(identity) {
+      if (!identity) return;
+      var rows = listEl.querySelectorAll(".row");
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].dataset.id !== identity.id) continue;
+        var target = null;
+        if (identity.selector === ".row") target = rows[i];
+        else if (identity.selector === ".act") {
+          target = rows[i].querySelectorAll(".act")[identity.index] || null;
+        } else {
+          target = rows[i].querySelector(identity.selector);
+        }
+        if (!target) return;
+        try { target.focus({ preventScroll: true }); } catch (err) { target.focus(); }
+        if (identity.selector === ".row") {
+          try { target.scrollIntoView({ block: "nearest" }); } catch (err) { /* older Chromium */ }
+        }
+        return;
+      }
+    }
+
+    function renderList(notices, resetScroll) {
+      var previousTop = listEl.scrollTop;
+      var focused = focusedListControl();
       listEl.textContent = "";
       // What this pass paints is what the reader can see. `closePanel` reports
       // exactly this set, so a row the filter hid keeps its unread dot.
@@ -963,6 +1045,10 @@
         }
         listEl.appendChild(buildRow(notice));
       }
+      restoreListControl(focused);
+      // A repaint of the same view (an action answer or a refresh) keeps the
+      // reader where they were; a new filter or query starts at the top.
+      listEl.scrollTop = resetScroll ? 0 : previousTop;
     }
 
     function updateEmpty(notices) {
@@ -989,9 +1075,9 @@
     // One paint path for every filter change (chip, query, payload): rows and the
     // empty state are always rebuilt from the same list, and the height report
     // rides along with them.
-    function paintList() {
+    function paintList(resetScroll) {
       var notices = filteredNotices();
-      renderList(notices);
+      renderList(notices, resetScroll === true);
       updateEmpty(notices);
       reportHeight();
     }
@@ -1071,7 +1157,7 @@
       if (searchInput.value !== next) searchInput.value = next;
       state.query = next;
       syncSearchChrome();
-      paintList();
+      paintList(true);
       if (keepFocus) focusSearch(false);
     }
 
@@ -1124,16 +1210,22 @@
     }
 
     function render(payload, first) {
+      // Remember whether the keyboard was inside the card before this paint;
+      // if the paint removes the focused control (a dismissed row, the clear
+      // strip, a disabled button) focus must not fall out to the page.
+      var focusWasInside = !!sh.activeElement;
       state.payload = normalizePayload(payload);
       document.documentElement.lang = state.payload.lang;
       pruneTransientState();
 
       applyChrome();
       applyFilters();
-      paintList();
+      paintList(false);
       // The offer rides the payload, so a reload or a refresh repaints the same
       // strip; only main forgetting the snapshot takes it away.
       syncClearStrip();
+
+      if (!first && !state.closing && focusWasInside && !sh.activeElement) focusPanel();
 
       if (first) {
         panel.classList.add("visible");
@@ -1181,6 +1273,15 @@
     function applyOutcome(outcome) {
       if (!outcome || typeof outcome.id !== "string" || outcome.action !== "save-task") return;
       if (outcome.ok) {
+        // A save answer does not repaint the list (it would collapse the open
+        // row), so mirror the new link into the notice it belongs to. Without
+        // this, the next filter or search repaint would rebuild the row from a
+        // stale notice and drop the task chip that was just added.
+        var notice = noticeById(outcome.id);
+        if (notice) {
+          if (typeof outcome.taskId === "string" && outcome.taskId) notice.taskId = outcome.taskId;
+          if (typeof outcome.taskTitle === "string") notice.taskTitle = outcome.taskTitle;
+        }
         setRowStatus(outcome.id, {
           kind: "task-created",
           taskId: outcome.taskId,
@@ -1193,7 +1294,15 @@
 
     function runAction(action) {
       if (!api || !api.action) return Promise.resolve();
-      return Promise.resolve(api.action(action))
+      var answer;
+      try {
+        answer = api.action(action);
+      } catch (err) {
+        // A synchronous throw from the bridge is still a failed gesture; feed
+        // it through the same rejection path instead of escaping the handler.
+        answer = Promise.reject(err);
+      }
+      return Promise.resolve(answer)
         .then(function (payload) {
           if (!payload) return;
           if (payload.outcome) applyOutcome(payload.outcome);
@@ -1218,8 +1327,11 @@
     }
 
     function dismissNotice(id) {
-      if (!id) return;
-      runAction({ type: "dismiss", id: id });
+      if (!id || pendingDismiss[id]) return;
+      pendingDismiss[id] = true;
+      runAction({ type: "dismiss", id: id }).then(function () {
+        delete pendingDismiss[id];
+      });
     }
 
     // ── Wiring ───────────────────────────────────────────────────────────────
@@ -1232,7 +1344,7 @@
       state.filter = filter;
       state.selectedId = null;
       applyFilters();
-      paintList();
+      paintList(true);
       focusPanel();
     });
 
@@ -1241,7 +1353,7 @@
     searchInput.addEventListener("input", function () {
       state.query = searchInput.value;
       syncSearchChrome();
-      paintList();
+      paintList(true);
     });
 
     // The whole bar is the target, not just the 10px text line: clicking the
@@ -1259,14 +1371,21 @@
     searchClearBtn.addEventListener("click", function () { setQuery("", true); });
 
     clearBtn.addEventListener("click", function () {
-      if (state.payload.notices.length === 0) return;
-      runAction({ type: "clear-all" });
+      if (state.payload.notices.length === 0 || clearBusy) return;
+      clearBusy = true;
+      runAction({ type: "clear-all" }).then(function () {
+        clearBusy = false;
+      });
     });
 
     // The offer is one press: main puts the snapshot back at its original
     // timestamps and clears it, so a second press has nothing left to restore.
     clearUndoBtn.addEventListener("click", function () {
-      runAction({ type: "undo-clear" });
+      if (clearUndoBusy) return;
+      clearUndoBusy = true;
+      runAction({ type: "undo-clear" }).then(function () {
+        clearUndoBusy = false;
+      });
     });
 
     // Keys are handled on the shadow root, not the page: the menu hears only the
@@ -1330,6 +1449,20 @@
         ? event.target.closest("button")
         : null;
       if (onButton && (event.key === "Enter" || event.key === " ")) return;
+
+      // Home/End jump the highlight to the ends of the painted list. The search
+      // field keeps them for caret movement, and a focused button keeps its own
+      // defaults.
+      if ((event.key === "Home" || event.key === "End") && !mod && !event.altKey &&
+          !inSearch && !isEditable(event.target) && !onButton) {
+        var edgeRows = visibleRows();
+        if (edgeRows.length) {
+          event.preventDefault();
+          event.stopPropagation();
+          selectRow(event.key === "Home" ? edgeRows[0] : edgeRows[edgeRows.length - 1], true);
+          return;
+        }
+      }
 
       // Space opens the openable row. The search field owns its own typing, so a
       // space typed into it is a space, not a toggle.
