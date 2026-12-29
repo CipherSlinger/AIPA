@@ -435,20 +435,26 @@ html.pet-hidden * {
 }
 
 /* ── Layered side dock: upright standing body + head tilted at the neck ──
-   renderer.js adds `.dock-layered` (and the img.clawd-dock-head clone, same
-   animated src/box/tint as the base img) for left/right docks on non-native
-   themes. The whole-body lean above is neutralised so the neck-to-feet axis
-   stays vertical; the two layers carry the pose instead:
-   - Body (`img.clawd-img`): upright in the stage, clipped from the neck line
-     down plus a small upright neck stub under the joint, and shifted toward
-     the frame so a vertical slice of chest/arm/hip/leg stands behind the
-     edge. Only a subtle standing bob/sway.
-   - Head (`img.clawd-dock-head`): clipped to the head silhouette plus a
-     neck/upper-chest skirt (the same sprite pixels that sit under the chin),
-     pivoted at the neck joint (64% 62%) and rotated toward the room. The
-     skirt overlaps the body's neck stub (the head stays ~10px below the body
-     top cut across the visible slice), so the joint stays covered while the
-     head tilts: no gap, no floating head, no cut line.
+   renderer.js adds `.dock-layered` for left/right docks on non-native themes
+   and paints two canvases — `.clawd-dock-body` and `.clawd-dock-head` — from
+   the SAME decoded animation frame every tick (the base <img> stays in the
+   DOM but is hidden here; its independent animated frame must never show).
+   The whole-body lean above is neutralised so the neck-to-feet axis stays
+   vertical; the two layers carry the pose instead:
+   - Body (`canvas.clawd-dock-body`, same clip/anim rules kept on img.clawd-img
+     for reference): upright in the stage, clipped from just above the neck
+     line down, and shifted toward the frame so a vertical slice of
+     chest/arm/hip/leg stands behind the edge. Only a subtle standing bob/sway.
+   - Head (`canvas.clawd-dock-head`): clipped to a generous head region (ears
+     and head sides are never cut) whose bottom cut line sits across the
+     opaque neck/upper-chest area, pivoted at the neck joint (64% 62%) and
+     rotated toward the room (max ~22-29deg during idle/peek keyframes). The
+     skirt region overlaps the upright body behind it, so the joint stays
+     covered while the head tilts: no gap, no floating head, no background
+     crack. The generic fallback clips below are a full-width top block down
+     to a 62% neck line + body from 57% down; renderer.js overrides them per
+     built-in theme (their head proportions differ) via inline
+     --lay-head-clip/--lay-body-clip variables.
    Sleep/happy/crabwalk (and mini-enter-sleep) drop `.dock-layered` in
    renderer.js and keep the single-layer pose above. Left dock uses the same
    rules mirrored by `.mini-left`. Percentages are relative to the 252px
@@ -465,15 +471,18 @@ html.pet-hidden * {
   --lay-body-x: 4%;
   --lay-body-y: 0%;
   --lay-body-rotate: 0deg;
-  --lay-body-clip: polygon(0% 64.5%, 43% 64.5%, 46% 61%, 50% 59.5%, 56% 59.5%, 58% 61.5%, 59% 64.5%, 100% 64.5%, 100% 100%, 0% 100%);
+  --lay-body-clip: polygon(0% 57%, 100% 57%, 100% 100%, 0% 100%);
   --lay-head-x: -10.5%;
   --lay-head-y: -1%;
   --lay-head-rotate: -22deg;
   --lay-head-origin: 64% 62%;
-  --lay-head-clip: polygon(28% 24%, 44% 24%, 44% 42.7%, 50% 41.45%, 56% 42.7%, 56% 24%, 70% 24%, 70% 33%, 68% 35.5%, 65.5% 38%, 64.5% 40.5%, 63.8% 42.5%, 63.5% 44%, 63.5% 49.5%, 64.4% 50.5%, 64.6% 57%, 64.4% 60%, 63% 63%, 62.8% 63.65%, 60.5% 66.7%, 57.4% 69.1%, 53.8% 70.5%, 50% 71.05%, 46.2% 70.5%, 42.6% 69.1%, 39.5% 66.7%, 37.2% 63.65%, 35.7% 60.1%, 35.2% 56.25%, 35.7% 52.4%, 37.2% 48.9%, 37.7% 48%, 28% 48%);
+  --lay-head-clip: polygon(0% 0%, 100% 0%, 100% 62%, 0% 62%);
 }
 
-#pet-container.dock-css.dock-layered img.clawd-img {
+#pet-container.dock-css.dock-layered img.clawd-img,
+#pet-container.dock-css.dock-layered .clawd-dock-body {
+  position: absolute;
+  pointer-events: none;
   translate: var(--lay-body-x) var(--lay-body-y);
   rotate: var(--lay-body-rotate);
   clip-path: var(--lay-body-clip);
@@ -481,7 +490,14 @@ html.pet-hidden * {
   will-change: translate, rotate;
 }
 
-#pet-container.dock-css.dock-layered img.clawd-dock-head {
+/* The base <img> stays in the DOM for renderer state/hit geometry, but the
+   visible body layer is the body canvas (painted from the shared frame);
+   hide the img so its own animation clock never shows. */
+#pet-container.dock-css.dock-layered img.clawd-img {
+  visibility: hidden;
+}
+
+#pet-container.dock-css.dock-layered .clawd-dock-head {
   position: absolute;
   pointer-events: none;
   translate: var(--lay-head-x) var(--lay-head-y);
@@ -491,35 +507,39 @@ html.pet-hidden * {
   will-change: translate, rotate;
 }
 
-#pet-container.dock-css.dock-layered.dock-state-enter img.clawd-img {
+#pet-container.dock-css.dock-layered.dock-state-enter img.clawd-img,
+#pet-container.dock-css.dock-layered.dock-state-enter .clawd-dock-body {
   animation: dock-lay-body-enter 640ms cubic-bezier(0.2, 0.85, 0.25, 1.05) both;
 }
 
-#pet-container.dock-css.dock-layered.dock-state-enter img.clawd-dock-head {
+#pet-container.dock-css.dock-layered.dock-state-enter .clawd-dock-head {
   animation: dock-lay-head-enter 640ms cubic-bezier(0.2, 0.85, 0.25, 1.05) both;
 }
 
-#pet-container.dock-css.dock-layered.dock-state-idle img.clawd-img {
+#pet-container.dock-css.dock-layered.dock-state-idle img.clawd-img,
+#pet-container.dock-css.dock-layered.dock-state-idle .clawd-dock-body {
   animation: dock-lay-body-idle 4.8s ease-in-out infinite;
 }
 
-#pet-container.dock-css.dock-layered.dock-state-idle img.clawd-dock-head {
+#pet-container.dock-css.dock-layered.dock-state-idle .clawd-dock-head {
   animation: dock-lay-head-idle 4.8s ease-in-out infinite;
 }
 
-#pet-container.dock-css.dock-layered.dock-state-peek img.clawd-img {
+#pet-container.dock-css.dock-layered.dock-state-peek img.clawd-img,
+#pet-container.dock-css.dock-layered.dock-state-peek .clawd-dock-body {
   animation: dock-lay-body-peek 440ms cubic-bezier(0.22, 0.9, 0.3, 1.05) both;
 }
 
-#pet-container.dock-css.dock-layered.dock-state-peek img.clawd-dock-head {
+#pet-container.dock-css.dock-layered.dock-state-peek .clawd-dock-head {
   animation: dock-lay-head-peek 440ms cubic-bezier(0.22, 0.9, 0.3, 1.05) both;
 }
 
-#pet-container.dock-css.dock-layered.dock-state-alert img.clawd-img {
+#pet-container.dock-css.dock-layered.dock-state-alert img.clawd-img,
+#pet-container.dock-css.dock-layered.dock-state-alert .clawd-dock-body {
   animation: dock-lay-body-alert 620ms cubic-bezier(0.3, 0.8, 0.4, 1) both;
 }
 
-#pet-container.dock-css.dock-layered.dock-state-alert img.clawd-dock-head {
+#pet-container.dock-css.dock-layered.dock-state-alert .clawd-dock-head {
   animation: dock-lay-head-alert 620ms cubic-bezier(0.3, 0.8, 0.4, 1) both;
 }
 
@@ -592,13 +612,14 @@ html.pet-hidden * {
     translate: none;
   }
 
-  #pet-container.dock-css.dock-layered img.clawd-img {
+  #pet-container.dock-css.dock-layered img.clawd-img,
+  #pet-container.dock-css.dock-layered .clawd-dock-body {
     animation: none !important;
     translate: var(--lay-body-x) var(--lay-body-y);
     rotate: var(--lay-body-rotate);
   }
 
-  #pet-container.dock-css.dock-layered img.clawd-dock-head {
+  #pet-container.dock-css.dock-layered .clawd-dock-head {
     animation: none !important;
     translate: var(--lay-head-x) var(--lay-head-y);
     rotate: var(--lay-head-rotate);

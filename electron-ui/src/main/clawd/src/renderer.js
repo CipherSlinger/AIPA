@@ -1736,17 +1736,387 @@ function applyDockPresentation() {
 }
 
 // ── Layered side dock head layer ──
-// Side docks split the sprite into two synced layers: the base <img> stands
-// upright behind the frame (body) and an <img> clone right after it shares
-// the same animated src, box and tint, so styles.css can clip it to the head
-// plus a neck skirt and pivot it at the neck joint (`.dock-layered`). The
-// clone only exists for left/right docks on non-native themes with an <img>
-// base and a state whose fixed neck split stays clean: sleep and happy use
-// sprites whose pose changes too much across the loop for a static head/body
-// cut, and crabwalk keeps the single-layer crab walk.
+// Side docks split the sprite into two synced layers: a body canvas stands
+// upright behind the frame and a head canvas right after it is clipped to the
+// head + neck skirt and pivoted at the neck joint (`.dock-layered`), while
+// styles.css carries both layers' clips, transforms and keyframes.
+//
+// Both layers MUST come from ONE frame source. Two separate <img> elements
+// (the old clone) each run their own animated-image clock, so they drift apart
+// and the overlapping neck pixels no longer match — the neck cracks open.
+// Sampling the base <img> with ctx.drawImage() does NOT fix it either: in
+// Electron's Chromium, drawImage() of an animated WebP returns a stale frame
+// while the on-screen element keeps animating (verified: the drawn frame
+// freezes after ~3 frames). So while the layered side dock is active we decode
+// the base img's asset ourselves with WebCodecs ImageDecoder and paint the
+// body and head canvases from the SAME decoded frame in the same rAF tick.
+// The base <img> stays in the DOM (hidden by CSS in layered mode) so renderer
+// state, hit geometry and accessory layout keep working unchanged.
+//
+// The layered pose only applies to left/right docks on non-native themes with
+// an <img> base and a state whose fixed neck split stays clean: sleep and
+// happy use sprites whose pose changes too much across the loop for a static
+// head/body cut, and crabwalk keeps the single-layer crab walk. If the asset
+// cannot be decoded (unsupported format / decoder unavailable) the layered
+// pose is dropped and the single-layer pose renders instead.
 const DOCK_LAYERED_EDGES = ["left", "right"];
 const DOCK_SINGLE_LAYER_STATES = ["sleep", "happy", "crabwalk"];
-const DOCK_HEAD_LAYOUT_STYLES = ["width", "height", "left", "top", "bottom", "filter"];
+const DOCK_LAYER_LAYOUT_STYLES = ["width", "height", "left", "top", "bottom", "filter"];
+const DOCK_LAYER_MIME_BY_EXT = {
+  webp: "image/webp",
+  png: "image/png",
+  apng: "image/apng",
+  gif: "image/gif",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  avif: "image/avif",
+  bmp: "image/bmp",
+};
+let _dockHeadRafId = 0;
+let _dockLayer = null;
+let _dockLayerToken = 0;
+let _dockLayerUnsupportedSrc = null;
+
+// Per-theme head/body clip polygons. All five built-in 3D themes share the
+// same 512px sprite box/layout, but their head proportions differ (clawd's
+// wide block + antennae, squirtle's round head, bulbasaur's bulb, charmander's
+// snout + tail flame), so a single cut line either chops a face or lets the
+// rotated head overhang reveal background. Each entry traces a generous head
+// silhouette (so ears/sides are never cut) with a central neck skirt that
+// overlaps the upright body layer. Unknown/custom themes fall back to the
+// generic full-width top cut in styles.css.
+const DOCK_LAYER_THEME_CLIPS = {
+  "pikachu-3d": {
+    head: "polygon(28% 24%, 44% 24%, 44% 42.7%, 50% 41.45%, 56% 42.7%, 56% 24%, 70% 24%, 70% 33%, 68% 35.5%, 65.5% 38%, 64.5% 40.5%, 63.8% 42.5%, 63.5% 44%, 63.5% 49.5%, 64.4% 50.5%, 64.6% 57%, 64.4% 60%, 63% 63%, 62.8% 63.65%, 60.5% 66.7%, 57.4% 69.1%, 53.8% 70.5%, 50% 71.05%, 46.2% 70.5%, 42.6% 69.1%, 39.5% 66.7%, 37.2% 63.65%, 35.7% 60.1%, 35.2% 56.25%, 35.7% 52.4%, 37.2% 48.9%, 37.7% 48%, 28% 48%)",
+    body: "polygon(0% 64.5%, 43% 64.5%, 46% 61%, 50% 59.5%, 56% 59.5%, 58% 61.5%, 59% 64.5%, 100% 64.5%, 100% 100%, 0% 100%)",
+  },
+  "clawd-3d": {
+    head: "polygon(0% 0%, 100% 0%, 100% 43%, 78% 45%, 78% 60%, 75% 68%, 70% 74%, 64% 77%, 57% 78%, 50% 78%, 43% 78%, 36% 77%, 30% 74%, 25% 68%, 22% 60%, 22% 45%, 0% 43%)",
+    body: "polygon(0% 60%, 100% 60%, 100% 100%, 0% 100%)",
+  },
+  "squirtle-3d": {
+    head: "polygon(0% 0%, 100% 0%, 100% 46%, 72% 47%, 72% 51%, 69% 55%, 64% 58%, 60% 61%, 57% 66%, 55% 71%, 52% 75%, 49% 76%, 46% 75%, 43% 71%, 41% 66%, 39% 61%, 35% 58%, 32% 55%, 31% 51%, 31% 47%, 0% 46%)",
+    body: "polygon(0% 57%, 100% 57%, 100% 100%, 0% 100%)",
+  },
+  "bulbasaur-3d": {
+    head: "polygon(0% 0%, 100% 0%, 100% 36%, 70% 38%, 68% 48%, 75% 52%, 84% 56%, 84% 66%, 82% 73%, 77% 78%, 70% 80%, 60% 81%, 50% 81%, 42% 80%, 35% 78%, 29% 75%, 26% 70%, 23% 63%, 21% 55%, 22% 46%, 26% 40%, 0% 36%)",
+    body: "polygon(0% 66%, 100% 66%, 100% 100%, 0% 100%)",
+  },
+  "charmander-3d": {
+    head: "polygon(0% 0%, 100% 0%, 100% 35%, 72% 36%, 72% 48%, 68% 52%, 65% 56%, 61% 60%, 57% 64%, 54% 69%, 51% 71%, 48% 71%, 45% 70%, 43% 67%, 42% 62%, 42% 53%, 42% 36%, 0% 35%)",
+    body: "polygon(0% 52%, 17% 52%, 17% 33%, 36% 33%, 36% 52%, 100% 52%, 100% 100%, 0% 100%)",
+  },
+};
+
+function dockLayerClipForSource(src) {
+  const base = String(src || "").split(/[?#]/)[0].split(/[\\/]/).pop().toLowerCase();
+  if (!base) return null;
+  for (const [prefix, clips] of Object.entries(DOCK_LAYER_THEME_CLIPS)) {
+    if (base.startsWith(`${prefix}-`)) return clips;
+  }
+  return null;
+}
+
+function applyDockLayerClipVars(src) {
+  if (!container) return;
+  const clips = src ? dockLayerClipForSource(src) : null;
+  if (clips) {
+    container.style.setProperty("--lay-head-clip", clips.head);
+    container.style.setProperty("--lay-body-clip", clips.body);
+  } else {
+    container.style.removeProperty("--lay-head-clip");
+    container.style.removeProperty("--lay-body-clip");
+  }
+}
+
+
+function isDockHeadLayerActive() {
+  return !!container
+    && !!clawdEl
+    && clawdEl.tagName === "IMG"
+    && clawdEl.isConnected
+    && container.classList.contains("dock-layered")
+    && container.classList.contains("dock-css")
+    && DOCK_LAYERED_EDGES.some((edge) => container.classList.contains(`dock-${edge}`));
+}
+
+function dockLayerMimeType(src, headerType) {
+  const clean = String(headerType || "").split(";")[0].trim().toLowerCase();
+  if (clean.startsWith("image/")) return clean;
+  const path = String(src || "").split(/[?#]/)[0].toLowerCase();
+  const dot = path.lastIndexOf(".");
+  if (dot < 0) return "";
+  return DOCK_LAYER_MIME_BY_EXT[path.slice(dot + 1)] || "";
+}
+
+function stopDockHeadLoop() {
+  if (_dockHeadRafId && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(_dockHeadRafId);
+  }
+  _dockHeadRafId = 0;
+}
+
+function startDockHeadLoop() {
+  if (_dockHeadRafId || typeof requestAnimationFrame !== "function") return;
+  _dockHeadRafId = requestAnimationFrame(dockHeadFrame);
+}
+
+function syncDockLayerCanvasStyles(layer) {
+  if (!layer || !clawdEl) return;
+  for (const canvas of [layer.bodyCanvas, layer.headCanvas]) {
+    for (const prop of DOCK_LAYER_LAYOUT_STYLES) {
+      const value = clawdEl.style[prop] || "";
+      if (canvas.style[prop] !== value) {
+        canvas.style[prop] = value;
+        layer.dirty = true;
+      }
+    }
+  }
+}
+
+function paintDockLayer(layer) {
+  if (!layer || _dockLayer !== layer) return;
+  const img = clawdEl;
+  if (!img || img.tagName !== "IMG" || !img.isConnected) return;
+  const bodyCanvas = layer.bodyCanvas;
+  const headCanvas = layer.headCanvas;
+  if (!bodyCanvas.isConnected || !headCanvas.isConnected) return;
+  const cssW = img.clientWidth;
+  const cssH = img.clientHeight;
+  if (!(cssW > 0 && cssH > 0)) return;
+  const rawDpr = Number(window.devicePixelRatio);
+  const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? Math.min(rawDpr, 3) : 1;
+  const width = Math.max(1, Math.round(cssW * dpr));
+  const height = Math.max(1, Math.round(cssH * dpr));
+  let resized = false;
+  for (const canvas of [bodyCanvas, headCanvas]) {
+    // Reallocating the backing store clears and resets the canvas, so only do
+    // it when the rendered box actually changed size.
+    if (canvas.width !== width) { canvas.width = width; resized = true; }
+    if (canvas.height !== height) { canvas.height = height; resized = true; }
+  }
+  const entry = layer.ready ? layer.frames.get(layer.frameIndex) : null;
+  const srcFrame = entry ? entry.image : null;
+  if (!resized && !layer.dirty && layer.lastSource === srcFrame
+    && layer.lastW === width && layer.lastH === height) {
+    return;
+  }
+  const bodyCtx = bodyCanvas.getContext("2d");
+  const headCtx = headCanvas.getContext("2d");
+  if (!bodyCtx || !headCtx) return;
+  bodyCtx.clearRect(0, 0, width, height);
+  headCtx.clearRect(0, 0, width, height);
+  if (srcFrame) {
+    // Paint BOTH layers from the same decoded VideoFrame in the same tick, so
+    // the overlapping neck pixels are always byte-identical between layers.
+    try {
+      bodyCtx.drawImage(srcFrame, 0, 0, width, height);
+      headCtx.drawImage(srcFrame, 0, 0, width, height);
+    } catch {}
+  } else if (img.complete && img.naturalWidth && img.naturalHeight) {
+    // Poster frame while the decoder warms up: snapshot the base img ONCE into
+    // a scratch canvas, then blit that same snapshot onto both layers.
+    let scratch = layer.posterCanvas;
+    if (!scratch) {
+      scratch = document.createElement("canvas");
+      layer.posterCanvas = scratch;
+    }
+    if (scratch.width !== width) scratch.width = width;
+    if (scratch.height !== height) scratch.height = height;
+    const sctx = scratch.getContext("2d");
+    if (sctx) {
+      sctx.clearRect(0, 0, width, height);
+      try {
+        sctx.drawImage(img, 0, 0, width, height);
+        bodyCtx.drawImage(scratch, 0, 0);
+        headCtx.drawImage(scratch, 0, 0);
+      } catch {}
+    }
+  }
+  layer.dirty = false;
+  layer.lastSource = srcFrame;
+  layer.lastW = width;
+  layer.lastH = height;
+}
+
+function evictDockLayerFrames(layer) {
+  const count = layer.frameCount || 1;
+  for (const [index, entry] of [...layer.frames]) {
+    const diff = Math.abs(index - layer.frameIndex);
+    const dist = Math.min(diff, count - diff);
+    if (dist > 2) {
+      try { entry.image.close(); } catch {}
+      layer.frames.delete(index);
+    }
+  }
+}
+
+function requestDockLayerFrame(layer, index) {
+  if (!layer || !layer.decoder || layer.loading || layer.frames.has(index)) return;
+  if (layer.failed.has(index)) return;
+  const count = layer.frameCount || 1;
+  if (index < 0 || index >= count) return;
+  layer.loading = true;
+  layer.decoder.decode({ frameIndex: index }).then(({ image }) => {
+    if (layer.token !== _dockLayerToken || _dockLayer !== layer || !layer.decoder) {
+      try { image.close(); } catch {}
+      return;
+    }
+    const durationMs = image.duration > 0 ? image.duration / 1000 : (layer.durationMs || 60);
+    layer.frames.set(index, { image, durationMs });
+    evictDockLayerFrames(layer);
+    layer.dirty = true;
+  }).catch(() => {
+    if (layer.token === _dockLayerToken && _dockLayer === layer) layer.failed.add(index);
+  }).finally(() => {
+    layer.loading = false;
+    if (layer.token !== _dockLayerToken || _dockLayer !== layer || !layer.decoder) return;
+    // Keep one frame buffered ahead of the playhead.
+    const ahead = (layer.frameIndex + 1) % (layer.frameCount || 1);
+    if (!layer.frames.has(ahead) && !layer.failed.has(ahead)) requestDockLayerFrame(layer, ahead);
+  });
+}
+
+function advanceDockLayerFrame(layer, now) {
+  if (!layer.ready || layer.frameCount <= 1) return;
+  if (!layer.frameStartMs) layer.frameStartMs = now;
+  const count = layer.frameCount;
+  let changed = false;
+  for (let steps = 0; steps < 6; steps++) {
+    const curEntry = layer.frames.get(layer.frameIndex);
+    const durationMs = (curEntry && curEntry.durationMs) || layer.durationMs || 60;
+    if (now - layer.frameStartMs < durationMs) break;
+    const next = (layer.frameIndex + 1) % count;
+    const nextEntry = layer.frames.get(next);
+    if (!nextEntry) {
+      if (!layer.failed.has(next)) requestDockLayerFrame(layer, next);
+      else {
+        layer.frameStartMs += durationMs;
+        layer.frameIndex = next;
+        changed = true;
+      }
+      break;
+    }
+    layer.frameStartMs += durationMs;
+    layer.frameIndex = next;
+    layer.durationMs = nextEntry.durationMs || layer.durationMs;
+    changed = true;
+    const ahead = (next + 1) % count;
+    if (!layer.frames.has(ahead) && !layer.failed.has(ahead)) requestDockLayerFrame(layer, ahead);
+  }
+  if (changed) {
+    layer.dirty = true;
+    evictDockLayerFrames(layer);
+  }
+  const curEntry = layer.frames.get(layer.frameIndex);
+  const curDuration = (curEntry && curEntry.durationMs) || layer.durationMs || 60;
+  if (now - layer.frameStartMs > curDuration * 4) {
+    // Window was hidden or stalled: resume from the current frame instead of
+    // fast-forwarding through the whole loop.
+    layer.frameStartMs = now;
+  }
+}
+
+function teardownDockLayer() {
+  _dockLayerToken++;
+  stopDockHeadLoop();
+  const layer = _dockLayer;
+  _dockLayer = null;
+  if (layer) {
+    for (const entry of layer.frames.values()) {
+      try { entry.image.close(); } catch {}
+    }
+    layer.frames.clear();
+    if (layer.decoder) {
+      try { layer.decoder.close(); } catch {}
+      layer.decoder = null;
+    }
+    if (layer.bodyCanvas) layer.bodyCanvas.remove();
+    if (layer.headCanvas) layer.headCanvas.remove();
+    layer.posterCanvas = null;
+  }
+  // Defensive: no dock-layer canvases may survive a teardown.
+  if (mediaLayer) {
+    for (const el of mediaLayer.querySelectorAll("canvas.clawd-dock-head, canvas.clawd-dock-body")) {
+      el.remove();
+    }
+  }
+}
+
+function failDockLayer(layer) {
+  if (!layer || layer !== _dockLayer) return;
+  const src = layer.src;
+  teardownDockLayer();
+  _dockLayerUnsupportedSrc = src;
+  if (container) container.classList.remove("dock-layered");
+}
+
+function initDockLayerDecoder(layer) {
+  let decoder = null;
+  (async () => {
+    try {
+      if (typeof ImageDecoder !== "function" || typeof fetch !== "function") {
+        throw new Error("image decoder unavailable");
+      }
+      const response = await fetch(layer.src);
+      if (!response.ok) throw new Error(`fetch failed: ${response.status}`);
+      const data = await response.arrayBuffer();
+      const mime = dockLayerMimeType(layer.src, response.headers.get("content-type"));
+      if (!mime) throw new Error("unsupported image type");
+      decoder = new ImageDecoder({ data, type: mime, preferAnimation: true });
+      if (layer.token !== _dockLayerToken || _dockLayer !== layer) {
+        try { decoder.close(); } catch {}
+        return;
+      }
+      await decoder.tracks.ready;
+      if (layer.token !== _dockLayerToken || _dockLayer !== layer) {
+        try { decoder.close(); } catch {}
+        return;
+      }
+      const track = decoder.tracks.selectedTrack;
+      const frameCount = track && track.frameCount > 0 ? track.frameCount : 1;
+      const { image } = await decoder.decode({ frameIndex: 0 });
+      if (layer.token !== _dockLayerToken || _dockLayer !== layer) {
+        try { image.close(); } catch {}
+        try { decoder.close(); } catch {}
+        return;
+      }
+      const durationMs = image.duration > 0 ? image.duration / 1000 : 60;
+      layer.decoder = decoder;
+      layer.frameCount = frameCount;
+      layer.frames.set(0, { image, durationMs });
+      layer.durationMs = durationMs;
+      layer.frameIndex = 0;
+      layer.frameStartMs = performance.now();
+      layer.ready = true;
+      layer.dirty = true;
+      if (frameCount > 1) requestDockLayerFrame(layer, 1);
+      paintDockLayer(layer);
+    } catch {
+      try { if (decoder && !layer.decoder) decoder.close(); } catch {}
+      if (layer.token !== _dockLayerToken || _dockLayer !== layer) return;
+      failDockLayer(layer);
+    }
+  })();
+}
+
+function dockHeadFrame() {
+  _dockHeadRafId = 0;
+  const layer = _dockLayer;
+  const head = layer ? layer.headCanvas : null;
+  if (!layer || !head || !head.isConnected || !layer.bodyCanvas.isConnected || !isDockHeadLayerActive()) {
+    stopDockHeadLoop();
+    return;
+  }
+  if (document.visibilityState !== "hidden"
+    && !document.documentElement.classList.contains("pet-hidden")) {
+    advanceDockLayerFrame(layer, performance.now());
+    paintDockLayer(layer);
+  }
+  if (typeof requestAnimationFrame === "function") {
+    _dockHeadRafId = requestAnimationFrame(dockHeadFrame);
+  }
+}
 
 function syncDockHeadLayer() {
   if (!container) return;
@@ -1756,28 +2126,64 @@ function syncDockHeadLayer() {
   // sprite, so it takes the single-layer path too.
   const singleLayerState = DOCK_SINGLE_LAYER_STATES.some((k) => container.classList.contains(`dock-state-${k}`))
     || currentState === "mini-enter-sleep";
-  const layered = dockedSide && !singleLayerState && !!clawdEl && clawdEl.tagName === "IMG";
+  const img = clawdEl && clawdEl.tagName === "IMG" && clawdEl.isConnected ? clawdEl : null;
+  const src = img ? (img.currentSrc || img.src || img.getAttribute("src") || "") : "";
+  if (_dockLayerUnsupportedSrc && src !== _dockLayerUnsupportedSrc) _dockLayerUnsupportedSrc = null;
+  const layered = dockedSide && !singleLayerState && !!img && !!src && src !== _dockLayerUnsupportedSrc;
   container.classList.toggle("dock-layered", layered);
-  let head = mediaLayer.querySelector("img.clawd-dock-head");
+  applyDockLayerClipVars(layered ? src : "");
   if (!layered) {
-    if (head) head.remove();
+    teardownDockLayer();
     return;
   }
-  if (!head) {
-    head = document.createElement("img");
-    head.className = "clawd-dock-head";
-    head.setAttribute("aria-hidden", "true");
-    head.draggable = false;
+  let layer = _dockLayer;
+  if (layer && layer.src !== src) {
+    teardownDockLayer();
+    layer = null;
   }
-  const src = clawdEl.getAttribute("src") || "";
-  if (head.getAttribute("src") !== src) head.setAttribute("src", src);
-  for (const prop of DOCK_HEAD_LAYOUT_STYLES) {
-    const value = clawdEl.style[prop];
-    if (head.style[prop] !== value) head.style[prop] = value;
+  if (!layer) {
+    const bodyCanvas = document.createElement("canvas");
+    bodyCanvas.className = "clawd-dock-body";
+    bodyCanvas.setAttribute("aria-hidden", "true");
+    const headCanvas = document.createElement("canvas");
+    headCanvas.className = "clawd-dock-head";
+    headCanvas.setAttribute("aria-hidden", "true");
+    layer = {
+      token: ++_dockLayerToken,
+      src,
+      bodyCanvas,
+      headCanvas,
+      posterCanvas: null,
+      decoder: null,
+      ready: false,
+      frameCount: 0,
+      frameIndex: 0,
+      frameStartMs: 0,
+      durationMs: 60,
+      loading: false,
+      failed: new Set(),
+      frames: new Map(),
+      dirty: true,
+      lastSource: null,
+      lastW: 0,
+      lastH: 0,
+    };
+    _dockLayer = layer;
+    // Keep the canvases immediately after the displayed base img so any
+    // fading-out previous base stays underneath both live layers.
+    img.after(bodyCanvas);
+    bodyCanvas.after(headCanvas);
+    syncDockLayerCanvasStyles(layer);
+    paintDockLayer(layer);
+    startDockHeadLoop();
+    initDockLayerDecoder(layer);
+    return;
   }
-  // Keep the clone immediately after the displayed base img so any fading-out
-  // previous base stays underneath both live layers.
-  if (clawdEl.nextSibling !== head) clawdEl.after(head);
+  if (img.nextSibling !== layer.bodyCanvas) img.after(layer.bodyCanvas);
+  if (layer.bodyCanvas.nextSibling !== layer.headCanvas) layer.bodyCanvas.after(layer.headCanvas);
+  syncDockLayerCanvasStyles(layer);
+  paintDockLayer(layer);
+  startDockHeadLoop();
 }
 
 window.electronAPI.onMiniModeChange((enabled, edge, options) => {
