@@ -1611,13 +1611,16 @@ function getHitRectScreen(bounds) {
         hit.top -= shift;
         hit.bottom -= shift;
       } else if (miniEdge === "left" || miniEdge === "right") {
-        // Head-peek (styles.css side dock, rest -84deg about 50% 50% + -21%
-        // -11%): only the sideways head (plus a sliver of shoulder/tail at the
-        // frame) pokes out near the edge, sitting about 7% inward and 24%
-        // higher than the un-posed layout. The left dock mirror flips the
-        // inward X to the opposite sign.
-        const shiftX = Math.round(bounds.width * 0.07) * (miniEdge === "left" ? 1 : -1);
-        const shiftY = Math.round(bounds.height * -0.24);
+        // Layered side peek (styles.css side dock: upright body strip at
+        // +4% X plus a 0.9-scaled head clone resting at -16.5% -5% -26deg
+        // about 55% 69%): the visible silhouette is the standing shoulder/
+        // arm/hip strip at the frame (down to ~93% height) plus the tilted
+        // head poking out toward the room (ear tips reach ~9% inward and
+        // ~31% up). Shift the rect inward by 10% of the window width and up
+        // by 1.5% of the height so hover-peek covers the whole silhouette;
+        // the left dock mirror flips the inward X to the opposite sign.
+        const shiftX = Math.round(bounds.width * 0.10) * (miniEdge === "left" ? 1 : -1);
+        const shiftY = Math.round(bounds.height * -0.015);
         hit.left += shiftX;
         hit.right += shiftX;
         hit.top += shiftY;

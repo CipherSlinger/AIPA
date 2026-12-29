@@ -630,6 +630,7 @@ function setViewportOffset(offsetY) {
   if (pendingNext) {
     applyObjectScaleStyle(pendingNext, getObjectSvgName(pendingNext), currentState);
   }
+  syncDockHeadLayer();
   refreshAccessoryLayout();
 }
 
@@ -797,6 +798,7 @@ function applyPetTintToElement(element) {
 
 function applyPetTintToAllMedia() {
   for (const element of getPetMediaElements()) applyPetTintToElement(element);
+  syncDockHeadLayer();
   applyPetTintToJugglingFront();
 }
 
@@ -1722,6 +1724,72 @@ function syncDockStateClass(state) {
   }
 }
 
+// ── Side-dock layered peek (standing body + tilted head) ──
+// A single rigid sprite cannot hold the body upright while the head tilts
+// out around the frame, so non-native side docks mount a second copy of the
+// sprite: `#pet-media-layer > img.clawd-img` keeps the upright standing body
+// (clipped below the neck, tucked toward the frame) and the
+// `img.clawd-dock-head` clone carries the head (clipped to ears + head and
+// tilted out from a neck pivot). Both use the exact same sprite URL, so an
+// animated WebP stays in sync across the two layers. The clone lives inside
+// #pet-facing-stage, so the left-edge `.mini-left` mirror flips it too.
+// It has its own class so swap cleanup, getPetMediaElements(), accessory
+// layout and head-follow never touch it. CSS gates the layered pose on
+// `.dock-layered`, which is only set while the clone exists; top/bottom
+// docks, native mini themes and the crabwalk state keep the single-layer
+// pose.
+let _dockHeadEl = null;
+
+function shouldUseDockHeadLayer() {
+  if (!container || _miniNative) return false;
+  if (_miniDockEdge !== "left" && _miniDockEdge !== "right") return false;
+  return !!clawdEl && clawdEl.tagName === "IMG" && clawdEl.isConnected;
+}
+
+function releaseDockHeadLayer() {
+  if (_dockHeadEl) {
+    _dockHeadEl.remove();
+    _dockHeadEl = null;
+  }
+  for (const stray of mediaLayer.querySelectorAll("img.clawd-dock-head")) {
+    stray.remove();
+  }
+  if (container) container.classList.remove("dock-layered");
+}
+
+function syncDockHeadLayer() {
+  if (!container) return;
+  if (!shouldUseDockHeadLayer()) {
+    releaseDockHeadLayer();
+    return;
+  }
+  let head = _dockHeadEl;
+  if (!head || !head.isConnected) {
+    head = document.createElement("img");
+    head.className = "clawd-dock-head";
+    head.setAttribute("aria-hidden", "true");
+    head.draggable = false;
+    _dockHeadEl = head;
+  }
+  // Paint the clone directly above the base sprite.
+  if (head.parentNode !== mediaLayer) {
+    clawdEl.insertAdjacentElement("afterend", head);
+  } else if (clawdEl.nextSibling !== head) {
+    clawdEl.insertAdjacentElement("afterend", head);
+  }
+  if (head.getAttribute("src") !== clawdEl.getAttribute("src")) {
+    head.src = clawdEl.src;
+  }
+  head.style.width = clawdEl.style.width;
+  head.style.height = clawdEl.style.height;
+  head.style.left = clawdEl.style.left;
+  head.style.top = clawdEl.style.top;
+  head.style.bottom = clawdEl.style.bottom;
+  head.style.filter = clawdEl.style.filter || "";
+  head.style.opacity = "1";
+  container.classList.add("dock-layered");
+}
+
 function applyDockPresentation() {
   if (!container) return;
   const docked = !_miniNative && !!_miniDockEdge;
@@ -1730,6 +1798,7 @@ function applyDockPresentation() {
     container.classList.toggle(`dock-${edge}`, docked && _miniDockEdge === edge);
   }
   syncDockStateClass(currentState);
+  syncDockHeadLayer();
 }
 
 window.electronAPI.onMiniModeChange((enabled, edge, options) => {
@@ -2853,6 +2922,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedState = commitState;
       currentDisplayedAssetUrl = url;
       applyMiniFlip(next, commitState);
+      syncDockHeadLayer();
       syncHeadFollowPresentation(commitState);
       refreshAccessoryLayout();
       notifyPetVisualReadyOnce();
@@ -2973,6 +3043,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedState = commitState;
       currentDisplayedAssetUrl = url;
       applyMiniFlip(next, commitState);
+      syncDockHeadLayer();
       refreshAccessoryLayout();
       notifyPetVisualReadyOnce();
       settleSuccessfulVisual(next.__clawdVisualRequest, file, "img", {

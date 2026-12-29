@@ -441,6 +441,304 @@ html.pet-hidden * {
   }
 }
 
+/* ── Side dock layered peek: standing body + tilted head ──
+   Non-native side docks mount `img.clawd-dock-head` right above the base
+   sprite (renderer.js syncDockHeadLayer) and mark the container
+   `.dock-layered`. The base sprite stays upright and is clipped below the
+   neck and along the torso/leg/foot silhouette, so only a vertical strip of
+   shoulder/arm/hip/leg/foot stands just inside the room at the frame (with
+   the baked ground shadow clipped away); the head clone is clipped to ears
+   + head, scaled to
+   0.9 and tilts out around the frame from a neck pivot. The base layer sits
+   at ~+4% X so its left side is visible while the rest is hidden behind the
+   edge; the head rests at -16.5% X / -5% Y / -26deg about 55% 69%, tucking
+   its neck into the standing shoulder at the frame. Left docks mirror the
+   whole stack through #pet-facing-stage. Top/bottom docks, native mini
+   themes and the crabwalk state keep the single-layer poses above. */
+.clawd-dock-head {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  will-change: translate, rotate;
+}
+
+#pet-container.dock-css.dock-layered.dock-left,
+#pet-container.dock-css.dock-layered.dock-right {
+  --dock-body-rest-x: 4%;
+  --dock-body-rest-y: 0%;
+  --dock-body-sway-x: 4%;
+  --dock-body-sway-y: 0.8%;
+  --dock-body-scoot-x: 4.4%;
+  --dock-body-scoot-y: 1.4%;
+  --dock-body-bounce-x: 4%;
+  --dock-body-bounce-y: -0.8%;
+  --dock-body-peek-x: 5%;
+  --dock-body-peek-y: -1.2%;
+  --dock-head-origin: 55% 69%;
+  --dock-head-scale: 0.9;
+  --dock-head-rest-x: -16.5%;
+  --dock-head-rest-y: -5%;
+  --dock-head-rest-rotate: -26deg;
+  --dock-head-idle-duration: 4.4s;
+}
+
+/* The layered pose owns both layers; neutralise the single-layer motion
+   stage so both share the base layout coordinate space. */
+#pet-container.dock-css.dock-layered.dock-left #pet-motion-stage,
+#pet-container.dock-css.dock-layered.dock-right #pet-motion-stage {
+  rotate: 0deg;
+  translate: 0 0;
+  animation: none;
+}
+
+/* Base sprite = standing body. Keep it upright and cut the head off at the
+   neck (64.5% of the sprite box); the clone paints the head. The polygon
+   follows the torso/hip/leg/foot silhouette on the room-facing left side and
+   below the foot, so the sprite's baked ground shadow (which sits left of
+   the hip and under/around the feet) is clipped away instead of showing as
+   a dark rectangle while the standing shoulder/arm/hip/leg/foot strip
+   remains. Values are the union of the idle loop's body silhouette +~0.5%
+   margin. */
+#pet-container.dock-css.dock-layered.dock-left img.clawd-img,
+#pet-container.dock-css.dock-layered.dock-right img.clawd-img {
+  clip-path: polygon(
+    34.9% 64.5%, 62% 64.5%, 62% 85%, 49% 85%, 46.5% 85%, 44.5% 85.5%,
+    43% 85.9%, 42.3% 86.5%, 41.9% 87.3%, 41.7% 88.5%, 41.6% 89.6%,
+    41.2% 90.6%, 40.3% 91.2%, 39.2% 91.3%, 38.2% 91.1%, 37.3% 90.5%,
+    36.7% 89.6%, 36.4% 88.8%, 36.6% 88%, 37.1% 87.3%, 37.3% 86.8%,
+    36.6% 86.1%, 35.8% 85.2%, 34.8% 84.2%, 33.6% 82.5%, 32.8% 80.5%,
+    32.7% 78%, 33% 76%, 33.4% 74%, 33.7% 72%, 34.2% 70%, 34.5% 68%,
+    34.8% 66%
+  );
+  translate: var(--dock-body-rest-x) var(--dock-body-rest-y);
+  rotate: 0deg;
+  will-change: translate;
+  animation: dock-body-idle var(--dock-head-idle-duration, 4.4s) ease-in-out infinite;
+}
+
+/* Sleep uses the curled sleeping sprite, whose body fills the lower-left of
+   the frame and ends in a bottom edge that rises toward the room (no
+   standing legs/foot). Clip its body along that bottom curve so the shadow
+   under the curled body is dropped too. */
+#pet-container.dock-css.dock-layered.dock-state-sleep img.clawd-img {
+  clip-path: polygon(
+    33% 64.5%, 62% 64.5%, 62% 80.6%, 50% 80.6%, 47% 80.1%, 45.5% 79.8%,
+    44% 81.2%, 42.5% 82.1%, 41% 82.6%, 39.5% 83%, 33% 83%
+  );
+}
+
+/* Happy / alert bounce frames lift the body off its baked ground shadow
+   while the shadow stays at ground level, so their body strip stops at 80%
+   height (torso/hip only) where the shadow never shows; the standing
+   silhouettes above keep the legs and foot. */
+#pet-container.dock-css.dock-layered.dock-state-happy img.clawd-img,
+#pet-container.dock-css.dock-layered.dock-state-alert img.clawd-img {
+  clip-path: polygon(
+    34.9% 64.5%, 62% 64.5%, 62% 80%, 33.4% 80%, 32.7% 78%, 33% 76%,
+    33.4% 74%, 33.7% 72%, 34.2% 70%, 34.5% 68%, 34.8% 66%
+  );
+}
+
+/* Head clone = ears + head. The polygon follows the round head silhouette
+   (circle centre 50% 56.25%, r 14.8%), keeps both ear boxes down to the
+   circle so the ears never detach from the crown, and stays at the head's
+   right edge below 42% so the tail that swings out beside the right ear in
+   some idle frames is clipped away. */
+#pet-container.dock-css.dock-layered.dock-left .clawd-dock-head,
+#pet-container.dock-css.dock-layered.dock-right .clawd-dock-head {
+  display: block;
+  clip-path: polygon(
+    28% 24%, 44% 24%, 44% 42.7%, 50% 41.45%, 56% 42.7%, 56% 24%,
+    70% 24%, 70% 33%, 68% 35.5%, 65.5% 38%, 64.2% 40.5%, 63.6% 42.5%,
+    63.5% 44%, 63.5% 49.5%, 64.4% 50.5%, 64.6% 57%, 64.4% 60%, 63% 63%,
+    62.8% 63.65%, 60.5% 66.7%, 57.4% 69.1%, 53.8% 70.5%, 50% 71.05%,
+    46.2% 70.5%, 42.6% 69.1%, 39.5% 66.7%, 37.2% 63.65%, 35.7% 60.1%,
+    35.2% 56.25%, 35.7% 52.4%, 37.2% 48.9%, 37.7% 48%, 28% 48%
+  );
+  transform-origin: var(--dock-head-origin, 55% 69%);
+  scale: var(--dock-head-scale, 0.9);
+  translate: var(--dock-head-rest-x) var(--dock-head-rest-y);
+  rotate: var(--dock-head-rest-rotate);
+  animation: dock-head-idle var(--dock-head-idle-duration, 4.4s) ease-in-out infinite;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-enter img.clawd-img {
+  animation: dock-body-enter 700ms cubic-bezier(0.2, 0.85, 0.25, 1.05) both;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-enter .clawd-dock-head {
+  animation: dock-head-enter 700ms cubic-bezier(0.2, 0.85, 0.25, 1.05) both;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-peek img.clawd-img {
+  animation: dock-body-peek 420ms cubic-bezier(0.22, 0.9, 0.3, 1.05) both;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-peek .clawd-dock-head {
+  animation: dock-head-peek 420ms cubic-bezier(0.22, 0.9, 0.3, 1.05) both;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-sleep img.clawd-img {
+  animation:
+    dock-body-settle 900ms ease-out forwards,
+    dock-body-sleep-sway 5.6s ease-in-out 900ms infinite;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-sleep .clawd-dock-head {
+  animation:
+    dock-head-settle 900ms ease-out forwards,
+    dock-head-sleep-sway 5.6s ease-in-out 900ms infinite;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-happy img.clawd-img {
+  animation: dock-body-happy 900ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-happy .clawd-dock-head {
+  animation: dock-head-happy 900ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-alert img.clawd-img {
+  animation: dock-body-alert 620ms cubic-bezier(0.3, 0.8, 0.4, 1) both;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-alert .clawd-dock-head {
+  animation: dock-head-alert 620ms cubic-bezier(0.3, 0.8, 0.4, 1) both;
+}
+
+/* Crabwalk keeps the old single-layer pose: hide the clone, unclip the base
+   and let the motion stage's dock-crabwalk wiggle play. */
+#pet-container.dock-css.dock-layered.dock-state-crabwalk #pet-motion-stage {
+  animation: dock-crabwalk 0.42s ease-in-out infinite;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-crabwalk img.clawd-img {
+  clip-path: none;
+  translate: 0 0;
+  animation: none;
+}
+
+#pet-container.dock-css.dock-layered.dock-state-crabwalk .clawd-dock-head {
+  display: none;
+}
+
+@keyframes dock-body-idle {
+  0%, 40%, 100% { translate: var(--dock-body-rest-x) var(--dock-body-rest-y); }
+  20% { translate: var(--dock-body-sway-x) var(--dock-body-sway-y); }
+  62% { translate: var(--dock-body-scoot-x) var(--dock-body-scoot-y); }
+  80% { translate: var(--dock-body-bounce-x) var(--dock-body-bounce-y); }
+}
+
+@keyframes dock-head-idle {
+  0%, 40%, 100% { translate: -16.5% -5%; rotate: -26deg; }
+  20% { translate: -18.2% -6%; rotate: -30.5deg; }
+  62% { translate: -18.8% -6.8%; rotate: -33deg; }
+  80% { translate: -14.8% -2%; rotate: -21deg; }
+}
+
+@keyframes dock-body-enter {
+  0% { translate: 12% 3%; }
+  42% { translate: 3% 0.6%; }
+  70% { translate: 4.2% -0.4%; }
+  100% { translate: 4% 0%; }
+}
+
+@keyframes dock-head-enter {
+  0% { translate: 12% 3%; rotate: -4deg; }
+  42% { translate: -18.5% -6.5%; rotate: -34.5deg; }
+  68% { translate: -15% -3.5%; rotate: -24deg; }
+  100% { translate: -16.5% -5%; rotate: -26deg; }
+}
+
+@keyframes dock-body-peek {
+  0% { translate: 4% 0%; }
+  48% { translate: 5.2% -1.4%; }
+  100% { translate: 5% -1.2%; }
+}
+
+@keyframes dock-head-peek {
+  0% { translate: -16.5% -5%; rotate: -26deg; }
+  48% { translate: -19% -6.5%; rotate: -34deg; }
+  68% { translate: -15.5% -3.5%; rotate: -25deg; }
+  86%, 100% { translate: -18.2% -5.8%; rotate: -32deg; }
+}
+
+@keyframes dock-body-settle {
+  0% { translate: 4% 0%; }
+  100% { translate: 4% 1.6%; }
+}
+
+@keyframes dock-body-sleep-sway {
+  0%, 100% { translate: 4% 1.6%; }
+  50% { translate: 4% 2.4%; }
+}
+
+@keyframes dock-head-settle {
+  0% { translate: -16.5% -5%; rotate: -26deg; }
+  100% { translate: -12.5% 1.5%; rotate: -13.5deg; }
+}
+
+@keyframes dock-head-sleep-sway {
+  0%, 100% { translate: -12.5% 1.5%; rotate: -13.5deg; }
+  50% { translate: -11.5% 2.5%; rotate: -10.5deg; }
+}
+
+@keyframes dock-body-happy {
+  0%, 100% { translate: 4% 0%; }
+  18% { translate: 4% -1.6%; }
+  42% { translate: 4% 1%; }
+  66% { translate: 4% -0.8%; }
+  84% { translate: 4% 0%; }
+}
+
+@keyframes dock-head-happy {
+  0%, 100% { translate: -16.5% -5%; rotate: -26deg; }
+  18% { translate: -17.5% -8%; rotate: -34deg; }
+  42% { translate: -13% -1%; rotate: -17deg; }
+  66% { translate: -16.5% -7%; rotate: -31deg; }
+  84% { translate: -16.5% -5%; rotate: -26deg; }
+}
+
+@keyframes dock-body-alert {
+  0%, 100% { translate: 4% 0%; }
+  20% { translate: 4% -1.6%; }
+  65% { translate: 4% -0.4%; }
+  85% { translate: 4% 0%; }
+}
+
+@keyframes dock-head-alert {
+  0%, 100% { translate: -16.5% -5%; rotate: -26deg; }
+  20% { translate: -17.5% -9.5%; rotate: -30deg; }
+  65% { translate: -15% -3.5%; rotate: -23deg; }
+  85% { translate: -16.5% -5%; rotate: -26deg; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pet-container.dock-css.dock-layered.dock-left #pet-motion-stage,
+  #pet-container.dock-css.dock-layered.dock-right #pet-motion-stage {
+    animation: none !important;
+    rotate: 0deg;
+    translate: 0 0;
+  }
+  #pet-container.dock-css.dock-layered.dock-left img.clawd-img,
+  #pet-container.dock-css.dock-layered.dock-right img.clawd-img {
+    animation: none !important;
+    translate: var(--dock-body-rest-x) var(--dock-body-rest-y);
+  }
+  #pet-container.dock-css.dock-layered.dock-left .clawd-dock-head,
+  #pet-container.dock-css.dock-layered.dock-right .clawd-dock-head {
+    animation: none !important;
+    translate: var(--dock-head-rest-x) var(--dock-head-rest-y);
+    rotate: var(--dock-head-rest-rotate);
+    scale: var(--dock-head-scale, 0.9);
+  }
+  #pet-container.dock-css.dock-layered.dock-state-crabwalk img.clawd-img {
+    clip-path: none;
+    translate: 0 0;
+  }
+}
+
 .clawd-accessory {
   position: absolute;
   left: 0;
