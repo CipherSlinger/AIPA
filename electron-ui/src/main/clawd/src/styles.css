@@ -434,31 +434,19 @@ html.pet-hidden * {
   50% { rotate: 4deg; translate: 0 -1.5%; }
 }
 
-/* ── Layered side dock: upright standing body + head tilted at the neck ──
+/* ── Side dock neck-bend pet canvas ──
    renderer.js adds `.dock-layered` for left/right docks on non-native themes
-   and paints two canvases — `.clawd-dock-body` and `.clawd-dock-head` — from
-   the SAME decoded animation frame every tick (the base <img> stays in the
-   DOM but is hidden here; its independent animated frame must never show).
-   The whole-body lean above is neutralised so the neck-to-feet axis stays
-   vertical; the two layers carry the pose instead:
-   - Body (`canvas.clawd-dock-body`, same clip/anim rules kept on img.clawd-img
-     for reference): upright in the stage, clipped from just above the neck
-     line down, and shifted toward the frame so a vertical slice of
-     chest/arm/hip/leg stands behind the edge. Only a subtle standing bob/sway.
-   - Head (`canvas.clawd-dock-head`): clipped to a generous head region (ears
-     and head sides are never cut) whose bottom cut line sits across the
-     opaque neck/upper-chest area, pivoted at the neck joint (64% 62%) and
-     rotated toward the room (max ~22-29deg during idle/peek keyframes). The
-     skirt region overlaps the upright body behind it, so the joint stays
-     covered while the head tilts: no gap, no floating head, no background
-     crack. The generic fallback clips below are a full-width top block down
-     to a 62% neck line + body from 57% down; renderer.js overrides them per
-     built-in theme (their head proportions differ) via inline
-     --lay-head-clip/--lay-body-clip variables.
-   Sleep/happy/crabwalk (and mini-enter-sleep) drop `.dock-layered` in
-   renderer.js and keep the single-layer pose above. Left dock uses the same
-   rules mirrored by `.mini-left`. Percentages are relative to the 252px
-   sprite box. */
+   and paints ONE canvas (`.clawd-dock-pet`) from the WebCodecs-decoded
+   animation frame: the standing body stays upright behind the frame while the
+   head bends at the neck into the room (per-frame banded warp, no CSS clips).
+   The base <img> stays in the DOM for renderer state/hit geometry but is
+   hidden here so its independent animation clock never shows. The
+   whole-body lean/slide of the single-layer side pose above is neutralised —
+   the canvas already draws the full posed sprite. The single-layer vars
+   remain as the fallback when the decoder is unavailable and for
+   sleep/happy/crabwalk (and mini-enter-sleep), which drop `.dock-layered` and
+   keep the single-layer pose. Left dock mirrors the whole facing stage, so
+   the same painting works for both edges. Top/bottom are untouched. */
 #pet-container.dock-css.dock-layered #pet-motion-stage {
   rotate: none;
   translate: none;
@@ -466,138 +454,13 @@ html.pet-hidden * {
   will-change: auto;
 }
 
-#pet-container.dock-css.dock-layered.dock-left,
-#pet-container.dock-css.dock-layered.dock-right {
-  --lay-body-x: 4%;
-  --lay-body-y: 0%;
-  --lay-body-rotate: 0deg;
-  --lay-body-clip: polygon(0% 57%, 100% 57%, 100% 100%, 0% 100%);
-  --lay-head-x: -10.5%;
-  --lay-head-y: -1%;
-  --lay-head-rotate: -22deg;
-  --lay-head-origin: 64% 62%;
-  --lay-head-clip: polygon(0% 0%, 100% 0%, 100% 62%, 0% 62%);
-}
-
-#pet-container.dock-css.dock-layered img.clawd-img,
-#pet-container.dock-css.dock-layered .clawd-dock-body {
-  position: absolute;
-  pointer-events: none;
-  translate: var(--lay-body-x) var(--lay-body-y);
-  rotate: var(--lay-body-rotate);
-  clip-path: var(--lay-body-clip);
-  transform-origin: 50% 100%;
-  will-change: translate, rotate;
-}
-
-/* The base <img> stays in the DOM for renderer state/hit geometry, but the
-   visible body layer is the body canvas (painted from the shared frame);
-   hide the img so its own animation clock never shows. */
 #pet-container.dock-css.dock-layered img.clawd-img {
   visibility: hidden;
 }
 
-#pet-container.dock-css.dock-layered .clawd-dock-head {
+#pet-container.dock-css.dock-layered canvas.clawd-dock-pet {
   position: absolute;
   pointer-events: none;
-  translate: var(--lay-head-x) var(--lay-head-y);
-  rotate: var(--lay-head-rotate);
-  clip-path: var(--lay-head-clip);
-  transform-origin: var(--lay-head-origin);
-  will-change: translate, rotate;
-}
-
-#pet-container.dock-css.dock-layered.dock-state-enter img.clawd-img,
-#pet-container.dock-css.dock-layered.dock-state-enter .clawd-dock-body {
-  animation: dock-lay-body-enter 640ms cubic-bezier(0.2, 0.85, 0.25, 1.05) both;
-}
-
-#pet-container.dock-css.dock-layered.dock-state-enter .clawd-dock-head {
-  animation: dock-lay-head-enter 640ms cubic-bezier(0.2, 0.85, 0.25, 1.05) both;
-}
-
-#pet-container.dock-css.dock-layered.dock-state-idle img.clawd-img,
-#pet-container.dock-css.dock-layered.dock-state-idle .clawd-dock-body {
-  animation: dock-lay-body-idle 4.8s ease-in-out infinite;
-}
-
-#pet-container.dock-css.dock-layered.dock-state-idle .clawd-dock-head {
-  animation: dock-lay-head-idle 4.8s ease-in-out infinite;
-}
-
-#pet-container.dock-css.dock-layered.dock-state-peek img.clawd-img,
-#pet-container.dock-css.dock-layered.dock-state-peek .clawd-dock-body {
-  animation: dock-lay-body-peek 440ms cubic-bezier(0.22, 0.9, 0.3, 1.05) both;
-}
-
-#pet-container.dock-css.dock-layered.dock-state-peek .clawd-dock-head {
-  animation: dock-lay-head-peek 440ms cubic-bezier(0.22, 0.9, 0.3, 1.05) both;
-}
-
-#pet-container.dock-css.dock-layered.dock-state-alert img.clawd-img,
-#pet-container.dock-css.dock-layered.dock-state-alert .clawd-dock-body {
-  animation: dock-lay-body-alert 620ms cubic-bezier(0.3, 0.8, 0.4, 1) both;
-}
-
-#pet-container.dock-css.dock-layered.dock-state-alert .clawd-dock-head {
-  animation: dock-lay-head-alert 620ms cubic-bezier(0.3, 0.8, 0.4, 1) both;
-}
-
-@keyframes dock-lay-body-enter {
-  0% { translate: 8% -1%; rotate: 0deg; }
-  55% { translate: 3% -0.8%; rotate: -0.5deg; }
-  100% { translate: 4% 0%; rotate: 0deg; }
-}
-
-@keyframes dock-lay-head-enter {
-  0% { translate: -2% 1.5%; rotate: -4deg; }
-  55% { translate: -12.8% -2.1%; rotate: -29deg; }
-  100% { translate: -10.5% -1%; rotate: -22deg; }
-}
-
-@keyframes dock-lay-body-idle {
-  0%, 100% { translate: 4% 0%; rotate: 0deg; }
-  20% { translate: 4.6% -0.7%; rotate: 0.5deg; }
-  45% { translate: 4.1% 0%; rotate: -0.2deg; }
-  62% { translate: 4.4% -0.5%; rotate: -0.5deg; }
-  80% { translate: 3.8% -0.9%; rotate: 0.3deg; }
-}
-
-@keyframes dock-lay-head-idle {
-  0%, 100% { translate: -10.5% -1%; rotate: -22deg; }
-  16% { translate: -11.4% -1.6%; rotate: -26deg; }
-  36% { translate: -10.6% -0.7%; rotate: -21deg; }
-  54% { translate: -11.5% -1.5%; rotate: -25deg; }
-  72% { translate: -10.5% -0.8%; rotate: -20.5deg; }
-  88% { translate: -10.8% -1.2%; rotate: -23deg; }
-}
-
-@keyframes dock-lay-body-peek {
-  0% { translate: 4% 0%; rotate: 0deg; }
-  45% { translate: 1.8% -1.2%; rotate: 0.8deg; }
-  70% { translate: 2.2% -0.4%; rotate: -0.3deg; }
-  100% { translate: 2.2% -0.5%; rotate: 0deg; }
-}
-
-@keyframes dock-lay-head-peek {
-  0% { translate: -10.5% -1%; rotate: -22deg; }
-  45% { translate: -12.6% -2.1%; rotate: -29.5deg; }
-  70% { translate: -11.6% -1.3%; rotate: -25.5deg; }
-  86%, 100% { translate: -12% -1.7%; rotate: -28deg; }
-}
-
-@keyframes dock-lay-body-alert {
-  0%, 100% { translate: 4% 0%; rotate: 0deg; }
-  22% { translate: 4.6% -1.6%; rotate: 0.6deg; }
-  58% { translate: 3.6% -0.4%; rotate: -0.4deg; }
-  82% { translate: 4% -0.2%; rotate: 0.2deg; }
-}
-
-@keyframes dock-lay-head-alert {
-  0%, 100% { translate: -10.5% -1%; rotate: -22deg; }
-  22% { translate: -11.4% -3%; rotate: -27deg; }
-  58% { translate: -10.6% -0.6%; rotate: -20deg; }
-  82% { translate: -10.7% -1.4%; rotate: -23.5deg; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -610,19 +473,6 @@ html.pet-hidden * {
   #pet-container.dock-css.dock-layered #pet-motion-stage {
     rotate: none;
     translate: none;
-  }
-
-  #pet-container.dock-css.dock-layered img.clawd-img,
-  #pet-container.dock-css.dock-layered .clawd-dock-body {
-    animation: none !important;
-    translate: var(--lay-body-x) var(--lay-body-y);
-    rotate: var(--lay-body-rotate);
-  }
-
-  #pet-container.dock-css.dock-layered .clawd-dock-head {
-    animation: none !important;
-    translate: var(--lay-head-x) var(--lay-head-y);
-    rotate: var(--lay-head-rotate);
   }
 }
 

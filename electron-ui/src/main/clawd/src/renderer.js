@@ -630,7 +630,7 @@ function setViewportOffset(offsetY) {
   if (pendingNext) {
     applyObjectScaleStyle(pendingNext, getObjectSvgName(pendingNext), currentState);
   }
-  syncDockHeadLayer();
+  syncDockPetCanvas();
   refreshAccessoryLayout();
 }
 
@@ -799,7 +799,7 @@ function applyPetTintToElement(element) {
 function applyPetTintToAllMedia() {
   for (const element of getPetMediaElements()) applyPetTintToElement(element);
   applyPetTintToJugglingFront();
-  syncDockHeadLayer();
+  syncDockPetCanvas();
 }
 
 function setPetTintPayload(payload) {
@@ -1722,7 +1722,7 @@ function syncDockStateClass(state) {
   for (const k of DOCK_STATE_KEYS) {
     container.classList.toggle(`dock-state-${k}`, k === key);
   }
-  syncDockHeadLayer();
+  syncDockPetCanvas();
 }
 
 function applyDockPresentation() {
@@ -1735,34 +1735,37 @@ function applyDockPresentation() {
   syncDockStateClass(currentState);
 }
 
-// ── Layered side dock head layer ──
-// Side docks split the sprite into two synced layers: a body canvas stands
-// upright behind the frame and a head canvas right after it is clipped to the
-// head + neck skirt and pivoted at the neck joint (`.dock-layered`), while
-// styles.css carries both layers' clips, transforms and keyframes.
+// ── Side dock neck-bend pet canvas ──
+// Left/right docks on non-native themes paint ONE canvas (`.clawd-dock-pet`)
+// instead of showing the plain <img>: the standing body stays upright behind
+// the frame while the head bends at the neck into the room. Every animation
+// frame redraws the decoded WebP frame in horizontal destination bands:
+//   - below the neck line: upright and undistorted (angle 0) — the real
+//     standing body, clipped by the screen edge;
+//   - neck zone (bendZone tall): strips whose rotation ramps smoothly from 0
+//     at the bottom to the full head tilt θ at the top, all pivoting on one
+//     fixed neck joint (pivotX, neckY);
+//   - above the neck zone: the head rotates rigidly by θ about that joint.
+// Every band samples the SAME decoded frame and the bands partition the
+// destination rows exactly (integer device-pixel rows, no overlap), so there
+// is no cut, no gap and no ghosting — one continuous bent-neck silhouette
+// with the sprite's natural proportions. The whole-body lean/translate of the
+// single-layer side pose is neutralised in CSS under `.dock-layered`.
 //
-// Both layers MUST come from ONE frame source. Two separate <img> elements
-// (the old clone) each run their own animated-image clock, so they drift apart
-// and the overlapping neck pixels no longer match — the neck cracks open.
-// Sampling the base <img> with ctx.drawImage() does NOT fix it either: in
-// Electron's Chromium, drawImage() of an animated WebP returns a stale frame
-// while the on-screen element keeps animating (verified: the drawn frame
-// freezes after ~3 frames). So while the layered side dock is active we decode
-// the base img's asset ourselves with WebCodecs ImageDecoder and paint the
-// body and head canvases from the SAME decoded frame in the same rAF tick.
-// The base <img> stays in the DOM (hidden by CSS in layered mode) so renderer
-// state, hit geometry and accessory layout keep working unchanged.
-//
-// The layered pose only applies to left/right docks on non-native themes with
-// an <img> base and a state whose fixed neck split stays clean: sleep and
-// happy use sprites whose pose changes too much across the loop for a static
-// head/body cut, and crabwalk keeps the single-layer crab walk. If the asset
-// cannot be decoded (unsupported format / decoder unavailable) the layered
-// pose is dropped and the single-layer pose renders instead.
-const DOCK_LAYERED_EDGES = ["left", "right"];
+// Frame source: the base <img> cannot be sampled per tick (an animated WebP
+// drawn through ctx.drawImage() freezes in Electron's Chromium while the
+// on-screen element keeps animating on its own clock), so we decode the
+// asset ourselves with WebCodecs ImageDecoder, keep a small frame cache (LRU
+// around the playhead) and draw the current frame in the rAF tick. The base
+// <img> stays in the DOM (hidden by CSS) so renderer state, hit geometry and
+// accessories keep working. If the decoder is unavailable or the asset cannot
+// be decoded, `.dock-layered` is dropped and the single-layer CSS side pose
+// renders instead. Sleep/happy/crabwalk (and mini-enter-sleep) also use the
+// single-layer pose, as before.
+const DOCK_PET_EDGES = ["left", "right"];
 const DOCK_SINGLE_LAYER_STATES = ["sleep", "happy", "crabwalk"];
-const DOCK_LAYER_LAYOUT_STYLES = ["width", "height", "left", "top", "bottom", "filter"];
-const DOCK_LAYER_MIME_BY_EXT = {
+const DOCK_PET_LAYOUT_STYLES = ["width", "height", "left", "top", "bottom", "filter"];
+const DOCK_PET_MIME_BY_EXT = {
   webp: "image/webp",
   png: "image/png",
   apng: "image/apng",
@@ -1772,115 +1775,180 @@ const DOCK_LAYER_MIME_BY_EXT = {
   avif: "image/avif",
   bmp: "image/bmp",
 };
-let _dockHeadRafId = 0;
-let _dockLayer = null;
-let _dockLayerToken = 0;
-let _dockLayerUnsupportedSrc = null;
-
-// Per-theme head/body clip polygons. All five built-in 3D themes share the
-// same 512px sprite box/layout, but their head proportions differ (clawd's
-// wide block + antennae, squirtle's round head, bulbasaur's bulb, charmander's
-// snout + tail flame), so a single cut line either chops a face or lets the
-// rotated head overhang reveal background. Each entry traces a generous head
-// silhouette (so ears/sides are never cut) with a central neck skirt that
-// overlaps the upright body layer. Unknown/custom themes fall back to the
-// generic full-width top cut in styles.css.
-const DOCK_LAYER_THEME_CLIPS = {
-  "pikachu-3d": {
-    head: "polygon(28% 24%, 44% 24%, 44% 42.7%, 50% 41.45%, 56% 42.7%, 56% 24%, 70% 24%, 70% 33%, 68% 35.5%, 65.5% 38%, 64.5% 40.5%, 63.8% 42.5%, 63.5% 44%, 63.5% 49.5%, 64.4% 50.5%, 64.6% 57%, 64.4% 60%, 63% 63%, 62.8% 63.65%, 60.5% 66.7%, 57.4% 69.1%, 53.8% 70.5%, 50% 71.05%, 46.2% 70.5%, 42.6% 69.1%, 39.5% 66.7%, 37.2% 63.65%, 35.7% 60.1%, 35.2% 56.25%, 35.7% 52.4%, 37.2% 48.9%, 37.7% 48%, 28% 48%)",
-    body: "polygon(0% 64.5%, 43% 64.5%, 46% 61%, 50% 59.5%, 56% 59.5%, 58% 61.5%, 59% 64.5%, 100% 64.5%, 100% 100%, 0% 100%)",
-  },
-  "clawd-3d": {
-    head: "polygon(0% 0%, 100% 0%, 100% 43%, 78% 45%, 78% 60%, 75% 68%, 70% 74%, 64% 77%, 57% 78%, 50% 78%, 43% 78%, 36% 77%, 30% 74%, 25% 68%, 22% 60%, 22% 45%, 0% 43%)",
-    body: "polygon(0% 60%, 100% 60%, 100% 100%, 0% 100%)",
-  },
-  "squirtle-3d": {
-    head: "polygon(0% 0%, 100% 0%, 100% 46%, 72% 47%, 72% 51%, 69% 55%, 64% 58%, 60% 61%, 57% 66%, 55% 71%, 52% 75%, 49% 76%, 46% 75%, 43% 71%, 41% 66%, 39% 61%, 35% 58%, 32% 55%, 31% 51%, 31% 47%, 0% 46%)",
-    body: "polygon(0% 57%, 100% 57%, 100% 100%, 0% 100%)",
-  },
-  "bulbasaur-3d": {
-    head: "polygon(0% 0%, 100% 0%, 100% 36%, 70% 38%, 68% 48%, 75% 52%, 84% 56%, 84% 66%, 82% 73%, 77% 78%, 70% 80%, 60% 81%, 50% 81%, 42% 80%, 35% 78%, 29% 75%, 26% 70%, 23% 63%, 21% 55%, 22% 46%, 26% 40%, 0% 36%)",
-    body: "polygon(0% 66%, 100% 66%, 100% 100%, 0% 100%)",
-  },
-  "charmander-3d": {
-    head: "polygon(0% 0%, 100% 0%, 100% 35%, 72% 36%, 72% 48%, 68% 52%, 65% 56%, 61% 60%, 57% 64%, 54% 69%, 51% 71%, 48% 71%, 45% 70%, 43% 67%, 42% 62%, 42% 53%, 42% 36%, 0% 35%)",
-    body: "polygon(0% 52%, 17% 52%, 17% 33%, 36% 33%, 36% 52%, 100% 52%, 100% 100%, 0% 100%)",
-  },
+// Neck geometry per built-in 3D theme, as fractions of the sprite box. All
+// five share the 45x45 viewBox / 512px sprite, but their head/neck
+// proportions differ (clawd's boxy head sits low, squirtle and charmander
+// have short necks, bulbasaur's head starts below its bulb), so the neck
+// joint and bend zone are measured per theme. bendZone stays shallow enough
+// that the eyes sit in the rigid head band — the face never shears.
+const DOCK_PET_NECK_BY_THEME = {
+  "pikachu-3d": { neckY: 0.63, bendZone: 0.06, pivotX: 0.62 },
+  "clawd-3d": { neckY: 0.66, bendZone: 0.06, pivotX: 0.62 },
+  "squirtle-3d": { neckY: 0.53, bendZone: 0.07, pivotX: 0.58 },
+  "bulbasaur-3d": { neckY: 0.74, bendZone: 0.07, pivotX: 0.64 },
+  "charmander-3d": { neckY: 0.55, bendZone: 0.08, pivotX: 0.60 },
 };
+const DOCK_PET_DEFAULT_NECK = { neckY: 0.64, bendZone: 0.07, pivotX: 0.60 };
+// Pose keyframes: [progress, headTiltDeg, dx, dy]. dx/dy are fractions of the
+// sprite box. Negative dx shifts the sprite into the room, away from the
+// wall, for both edges (the left dock mirrors the whole facing stage, so the
+// same painting reads correctly). Negative tilt tilts the head toward the
+// room. The body stays vertical in every pose — only the head bends.
+const DOCK_PET_POSES = {
+  enter: { duration: 640, loop: false, keys: [
+    [0.00, 0, 0.020, 0.008],
+    [0.45, -34, -0.085, -0.006],
+    [0.72, -21.5, -0.050, 0.004],
+    [1.00, -26, -0.060, 0.000],
+  ] },
+  idle: { duration: 4800, loop: true, keys: [
+    [0.00, -26, -0.060, 0.000],
+    [0.16, -30.5, -0.071, -0.007],
+    [0.36, -23.5, -0.068, 0.003],
+    [0.54, -29.5, -0.070, -0.006],
+    [0.72, -23, -0.066, 0.002],
+    [0.88, -28, -0.066, -0.004],
+    [1.00, -26, -0.060, 0.000],
+  ] },
+  peek: { duration: 460, loop: false, keys: [
+    [0.00, -26, -0.060, 0.000],
+    [0.45, -38, -0.090, -0.016],
+    [0.70, -33, -0.076, -0.008],
+    [0.86, -36, -0.085, -0.013],
+    [1.00, -36, -0.085, -0.013],
+  ] },
+  alert: { duration: 620, loop: false, keys: [
+    [0.00, -26, -0.060, 0.000],
+    [0.22, -32, -0.072, -0.018],
+    [0.50, -19, -0.050, 0.002],
+    [0.74, -28, -0.064, -0.010],
+    [1.00, -26, -0.060, 0.000],
+  ] },
+};
+const DOCK_PET_REST = { theta: -26, dx: -0.060, dy: 0 };
+const DOCK_PET_STATE_BLEND_MS = 220;
+const DOCK_PET_STATES = ["enter", "idle", "peek", "alert"];
+let _dockPetRafId = 0;
+let _dockPet = null;
+let _dockPetToken = 0;
+let _dockPetUnsupportedSrc = null;
 
-function dockLayerClipForSource(src) {
+function dockPetNeckForSource(src) {
   const base = String(src || "").split(/[?#]/)[0].split(/[\\/]/).pop().toLowerCase();
-  if (!base) return null;
-  for (const [prefix, clips] of Object.entries(DOCK_LAYER_THEME_CLIPS)) {
-    if (base.startsWith(`${prefix}-`)) return clips;
+  if (!base) return DOCK_PET_DEFAULT_NECK;
+  for (const [prefix, neck] of Object.entries(DOCK_PET_NECK_BY_THEME)) {
+    if (base.startsWith(`${prefix}-`)) return neck;
   }
-  return null;
+  return DOCK_PET_DEFAULT_NECK;
 }
 
-function applyDockLayerClipVars(src) {
-  if (!container) return;
-  const clips = src ? dockLayerClipForSource(src) : null;
-  if (clips) {
-    container.style.setProperty("--lay-head-clip", clips.head);
-    container.style.setProperty("--lay-body-clip", clips.body);
-  } else {
-    container.style.removeProperty("--lay-head-clip");
-    container.style.removeProperty("--lay-body-clip");
-  }
+function prefersReducedMotion() {
+  return typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-
-function isDockHeadLayerActive() {
+function isDockPetCanvasActive() {
   return !!container
     && !!clawdEl
     && clawdEl.tagName === "IMG"
     && clawdEl.isConnected
     && container.classList.contains("dock-layered")
     && container.classList.contains("dock-css")
-    && DOCK_LAYERED_EDGES.some((edge) => container.classList.contains(`dock-${edge}`));
+    && DOCK_PET_EDGES.some((edge) => container.classList.contains(`dock-${edge}`));
 }
 
-function dockLayerMimeType(src, headerType) {
+function dockPetMimeType(src, headerType) {
   const clean = String(headerType || "").split(";")[0].trim().toLowerCase();
   if (clean.startsWith("image/")) return clean;
   const path = String(src || "").split(/[?#]/)[0].toLowerCase();
   const dot = path.lastIndexOf(".");
   if (dot < 0) return "";
-  return DOCK_LAYER_MIME_BY_EXT[path.slice(dot + 1)] || "";
+  return DOCK_PET_MIME_BY_EXT[path.slice(dot + 1)] || "";
 }
 
-function stopDockHeadLoop() {
-  if (_dockHeadRafId && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(_dockHeadRafId);
+function stopDockPetLoop() {
+  if (_dockPetRafId && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(_dockPetRafId);
   }
-  _dockHeadRafId = 0;
+  _dockPetRafId = 0;
 }
 
-function startDockHeadLoop() {
-  if (_dockHeadRafId || typeof requestAnimationFrame !== "function") return;
-  _dockHeadRafId = requestAnimationFrame(dockHeadFrame);
+function startDockPetLoop() {
+  if (_dockPetRafId || typeof requestAnimationFrame !== "function") return;
+  _dockPetRafId = requestAnimationFrame(dockPetFrame);
 }
 
-function syncDockLayerCanvasStyles(layer) {
+function syncDockPetCanvasStyles(layer) {
   if (!layer || !clawdEl) return;
-  for (const canvas of [layer.bodyCanvas, layer.headCanvas]) {
-    for (const prop of DOCK_LAYER_LAYOUT_STYLES) {
-      const value = clawdEl.style[prop] || "";
-      if (canvas.style[prop] !== value) {
-        canvas.style[prop] = value;
-        layer.dirty = true;
-      }
+  const canvas = layer.canvas;
+  for (const prop of DOCK_PET_LAYOUT_STYLES) {
+    const value = clawdEl.style[prop] || "";
+    if (canvas.style[prop] !== value) {
+      canvas.style[prop] = value;
+      layer.dirty = true;
     }
   }
 }
 
-function paintDockLayer(layer) {
-  if (!layer || _dockLayer !== layer) return;
+function dockPetActiveState() {
+  for (const key of DOCK_PET_STATES) {
+    if (container && container.classList.contains(`dock-state-${key}`)) return key;
+  }
+  return "idle";
+}
+
+function smoothPoseUnit(u) {
+  const t = Math.max(0, Math.min(1, u));
+  return t * t * (3 - 2 * t);
+}
+
+function sampleDockPetPose(stateKey, now, startMs) {
+  const anim = DOCK_PET_POSES[stateKey] || DOCK_PET_POSES.idle;
+  const elapsed = Math.max(0, now - startMs);
+  const p = anim.loop
+    ? (elapsed % anim.duration) / anim.duration
+    : Math.min(1, elapsed / anim.duration);
+  const keys = anim.keys;
+  let i = 0;
+  while (i < keys.length - 2 && p >= keys[i + 1][0]) i++;
+  const k0 = keys[i];
+  const k1 = keys[i + 1];
+  const span = Math.max(1e-6, k1[0] - k0[0]);
+  const u = smoothPoseUnit((p - k0[0]) / span);
+  const pose = {
+    theta: k0[1] + (k1[1] - k0[1]) * u,
+    dx: k0[2] + (k1[2] - k0[2]) * u,
+    dy: k0[3] + (k1[3] - k0[3]) * u,
+  };
+  if (anim.loop) {
+    // Subtle standing breath (±0.35% of the sprite box) under the beat keys.
+    pose.dy += 0.0035 * Math.sin(p * Math.PI * 4);
+  }
+  return pose;
+}
+
+function syncDockPetAnimState(layer) {
+  const key = dockPetActiveState();
+  if (layer.animState === key) return;
+  const now = performance.now();
+  const previous = layer.lastPose;
+  layer.animState = key;
+  layer.animStartMs = now;
+  // Enter starts from the upright tucked pose; every other transition blends
+  // from where the head was last drawn so state switches never jump.
+  layer.blendFrom = (key !== "enter" && previous)
+    ? { theta: previous.theta, dx: previous.dx, dy: previous.dy }
+    : null;
+  layer.blendStartMs = now;
+  layer.dirty = true;
+}
+
+function paintDockPet(layer, now, reducedMotion) {
+  if (!layer || _dockPet !== layer) return;
   const img = clawdEl;
   if (!img || img.tagName !== "IMG" || !img.isConnected) return;
-  const bodyCanvas = layer.bodyCanvas;
-  const headCanvas = layer.headCanvas;
-  if (!bodyCanvas.isConnected || !headCanvas.isConnected) return;
+  const canvas = layer.canvas;
+  if (!canvas || !canvas.isConnected) return;
   const cssW = img.clientWidth;
   const cssH = img.clientHeight;
   if (!(cssW > 0 && cssH > 0)) return;
@@ -1889,33 +1957,39 @@ function paintDockLayer(layer) {
   const width = Math.max(1, Math.round(cssW * dpr));
   const height = Math.max(1, Math.round(cssH * dpr));
   let resized = false;
-  for (const canvas of [bodyCanvas, headCanvas]) {
-    // Reallocating the backing store clears and resets the canvas, so only do
-    // it when the rendered box actually changed size.
-    if (canvas.width !== width) { canvas.width = width; resized = true; }
-    if (canvas.height !== height) { canvas.height = height; resized = true; }
+  // Reallocating the backing store clears and resets the canvas, so only do
+  // it when the rendered box actually changed size.
+  if (canvas.width !== width) { canvas.width = width; resized = true; }
+  if (canvas.height !== height) { canvas.height = height; resized = true; }
+  const t = Number.isFinite(now) ? now : performance.now();
+  const reduced = reducedMotion != null ? reducedMotion : prefersReducedMotion();
+  let pose;
+  if (reduced) {
+    pose = { theta: DOCK_PET_REST.theta, dx: DOCK_PET_REST.dx, dy: DOCK_PET_REST.dy };
+  } else {
+    pose = sampleDockPetPose(layer.animState || "idle", t, layer.animStartMs || t);
+    if (layer.blendFrom) {
+      const bu = (t - layer.blendStartMs) / DOCK_PET_STATE_BLEND_MS;
+      if (bu >= 1) {
+        layer.blendFrom = null;
+      } else {
+        const e = smoothPoseUnit(bu);
+        const from = layer.blendFrom;
+        pose = {
+          theta: from.theta + (pose.theta - from.theta) * e,
+          dx: from.dx + (pose.dx - from.dx) * e,
+          dy: from.dy + (pose.dy - from.dy) * e,
+        };
+      }
+    }
   }
   const entry = layer.ready ? layer.frames.get(layer.frameIndex) : null;
   const srcFrame = entry ? entry.image : null;
-  if (!resized && !layer.dirty && layer.lastSource === srcFrame
-    && layer.lastW === width && layer.lastH === height) {
-    return;
-  }
-  const bodyCtx = bodyCanvas.getContext("2d");
-  const headCtx = headCanvas.getContext("2d");
-  if (!bodyCtx || !headCtx) return;
-  bodyCtx.clearRect(0, 0, width, height);
-  headCtx.clearRect(0, 0, width, height);
-  if (srcFrame) {
-    // Paint BOTH layers from the same decoded VideoFrame in the same tick, so
-    // the overlapping neck pixels are always byte-identical between layers.
-    try {
-      bodyCtx.drawImage(srcFrame, 0, 0, width, height);
-      headCtx.drawImage(srcFrame, 0, 0, width, height);
-    } catch {}
-  } else if (img.complete && img.naturalWidth && img.naturalHeight) {
-    // Poster frame while the decoder warms up: snapshot the base img ONCE into
-    // a scratch canvas, then blit that same snapshot onto both layers.
+  let source = srcFrame;
+  if (!srcFrame && img.complete && img.naturalWidth && img.naturalHeight) {
+    // Poster while the decoder warms up: snapshot the base img once into a
+    // scratch canvas (the scratch identity stays stable, so the unchanged
+    // check below settles after the first paint).
     let scratch = layer.posterCanvas;
     if (!scratch) {
       scratch = document.createElement("canvas");
@@ -1928,18 +2002,77 @@ function paintDockLayer(layer) {
       sctx.clearRect(0, 0, width, height);
       try {
         sctx.drawImage(img, 0, 0, width, height);
-        bodyCtx.drawImage(scratch, 0, 0);
-        headCtx.drawImage(scratch, 0, 0);
+        source = scratch;
       } catch {}
     }
   }
+  const lastPose = layer.lastPose;
+  const poseSame = !!lastPose
+    && Math.abs(lastPose.theta - pose.theta) < 0.01
+    && Math.abs(lastPose.dx - pose.dx) < 0.00002
+    && Math.abs(lastPose.dy - pose.dy) < 0.00002;
+  if (!resized && !layer.dirty && source === layer.lastSource && poseSame
+    && layer.lastW === width && layer.lastH === height) {
+    return;
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+  ctx.clearRect(0, 0, width, height);
+  if (source) {
+    const neck = layer.neck || DOCK_PET_DEFAULT_NECK;
+    const neckRow = Math.min(height - 1, Math.max(1, Math.round(neck.neckY * height)));
+    const bendRows = Math.max(1, Math.round(neck.bendZone * height));
+    const topRow = Math.max(0, neckRow - bendRows);
+    const pivotX = neck.pivotX * width;
+    const pivotY = neckRow;
+    const tx = pose.dx * width;
+    const ty = pose.dy * height;
+    const theta = (pose.theta * Math.PI) / 180;
+    const drawBand = (y0, y1, angle) => {
+      const bandH = y1 - y0;
+      if (bandH <= 0) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, y0, width, bandH);
+      ctx.clip();
+      ctx.translate(tx, ty);
+      if (angle) {
+        ctx.translate(pivotX, pivotY);
+        ctx.rotate(angle);
+        ctx.translate(-pivotX, -pivotY);
+      }
+      try {
+        ctx.drawImage(source, 0, 0, width, height);
+      } catch {}
+      ctx.restore();
+    };
+    // Upright standing body below the neck (clipped by the screen edge).
+    drawBand(neckRow, height, 0);
+    // Neck bend: thin strips (at most 28 so high-DPR canvases stay cheap),
+    // angle ramps 0 -> θ up the zone, all strips rotate about the same neck
+    // joint. Bands are integer destination rows with no overlap.
+    const stripH = Math.max(1, Math.ceil((neckRow - topRow) / 28));
+    for (let y = neckRow; y > topRow; ) {
+      const y0 = Math.max(topRow, y - stripH);
+      const mid = (y0 + y) / 2;
+      const ramp = (neckRow - mid) / Math.max(1, neckRow - topRow);
+      drawBand(y0, y, theta * smoothPoseUnit(ramp));
+      y = y0;
+    }
+    // Rigid head above the bend zone.
+    if (topRow > 0) drawBand(0, topRow, theta);
+  }
   layer.dirty = false;
-  layer.lastSource = srcFrame;
+  layer.lastSource = source;
+  layer.lastPose = { theta: pose.theta, dx: pose.dx, dy: pose.dy };
   layer.lastW = width;
   layer.lastH = height;
 }
 
-function evictDockLayerFrames(layer) {
+function evictDockPetFrames(layer) {
   const count = layer.frameCount || 1;
   for (const [index, entry] of [...layer.frames]) {
     const diff = Math.abs(index - layer.frameIndex);
@@ -1951,33 +2084,33 @@ function evictDockLayerFrames(layer) {
   }
 }
 
-function requestDockLayerFrame(layer, index) {
+function requestDockPetFrame(layer, index) {
   if (!layer || !layer.decoder || layer.loading || layer.frames.has(index)) return;
   if (layer.failed.has(index)) return;
   const count = layer.frameCount || 1;
   if (index < 0 || index >= count) return;
   layer.loading = true;
   layer.decoder.decode({ frameIndex: index }).then(({ image }) => {
-    if (layer.token !== _dockLayerToken || _dockLayer !== layer || !layer.decoder) {
+    if (layer.token !== _dockPetToken || _dockPet !== layer || !layer.decoder) {
       try { image.close(); } catch {}
       return;
     }
     const durationMs = image.duration > 0 ? image.duration / 1000 : (layer.durationMs || 60);
     layer.frames.set(index, { image, durationMs });
-    evictDockLayerFrames(layer);
+    evictDockPetFrames(layer);
     layer.dirty = true;
   }).catch(() => {
-    if (layer.token === _dockLayerToken && _dockLayer === layer) layer.failed.add(index);
+    if (layer.token === _dockPetToken && _dockPet === layer) layer.failed.add(index);
   }).finally(() => {
     layer.loading = false;
-    if (layer.token !== _dockLayerToken || _dockLayer !== layer || !layer.decoder) return;
+    if (layer.token !== _dockPetToken || _dockPet !== layer || !layer.decoder) return;
     // Keep one frame buffered ahead of the playhead.
     const ahead = (layer.frameIndex + 1) % (layer.frameCount || 1);
-    if (!layer.frames.has(ahead) && !layer.failed.has(ahead)) requestDockLayerFrame(layer, ahead);
+    if (!layer.frames.has(ahead) && !layer.failed.has(ahead)) requestDockPetFrame(layer, ahead);
   });
 }
 
-function advanceDockLayerFrame(layer, now) {
+function advanceDockPetFrame(layer, now) {
   if (!layer.ready || layer.frameCount <= 1) return;
   if (!layer.frameStartMs) layer.frameStartMs = now;
   const count = layer.frameCount;
@@ -1989,7 +2122,7 @@ function advanceDockLayerFrame(layer, now) {
     const next = (layer.frameIndex + 1) % count;
     const nextEntry = layer.frames.get(next);
     if (!nextEntry) {
-      if (!layer.failed.has(next)) requestDockLayerFrame(layer, next);
+      if (!layer.failed.has(next)) requestDockPetFrame(layer, next);
       else {
         layer.frameStartMs += durationMs;
         layer.frameIndex = next;
@@ -2002,11 +2135,11 @@ function advanceDockLayerFrame(layer, now) {
     layer.durationMs = nextEntry.durationMs || layer.durationMs;
     changed = true;
     const ahead = (next + 1) % count;
-    if (!layer.frames.has(ahead) && !layer.failed.has(ahead)) requestDockLayerFrame(layer, ahead);
+    if (!layer.frames.has(ahead) && !layer.failed.has(ahead)) requestDockPetFrame(layer, ahead);
   }
   if (changed) {
     layer.dirty = true;
-    evictDockLayerFrames(layer);
+    evictDockPetFrames(layer);
   }
   const curEntry = layer.frames.get(layer.frameIndex);
   const curDuration = (curEntry && curEntry.durationMs) || layer.durationMs || 60;
@@ -2017,11 +2150,11 @@ function advanceDockLayerFrame(layer, now) {
   }
 }
 
-function teardownDockLayer() {
-  _dockLayerToken++;
-  stopDockHeadLoop();
-  const layer = _dockLayer;
-  _dockLayer = null;
+function teardownDockPet() {
+  _dockPetToken++;
+  stopDockPetLoop();
+  const layer = _dockPet;
+  _dockPet = null;
   if (layer) {
     for (const entry of layer.frames.values()) {
       try { entry.image.close(); } catch {}
@@ -2031,27 +2164,26 @@ function teardownDockLayer() {
       try { layer.decoder.close(); } catch {}
       layer.decoder = null;
     }
-    if (layer.bodyCanvas) layer.bodyCanvas.remove();
-    if (layer.headCanvas) layer.headCanvas.remove();
+    if (layer.canvas) layer.canvas.remove();
     layer.posterCanvas = null;
   }
-  // Defensive: no dock-layer canvases may survive a teardown.
+  // Defensive: no dock-pet canvas may survive a teardown.
   if (mediaLayer) {
-    for (const el of mediaLayer.querySelectorAll("canvas.clawd-dock-head, canvas.clawd-dock-body")) {
+    for (const el of mediaLayer.querySelectorAll("canvas.clawd-dock-pet")) {
       el.remove();
     }
   }
 }
 
-function failDockLayer(layer) {
-  if (!layer || layer !== _dockLayer) return;
+function failDockPet(layer) {
+  if (!layer || layer !== _dockPet) return;
   const src = layer.src;
-  teardownDockLayer();
-  _dockLayerUnsupportedSrc = src;
+  teardownDockPet();
+  _dockPetUnsupportedSrc = src;
   if (container) container.classList.remove("dock-layered");
 }
 
-function initDockLayerDecoder(layer) {
+function initDockPetDecoder(layer) {
   let decoder = null;
   (async () => {
     try {
@@ -2061,22 +2193,22 @@ function initDockLayerDecoder(layer) {
       const response = await fetch(layer.src);
       if (!response.ok) throw new Error(`fetch failed: ${response.status}`);
       const data = await response.arrayBuffer();
-      const mime = dockLayerMimeType(layer.src, response.headers.get("content-type"));
+      const mime = dockPetMimeType(layer.src, response.headers.get("content-type"));
       if (!mime) throw new Error("unsupported image type");
       decoder = new ImageDecoder({ data, type: mime, preferAnimation: true });
-      if (layer.token !== _dockLayerToken || _dockLayer !== layer) {
+      if (layer.token !== _dockPetToken || _dockPet !== layer) {
         try { decoder.close(); } catch {}
         return;
       }
       await decoder.tracks.ready;
-      if (layer.token !== _dockLayerToken || _dockLayer !== layer) {
+      if (layer.token !== _dockPetToken || _dockPet !== layer) {
         try { decoder.close(); } catch {}
         return;
       }
       const track = decoder.tracks.selectedTrack;
       const frameCount = track && track.frameCount > 0 ? track.frameCount : 1;
       const { image } = await decoder.decode({ frameIndex: 0 });
-      if (layer.token !== _dockLayerToken || _dockLayer !== layer) {
+      if (layer.token !== _dockPetToken || _dockPet !== layer) {
         try { image.close(); } catch {}
         try { decoder.close(); } catch {}
         return;
@@ -2090,69 +2222,67 @@ function initDockLayerDecoder(layer) {
       layer.frameStartMs = performance.now();
       layer.ready = true;
       layer.dirty = true;
-      if (frameCount > 1) requestDockLayerFrame(layer, 1);
-      paintDockLayer(layer);
+      if (frameCount > 1) requestDockPetFrame(layer, 1);
+      paintDockPet(layer);
     } catch {
       try { if (decoder && !layer.decoder) decoder.close(); } catch {}
-      if (layer.token !== _dockLayerToken || _dockLayer !== layer) return;
-      failDockLayer(layer);
+      if (layer.token !== _dockPetToken || _dockPet !== layer) return;
+      failDockPet(layer);
     }
   })();
 }
 
-function dockHeadFrame() {
-  _dockHeadRafId = 0;
-  const layer = _dockLayer;
-  const head = layer ? layer.headCanvas : null;
-  if (!layer || !head || !head.isConnected || !layer.bodyCanvas.isConnected || !isDockHeadLayerActive()) {
-    stopDockHeadLoop();
+function dockPetFrame() {
+  _dockPetRafId = 0;
+  const layer = _dockPet;
+  const canvas = layer ? layer.canvas : null;
+  if (!layer || !canvas || !canvas.isConnected || !isDockPetCanvasActive()) {
+    stopDockPetLoop();
     return;
   }
   if (document.visibilityState !== "hidden"
     && !document.documentElement.classList.contains("pet-hidden")) {
-    advanceDockLayerFrame(layer, performance.now());
-    paintDockLayer(layer);
+    const now = performance.now();
+    const reduced = prefersReducedMotion();
+    if (!reduced) advanceDockPetFrame(layer, now);
+    paintDockPet(layer, now, reduced);
   }
   if (typeof requestAnimationFrame === "function") {
-    _dockHeadRafId = requestAnimationFrame(dockHeadFrame);
+    _dockPetRafId = requestAnimationFrame(dockPetFrame);
   }
 }
 
-function syncDockHeadLayer() {
+function syncDockPetCanvas() {
   if (!container) return;
   const dockedSide = container.classList.contains("dock-css")
-    && DOCK_LAYERED_EDGES.some((edge) => container.classList.contains(`dock-${edge}`));
+    && DOCK_PET_EDGES.some((edge) => container.classList.contains(`dock-${edge}`));
   // mini-enter-sleep reuses the dock-enter animation with the curled sleeping
   // sprite, so it takes the single-layer path too.
   const singleLayerState = DOCK_SINGLE_LAYER_STATES.some((k) => container.classList.contains(`dock-state-${k}`))
     || currentState === "mini-enter-sleep";
   const img = clawdEl && clawdEl.tagName === "IMG" && clawdEl.isConnected ? clawdEl : null;
   const src = img ? (img.currentSrc || img.src || img.getAttribute("src") || "") : "";
-  if (_dockLayerUnsupportedSrc && src !== _dockLayerUnsupportedSrc) _dockLayerUnsupportedSrc = null;
-  const layered = dockedSide && !singleLayerState && !!img && !!src && src !== _dockLayerUnsupportedSrc;
+  if (_dockPetUnsupportedSrc && src !== _dockPetUnsupportedSrc) _dockPetUnsupportedSrc = null;
+  const layered = dockedSide && !singleLayerState && !!img && !!src && src !== _dockPetUnsupportedSrc;
   container.classList.toggle("dock-layered", layered);
-  applyDockLayerClipVars(layered ? src : "");
   if (!layered) {
-    teardownDockLayer();
+    teardownDockPet();
     return;
   }
-  let layer = _dockLayer;
+  let layer = _dockPet;
   if (layer && layer.src !== src) {
-    teardownDockLayer();
+    teardownDockPet();
     layer = null;
   }
   if (!layer) {
-    const bodyCanvas = document.createElement("canvas");
-    bodyCanvas.className = "clawd-dock-body";
-    bodyCanvas.setAttribute("aria-hidden", "true");
-    const headCanvas = document.createElement("canvas");
-    headCanvas.className = "clawd-dock-head";
-    headCanvas.setAttribute("aria-hidden", "true");
+    const canvas = document.createElement("canvas");
+    canvas.className = "clawd-dock-pet";
+    canvas.setAttribute("aria-hidden", "true");
     layer = {
-      token: ++_dockLayerToken,
+      token: ++_dockPetToken,
       src,
-      bodyCanvas,
-      headCanvas,
+      neck: dockPetNeckForSource(src),
+      canvas,
       posterCanvas: null,
       decoder: null,
       ready: false,
@@ -2167,23 +2297,40 @@ function syncDockHeadLayer() {
       lastSource: null,
       lastW: 0,
       lastH: 0,
+      lastPose: null,
+      animState: null,
+      animStartMs: 0,
+      blendFrom: null,
+      blendStartMs: 0,
     };
-    _dockLayer = layer;
-    // Keep the canvases immediately after the displayed base img so any
-    // fading-out previous base stays underneath both live layers.
-    img.after(bodyCanvas);
-    bodyCanvas.after(headCanvas);
-    syncDockLayerCanvasStyles(layer);
-    paintDockLayer(layer);
-    startDockHeadLoop();
-    initDockLayerDecoder(layer);
+    _dockPet = layer;
+    // Keep the canvas immediately after the displayed base img so any
+    // fading-out previous base stays underneath the live canvas.
+    img.after(canvas);
+    syncDockPetCanvasStyles(layer);
+    syncDockPetAnimState(layer);
+    paintDockPet(layer);
+    startDockPetLoop();
+    initDockPetDecoder(layer);
     return;
   }
-  if (img.nextSibling !== layer.bodyCanvas) img.after(layer.bodyCanvas);
-  if (layer.bodyCanvas.nextSibling !== layer.headCanvas) layer.bodyCanvas.after(layer.headCanvas);
-  syncDockLayerCanvasStyles(layer);
-  paintDockLayer(layer);
-  startDockHeadLoop();
+  if (img.nextSibling !== layer.canvas) img.after(layer.canvas);
+  syncDockPetCanvasStyles(layer);
+  syncDockPetAnimState(layer);
+  paintDockPet(layer);
+  startDockPetLoop();
+}
+
+if (typeof window.matchMedia === "function") {
+  const dockPetReducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  if (dockPetReducedQuery && typeof dockPetReducedQuery.addEventListener === "function") {
+    dockPetReducedQuery.addEventListener("change", () => {
+      if (_dockPet) {
+        _dockPet.dirty = true;
+        paintDockPet(_dockPet);
+      }
+    });
+  }
 }
 
 window.electronAPI.onMiniModeChange((enabled, edge, options) => {
@@ -3227,7 +3374,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
     applyObjectScaleStyle(clawdEl, file, state);
     applyPetTintToElement(clawdEl);
     applyMiniFlip(clawdEl, state);
-    syncDockHeadLayer();
+    syncDockPetCanvas();
     refreshAccessoryLayout();
     notifyPetVisualReadyOnce();
     settleSuccessfulVisual(visualRequest, file, "bridge", {
@@ -3309,7 +3456,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedAssetUrl = url;
       applyMiniFlip(next, commitState);
       syncHeadFollowPresentation(commitState);
-      syncDockHeadLayer();
+      syncDockPetCanvas();
       refreshAccessoryLayout();
       notifyPetVisualReadyOnce();
       settleSuccessfulVisual(next.__clawdVisualRequest, file, "object", {
@@ -3429,7 +3576,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedState = commitState;
       currentDisplayedAssetUrl = url;
       applyMiniFlip(next, commitState);
-      syncDockHeadLayer();
+      syncDockPetCanvas();
       refreshAccessoryLayout();
       notifyPetVisualReadyOnce();
       settleSuccessfulVisual(next.__clawdVisualRequest, file, "img", {
@@ -3562,7 +3709,7 @@ function renderStateFile(requestOrState, legacySvg) {
       currentDisplayedState = state;
       applyMiniFlip(clawdEl, state);
       syncHeadFollowPresentation(state);
-      syncDockHeadLayer();
+      syncDockPetCanvas();
       refreshAccessoryLayout();
     }
     if (alreadyPending && pendingChannelMatches) {

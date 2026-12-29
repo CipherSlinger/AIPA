@@ -1611,16 +1611,16 @@ function getHitRectScreen(bounds) {
         hit.top -= shift;
         hit.bottom -= shift;
       } else if (miniEdge === "left" || miniEdge === "right") {
-        // Layered side peek (styles.css .dock-layered: upright body standing
-        // behind the frame plus a head tilted at the neck, head shifted ~10%
-        // of the sprite box into the room): the visible silhouette spans
-        // roughly x 9-51% and y 37-95% of the window (ear tips reach inward,
-        // standing chest/leg/foot reach down to the bottom edge). Shift the
-        // rect inward by 12% of the window width so hover-peek covers the
+        // Neck-bend side peek (renderer.js `.clawd-dock-pet` canvas): the
+        // standing body sits upright behind the frame and the head tilts at
+        // the neck ~26-38deg into the room, so the visible silhouette spans
+        // roughly x 11-51% and y 38-95% of the window (ears/tilted head reach
+        // inward, chest/leg/foot stand down to the bottom edge). Shift the
+        // rect inward by 10% of the window width so hover-peek covers the
         // whole silhouette; the left dock mirror flips the inward X to the
         // opposite sign. No vertical shift: the standing body fills the base
         // rect's height down to the feet.
-        const shiftX = Math.round(bounds.width * 0.12) * (miniEdge === "left" ? 1 : -1);
+        const shiftX = Math.round(bounds.width * 0.10) * (miniEdge === "left" ? 1 : -1);
         hit.left += shiftX;
         hit.right += shiftX;
       }
