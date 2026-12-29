@@ -1611,12 +1611,12 @@ function getHitRectScreen(bounds) {
         hit.top -= shift;
         hit.bottom -= shift;
       } else if (miniEdge === "left" || miniEdge === "right") {
-        // Upright lean (styles.css side dock, rest -35deg about 88% +6% -7%):
-        // the visible head/chest sits 7.5% inward and 4% higher than the
-        // un-posed layout. The left dock mirror flips the inward X to the
-        // opposite sign.
-        const shiftX = Math.round(bounds.width * 0.075) * (miniEdge === "left" ? 1 : -1);
-        const shiftY = Math.round(bounds.height * -0.04);
+        // Bent-over peek (styles.css side dock, rest -78deg about 70% + -6%
+        // -12%): only the head/upper body pokes out near the edge, sitting
+        // about 5.5% inward and 5% higher than the un-posed layout. The left
+        // dock mirror flips the inward X to the opposite sign.
+        const shiftX = Math.round(bounds.width * 0.055) * (miniEdge === "left" ? 1 : -1);
+        const shiftY = Math.round(bounds.height * -0.05);
         hit.left += shiftX;
         hit.right += shiftX;
         hit.top += shiftY;
