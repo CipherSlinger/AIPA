@@ -36,6 +36,12 @@ export class StreamBridge extends EventEmitter {
   private turnSawToolUse = false
   /** The id the current attempt sent, so the notice names the rejected one. */
   private turnModel: string | undefined
+  /**
+   * Request ids the CLI is still waiting on for an answer. Answers for an
+   * unknown id (stale, already answered, different process) are dropped and
+   * reported as not delivered so the caller can keep its card retryable.
+   */
+  private pendingRequests = new Set<string>()
 
   constructor(bridgeSessionId: string) {
     super()
@@ -131,6 +137,8 @@ export class StreamBridge extends EventEmitter {
 
   private _spawnTurn(cliArgs: string[], cwd: string, env: Record<string, string>): void {
     if (this.keepAliveTimer) { clearInterval(this.keepAliveTimer); this.keepAliveTimer = null }
+    // A new process has no pending requests; ids from the previous one are dead.
+    this.pendingRequests.clear()
     this.proc = spawn(getNodePath(), cliArgs, {
       cwd,
       env,
@@ -227,6 +235,7 @@ export class StreamBridge extends EventEmitter {
       // A replaced attempt exits after the retry already owns the turn. Its
       // exit is not published: the surfaces must not see the turn end early.
       if (!current()) return
+      this.pendingRequests.clear()
       this.emit('processExit', { sessionId: this.bridgeSessionId, code })
       this.proc = null
     })
@@ -248,8 +257,23 @@ export class StreamBridge extends EventEmitter {
     }
   }
 
-  respondPermission(requestId: string, allowed: boolean): void {
-    if (!this.proc?.stdin) return
+  private _requestKey(rawId: unknown): string {
+    if (typeof rawId === 'string') return rawId
+    if (typeof rawId === 'number' && Number.isFinite(rawId)) return String(rawId)
+    return ''
+  }
+
+  private _trackPendingRequest(rawId: unknown): void {
+    const key = this._requestKey(rawId)
+    if (key) this.pendingRequests.add(key)
+  }
+
+  respondPermission(requestId: string, allowed: boolean): boolean {
+    const stdin = this.proc?.stdin
+    if (!stdin) return false
+    const key = this._requestKey(requestId)
+    if (!key || !this.pendingRequests.has(key)) return false
+    this.pendingRequests.delete(key)
     const response = JSON.stringify({
       type: 'control_response',
       response: {
@@ -258,7 +282,13 @@ export class StreamBridge extends EventEmitter {
         response: { behavior: allowed ? 'allow' : 'deny' },
       },
     }) + '\n'
-    this.proc.stdin.write(response)
+    try {
+      stdin.write(response)
+      return true
+    } catch (err) {
+      log.debug('respondPermission write failed:', String(err))
+      return false
+    }
   }
 
   private handleStreamEvent(event: Record<string, unknown>): void {
@@ -442,6 +472,7 @@ export class StreamBridge extends EventEmitter {
         const req = (event.request ?? event) as Record<string, unknown>
         const subtype = req.subtype as string | undefined
         if (subtype === 'can_use_tool') {
+          this._trackPendingRequest(event.request_id)
           this.emit('permissionRequest', {
             sessionId: this.bridgeSessionId,
             requestId: (event.request_id as string) || '',
@@ -452,6 +483,7 @@ export class StreamBridge extends EventEmitter {
             permissionSuggestions: (req.permission_suggestions ?? []) as unknown[],
           })
         } else if (subtype === 'hook_callback') {
+          this._trackPendingRequest(event.request_id)
           this.emit('hookCallback', {
             sessionId: this.bridgeSessionId,
             requestId: (event.request_id as string) || '',
@@ -460,6 +492,7 @@ export class StreamBridge extends EventEmitter {
             toolUseId: (req.tool_use_id as string) || undefined,
           })
         } else if (subtype === 'elicitation') {
+          this._trackPendingRequest(event.request_id)
           this.emit('mcpElicitation', {
             sessionId: this.bridgeSessionId,
             requestId: (event.request_id as string) || '',
@@ -473,6 +506,7 @@ export class StreamBridge extends EventEmitter {
         break
       }
       case 'permission_request': {
+        this._trackPendingRequest(event.request_id)
         this.emit('permissionRequest', {
           sessionId: this.bridgeSessionId,
           requestId: (event.request_id as string) || '',
@@ -531,6 +565,7 @@ export class StreamBridge extends EventEmitter {
         break
       }
       case 'plan_approval_request': {
+        this._trackPendingRequest(event.requestId)
         this.emit('planApprovalRequest', {
           sessionId: sid,
           requestId: (event.requestId as string) || '',
@@ -546,8 +581,12 @@ export class StreamBridge extends EventEmitter {
     }
   }
 
-  respondPlanApproval(requestId: string, approved: boolean, feedback?: string): void {
-    if (!this.proc?.stdin) return
+  respondPlanApproval(requestId: string, approved: boolean, feedback?: string): boolean {
+    const stdin = this.proc?.stdin
+    if (!stdin) return false
+    const key = this._requestKey(requestId)
+    if (!key || !this.pendingRequests.has(key)) return false
+    this.pendingRequests.delete(key)
     const response = JSON.stringify({
       type: 'plan_approval_response',
       requestId,
@@ -555,11 +594,21 @@ export class StreamBridge extends EventEmitter {
       feedback: feedback || undefined,
       timestamp: new Date().toISOString(),
     }) + '\n'
-    this.proc.stdin.write(response)
+    try {
+      stdin.write(response)
+      return true
+    } catch (err) {
+      log.debug('respondPlanApproval write failed:', String(err))
+      return false
+    }
   }
 
-  respondHookCallback(requestId: string, response: Record<string, unknown>): void {
-    if (!this.proc?.stdin) return
+  respondHookCallback(requestId: string, response: Record<string, unknown>): boolean {
+    const stdin = this.proc?.stdin
+    if (!stdin) return false
+    const key = this._requestKey(requestId)
+    if (!key) return false
+    this.pendingRequests.delete(key)
     const msg = JSON.stringify({
       type: 'control_response',
       response: {
@@ -568,11 +617,21 @@ export class StreamBridge extends EventEmitter {
         response,
       },
     }) + '\n'
-    this.proc.stdin.write(msg)
+    try {
+      stdin.write(msg)
+      return true
+    } catch (err) {
+      log.debug('respondHookCallback write failed:', String(err))
+      return false
+    }
   }
 
-  respondElicitation(requestId: string, result: Record<string, unknown>): void {
-    if (!this.proc?.stdin) return
+  respondElicitation(requestId: string, result: Record<string, unknown>): boolean {
+    const stdin = this.proc?.stdin
+    if (!stdin) return false
+    const key = this._requestKey(requestId)
+    if (!key || !this.pendingRequests.has(key)) return false
+    this.pendingRequests.delete(key)
     const msg = JSON.stringify({
       type: 'control_response',
       response: {
@@ -581,10 +640,18 @@ export class StreamBridge extends EventEmitter {
         response: result,
       },
     }) + '\n'
-    this.proc.stdin.write(msg)
+    try {
+      stdin.write(msg)
+      return true
+    } catch (err) {
+      log.debug('respondElicitation write failed:', String(err))
+      return false
+    }
   }
 
   cancelRequest(requestId: string): void {
+    const key = this._requestKey(requestId)
+    if (key) this.pendingRequests.delete(key)
     if (!this.proc?.stdin) return
     try {
       this.proc.stdin.write(JSON.stringify({ type: 'control_cancel_request', request_id: requestId }) + '\n')
@@ -600,6 +667,7 @@ export class StreamBridge extends EventEmitter {
 
   abort(): void {
     if (this.keepAliveTimer) { clearInterval(this.keepAliveTimer); this.keepAliveTimer = null }
+    this.pendingRequests.clear()
     if (this.proc) {
       try { this.proc.kill('SIGTERM') } catch (err) {
         log.debug('Kill failed (process may have already exited):', String(err))

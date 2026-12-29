@@ -1615,9 +1615,12 @@ export class CodexBridge extends EventEmitter {
    *     cwd in `$CODEX_HOME/config.toml` so the approval survives a new session.
    *   - permissions: profile granted with scope `session`.
    *   - legacy: `approved_for_session`.
+   *
+   * Returns true only when a live, matching server request was answered;
+   * false for an untracked id, a different request kind, or a dead process.
    */
-  respondApproval(requestId: string | number, approved: boolean, opts: { always?: boolean } = {}): void {
-    if (!this.proc?.stdin) return
+  respondApproval(requestId: string | number, approved: boolean, opts: { always?: boolean } = {}): boolean {
+    if (!this.proc?.stdin) return false
     const key = String(requestId)
     const pending = this.pendingServerRequests.get(key)
     // An untracked id is a stale answer: the request was already answered, the
@@ -1626,12 +1629,12 @@ export class CodexBridge extends EventEmitter {
     // for — the same failure this wave removed from the unknown-request path.
     if (!pending) {
       log.debug(`Ignoring approval response for untracked request ${key}`)
-      return
+      return false
     }
     // A stale answer for a different request kind must not become an approval.
     if (pending.kind === 'userInput' || pending.kind === 'elicitation') {
       log.debug(`Ignoring approval response for a ${pending.kind} request ${key}`)
-      return
+      return false
     }
     const always = opts.always === true && approved
     const kind = this.pendingApprovalKinds.get(key)
@@ -1691,6 +1694,7 @@ export class CodexBridge extends EventEmitter {
     const wireId = pending.id
     this._clearServerRequest(key)
     this._writeServerResult(wireId, result)
+    return true
   }
 
   /**
@@ -1707,13 +1711,16 @@ export class CodexBridge extends EventEmitter {
    * question id: the chosen option label, the typed "Other" text, or the plain
    * text answer) and falls back to `payload.requestedSchema` when
    * `codexQuestions` is absent. Either way the key is the question id.
+   *
+   * Returns true only when a live, matching question request was answered.
    */
-  respondElicitation(requestId: string | number, result: Record<string, unknown>): void {
+  respondElicitation(requestId: string | number, result: Record<string, unknown>): boolean {
+    if (!this.proc?.stdin) return false
     const key = String(requestId)
     const pending = this.pendingServerRequests.get(key)
     if (!pending || (pending.kind !== 'userInput' && pending.kind !== 'elicitation')) {
       log.debug(`Ignoring elicitation response for unknown request ${key}`)
-      return
+      return false
     }
 
     let payload: Record<string, unknown>
@@ -1744,6 +1751,7 @@ export class CodexBridge extends EventEmitter {
 
     this._clearServerRequest(key)
     this._writeServerResult(pending.id, payload)
+    return true
   }
 
   /**

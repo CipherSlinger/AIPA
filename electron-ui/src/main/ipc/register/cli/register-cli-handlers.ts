@@ -477,7 +477,7 @@ export function registerCliHandlers(send: SendFn): void {
       ? args.toolInput as Record<string, unknown>
       : {}
     if (!sessionId || !requestId) {
-      return { ok: false, error: 'Missing sessionId or requestId' }
+      return { ok: false, reason: 'invalid', error: 'Missing sessionId or requestId' }
     }
     // One answered request clears one queued approval (others may remain).
     resolveAttention({ kind: 'approval', bridgeId: sessionId, requestId })
@@ -486,22 +486,23 @@ export function registerCliHandlers(send: SendFn): void {
     clearPetPendingRequest(sessionId, requestId)
     const codexBridge = codexBridgeManager.get(sessionId)
     if (codexBridge) {
-      codexBridge.respondApproval(requestId, allowed, { always })
-      return { ok: true }
+      const delivered = codexBridge.respondApproval(requestId, allowed, { always })
+      return delivered ? { ok: true } : { ok: false, reason: 'not_found' }
     }
     const bridge = streamBridgeManager.get(sessionId)
     if (bridge) {
+      const delivered = bridge.respondPermission(requestId, allowed)
+      if (!delivered) return { ok: false, reason: 'not_found' }
       // Claude Code gets a standing rule in ~/.claude/settings.json
       // permissions.allow/deny on "Always allow/deny"; the current request is
-      // still answered as usual.
+      // answered as usual.
       let rule: string | null = null
       if (always && toolName) {
         rule = addClaudePermissionRule(allowed ? 'allow' : 'deny', toolName, toolInput)
       }
-      bridge.respondPermission(requestId, allowed)
       return { ok: true, ...(rule ? { rule } : {}) }
     }
-    return { ok: true }
+    return { ok: false, reason: 'no_bridge' }
   })
 
   // Write one Claude Code permission rule without answering a live request.
@@ -750,25 +751,65 @@ export function registerCliHandlers(send: SendFn): void {
     if (bridge) bridge.respondHookCallback(requestId, response)
   })
 
-  ipcMain.handle('cli:respondElicitation', (_e, { sessionId, requestId, result }: { sessionId: string; requestId: string; result: Record<string, unknown> }) => {
+  ipcMain.handle('cli:respondElicitation', (_e, payload) => {
+    const args = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+    const sessionId = typeof args.sessionId === 'string' ? args.sessionId : ''
+    const rawRequestId = args.requestId
+    const requestId = typeof rawRequestId === 'string'
+      ? rawRequestId
+      : typeof rawRequestId === 'number' && Number.isFinite(rawRequestId)
+        ? String(rawRequestId)
+        : ''
+    const result = args.result && typeof args.result === 'object' && !Array.isArray(args.result)
+      ? args.result as Record<string, unknown>
+      : {}
+    if (!sessionId || !requestId) {
+      return { ok: false, reason: 'invalid', error: 'Missing sessionId or requestId' }
+    }
     resolveAttention({ kind: 'clarification', bridgeId: sessionId, requestId })
     clearPetPendingRequest(sessionId, String(requestId))
     // Codex routes both `item/tool/requestUserInput` and
     // `mcpServer/elicitation/request` through the same card/answer channel.
     const codexBridge = codexBridgeManager.get(sessionId)
     if (codexBridge) {
-      codexBridge.respondElicitation(requestId, result)
-      return
+      const delivered = codexBridge.respondElicitation(requestId, result)
+      return delivered ? { ok: true } : { ok: false, reason: 'not_found' }
     }
     const bridge = streamBridgeManager.get(sessionId)
-    if (bridge) bridge.respondElicitation(requestId, result)
+    if (bridge) {
+      const delivered = bridge.respondElicitation(requestId, result)
+      return delivered ? { ok: true } : { ok: false, reason: 'not_found' }
+    }
+    return { ok: false, reason: 'no_bridge' }
   })
 
-  ipcMain.handle('cli:respondPlanApproval', (_e, { sessionId, requestId, approved, feedback }: { sessionId: string; requestId: string; approved: boolean; feedback?: string }) => {
+  // Plan approval is a legacy Claude `plan_approval_request` frame. Codex
+  // app-server has no plan-approval server request (its plan is a notification,
+  // `turn/plan/updated` / `item/plan/delta`), so there is no Codex path to call.
+  ipcMain.handle('cli:respondPlanApproval', (_e, payload) => {
+    const args = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {}
+    const sessionId = typeof args.sessionId === 'string' ? args.sessionId : ''
+    const rawRequestId = args.requestId
+    const requestId = typeof rawRequestId === 'string'
+      ? rawRequestId
+      : typeof rawRequestId === 'number' && Number.isFinite(rawRequestId)
+        ? String(rawRequestId)
+        : ''
+    const approved = args.approved === true
+    const feedback = typeof args.feedback === 'string' ? args.feedback : undefined
+    if (!sessionId || !requestId) {
+      return { ok: false, reason: 'invalid', error: 'Missing sessionId or requestId' }
+    }
     resolveAttention({ kind: 'approval', bridgeId: sessionId, requestId })
     clearPetPendingRequest(sessionId, String(requestId))
     const bridge = streamBridgeManager.get(sessionId)
-    if (bridge) bridge.respondPlanApproval(requestId, approved, feedback)
+    if (bridge) {
+      const delivered = bridge.respondPlanApproval(requestId, approved, feedback)
+      return delivered ? { ok: true } : { ok: false, reason: 'not_found' }
+    }
+    const codexBridge = codexBridgeManager.get(sessionId)
+    if (codexBridge) return { ok: false, reason: 'unsupported' }
+    return { ok: false, reason: 'no_bridge' }
   })
 
   ipcMain.handle('cli:cancelRequest', (_e, { sessionId, requestId }: { sessionId: string; requestId: string }) => {
