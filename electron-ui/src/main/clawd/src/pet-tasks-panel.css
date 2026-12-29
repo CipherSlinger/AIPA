@@ -560,6 +560,7 @@
 .detail .progress-explanation {
   margin-bottom: 5px;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .plan { list-style: none; }
 .plan-step {
@@ -1057,6 +1058,7 @@
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 /* A legacy dispatch placeholder is not an openable transcript: it keeps its
    row and date, but reads as a muted label with an inline warning instead of
@@ -1296,22 +1298,35 @@
 .dept-select {
   width: 100%;
   font: inherit;
-  color: inherit;
-  background: var(--input-bg, transparent);
-  border: 1px solid var(--border, rgba(127, 127, 127, 0.35));
-  border-radius: 8px;
-  padding: 6px 8px;
+  font-size: 9.5px;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  background: var(--row-bg);
+  border: 1px solid var(--hairline);
+  border-radius: 0;
+  padding: 5px 6px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color var(--motion-local), background var(--motion-local);
 }
+.dept-select:hover:not([disabled]) { border-color: var(--state-line); }
 .dept-select:focus-visible {
-  outline: 2px solid var(--accent, #6366f1);
+  outline: 1px solid var(--accent-ink);
   outline-offset: 1px;
+  border-color: var(--accent-ink);
+}
+.dept-select[disabled] {
+  opacity: 0.6;
+  cursor: default;
 }
 .dept-reason {
   margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-secondary, currentColor);
-  word-break: break-word;
+  font-size: 9px;
+  line-height: 14px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 /* Reduced motion: the panel's fades and the popover's entrance. */

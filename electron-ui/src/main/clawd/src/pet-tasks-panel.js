@@ -105,6 +105,7 @@
       readOnly: "Done and due day · read-only otherwise",
       detailReadOnly: "Read-only · use Continue adjusting above to continue.",
       detailReadOnlyStart: "Read-only · use Start new conversation above to continue.",
+      detailReadOnlyPlain: "Read-only",
       departmentTitle: "DEPARTMENT",
       departmentNone: "Inbox (unassigned)",
       departmentInbox: "Inbox",
@@ -244,11 +245,12 @@
       active: "进行中",
       readOnly: "完成和截止日 · 其余只读",
       detailReadOnly: "只读 · 用上方的“继续调整”继续。",
-      detailReadOnlyStart: "只读 · 用上方的“重新派发”继续。",
+      detailReadOnlyStart: "只读 · 用上方的“开始新对话”继续。",
+      detailReadOnlyPlain: "只读",
       departmentTitle: "部门",
       departmentNone: "收件箱（未分配）",
       departmentInbox: "收件箱",
-      departmentReason: "归档原因：{reason}",
+      departmentReason: "归类原因：{reason}",
       departmentNoReason: "没有记录归档原因",
       departmentChanged: "任务已移到 {name}",
       departmentChangeFailed: "无法重新分配任务",
@@ -332,8 +334,8 @@
       openConversationLabel: "打开会话 {id}",
       continueWork: "继续调整",
       continueWorkHint: "打开最近一次对话，在同一上下文里继续提修改要求。",
-      continueUnavailable: "无法打开最近一次对话。请点击“重新派发”开始新对话后继续调整。",
-      startNewWork: "重新派发",
+      continueUnavailable: "无法打开最近一次对话。请点击“开始新对话”，在新对话里继续调整。",
+      startNewWork: "开始新对话",
       startNewWorkHint: "在这个任务的文件夹里打开新对话，并预填任务说明。按回车前不会发送。",
       startNewWorkFailed: "无法打开新对话，请确认任务文件夹仍然存在。",
       legacyConversation: "早期派发记录",
@@ -356,7 +358,7 @@
         moved: "移动",
         folder_missing: "文件夹缺失",
         restored: "恢复",
-        routed: "归档路由",
+        routed: "归类",
         reassigned: "重新分配",
         session_started: "会话",
         from_automation: "来自自动化",
@@ -385,6 +387,7 @@
       readOnly: "완료 및 마감일 · 그 외에는 읽기 전용",
       detailReadOnly: "읽기 전용 · 위의 '계속 편집'으로 계속하세요.",
       detailReadOnlyStart: "읽기 전용 · 위의 '새 대화 시작'으로 계속하세요.",
+      detailReadOnlyPlain: "읽기 전용",
       departmentTitle: "부서",
       departmentNone: "받은편지함 (미배정)",
       departmentInbox: "받은편지함",
@@ -580,6 +583,10 @@
       pendingDone: Object.create(null),
       pendingDoneFocus: "",
       pendingDeferFocus: "",
+      pendingUndoFocus: "",
+      // Where the list was scrolled when a row was opened, so Back returns to
+      // the same place instead of the top of a long desk.
+      listScroll: 0,
       // The task a "Start new conversation" request is in flight for, so a
       // double click cannot open two chat surfaces.
       startingId: "",
@@ -604,9 +611,10 @@
     var observer = null;
     var unsubscribeUpdate = null;
     var undoTimer = null;
-    // Set after a reload that answers an action, so the fresh rows can take
-    // focus back once they exist.
-    var afterReload = null;
+    // Callbacks waiting for the next painted reload (focus hand-back, action
+    // guard release). A list rather than one slot: a second reload coalesced
+    // behind the first must not drop the earlier action's callback.
+    var afterReload = [];
 
     function lang() {
       var code = (document.documentElement.lang || "en").toLowerCase();
@@ -686,7 +694,7 @@
         brief: typeof raw.brief === "string" ? raw.brief : "",
         labels: asArray(raw.labels).filter(function (label) { return typeof label === "string" && label; }),
         materials: asArray(raw.materials).filter(function (m) {
-          return m && typeof m === "object" && typeof m.name === "string";
+          return m && typeof m === "object" && typeof m.name === "string" && m.name.trim() !== "";
         }),
         sessions: asArray(raw.sessions).filter(function (s) {
           return s && typeof s === "object" && typeof s.sessionId === "string" && s.sessionId;
@@ -828,8 +836,9 @@
       return "$" + n.toFixed(2);
     }
     function formatWhen(ms) {
-      if (!ms) return "";
+      if (typeof ms !== "number" || !isFinite(ms) || ms <= 0) return "";
       var date = new Date(ms);
+      if (!isFinite(date.getTime())) return "";
       return localDayKey(date) + " " + pad2(date.getHours()) + ":" + pad2(date.getMinutes());
     }
 
@@ -1055,6 +1064,14 @@
       if (active.classList && active.classList.contains("row") && active.dataset.id) {
         return { row: active.dataset.id };
       }
+      // The Done and due buttons are recreated with their row and carry no
+      // id of their own; remember which row they belong to.
+      if (active.classList && (active.classList.contains("done") || active.classList.contains("defer"))) {
+        var wrap = active.closest ? active.closest(".row-wrap") : null;
+        if (wrap && wrap.dataset.id) {
+          return active.classList.contains("done") ? { done: wrap.dataset.id } : { due: wrap.dataset.id };
+        }
+      }
       return null;
     }
     function restoreFocus(snapshot) {
@@ -1064,8 +1081,19 @@
         if (snapshot.id) el = sh.getElementById(snapshot.id);
         else if (snapshot.session) el = sh.querySelector('.conv-open[data-session="' + cssEscape(snapshot.session) + '"]');
         else if (snapshot.row) el = sh.querySelector('.row[data-id="' + cssEscape(snapshot.row) + '"]');
-        if (el) el.focus();
-      } catch (err) { /* the focus target may have been removed */ }
+        else if (snapshot.done) {
+          var doneWrap = rowWrapById(snapshot.done);
+          el = doneWrap && doneWrap.querySelector(".done");
+        } else if (snapshot.due) {
+          var dueWrap = rowWrapById(snapshot.due);
+          el = dueWrap && dueWrap.querySelector(".defer");
+        }
+      } catch (err) { el = null; }
+      if (el) {
+        try { el.focus(); return; } catch (err) { /* the focus target may have been removed */ }
+      }
+      // The old target was rebuilt away; keep the keyboard inside the panel.
+      focusPanel();
     }
 
     // ── Rendering ────────────────────────────────────────────────────────────
@@ -1099,6 +1127,13 @@
       if (state.unopenableLatest[task.id] === sessionId) return;
       state.unopenableLatest[task.id] = sessionId;
       render(true);
+      // The dead Continue button was replaced by the fresh-conversation
+      // fallback; hand the keyboard to the new primary action (or the panel)
+      // instead of letting focus fall out of the shadow tree.
+      if (state.selectedId === task.id) {
+        var next = detailEl.querySelector("#startConversationBtn");
+        if (!next || !focusEl(next)) focusPanel();
+      }
     }
 
     // Open one conversation through the preload and report its answer. The
@@ -1178,6 +1213,7 @@
       if (button) button.disabled = true;
       setStartButtonsDisabled(task.id, true);
       var answer;
+      var failed = false;
       try {
         answer = api.startTask(task.id);
       } catch (err) {
@@ -1185,6 +1221,7 @@
         if (button) button.disabled = false;
         setStartButtonsDisabled(task.id, false);
         showStatus(copy.startNewWorkFailed, true);
+        if (button && button.isConnected !== false) focusEl(button); else focusPanel();
         return false;
       }
       Promise.resolve(answer).then(function (result) {
@@ -1192,11 +1229,13 @@
           clearStatus();
           return;
         }
+        failed = true;
         var message = result && result.code === "folder_missing"
           ? copy.missingFolder
           : copy.startNewWorkFailed;
         showStatus(message, true);
       }).catch(function () {
+        failed = true;
         showStatus(copy.startNewWorkFailed, true);
       }).then(function () {
         if (state.startingId === task.id) state.startingId = "";
@@ -1204,6 +1243,12 @@
         // A `tasks:changed` repaint during the request may have built a fresh
         // button from the in-flight state; clear that copy too once settled.
         if (!state.startingId) setStartButtonsDisabled(task.id, false);
+        // A refusal stays in the record: the disabled button dropped focus on
+        // disable, so return it once the button is live again.
+        if (failed) {
+          if (button && button.isConnected !== false) focusEl(button);
+          else focusPanel();
+        }
       });
       return true;
     }
@@ -1505,8 +1550,11 @@
     // can share a prefix.
     function sessionLabel(sessionId) {
       var copy = t();
-      if (isOpenableSession(sessionId)) return sessionId;
+      // A legacy dispatch placeholder passes the openable-id regex, so it has
+      // to be recognised first; otherwise it would print the raw internal id
+      // and never reach the short localised label.
       if (isLegacySession(sessionId)) return copy.legacyConversation;
+      if (isOpenableSession(sessionId)) return sessionId;
       return copy.unknownConversation;
     }
     function isLegacyDispatch(sessionId) {
@@ -1556,6 +1604,9 @@
       emptyEl.textContent = "";
       detailEl.hidden = false;
       detailEl.textContent = "";
+      // A freshly opened record starts at its head; a reload of the same
+      // record restores its own scroll in render().
+      detailEl.scrollTop = 0;
       paintChrome(visibleTasks());
 
       var head = document.createElement("div");
@@ -1704,6 +1755,7 @@
       deptRow.className = "dept-row";
       var deptSelect = document.createElement("select");
       deptSelect.className = "dept-select";
+      deptSelect.id = "deptSelect";
       deptSelect.setAttribute("aria-label", copy.departmentTitle);
       var inboxOption = document.createElement("option");
       inboxOption.value = "";
@@ -1735,21 +1787,30 @@
           var target = deptSelect.value || null;
           var label = target ? departmentName(target) : copy.departmentInbox;
           deptSelect.disabled = true;
+          function failed() {
+            if (!deptSelect.isConnected) return;
+            deptSelect.disabled = false;
+            deptSelect.value = task.departmentId || "";
+            showStatus(copy.departmentChangeFailed, true);
+            // Disabling the focused select blurs it; hand focus back after the
+            // refusal so the keyboard stays in the record.
+            focusEl(deptSelect);
+          }
           Promise.resolve(api.route(task.id, target, target ? "Assigned by user" : "Cleared by user"))
             .then(function (result) {
-              deptSelect.disabled = false;
               if (result && result.ok) {
                 showStatus(fmt(copy.departmentChanged, { name: label }), false);
-                reload(true);
+                reload(true, function () {
+                  if (state.selectedId !== task.id) return;
+                  var next = sh.getElementById("deptSelect");
+                  if (!next || !focusEl(next)) focusPanel();
+                });
               } else {
-                showStatus((result && result.error) || copy.departmentChangeFailed, true);
-                deptSelect.value = task.departmentId || "";
+                failed();
               }
             })
             .catch(function () {
-              deptSelect.disabled = false;
-              showStatus(copy.departmentChangeFailed, true);
-              deptSelect.value = task.departmentId || "";
+              failed();
             });
         });
       }
@@ -1877,7 +1938,10 @@
             ? fmt(entry.turns === 1 ? copy.turnOne : copy.turns, { n: entry.turns }) +
               " · " + (entry.costUsd === null ? copy.usageUnknown : formatUsd(entry.costUsd))
             : copy.noUsage;
-          convMeta.textContent = purpose + " · " + formatWhen(ref.startedAt) + " · " + spendText;
+          var startedLabel = formatWhen(ref.startedAt);
+          convMeta.textContent = [purpose, startedLabel, spendText].filter(function (part) {
+            return !!part;
+          }).join(" · ");
           convBody.appendChild(convTitle);
           convBody.appendChild(convMeta);
           if (!legacy) {
@@ -1971,13 +2035,17 @@
       var reveal = document.createElement("button");
       reveal.type = "button";
       reveal.className = "ghost reveal-btn";
+      reveal.id = "revealBtn";
       reveal.textContent = copy.reveal;
       reveal.addEventListener("click", function (event) {
         event.preventDefault();
         if (!api || typeof api.reveal !== "function") return;
         Promise.resolve(api.reveal(task.id)).then(function (result) {
           if (result && result.ok === false) {
-            showStatus(result.error || copy.folderMissingError, true);
+            // Main answers with stable codes; the wording stays local.
+            showStatus(result.code === "folder_missing" ? copy.missingFolder : copy.folderMissingError, true);
+          } else {
+            clearStatus();
           }
         }).catch(function () {
           showStatus(copy.folderMissingError, true);
@@ -1985,7 +2053,9 @@
       });
       var note = document.createElement("span");
       note.className = "foot-note";
-      note.textContent = canStart ? copy.detailReadOnlyStart : copy.detailReadOnly;
+      note.textContent = canStart ? copy.detailReadOnlyStart
+        : canContinue ? copy.detailReadOnly
+        : copy.detailReadOnlyPlain;
       actions.appendChild(reveal);
       actions.appendChild(note);
       detailEl.appendChild(actions);
@@ -2007,10 +2077,15 @@
 
     function render(preserve) {
       // Every row is about to be rebuilt, so the chooser's anchor will not
-      // survive. A repaint while it is open puts it away quietly.
+      // survive. A repaint while it is open puts it away quietly; if it held
+      // keyboard focus, remember its task so focus lands on that row again
+      // rather than falling out of the shadow tree.
+      var menuHadFocus = dueMenu.open && !!(sh.activeElement && dueMenuEl.contains(sh.activeElement));
+      var menuTaskId = dueMenu.open ? dueMenu.taskId : "";
       closeDueMenu(false);
       var snapshot = preserve ? scrollSnapshot() : null;
       var focus = preserve ? focusSnapshot() : null;
+      if (preserve && !focus && menuHadFocus && menuTaskId) focus = { row: menuTaskId };
 
       // A selected task that is gone (archived/deleted elsewhere) falls back to
       // the list rather than painting an empty record.
@@ -2041,6 +2116,11 @@
       var keep = state.selectedId;
       state.selectedId = "";
       render(true);
+      // Return to the list's old scroll position before focusing the row, so a
+      // long desk does not jump back to the top on every Back.
+      if (!listEl.hidden && state.listScroll > 0) {
+        try { listEl.scrollTop = state.listScroll; } catch (err) { /* gone */ }
+      }
       var row = keep ? listEl.querySelector('.row[data-id="' + cssEscape(keep) + '"]') : null;
       if (row) {
         try { row.focus(); } catch (err) { focusPanel(); }
@@ -2052,6 +2132,7 @@
     function selectTask(id) {
       if (!id) return;
       clearReveal();
+      if (!listEl.hidden) state.listScroll = listEl.scrollTop || 0;
       state.selectedId = id;
       render(false);
       var back = detailEl.querySelector("#backBtn");
@@ -2264,22 +2345,31 @@
         }
       }
 
-      id = state.pendingDoneFocus;
+      var doneId = state.pendingDoneFocus;
       var nextId = state.pendingDoneNext;
       state.pendingDoneFocus = "";
       state.pendingDoneNext = "";
-      if (!id) return;
-      var wrap = rowWrapById(id);
-      // A repeating Done keeps the row; focus goes back to its Done button.
-      // A one-off Done leaves the row under the finished group without a Done
-      // button, so focus moves to the row that followed it.
-      if (wrap) {
-        var done = wrap.querySelector(".done");
-        if (done) { focusEl(done); return; }
+      if (doneId) {
+        var wrap = rowWrapById(doneId);
+        // A repeating Done keeps the row; focus goes back to its Done button.
+        // A one-off Done leaves the row under the finished group without a Done
+        // button, so focus moves to the row that followed it.
+        if (wrap) {
+          var done = wrap.querySelector(".done");
+          if (done) { focusEl(done); return; }
+        }
+        var next = rowWrapById(nextId);
+        var nextRow = next && next.querySelector(".row");
+        if (nextRow && focusEl(nextRow)) return;
       }
-      var next = rowWrapById(nextId);
-      var nextRow = next && next.querySelector(".row");
-      if (nextRow && focusEl(nextRow)) return;
+
+      var undoId = state.pendingUndoFocus;
+      state.pendingUndoFocus = "";
+      if (undoId) {
+        var restored = rowWrapById(undoId);
+        var restoredRow = restored && restored.querySelector(".row");
+        if (restoredRow && focusEl(restoredRow)) return;
+      }
       // The row left the desk and there is no row after it: keep the keyboard
       // inside the panel instead of dropping it to the document.
       focusPanel();
@@ -2287,8 +2377,10 @@
 
     // The answer to an action rebuilds the list from `tasks:list` (the same
     // source every other surface reads), but the offer and the error line come
-    // from the answer itself: `tasks:list` carries neither.
-    function applyActionResult(payload) {
+    // from the answer itself: `tasks:list` carries neither. `onReloaded` runs
+    // after the fresh rows are painted so an action's focus target and its
+    // in-flight guard both land on the new DOM, not the old one.
+    function applyActionResult(payload, onReloaded) {
       var data = payload && typeof payload === "object" ? payload : {};
       state.actionError = typeof data.error === "string" ? data.error : "";
       state.undo = normalizeUndo(data.undo);
@@ -2296,7 +2388,10 @@
       renderError();
       renderUndo();
       reportHeight();
-      reload(true, function () { restoreActionFocus(); });
+      reload(true, function () {
+        restoreActionFocus();
+        if (typeof onReloaded === "function") onReloaded();
+      });
     }
 
     function actionFailureCopy(action) {
@@ -2307,17 +2402,34 @@
     }
 
     function runAction(action, onSettled) {
+      var type = action && action.type;
       function settled() {
         if (typeof onSettled === "function") onSettled();
       }
       function fail() {
+        // Keep the intended focus target long enough to hand focus back to the
+        // row after the error paints; a rejected write must not strand the
+        // keyboard on the document.
+        var keepDone = state.pendingDoneFocus;
+        var keepNext = state.pendingDoneNext;
+        var keepDefer = state.pendingDeferFocus;
         state.pendingDoneFocus = "";
         state.pendingDoneNext = "";
         state.pendingDeferFocus = "";
+        state.pendingUndoFocus = "";
         state.undoBusy = false;
         state.actionError = actionFailureCopy(action);
         renderError();
         renderUndo();
+        if (type === "undo") {
+          if (!undoEl.hidden) focusEl(undoBtn);
+          else focusPanel();
+          return;
+        }
+        state.pendingDoneFocus = keepDone;
+        state.pendingDoneNext = keepNext;
+        state.pendingDeferFocus = keepDefer;
+        restoreActionFocus();
       }
       if (!api || typeof api.action !== "function") {
         fail();
@@ -2333,29 +2445,38 @@
         return;
       }
       Promise.resolve(answer).then(function (payload) {
-        if (payload) applyActionResult(payload);
-        else {
+        if (payload) {
+          // The guard (for Done) is released only once the reload has painted:
+          // the old row stays clickable while `tasks:list` is in flight.
+          applyActionResult(payload, settled);
+        } else {
           state.undoBusy = false;
           renderError();
           renderUndo();
+          settled();
         }
       }).catch(function () {
         // A missing host or a torn-down window is not a reason to leave a row
         // marked in flight.
         fail();
-      }).then(settled);
+        settled();
+      });
     }
 
     function doneTask(id) {
       // The trailing half of a double click lands before the first answer
       // paints; the same button is still under the cursor. One press, one
-      // write — main holds the same guard for a repeat task.
+      // write — main holds the same guard for a repeat task. The pending mark
+      // is released by the reload that repaints the row, not by the action
+      // answer alone, so a slow `tasks:list` cannot let a second click through.
       if (!id || state.pendingDone[id]) return;
       state.pendingDone[id] = true;
       state.pendingDoneFocus = id;
       state.pendingDoneNext = "";
       var wrap = rowWrapById(id);
-      var sibling = wrap && wrap.nextElementSibling;
+      var wraps = listEl.querySelectorAll(".row-wrap");
+      var at = wrap ? Array.prototype.indexOf.call(wraps, wrap) : -1;
+      var sibling = at >= 0 ? wraps[at + 1] : null;
       if (sibling && sibling.dataset && typeof sibling.dataset.id === "string") {
         state.pendingDoneNext = sibling.dataset.id;
       }
@@ -2379,6 +2500,7 @@
       var offer = state.undo;
       if (!offer || state.undoBusy) return;
       state.undoBusy = true;
+      state.pendingUndoFocus = offer.id;
       undoBtn.disabled = true;
       clearUndoTimer();
       runAction({ type: "undo", id: offer.id });
@@ -2386,14 +2508,15 @@
 
     // ── Loading ──────────────────────────────────────────────────────────────
     function finishReload() {
-      var cb = afterReload;
-      afterReload = null;
-      if (typeof cb !== "function") return;
-      try { cb(); } catch (err) { /* the panel may already be gone */ }
+      var waiting = afterReload;
+      afterReload = [];
+      for (var i = 0; i < waiting.length; i++) {
+        try { waiting[i](); } catch (err) { /* the panel may already be gone */ }
+      }
     }
 
     function reload(preserve, done) {
-      if (typeof done === "function") afterReload = done;
+      if (typeof done === "function") afterReload.push(done);
       if (state.closing || !api || typeof api.load !== "function") {
         finishReload();
         return;
@@ -2520,8 +2643,8 @@
       reportHeight();
       // The chooser's anchor row is moving under it; a popover left pointing
       // at a row that scrolled elsewhere would be lying about which task it
-      // edits.
-      if (dueMenu.open) closeDueMenu(false);
+      // edits. Focus returns to the marker rather than leaving the tree.
+      if (dueMenu.open) closeDueMenu(true);
     }, { passive: true });
     detailEl.addEventListener("scroll", function () { reportHeight(); }, { passive: true });
 
@@ -2537,7 +2660,9 @@
       swallowNextClick = true;
       event.preventDefault();
       event.stopPropagation();
-      closeDueMenu(false);
+      // The press may not move focus to whatever it landed on (the click is
+      // swallowed), so return the keyboard to the marker that opened the menu.
+      closeDueMenu(true);
     }, true);
     sh.addEventListener("click", function (event) {
       if (!swallowNextClick) return;
@@ -2602,6 +2727,17 @@
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        // Escape peels one layer at a time: the live query, the open record,
+        // then the surface itself.
+        if (state.query) {
+          searchInput.value = "";
+          selectFromSearch("");
+          return;
+        }
+        if (state.selectedId) {
+          goBackToList();
+          return;
+        }
         if (typeof hostOptions.close === "function") hostOptions.close();
         return;
       }
@@ -2615,6 +2751,10 @@
         return;
       }
 
+      // Inside a shadow tree `document.activeElement` is only the host, so the
+      // focused row/button has to be read from this shadow root (with the
+      // event target as the fallback for a synthetic key event).
+      var focused = sh.activeElement || event.target;
       var arrow = event.key;
       if (arrow === "ArrowLeft" || arrow === "ArrowRight" ||
           arrow === "ArrowUp" || arrow === "ArrowDown") {
@@ -2624,7 +2764,7 @@
           if (!listEl.hidden) {
             var rows = Array.prototype.slice.call(listEl.querySelectorAll(".row"));
             if (!rows.length) return;
-            var index = rows.indexOf(document.activeElement);
+            var index = rows.indexOf(focused);
             index = index < 0 ? 0 : (index + (arrow === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
             try { rows[index].focus(); } catch (err) { /* gone */ }
           } else if (!detailEl.hidden) {
@@ -2635,7 +2775,7 @@
       }
 
       if ((event.key === "Enter" || event.key === " ") && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        var active = document.activeElement;
+        var active = focused;
         if (active && active.classList && active.classList.contains("row")) {
           event.preventDefault();
           event.stopPropagation();
@@ -2655,10 +2795,11 @@
       });
       observer.observe(panel);
     }
-    window.addEventListener("resize", function () {
+    function onWindowResize() {
       reportHeight();
       if (dueMenu.open) positionDueMenu();
-    });
+    }
+    window.addEventListener("resize", onWindowResize);
     // The window becomes active after the first height report. If the row's
     // focus was attempted while it was still hidden, land it now — once.
     function onWindowFocus() {
@@ -2690,12 +2831,18 @@
         unsubscribeUpdate = null;
       }
       window.removeEventListener("focus", onWindowFocus);
+      window.removeEventListener("resize", onWindowResize);
+      if (startTimer) {
+        clearTimeout(startTimer);
+        startTimer = null;
+      }
       try { sh.innerHTML = ""; } catch (err) { /* gone */ }
     }
 
     var cssReady = false;
+    var startTimer = null;
     function start() {
-      if (cssReady) return;
+      if (cssReady || state.closing) return;
       cssReady = true;
       reload(false);
     }
@@ -2704,7 +2851,7 @@
       cssLink.addEventListener("load", start);
       cssLink.addEventListener("error", start);
     }
-    setTimeout(start, 150);
+    startTimer = setTimeout(start, 150);
 
     /**
      * A re-open of this surface (another notice for a task, the brief's Open).
@@ -3005,7 +3152,11 @@
       else if (key === "End") next = buttons.length - 1;
       else if (key === "ArrowRight") next = (current + 1) % buttons.length;
       else next = (current - 1 + buttons.length) % buttons.length;
-      activate(next, true);
+      // Arrowing the rail moves selection and keeps focus on the rail so the
+      // next Arrow press continues from the new tab. A click still hands
+      // focus to the child panel.
+      activate(next, false);
+      try { buttons[next].focus(); } catch (err) { /* gone */ }
     });
 
     var cssLink = sh.querySelector("link");
