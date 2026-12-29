@@ -2012,6 +2012,9 @@
       saveChain: Promise.resolve(),
       dialog: null,
       dialogTimer: null,
+      // The close handler of the open form dialog (engine config / key / MCP),
+      // so the shared Escape layers can close it and restore focus.
+      formDialogClose: null,
       closing: false,
       booted: false,
       heightFrame: null,
@@ -2413,11 +2416,15 @@
       var pkg = state.installPackages[id] || "";
       var action = "";
       if (!available) {
-        // A keyed engine (DeepSeek / Gemini / Qwen) has no CLI to install and
-        // its key is edited here, so it always takes the configure path. The
-        // CLI engines keep their install-first flow and fall back to Settings.
-        if (configurable) action = "add-key";
-        else if (status.reason === "not_installed" && pkg) action = "install";
+        // A missing CLI is installed first: the consent dialog is the only
+        // path that runs `engine:install`. Gemini and Qwen are also keyed
+        // engines with a Configure gear, so an unavailable one must not be
+        // labelled "key missing" while its CLI is what is actually absent.
+        // A keyed engine with no CLI to install (DeepSeek) goes straight to
+        // the configure path.
+        if (status.reason === "not_installed" && pkg) action = "install";
+        else if (status.reason === "unsupported") action = "hint";
+        else if (configurable) action = "add-key";
         else if (status.reason === "key_missing" || status.reason === "not_authenticated") action = "add-key";
         else action = "hint";
       }
@@ -4344,6 +4351,7 @@
         if (state.closing || seq !== refreshSeq) return;
         if (!answer || answer.ok !== true) return;
         adoptEquipment(answer);
+        paintChrome();
         paintSlots();
         paintInventory();
         applyPendingFocus();
@@ -4744,8 +4752,11 @@
       if (event.key !== "Escape" || event.isComposing) return;
       event.preventDefault();
       event.stopPropagation();
-      dialogLayer.hidden = true;
-      dialogLayer.textContent = "";
+      if (typeof state.formDialogClose === "function") state.formDialogClose(true);
+      else {
+        dialogLayer.hidden = true;
+        dialogLayer.textContent = "";
+      }
     });
 
     function openGhostAction(card) {
@@ -6571,13 +6582,40 @@
       function close(restoreFocus) {
         layer.hidden = true;
         layer.textContent = "";
+        layer.classList.remove("is-closing");
+        if (state.formDialogClose === close) state.formDialogClose = null;
+        // The inventory repaints while the dialog is open (clear key, save), so
+        // the opener gear may have been replaced; fall back to the panel if it
+        // is gone rather than dropping focus on the document body.
         if (restoreFocus && opener && opener.isConnected && typeof opener.focus === "function") {
           try { opener.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+        } else if (restoreFocus) {
+          focusPanel();
+        }
+      }
+      state.formDialogClose = close;
+      function focusInput(input) {
+        if (!input) return;
+        try { input.focus({ preventScroll: true }); } catch (err) {
+          try { input.focus(); } catch (err2) { /* gone */ }
         }
       }
       function showError(message) {
         note.textContent = message;
         note.classList.add("is-error");
+      }
+      // Editing any field clears the previous error line, so a fixed value is
+      // not still flagged in red while the user re-checks it.
+      if (keyed) {
+        [keyField, urlField, modelField].forEach(function (field) {
+          if (!field) return;
+          field.input.addEventListener("input", function () {
+            if (note.classList.contains("is-error")) {
+              note.textContent = "";
+              note.classList.remove("is-error");
+            }
+          });
+        });
       }
       if (keyed) {
         actionButton("skillEngineConfigClear", copy.configClearKey, "", function () {
@@ -6589,6 +6627,11 @@
             keyStatus.classList.remove("is-ok");
             keyStatus.textContent = copy.configKeyMissing;
             render();
+            // The dialog stays open so a replacement key can be typed; the
+            // repaint replaced the opener gear, so point Cancel/Escape at the
+            // card's new gear instead of the detached one.
+            var nextGear = sh.querySelector('.card[data-kind="engine"][data-id="' + card.id + '"] .card-config');
+            if (nextGear) opener = nextGear;
             showStatus(copy.configKeyCleared, false);
           }).catch(function () { showError(copy.configSaveFailed); });
         });
@@ -6604,13 +6647,15 @@
           if (key) values.key = key;
           // Local shape checks first: the dialog can say what is wrong without a
           // round trip, and main still validates every field.
-          if (!key && !config.keyConfigured) { showError(copy.configKeyRequired); return; }
+          if (!key && !config.keyConfigured) { showError(copy.configKeyRequired); focusInput(keyField.input); return; }
           if (values.baseUrl && !/^https?:\/\/\S+$/.test(values.baseUrl)) {
             showError(copy.configUrlInvalid);
+            focusInput(urlField.input);
             return;
           }
           if (values.model && !/^[A-Za-z0-9._:/+-]{1,120}$/.test(values.model)) {
             showError(copy.configModelInvalid);
+            focusInput(modelField.input);
             return;
           }
           api.saveEngineConfig(card.id, values).then(function (result) {
@@ -6620,10 +6665,16 @@
                 : code === "invalid_base_url" ? copy.configUrlInvalid
                   : code === "invalid_model" ? copy.configModelInvalid
                     : copy.configSaveFailed);
+              if (code === "invalid_key") focusInput(keyField.input);
+              else if (code === "invalid_base_url") focusInput(urlField && urlField.input);
+              else if (code === "invalid_model") focusInput(modelField.input);
               return;
             }
             if (result.engineConfig) adoptEngineConfig(result.engineConfig);
             if (result.engines) adoptEngineStatuses(result.engines);
+            // Saving can change the card's availability (ghost -> usable), so
+            // the repaint replaces the opener gear: land focus on the card.
+            state.pendingFocus = "card:engine:" + card.id;
             render();
             close(true);
             showStatus(copy.configSaved, false);
@@ -6635,6 +6686,32 @@
         actionButton("skillEngineConfigCancel", copy.configClose, "", function () { close(true); });
       }
       dialog.appendChild(actions);
+      // Enter from a text field submits the form, matching the key and MCP
+      // dialogs; a button keeps its native Enter activation.
+      dialog.addEventListener("keydown", function (event) {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Tab") {
+          var nodes = Array.prototype.slice.call(dialog.querySelectorAll("input, select, button"))
+            .filter(function (node) { return !node.disabled && node.getClientRects().length > 0; });
+          if (!nodes.length) return;
+          var current = sh.activeElement;
+          var index = nodes.indexOf(current);
+          var next = event.shiftKey
+            ? (index <= 0 ? nodes.length - 1 : index - 1)
+            : (index < 0 || index === nodes.length - 1 ? 0 : index + 1);
+          event.preventDefault();
+          event.stopPropagation();
+          try { nodes[next].focus({ preventScroll: true }); } catch (err) { /* gone */ }
+          return;
+        }
+        if (event.key !== "Enter" || !event.target || event.target.tagName !== "INPUT") return;
+        var primary = dialog.querySelector(".btn.primary");
+        if (primary && !primary.disabled) {
+          event.preventDefault();
+          event.stopPropagation();
+          primary.click();
+        }
+      });
 
       layer.textContent = "";
       layer.hidden = false;
@@ -6712,6 +6789,7 @@
         layer.hidden = true;
         layer.textContent = "";
         layer.classList.remove("is-closing");
+        if (state.formDialogClose === close) state.formDialogClose = null;
         if (!restoreFocus) return;
         if (opener && opener.isConnected && typeof opener.focus === "function") {
           try { opener.focus({ preventScroll: true }); } catch (err) { /* gone */ }
@@ -6719,11 +6797,19 @@
           focusPanel();
         }
       }
+      state.formDialogClose = close;
 
       function setNote(text, isError) {
         note.textContent = text || "";
         note.classList.toggle("is-error", isError === true);
       }
+      // Editing clears a stale validation line until the next submit.
+      fieldsHost.addEventListener("input", function () {
+        if (note.classList.contains("is-error")) setNote("", false);
+      });
+      fieldsHost.addEventListener("change", function () {
+        if (note.classList.contains("is-error")) setNote("", false);
+      });
 
       function dialogFocusables() {
         var nodes = dialog.querySelectorAll("input, button");
@@ -7022,6 +7108,11 @@
           }
           frame.close(true);
           state.pendingFocus = "card-add:key";
+          // Deleting the equipped key empties the slot here too: the reload
+          // prunes the stale id, so the slot, the header count and the next
+          // save must agree with the pool at once instead of waiting for a
+          // save to fail with unknown_key.
+          if (state.loadout.keyId === card.id) state.loadout.keyId = null;
           clearKeyQuota(card.id);
           refreshEquipment();
           showStatus(copy.keyPoolDeleted, false);
@@ -7216,6 +7307,7 @@
         layer.hidden = true;
         layer.textContent = "";
         layer.classList.remove("is-closing");
+        if (state.formDialogClose === close) state.formDialogClose = null;
         if (!restoreFocus) return;
         if (opener && opener.isConnected && typeof opener.focus === "function") {
           try { opener.focus({ preventScroll: true }); } catch (err) { /* gone */ }
@@ -7223,6 +7315,19 @@
           focusPanel();
         }
       }
+      state.formDialogClose = close;
+      fieldsHost.addEventListener("input", function () {
+        if (note.classList.contains("is-error")) {
+          note.textContent = "";
+          note.classList.remove("is-error");
+        }
+      });
+      fieldsHost.addEventListener("change", function () {
+        if (note.classList.contains("is-error")) {
+          note.textContent = "";
+          note.classList.remove("is-error");
+        }
+      });
 
       function fail(message, target) {
         note.textContent = message || "";
@@ -7711,13 +7816,20 @@
       }
 
       // The engine-configuration dialog is a form, not a yes/no box: Escape
-      // closes it and the panel stays open.
+      // closes it and the panel stays open. Text fields inside it still own
+      // "0" and Backspace, exactly like the search field above, so the shell's
+      // back shortcuts never fire while a key or URL is being typed.
       if (!dialogLayer.hidden) {
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          dialogLayer.hidden = true;
-          dialogLayer.textContent = "";
+          if (typeof state.formDialogClose === "function") state.formDialogClose(true);
+          else {
+            dialogLayer.hidden = true;
+            dialogLayer.textContent = "";
+          }
+        } else if (isEditable(event.target) && (event.key === "Backspace" || event.key === "0")) {
+          event.stopPropagation();
         }
         return;
       }
@@ -7936,9 +8048,10 @@
       }
       reportHeight();
     }, { passive: true });
-    window.addEventListener("resize", function () {
+    function onWindowResize() {
       if (state.tip) hideTooltip();
-    });
+    }
+    window.addEventListener("resize", onWindowResize);
 
     // ── Render ─────────────────────────────────────────────────────────────
     function render() {
@@ -8157,6 +8270,7 @@
         observer = null;
       }
       window.removeEventListener("resize", reportHeight);
+      window.removeEventListener("resize", onWindowResize);
       try { sh.innerHTML = ""; } catch (err) { /* gone */ }
     }
 
