@@ -887,6 +887,13 @@
       };
       state.notes = [note].concat(state.notes);
       state.edited = true;
+      // A filter that hides the note just created is confusing once the
+      // editor closes and the filtered list comes back; clear it so the new
+      // note is the first row the user sees.
+      if (state.query) {
+        state.query = "";
+        searchInput.value = "";
+      }
       state.view = "detail";
       state.selectedId = note.id;
       scheduleSave(0);
@@ -905,7 +912,12 @@
       state.edited = true;
       scheduleSave(0);
       setNotice(t().moved, false);
-      var selector = '.detail-actions .act[data-move="' + (delta < 0 ? "up" : "down") + '"]';
+      // At either end the button that was pressed becomes disabled; park focus
+      // on the opposite move button so the re-render never drops it to body.
+      var atTop = delta < 0 && next === 0;
+      var atBottom = delta > 0 && next === state.notes.length - 1;
+      var dir = (atTop || atBottom) ? (delta < 0 ? "down" : "up") : (delta < 0 ? "up" : "down");
+      var selector = '.detail-actions .act[data-move="' + dir + '"]';
       state.focusRequest = { selector: selector };
       render();
     }

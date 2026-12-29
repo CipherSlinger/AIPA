@@ -567,6 +567,10 @@
       btn.addEventListener("click", function (event) {
         event.preventDefault();
         event.stopPropagation();
+        // The second click of a double-click lands after the row was removed,
+        // i.e. on the next row's identical action button. Never let one
+        // double-click act on two conversations.
+        if (event.detail > 1) return;
         handler();
       });
       return btn;
@@ -1215,6 +1219,17 @@
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        // One layer per press: detail → list, then an active search query,
+        // then the surface itself.
+        if (!detailEl.hidden) {
+          goBackToList();
+          return;
+        }
+        if (state.query) {
+          searchInput.value = "";
+          selectFromSearch("");
+          return;
+        }
         if (typeof hostOptions.close === "function") hostOptions.close();
         return;
       }
@@ -1234,7 +1249,7 @@
         if (!listEl.hidden) {
           var rows = Array.prototype.slice.call(listEl.querySelectorAll(".row"));
           if (!rows.length) return;
-          var index = rows.indexOf(document.activeElement);
+          var index = rows.indexOf(sh.activeElement);
           index = index < 0 ? 0 : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
           try { rows[index].focus(); } catch (err) { /* gone */ }
         } else if (!detailEl.hidden) {
@@ -1252,7 +1267,7 @@
       }
 
       if ((event.key === "Enter" || event.key === " ") && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        var active = document.activeElement;
+        var active = sh.activeElement;
         if (active && active.classList && active.classList.contains("row")) {
           event.preventDefault();
           event.stopPropagation();

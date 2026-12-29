@@ -231,6 +231,22 @@
       if (changed) {
         restoreScroll(index);
         scheduleMeasure(index, 160);
+        // A child whose data another tab can change (Archive's archived set is
+        // written by Conversations' archive/unarchive) re-reads on activation so
+        // the tab never shows a stale copy. It keeps its own filter and scroll.
+        var child = mounted[index];
+        if (child && typeof child.refresh === "function") {
+          try {
+            var pending = child.refresh();
+            if (pending && typeof pending.then === "function") {
+              pending.then(function () {
+                if (destroyed || active !== index) return;
+                restoreScroll(index);
+                scheduleMeasure(index, 80);
+              }, function () { /* the child keeps its current data */ });
+            }
+          } catch (err) { /* the child keeps its current data */ }
+        }
       }
     }
 
@@ -326,7 +342,11 @@
       else if (key === "End") next = buttons.length - 1;
       else if (key === "ArrowRight") next = (current + 1) % buttons.length;
       else next = (current - 1 + buttons.length) % buttons.length;
-      activate(next, true);
+      // Arrowing the rail moves selection and keeps focus on the rail so the
+      // next Arrow press continues from the new tab. A click still hands
+      // focus to the child panel.
+      activate(next, false);
+      try { buttons[next].focus(); } catch (err) { /* gone */ }
     });
 
     var cssLink = sh.querySelector("link");

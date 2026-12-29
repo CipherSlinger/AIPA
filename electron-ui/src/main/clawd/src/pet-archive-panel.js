@@ -556,10 +556,10 @@
       if (state.closing || !api || typeof api.load !== "function") {
         adopt([]);
         render();
-        return;
+        return Promise.resolve();
       }
       state.loading = true;
-      Promise.resolve(api.load()).then(function (data) {
+      return Promise.resolve(api.load()).then(function (data) {
         if (state.closing) return;
         state.loading = false;
         // The preload answers `{ sessions, archived }`: `session:list` carries
@@ -663,6 +663,17 @@
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
+        // One layer per press: detail → list, then an active search query,
+        // then the surface itself.
+        if (!detailEl.hidden) {
+          goBackToList();
+          return;
+        }
+        if (state.query) {
+          searchInput.value = "";
+          selectFromSearch("");
+          return;
+        }
         if (typeof hostOptions.close === "function") hostOptions.close();
         return;
       }
@@ -682,7 +693,7 @@
         if (!listEl.hidden) {
           var rows = Array.prototype.slice.call(listEl.querySelectorAll(".row"));
           if (!rows.length) return;
-          var index = rows.indexOf(document.activeElement);
+          var index = rows.indexOf(sh.activeElement);
           index = index < 0 ? 0 : (index + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
           try { rows[index].focus(); } catch (err) { /* gone */ }
         } else if (!detailEl.hidden) {
@@ -700,7 +711,7 @@
       }
 
       if ((event.key === "Enter" || event.key === " ") && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        var active = document.activeElement;
+        var active = sh.activeElement;
         if (active && active.classList && active.classList.contains("row")) {
           event.preventDefault();
           event.stopPropagation();
@@ -749,6 +760,13 @@
 
     return {
       focus: focusPanel,
+      // Called by the Library shell when this tab is shown: the archived set
+      // is written by the Conversations tab, so a list painted at mount is
+      // stale after an archive/unarchive there. Keeps the search query.
+      refresh: function () {
+        if (state.closing) return Promise.resolve();
+        return Promise.resolve(reload());
+      },
       destroy: destroy,
     };
   }

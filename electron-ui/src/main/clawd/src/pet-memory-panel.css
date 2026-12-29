@@ -183,9 +183,9 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .intents-list::-webkit-scrollbar { width: 6px; }
+.intents-list::-webkit-scrollbar-track { background: transparent; }
 .intents-list::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--accent) 34%, transparent); }
 .intents-empty {
   margin-top: 4px;
@@ -603,6 +603,7 @@
 
 .section { margin-top: 13px; }
 .section-title {
+  display: block;
   margin-bottom: 5px;
   font-size: 8px;
   font-weight: 700;
@@ -612,6 +613,7 @@
   color: var(--muted);
 }
 .description {
+  display: block;
   margin-bottom: 7px;
   font-size: 9px;
   line-height: 14px;
@@ -780,16 +782,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--row-bg);
-}
-.detail-head .detail-badge,
-.detail-badge {
-  flex: none;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent-ink);
-  white-space: nowrap;
 }
 .editor-title { overflow-wrap: anywhere; }
 .scope-row {

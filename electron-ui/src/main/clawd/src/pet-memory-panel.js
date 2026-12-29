@@ -687,6 +687,11 @@
       if (value >= hour) return fmt(t().intentCooldownHours, { n: Math.round(value / hour) });
       return fmt(t().intentCooldownMinutes, { n: Math.max(1, Math.round(value / minute)) });
     }
+    function cooldownText(ms) {
+      var value = typeof ms === "number" && isFinite(ms) && ms > 0 ? ms : 0;
+      if (value <= 0) return t().intentCooldownNone;
+      return fmt(t().intentCooldown, { value: formatCooldown(value) });
+    }
     function formatBytes(size) {
       var n = typeof size === "number" && isFinite(size) && size >= 0 ? size : 0;
       if (n < 1024) return n + " B";
@@ -967,13 +972,17 @@
       var meta = div("intent-meta");
       meta.appendChild(span("", fmt(copy.intentFires, { n: intent.fires, max: intent.maxFires })));
       appendSep(meta);
-      meta.appendChild(span("", fmt(copy.intentCooldown, { value: formatCooldown(intent.cooldownMs) })));
-      appendSep(meta);
+      meta.appendChild(span("", cooldownText(intent.cooldownMs)));
+      // Only an intent that actually carries an expiry prints one; an open
+      // reminder must not read "until —".
       if (intent.expiresAt && Date.now() >= intent.expiresAt) {
+        appendSep(meta);
         meta.appendChild(span("is-state", copy.intentExpired));
       } else if (intent.fires >= intent.maxFires) {
+        appendSep(meta);
         meta.appendChild(span("is-state", copy.intentDone));
-      } else {
+      } else if (intent.expiresAt) {
+        appendSep(meta);
         meta.appendChild(span("", fmt(copy.intentExpiry, { date: formatDate(intent.expiresAt) })));
       }
       row.appendChild(meta);
@@ -1141,6 +1150,10 @@
           setNotice(t().intentDeleted, false);
           paintIntents();
           reportHeight();
+          // The dialog closed on a row that no longer exists; park focus on
+          // the section's Add control so the keyboard stays in the panel.
+          state.focusRequest = { selector: "#intentAddBtn" };
+          applyFocus();
           return;
         }
         setNotice(t().intentDeleteFailed, true);
@@ -1263,7 +1276,7 @@
 
       var section = document.createElement("section");
       section.className = "section";
-      section.appendChild(span("section-title", file.type || copy.eyebrow));
+      section.appendChild(span("section-title", typeText(file.type) || file.type || copy.eyebrow));
       if (file.description) section.appendChild(span("description", file.description));
       section.appendChild(readBody());
       detailEl.appendChild(section);
@@ -1343,7 +1356,9 @@
       var back = button("back-btn", "‹ " + copy.cancel, function () { cancelEditor(); });
       back.id = "editorBack";
       head.appendChild(back);
-      head.appendChild(span("detail-badge", draft.mode === "create" ? copy.createTitle : copy.editTitle));
+      // The scope badge, like Detail's header; the heading below already says
+      // New/Edit memory, so repeating it here would stack the same words twice.
+      head.appendChild(makeScopeBadge(draft.scope === "project" ? "project" : "global"));
       editorEl.appendChild(head);
 
       var h = document.createElement("h2");
@@ -1609,6 +1624,12 @@
     function openCreate() {
       if (!editable) return;
       var hashes = projectHashes();
+      // A filter that hides the memory just created would come back with the
+      // list; clear it so the new file is visible when the editor closes.
+      if (state.query) {
+        state.query = "";
+        searchInput.value = "";
+      }
       state.view = "editor";
       state.selectedPath = "";
       state.draft = {
@@ -1756,12 +1777,18 @@
               setNotice(t().editSaved, false);
               state.draft = null;
               state.view = "detail";
+              state.focusRequest = { selector: "#backBtn" };
               reload();
             } else {
               // Newer local keystrokes exist; the draft stays open and the
               // saved hash becomes the next CAS baseline.
               state.save.status = "idle";
+              var activeId = sh.activeElement && sh.activeElement.id ? sh.activeElement.id : "";
               paintEditor();
+              if (activeId && sh.getElementById(activeId)) {
+                state.focusRequest = { selector: "#" + activeId };
+                applyFocus();
+              }
             }
           }
           return;
@@ -1830,6 +1857,10 @@
           state.draft.error = readErrorText(result && result.code);
         }
         paintEditor();
+        state.focusRequest = {
+          selector: state.draft && state.draft.conflict ? ".conflict .act" : "#memoryBodyInput",
+        };
+        applyFocus();
       }).catch(function () {
         state.save.inflight = false;
         state.save.status = "failed";
@@ -1928,7 +1959,14 @@
           state.readError = readErrorText(result && result.code);
           state.readCode = result && result.code ? result.code : "read_failed";
         }
-        if (state.selectedPath === filePath && state.view === "detail") render();
+        if (state.selectedPath === filePath && state.view === "detail") {
+          // Re-painting Detail replaces every node, including the Back button
+          // that held focus while the read was away. Keep the keyboard in the
+          // panel instead of dropping focus to the page body.
+          var keepBack = sh.activeElement && sh.activeElement.id === "backBtn";
+          render();
+          if (keepBack) focusBackButton();
+        }
       }).catch(function () {
         if (state.closing || seq !== state.readSeq) return;
         state.reading = false;
@@ -1936,7 +1974,11 @@
         state.readSha = "";
         state.readError = t().errorRead;
         state.readCode = "read_failed";
-        if (state.selectedPath === filePath && state.view === "detail") render();
+        if (state.selectedPath === filePath && state.view === "detail") {
+          var keepBack = sh.activeElement && sh.activeElement.id === "backBtn";
+          render();
+          if (keepBack) focusBackButton();
+        }
       });
     }
     function focusBackButton() {
@@ -1975,18 +2017,26 @@
           setNotice(t().deleteDeleted, false);
           state.focusRequest = { selector: ".row", fallback: "#newBtn" };
           render();
-          reload();
+          // The follow-up reload repaints the list; focus the same target
+          // again once that paint has landed.
+          reload(function () {
+            if (state.closing) return;
+            state.focusRequest = { selector: ".row", fallback: "#newBtn" };
+            applyFocus();
+          });
           return;
         }
         state.save.status = "failed";
         state.save.error = result && result.code ? result.code : "write_failed";
         setNotice(t().deleteFailed, true);
+        state.focusRequest = { selector: "#backBtn" };
         render();
       }).catch(function () {
         state.save.inflight = false;
         state.save.status = "failed";
         state.save.error = "write_failed";
         setNotice(t().deleteFailed, true);
+        state.focusRequest = { selector: "#backBtn" };
         render();
       });
     }
