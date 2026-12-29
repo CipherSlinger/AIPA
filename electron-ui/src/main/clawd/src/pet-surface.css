@@ -8,6 +8,11 @@
  * to edge exactly as they did in the menu lane.
  */
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* The HTML hidden attribute must always win over the component display rules
+   below: `.surface-clear-close` sets display:inline-flex, which otherwise
+   overrides the UA [hidden] style and leaves the org-only faint close ✕
+   rendered (opacity .42 on window hover) behind every surface's own close. */
+[hidden] { display: none !important; }
 html, body {
   width: 100%;
   height: 100%;
