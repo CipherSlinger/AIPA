@@ -129,6 +129,7 @@
       { el: byId("duePresetTomorrow"), days: 1, key: "dueTomorrow" },
       { el: byId("duePresetNextWeek"), days: 7, key: "dueNextWeek" }
     ];
+    var footEl = sh.querySelector(".foot");
     var saveHint = byId("saveHint");
     var cancelHint = byId("cancelHint");
     var stayHintEl = byId("stayHint");
@@ -219,6 +220,11 @@
     var lastExtra = -1;
     var heightFrame = null;
     var closing = false;
+    var readyTimer = null;
+    var startTimer = null;
+    // Preload subscriptions are released when the panel is destroyed so a
+    // reopened surface never runs a stale handler against a detached tree.
+    var unsubscribers = [];
 
     // <due-parser>
     // ── Due-phrase parser ──────────────────────────────────────────────────────
@@ -983,18 +989,43 @@
 
     /**
      * The menu owns the window, so "more room" is a content-height report, not
-     * a window resize. The measurement is the panel's real height plus anything
-     * its own box is hiding, so the difference becomes the slot's scroll range.
+     * a window resize. Measure the panel's natural content height from its
+     * children: the panel fills the slot, so a taller slot would otherwise keep
+     * reporting its old height and the surface could grow but never shrink back
+     * when the strip, the confirmation or the error line goes away.
      */
+    function outerHeight(el, ignoreMargins) {
+      if (!el || el.hidden) return 0;
+      var cs = getComputedStyle(el);
+      if (cs.display === "none") return 0;
+      var height = el.getBoundingClientRect().height;
+      if (!ignoreMargins) {
+        height += (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+      }
+      return height;
+    }
+
+    function naturalHeight() {
+      var cs = getComputedStyle(panel);
+      var total = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      var kids = panel.children;
+      for (var i = 0; i < kids.length; i += 1) {
+        var child = kids[i];
+        // The footer's auto top margin absorbs free space in a taller slot; it
+        // is not content and would keep the reported height anchored to the
+        // slot we are trying to shrink away from.
+        total += outerHeight(child, child === footEl);
+      }
+      return Math.ceil(total);
+    }
+
     function reportHeight() {
       if (closing || heightFrame) return;
       heightFrame = requestAnimationFrame(function () {
         heightFrame = null;
         if (closing) return;
         if (typeof hostOptions.reportHeight !== "function") return;
-        var rect = panel.getBoundingClientRect();
-        var hiddenByScroll = Math.max(0, panel.scrollHeight - panel.clientHeight);
-        hostOptions.reportHeight(Math.ceil(rect.height + hiddenByScroll));
+        hostOptions.reportHeight(naturalHeight());
       });
     }
 
@@ -1132,15 +1163,18 @@
     }
 
     function clearError() {
+      if (errorEl.hidden) return;
       errorEl.hidden = true;
       errorEl.textContent = "";
       errorEl.removeAttribute("data-kind");
+      reportHeight();
     }
 
     function showError(message, kind) {
       errorEl.textContent = message || labels.failed;
       errorEl.dataset.kind = kind || "error";
       errorEl.hidden = false;
+      reportHeight();
     }
 
     /**
@@ -1326,7 +1360,9 @@
       refresh();
 
       panel.classList.add("visible");
-      window.setTimeout(function () {
+      if (readyTimer) clearTimeout(readyTimer);
+      readyTimer = window.setTimeout(function () {
+        readyTimer = null;
         if (closing) return;
         if (api) api.ready();
         try { input.focus(); } catch (err) { /* not focusable yet */ }
@@ -1497,7 +1533,10 @@
           return;
         }
         // Hosted: main routes this through the host, back to the icon column.
-        if (api) api.close();
+        // Without the capture bridge (a broken preload / preview) the host's
+        // own close is still the right way out rather than swallowing Escape.
+        if (api && typeof api.close === "function") api.close();
+        else if (typeof hostOptions.close === "function") hostOptions.close();
         return;
       }
       if (composingKey) return;
@@ -1609,25 +1648,30 @@
       show(samplePayload());
     }
 
+    function listen(register, handler) {
+      if (!api || typeof register !== "function") return;
+      var off = register(handler);
+      if (typeof off === "function") unsubscribers.push(off);
+    }
+
     if (api) {
-      if (api.onShow) api.onShow(show);
-      if (api.onSaved) api.onSaved(applyStaySaved);
-      if (api.onError) {
-        api.onError(function (data) {
-          saving = false;
-          // A refused write ends the stay cycle: the field still holds the line
-          // the user is writing now, and nothing is filed behind their back.
-          pendingStayText = "";
-          queuedStay = false;
-          showError(data && data.message, data && data.kind);
-          try { input.focus(); } catch (err) { /* not focusable */ }
-        });
-      }
-      if (api.onFocus) {
-        api.onFocus(function () {
-          try { input.focus(); } catch (err) { /* not focusable */ }
-        });
-      }
+      listen(api.onShow, show);
+      listen(api.onSaved, applyStaySaved);
+      listen(api.onError, function (data) {
+        saving = false;
+        // A refused write ends the stay cycle: the field still holds the line
+        // the user is writing now, and nothing is filed behind their back.
+        pendingStayText = "";
+        queuedStay = false;
+        // A confirmation about the line that was just filed must not sit under
+        // the error of the line that failed behind it.
+        hideSavedInline();
+        showError(data && data.message, data && data.kind);
+        try { input.focus(); } catch (err) { /* not focusable */ }
+      });
+      listen(api.onFocus, function () {
+        try { input.focus(); } catch (err) { /* not focusable */ }
+      });
     }
 
     // The stylesheet arrives through a shadow-root <link>. Boot once it is in,
@@ -1637,6 +1681,10 @@
     function start() {
       if (cssReady || closing) return;
       cssReady = true;
+      if (startTimer) {
+        clearTimeout(startTimer);
+        startTimer = null;
+      }
       boot();
     }
     var cssLink = sh.querySelector("link");
@@ -1644,7 +1692,7 @@
       cssLink.addEventListener("load", start);
       cssLink.addEventListener("error", start);
     }
-    setTimeout(start, 150);
+    startTimer = setTimeout(start, 150);
 
     var observer = null;
     if (typeof ResizeObserver === "function") {
@@ -1668,6 +1716,18 @@
         cancelAnimationFrame(heightFrame);
         heightFrame = null;
       }
+      if (readyTimer) {
+        clearTimeout(readyTimer);
+        readyTimer = null;
+      }
+      if (startTimer) {
+        clearTimeout(startTimer);
+        startTimer = null;
+      }
+      for (var u = 0; u < unsubscribers.length; u += 1) {
+        try { unsubscribers[u](); } catch (err) { /* bridge already gone */ }
+      }
+      unsubscribers = [];
       if (observer) {
         try { observer.disconnect(); } catch (err) { /* already gone */ }
         observer = null;

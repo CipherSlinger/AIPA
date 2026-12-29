@@ -55,7 +55,7 @@
   <div class="panel" id="panel" role="group" tabindex="-1">
     <div class="chart" id="chart" role="group"></div>
     <div class="empty" id="empty" hidden></div>
-    <div class="organiser" id="organiser" hidden></div>
+    <div class="organiser" id="organiser" tabindex="-1" hidden></div>
     <div class="org-popup" id="popup" role="tooltip" hidden></div>
   </div>`;
 
@@ -272,6 +272,12 @@
     var rootsEl = null;
     var scalerEl = null;
     var hideTimer = null;
+    // The node whose popup Escape dismissed: focusing that same box again must
+    // not reopen the card until focus leaves it or the pointer enters again.
+    var dismissedPopupId = null;
+    // Which organiser control the last click came from ("run" / "undo"), so a
+    // rebuild that replaces the pressed button can hand focus back to its twin.
+    var organiserFocus = null;
     // One org:save in flight; a second pick waits and replaces it as the
     // latest intent, matching the preload's serialised-write contract.
     var savingAgent = false;
@@ -919,11 +925,46 @@
         actions.appendChild(run);
       }
       if (actions.children.length) organiserEl.appendChild(actions);
+      restoreOrganiserFocus();
+    }
+
+    // Keep the keyboard on the organiser strip across the rebuilds an action
+    // causes (busy paint, result paint, reloaded tree). While a request is in
+    // flight both buttons are disabled, so focus rests on the strip itself; once
+    // the answer lands, focus returns to the twin of the pressed control, or to
+    // the remaining Run action when an Undo removed its own button.
+    function restoreOrganiserFocus() {
+      if (!organiserFocus || state.closing) return;
+      if (state.organiserBusy || state.organiserRunning) {
+        try { organiserEl.focus({ preventScroll: true }); } catch (err) {
+          try { organiserEl.focus(); } catch (err2) { /* gone */ }
+        }
+        return;
+      }
+      var want = organiserFocus;
+      organiserFocus = null;
+      var target = null;
+      if (want === "run") {
+        target = organiserEl.querySelector(".organiser-run");
+      } else {
+        target = organiserEl.querySelector(".organiser-history-undo") ||
+          organiserEl.querySelector(".organiser-actions .organiser-undo");
+        if (!target || target.disabled) target = organiserEl.querySelector(".organiser-run");
+      }
+      if (target && target.disabled) target = null;
+      if (target) {
+        try { target.focus({ preventScroll: true }); } catch (err) { target.focus(); }
+        return;
+      }
+      try { organiserEl.focus({ preventScroll: true }); } catch (err) {
+        try { organiserEl.focus(); } catch (err2) { /* gone */ }
+      }
     }
 
     function requestOrganiserUndo() {
       if (state.organiserBusy || state.organiserRunning || !state.organiser) return;
       if (!api || typeof api.organiserUndo !== "function") return;
+      organiserFocus = "undo";
       state.organiserBusy = true;
       state.organiserError = "";
       state.organiserNote = "";
@@ -958,6 +999,7 @@
     function requestOrganiserRun() {
       if (state.organiserRunning || state.organiserBusy) return;
       if (!api || typeof api.organiserRun !== "function") return;
+      organiserFocus = "run";
       state.organiserRunning = true;
       state.organiserError = "";
       state.organiserNote = "";
@@ -1085,10 +1127,20 @@
           }
           box.tabIndex = 0;
         }
+        // Escape dismisses the card for this node until focus leaves it; any
+        // other node's focus clears the dismissal and shows its own card.
+        if (dismissedPopupId === node.id) return;
+        dismissedPopupId = null;
         showPopup(node, box);
       });
-      box.addEventListener("blur", hidePopupSoon);
-      box.addEventListener("mouseenter", function () { showPopup(node, box); });
+      box.addEventListener("blur", function () {
+        if (dismissedPopupId === node.id) dismissedPopupId = null;
+        hidePopupSoon();
+      });
+      box.addEventListener("mouseenter", function () {
+        dismissedPopupId = null;
+        showPopup(node, box);
+      });
       box.addEventListener("mouseleave", hidePopupSoon);
       box.addEventListener("keydown", function (event) {
         if (event.isComposing || event.keyCode === 229) return;
@@ -1120,6 +1172,7 @@
 
     function paint() {
       hidePopupNow();
+      dismissedPopupId = null;
       chartEl.textContent = "";
       emptyEl.textContent = "";
       rootsEl = null;
@@ -1283,7 +1336,7 @@
       if (!state.byId[id]) return;
       var changed = state.selectedId !== id;
       state.selectedId = id;
-      hidePopupNow();
+      dismissedPopupId = null;
       // Repaint only the selected outline, then put focus back on the box the
       // user chose. A full repaint would be simpler but would drop the hover
       // state and the focus ring for a moment.
@@ -1292,6 +1345,12 @@
         wraps[i].classList.toggle("is-selected", wraps[i].dataset.id === id);
       }
       if (changed) focusNodeById(id);
+      // Selecting a node is not a reason to lose its card: the popup carries
+      // the agent picker, and a click (or Enter) on an already-focused box does
+      // not fire focus again, so show it here rather than relying on the event.
+      var node = state.byId[id];
+      var box = boxById(id);
+      if (node && box) showPopup(node, box);
     }
 
     // ── Hover popup ─────────────────────────────────────────────────────────
@@ -1385,6 +1444,12 @@
         fillPopup(node);
         var box = boxById(nodeId);
         if (box) showPopup(node, box);
+        // Rebuilding the card replaced the focused picker; hand focus back to
+        // the control the user just changed so keyboard flow stays anchored.
+        var select = popup.querySelector(".popup-agent-select");
+        if (select) {
+          try { select.focus({ preventScroll: true }); } catch (err) { select.focus(); }
+        }
       }
     }
 
@@ -1623,7 +1688,7 @@
       return false;
     }
 
-    sh.addEventListener("keydown", function (event) {
+    function onShadowKeyDown(event) {
       if (event.isComposing || event.keyCode === 229) return;
       if (isEditable(event.target)) return;
       if (event.key === "Escape") return; // the page shell closes the window
@@ -1651,7 +1716,8 @@
           selectNode(focused.dataset.id);
         }
       }
-    });
+    }
+    sh.addEventListener("keydown", onShadowKeyDown);
 
     // ── Loading ──────────────────────────────────────────────────────────────
     function normalizePersonas(rows) {
@@ -1722,12 +1788,20 @@
 
     function destroy() {
       state.closing = true;
+      if (startTimer) {
+        clearTimeout(startTimer);
+        startTimer = null;
+      }
       if (state.heightFrame) {
         cancelAnimationFrame(state.heightFrame);
         state.heightFrame = null;
       }
+      organiserFocus = null;
+      dismissedPopupId = null;
+      pendingAgentWrite = null;
       hidePopupNow();
       window.removeEventListener("resize", onResize);
+      try { sh.removeEventListener("keydown", onShadowKeyDown); } catch (err) { /* gone */ }
       try { sh.innerHTML = ""; } catch (err) { /* gone */ }
     }
 
@@ -1756,6 +1830,9 @@
       event.preventDefault();
       event.stopPropagation();
       var nodeId = state.popupFor;
+      // Remember the node before returning focus to it: focusing the box fires
+      // its focus handler, which must not reopen the card Escape just closed.
+      dismissedPopupId = nodeId;
       hidePopupNow();
       if (nodeId) focusNodeById(nodeId);
     });

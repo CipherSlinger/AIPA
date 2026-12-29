@@ -335,6 +335,7 @@
   color: var(--text);
   -webkit-app-region: no-drag;
 }
+.organiser:focus { outline: none; }
 .organiser-body {
   flex: 1 1 auto;
   min-width: 0;
@@ -532,6 +533,11 @@
   z-index: 6;
   width: 250px;
   max-width: calc(100% - 20px);
+  /* A node with many expertise chips or long text must stay inside the window
+     rather than growing past the panel and being clipped. */
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 10px 12px 11px;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: 4px;
@@ -662,12 +668,14 @@
   margin-top: 5px;
 }
 .popup-chip {
+  max-width: 100%;
   padding: 2px 7px;
   border: 1px solid var(--hairline);
   border-radius: 999px;
   font-size: 9.5px;
   color: var(--text);
   background: color-mix(in srgb, var(--text) 4%, transparent);
+  overflow-wrap: anywhere;
 }
 .popup-positions {
   list-style: none;

@@ -324,15 +324,44 @@
     // work area. We report what the card wants rather than what the clamped
     // slot shows, so the difference becomes the body's scroll range. The menu
     // adds the slot's own top/bottom padding.
+    // The card's natural height, measured from its own children rather than
+    // from the panel box: the panel fills the slot, so a taller slot would
+    // otherwise keep reporting its old height and the window could grow but
+    // never shrink back after a filter or a shorter week.
+    function outerHeight(el) {
+      if (!el || el.hidden) return 0;
+      var cs = getComputedStyle(el);
+      if (cs.display === "none") return 0;
+      return el.getBoundingClientRect().height +
+        (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+    }
+
+    function naturalHeight() {
+      var cs = getComputedStyle(panel);
+      var total = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      var kids = panel.children;
+      for (var i = 0; i < kids.length; i += 1) {
+        var child = kids[i];
+        if (child === bodyEl) {
+          var bs = getComputedStyle(bodyEl);
+          total += (parseFloat(bs.paddingTop) || 0) + (parseFloat(bs.paddingBottom) || 0) +
+            (parseFloat(bs.borderTopWidth) || 0) + (parseFloat(bs.borderBottomWidth) || 0);
+          var rows = bodyEl.children;
+          for (var j = 0; j < rows.length; j += 1) total += outerHeight(rows[j]);
+          continue;
+        }
+        total += outerHeight(child);
+      }
+      return Math.ceil(total);
+    }
+
     function reportHeight() {
       if (state.closing || state.heightFrame) return;
       state.heightFrame = requestAnimationFrame(function () {
         state.heightFrame = null;
         if (state.closing) return;
         if (typeof hostOptions.reportHeight !== "function") return;
-        var rect = panel.getBoundingClientRect();
-        var hiddenByScroll = Math.max(0, bodyEl.scrollHeight - bodyEl.clientHeight);
-        hostOptions.reportHeight(Math.ceil(rect.height + hiddenByScroll));
+        hostOptions.reportHeight(naturalHeight());
       });
     }
 
@@ -819,8 +848,45 @@
       openEmptyEl.hidden = deskRows.length > 0;
     }
 
+    // Describe the row control that currently owns focus, if any. Rows are
+    // rebuilt on every payload, which removes the focused control from the DOM;
+    // remembering which row and which affordance held focus lets the rebuild
+    // put it back instead of dropping the keyboard onto the document, where
+    // this panel's own key handler would stop hearing it.
+    function focusedRowControl() {
+      var active = sh.activeElement;
+      if (!active || !active.classList) return null;
+      var row = active.classList.contains("row")
+        ? active
+        : (active.closest ? active.closest('.row[data-action="open"]') : null);
+      if (!row || !row.dataset.id) return null;
+      if (active.classList.contains("done-btn")) return { id: row.dataset.id, part: ".done-btn" };
+      if (active.classList.contains("push-btn")) return { id: row.dataset.id, part: ".push-btn" };
+      if (active === row) return { id: row.dataset.id, part: "" };
+      return null;
+    }
+
+    // Put focus back on the freshly rebuilt twin of the control that had it.
+    // A row that left the card (a finished one-off) has no twin; the caller
+    // then keeps focus on the dialog itself.
+    function restoreRowControl(identity) {
+      if (!identity) return false;
+      var rows = actionRows();
+      for (var i = 0; i < rows.length; i += 1) {
+        if (rows[i].dataset.id !== identity.id) continue;
+        var target = identity.part ? rows[i].querySelector(identity.part) : rows[i];
+        if (!target) target = rows[i];
+        state.focusIndex = i;
+        try { target.focus({ preventScroll: true }); } catch (err) { target.focus(); }
+        try { target.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (err) { /* older engines */ }
+        return true;
+      }
+      return false;
+    }
+
     function render(raw, first) {
       if (state.closing) return;
+      var focused = !first ? focusedRowControl() : null;
       var payload = normalizePayload(raw);
       state.payload = payload;
       // Every fresh card is a fresh desk: a Done may have finished the last
@@ -833,6 +899,11 @@
       renderChart(payload, first);
       renderRows(payload);
       updateFilterChip(payload);
+      restoreRowControl(focused);
+      // A repaint can remove the control that had focus (a finished row, a
+      // week's day column). Keep the keyboard inside the card rather than
+      // letting it fall to the document, where its chords are gone.
+      if (!first && !state.closing && !sh.activeElement) focusPanel();
 
       if (first) {
         panel.classList.add("visible");
@@ -990,12 +1061,16 @@
 
     function hideActionStrip() {
       if (actionStripEl.hidden) return;
+      var hadFocus = !!sh.activeElement && actionStripEl.contains(sh.activeElement);
       actionStripEl.hidden = true;
       actionStripEl.classList.remove("failed");
       actionTextEl.textContent = "";
       actionUndoBtn.textContent = "";
       actionUndoBtn.hidden = true;
       reportHeight();
+      // Hiding the strip removes the focused Undo button from the layout; hand
+      // focus back to the dialog so the keyboard stays in the card.
+      if (hadFocus && !state.closing && !sh.activeElement) focusPanel();
     }
 
     // Show the outcome of one answer, if it carried one. A push that changed
@@ -1032,7 +1107,11 @@
             : labels.doneFailed,
           done.ok === true
         );
+        return;
       }
+      // An answer that carried no outcome (the task was gone or had already
+      // been settled elsewhere) must not leave the previous gesture's strip up.
+      hideActionStrip();
     }
 
     // The answer to an action carries the whole fresh card. Repaint first, then
@@ -1394,6 +1473,10 @@
 
     function destroy() {
       state.closing = true;
+      if (startTimer) {
+        clearTimeout(startTimer);
+        startTimer = null;
+      }
       if (state.heightFrame) {
         cancelAnimationFrame(state.heightFrame);
         state.heightFrame = null;
@@ -1420,9 +1503,14 @@
     // so the first measured height is the real one; the timeout is the belt to
     // the load event's braces.
     var cssReady = false;
+    var startTimer = null;
     function start() {
       if (cssReady) return;
       cssReady = true;
+      if (startTimer) {
+        clearTimeout(startTimer);
+        startTimer = null;
+      }
       boot();
     }
 
@@ -1431,7 +1519,7 @@
       cssLink.addEventListener("load", start);
       cssLink.addEventListener("error", start);
     }
-    setTimeout(start, 150);
+    startTimer = setTimeout(start, 150);
 
     return {
       focus: focusPanel,
