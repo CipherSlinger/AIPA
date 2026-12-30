@@ -171,7 +171,6 @@ body { padding: var(--shadow-pad); }
   line-height: 15px;
   overflow-y: hidden;
 }
-#titleInput { height: 24px; }
 
 /* ── Materials drop zone ──────────────────────────────────────────────────── */
 .drop-zone {
@@ -368,14 +367,6 @@ body { padding: var(--shadow-pad); }
 
   <div class="td-body">
     <div class="fields">
-      <label class="field" for="titleInput">
-        <span class="field-label" id="titleLabel">Title</span>
-        <span class="field-control">
-          <input class="control" id="titleInput" type="text" maxlength="120" spellcheck="false"
-                 autocomplete="off" autocapitalize="off" placeholder="What needs doing?" />
-        </span>
-      </label>
-
       <label class="field" for="goalInput">
         <span class="field-label" id="goalLabel">Goal</span>
         <span class="field-control">
@@ -425,7 +416,6 @@ body { padding: var(--shadow-pad); }
   // lost. Real copy always arrives with `task-dispatch-show`.
   var labels = {
     eyebrow: "NEW TASK", badge: "DISPATCH", scope: "AIPA",
-    titleLabel: "Title", titlePlaceholder: "What needs doing?",
     goalLabel: "Goal", goalPlaceholder: "Describe the outcome, constraints, and what done looks like…",
     materialsLabel: "Task materials",
     materialsHint: "Drop files here, or click to choose",
@@ -438,7 +428,6 @@ body { padding: var(--shadow-pad); }
     materialsFailed: "Some materials could not be added",
     dispatch: "Dispatch", cancel: "Cancel", close: "Close", dispatching: "Dispatching…",
     hint: "Ctrl+Enter dispatches · Esc cancels",
-    titleRequired: "Give the task a title.",
     goalRequired: "Describe what the task should achieve.",
     busy: "Another dispatch is still running. Wait for it to finish.",
     failed: "Could not dispatch this task", turnFailed: "The turn failed",
@@ -463,8 +452,6 @@ body { padding: var(--shadow-pad); }
   var eyebrow = document.getElementById("eyebrow");
   var scope = document.getElementById("scope");
   var closeBtn = document.getElementById("closeBtn");
-  var titleLabel = document.getElementById("titleLabel");
-  var titleInput = document.getElementById("titleInput");
   var goalLabel = document.getElementById("goalLabel");
   var goalInput = document.getElementById("goalInput");
   var materialsLabel = document.getElementById("materialsLabel");
@@ -482,8 +469,6 @@ body { padding: var(--shadow-pad); }
     surfaceName.textContent = labels.eyebrow;
     eyebrow.textContent = labels.badge;
     scope.textContent = labels.scope || "AIPA";
-    titleLabel.textContent = labels.titleLabel;
-    titleInput.placeholder = labels.titlePlaceholder;
     goalLabel.textContent = labels.goalLabel;
     goalInput.placeholder = labels.goalPlaceholder;
     materialsLabel.textContent = labels.materialsLabel;
@@ -525,8 +510,7 @@ body { padding: var(--shadow-pad); }
     errorEl.hidden = false;
     fit();
     try {
-      if (field === "title") titleInput.focus();
-      else if (field === "goal") goalInput.focus();
+      if (field === "goal") goalInput.focus();
       else if (field === "materials") dropZone.focus();
     } catch (err) { /* the window may be going away */ }
   }
@@ -666,7 +650,6 @@ body { padding: var(--shadow-pad); }
 
   function setBusy(busy) {
     state.submitting = busy;
-    titleInput.disabled = busy;
     goalInput.disabled = busy;
     dropZone.classList.toggle("is-busy", busy);
     dropZone.tabIndex = busy ? -1 : 0;
@@ -686,7 +669,6 @@ body { padding: var(--shadow-pad); }
       return;
     }
     api.submit({
-      title: titleInput.value,
       goal: goalInput.value,
       materials: materialsForSubmit()
     });
@@ -704,7 +686,7 @@ body { padding: var(--shadow-pad); }
     form.classList.add("visible");
     window.setTimeout(function () {
       if (api && typeof api.ready === "function") api.ready();
-      try { titleInput.focus(); } catch (err) { /* not focusable yet */ }
+      try { goalInput.focus(); } catch (err) { /* not focusable yet */ }
     }, 0);
   }
 
@@ -754,16 +736,6 @@ body { padding: var(--shadow-pad); }
     submit();
   });
 
-  titleInput.addEventListener("keydown", function (event) {
-    if (event.isComposing || event.keyCode === 229) return;
-    // Plain Enter is the title→goal step; Ctrl/Cmd+Enter is the dispatch
-    // shortcut and is left to the document handler.
-    if (event.key === "Enter" && !(event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      try { goalInput.focus(); } catch (err) { /* window closing */ }
-    }
-  });
-
   goalInput.addEventListener("compositionstart", function () { state.composing = true; });
   goalInput.addEventListener("compositionend", function () { state.composing = false; });
   goalInput.addEventListener("keydown", function (event) {
@@ -778,7 +750,6 @@ body { padding: var(--shadow-pad); }
     clearError();
     fit();
   });
-  titleInput.addEventListener("input", clearError);
 
   dropZone.addEventListener("click", function (event) {
     event.preventDefault();
@@ -855,7 +826,7 @@ body { padding: var(--shadow-pad); }
   document.body.addEventListener("mousedown", function (event) {
     if (event.target === document.body || (event.target && event.target.id === "surfaceRow")) {
       event.preventDefault();
-      try { titleInput.focus(); } catch (err) { /* window closing */ }
+      try { goalInput.focus(); } catch (err) { /* window closing */ }
     }
   });
 
@@ -873,7 +844,7 @@ body { padding: var(--shadow-pad); }
       setBusy(data.state === "dispatching");
     });
     api.onFocus(function () {
-      try { titleInput.focus(); } catch (err) { /* window closing */ }
+      try { goalInput.focus(); } catch (err) { /* window closing */ }
     });
   }
 

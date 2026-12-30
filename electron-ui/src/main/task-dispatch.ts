@@ -3,8 +3,10 @@
  *
  * The pet used to open its chat surface with `{ fresh: true }`: a blank
  * conversation is a fine place to think, but a poor place to hand over a
- * specific piece of work. This window is the hand-over form instead: a title,
- * a goal, and the files the job needs. It creates the task in AIPA's own
+ * specific piece of work. This window is the hand-over form instead: a goal
+ * and the files the job needs. The task is created under a provisional title
+ * derived from the goal; the model's `Title:` line summarizes the real one.
+ * It creates the task in AIPA's own
  * `~/AIPA/Tasks` root (the user names no folder), copies the attached files
  * into the task's `materials/`, starts one turn there, and returns the answer
  * to the pet as a notice whose click opens the task.
@@ -73,7 +75,7 @@ const PET_GAP = 10
 /** A local page either loads or it does not; this guards the reveal handshake. */
 const REVEAL_TIMEOUT_MS = 1200
 
-/** The form's own title cap. The store accepts 200; a dispatch is a title, not a brief. */
+/** The dispatch title cap. The store accepts 200; a title is a title, not a brief. */
 const TITLE_MAX = 120
 /** The goal is the core of the prompt; the delegation block is a modifier. */
 const GOAL_MAX = 6000
@@ -160,8 +162,6 @@ export interface TaskDispatchLabels {
   eyebrow: string
   badge: string
   scope: string
-  titleLabel: string
-  titlePlaceholder: string
   goalLabel: string
   goalPlaceholder: string
   materialsLabel: string
@@ -178,7 +178,6 @@ export interface TaskDispatchLabels {
   close: string
   dispatching: string
   hint: string
-  titleRequired: string
   goalRequired: string
   busy: string
   failed: string
@@ -195,8 +194,6 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
     eyebrow: 'NEW TASK',
     badge: 'DISPATCH',
     scope: 'AIPA',
-    titleLabel: 'Title',
-    titlePlaceholder: 'What needs doing?',
     goalLabel: 'Goal',
     goalPlaceholder: 'Describe the outcome, constraints, and what done looks like…',
     materialsLabel: 'Task materials',
@@ -213,7 +210,6 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
     close: 'Close',
     dispatching: 'Dispatching…',
     hint: 'Ctrl+Enter dispatches · Esc cancels',
-    titleRequired: 'Give the task a title.',
     goalRequired: 'Describe what the task should achieve.',
     busy: 'Another dispatch is still running. Wait for it to finish.',
     failed: 'Could not dispatch this task',
@@ -228,8 +224,6 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
     eyebrow: '新任务',
     badge: '分派',
     scope: 'AIPA',
-    titleLabel: '标题',
-    titlePlaceholder: '需要做什么？',
     goalLabel: '目标',
     goalPlaceholder: '说明要达到的结果、限制条件，以及怎样算完成…',
     materialsLabel: '任务资料',
@@ -246,7 +240,6 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
     close: '关闭',
     dispatching: '正在分派…',
     hint: 'Ctrl+Enter 分派 · Esc 取消',
-    titleRequired: '请填写任务标题。',
     goalRequired: '请说明任务要达成的目标。',
     busy: '另一个任务仍在分派中，请等待它完成。',
     failed: '无法分派此任务',
@@ -261,8 +254,6 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
     eyebrow: '새 작업',
     badge: '실행',
     scope: 'AIPA',
-    titleLabel: '제목',
-    titlePlaceholder: '무엇을 해야 하나요?',
     goalLabel: '목표',
     goalPlaceholder: '원하는 결과, 제약 조건, 완료 기준을 설명하세요…',
     materialsLabel: '작업 자료',
@@ -279,7 +270,6 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
     close: '닫기',
     dispatching: '실행 중…',
     hint: 'Ctrl+Enter 실행 · Esc 취소',
-    titleRequired: '작업 제목을 입력하세요.',
     goalRequired: '작업이 달성해야 할 목표를 설명하세요.',
     busy: '다른 작업이 아직 실행 중입니다. 끝날 때까지 기다리세요.',
     failed: '이 작업을 실행할 수 없습니다',
@@ -315,6 +305,7 @@ function clip(value: string, max: number): string {
 const DELEGATION_BLOCK =
   'The equipped skills, workflows and experts are available in this turn. ' +
   'Use the ones that fit this task, without asking me to choose. ' +
+  'Begin your reply with one line: Title: <short task title in the user\'s language, at most 30 characters>, then the answer. ' +
   'If you used a workflow or expert, end your answer with one line: Used: <name>.'
   .slice(0, DELEGATION_MAX)
 
@@ -380,6 +371,90 @@ export function splitUsedLine(text: string): { text: string; used: string } {
   const kept = (text || '').split(/\r?\n/).filter(line => !/^Used:\s*\S/.test(line))
   const trimmed = kept.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()
   return { text: trimmed, used }
+}
+
+/**
+ * The model's own task-title line. The form no longer asks for a title; the
+ * prompt asks the model to open its reply with `Title: <short title>`, in the
+ * user's language. Accepts the three UI languages, optional markdown bold and
+ * an optional leading `#`. Only the first non-empty line is considered so a
+ * body that happens to mention "Title:" is left alone.
+ */
+const TITLE_LINE_RE =
+  /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:Title|标题|제목)\s*(?:\*\*|__)?\s*[:：]\s*(.*)$/i
+
+function cleanTitleValue(raw: string): string {
+  let value = raw.trim()
+  // Strip markdown emphasis and surrounding quotes, possibly nested.
+  for (let pass = 0; pass < 3; pass += 1) {
+    const prev = value
+    value = value.trim()
+    value = value.replace(/^(\*\*|__|\*|_|`)+/, '').replace(/(\*\*|__|\*|_|`)+$/, '')
+    value = value.replace(/^["'“”‘’「」『』]+/, '').replace(/["'“”‘’「」『』]+$/, '')
+    if (value === prev) break
+  }
+  return normalizeTitle(value)
+}
+
+/** The reply's `Title: …` line as a clean title, or '' when there is none. */
+export function extractTitleLine(text: string): string {
+  const lines = (text || '').split(/\r?\n/)
+  for (const line of lines) {
+    if (!line.trim()) continue
+    const match = TITLE_LINE_RE.exec(line)
+    if (!match) return ''
+    return cleanTitleValue(match[1] || '')
+  }
+  return ''
+}
+
+/**
+ * Split the reply's leading `Title: …` line from the answer body. The title
+ * goes to the task record; the body keeps the prose without that line.
+ */
+export function splitTitleLine(text: string): { text: string; title: string } {
+  const raw = text || ''
+  const lines = raw.split(/\r?\n/)
+  let index = -1
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lines[i].trim()) continue
+    index = i
+    break
+  }
+  if (index === -1) return { text: raw, title: '' }
+  const match = TITLE_LINE_RE.exec(lines[index])
+  if (!match) return { text: raw, title: '' }
+  const title = cleanTitleValue(match[1] || '')
+  const kept = lines.slice(0, index).concat(lines.slice(index + 1))
+  const trimmed = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  return { text: trimmed, title }
+}
+
+/** Fallback titles when a goal has no usable text for a provisional title. */
+const DEFAULT_TASK_TITLES: Record<string, string> = {
+  en: 'New task',
+  zh: '新任务',
+  ko: '새 작업',
+}
+
+const PROVISIONAL_TITLE_MAX = 40
+
+/**
+ * A provisional title from the goal's first line, used to create the task
+ * before the model has summarized one. The folder slug is fixed at creation
+ * and survives a later rename, so this should read like a title already.
+ */
+export function provisionalTitle(goal: string, lang: string): string {
+  const line = (goal || '').split(/\r?\n/).map(entry => entry.trim()).find(Boolean) || ''
+  let value = line.replace(/^[\s#>~*\-•+`_|]+/, '')
+  value = value.replace(/^[\s"'“”‘’「」『』(\[（【.。,，!！?？:：;；、\-]+/, '')
+  value = value.replace(/\s+/g, ' ').trim()
+  if (value.length > PROVISIONAL_TITLE_MAX) {
+    value = value.slice(0, PROVISIONAL_TITLE_MAX).trimEnd()
+  }
+  value = value.replace(/[\s.,;:!?，。；：！？、…\-—~*_`"'“”‘’「」『』]+$/, '').trim()
+  if (value) return normalizeTitle(value)
+  return DEFAULT_TASK_TITLES[lang] || DEFAULT_TASK_TITLES.en
 }
 
 // ── Runtime ─────────────────────────────────────────────────────────────────
@@ -611,7 +686,7 @@ export function openTaskDispatch(): boolean {
   if (isLinux) dispatchWin.setSkipTaskbar(true)
 
   // A typed form is a draft, not a HUD: a click-away (or a native select
-  // dropdown) must not throw the title and goal away. Escape and Cancel close
+  // dropdown) must not throw the goal away. Escape and Cancel close
   // it; the reveal timeout still closes a page that never painted.
   dispatchWin.on('closed', () => {
     clearRevealTimer()
@@ -664,7 +739,7 @@ function normalizeGoal(raw: unknown): string {
 function showInlineError(
   message: string,
   kind: 'error' | 'empty' | 'busy' = 'error',
-  field?: 'title' | 'goal' | 'materials',
+  field?: 'goal' | 'materials',
 ): void {
   send('task-dispatch-error', {
     message,
@@ -793,7 +868,25 @@ function finishTurn(attempt: InFlight, data: Record<string, unknown>): void {
   attempt.subtype = subtype
 
   if (subtype === 'success') {
-    const answer = replyText(attempt).trim()
+    const rawAnswer = replyText(attempt).trim()
+    // The model opens with `Title: <short title>`; lift it out before the
+    // body is split for `Used:` and written to the result material.
+    const withTitle = rawAnswer ? splitTitleLine(rawAnswer) : { text: rawAnswer, title: '' }
+    const aiTitle = withTitle.title
+    if (aiTitle && aiTitle !== attempt.taskTitle) {
+      try {
+        const renamed = updateTask(attempt.taskId, { title: aiTitle })
+        if (renamed.ok) {
+          attempt.taskTitle = aiTitle
+          notifyTaskChanged()
+        } else {
+          logWarn('task dispatch title update failed:', renamed.error)
+        }
+      } catch (err) {
+        logWarn('task dispatch title update failed:', cleanErrorText(err))
+      }
+    }
+    const answer = withTitle.text
     const { text, used } = answer ? splitUsedLine(answer) : { text: labels.noReply, used: '' }
     writeResultMaterial(attempt, text)
     // The `Used: …` provenance belongs in the notice detail, where the user
@@ -938,18 +1031,18 @@ async function handleSubmit(raw: unknown): Promise<void> {
   }
   if (submitting) return
 
-  const labels = labelsFor(getClawdLanguage())
+  const lang = getClawdLanguage()
+  const labels = labelsFor(lang)
   const payload = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
-  const title = normalizeTitle(payload.title)
-  if (!title) {
-    showInlineError(labels.titleRequired, 'empty', 'title')
-    return
-  }
   const goal = normalizeGoal(payload.goal)
   if (!goal) {
     showInlineError(labels.goalRequired, 'empty', 'goal')
     return
   }
+  // No title field in the form: create the task under a provisional title
+  // derived from the goal, and let the model's `Title:` line rename it.
+  // Any legacy `title` in the payload is ignored.
+  const title = provisionalTitle(goal, lang)
 
   const materials = readSubmittedMaterials(payload.materials)
   const materialError = preflightMaterials(materials, labels)

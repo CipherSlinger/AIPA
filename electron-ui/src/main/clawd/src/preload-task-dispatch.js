@@ -26,7 +26,8 @@ contextBridge.exposeInMainWorld("taskDispatchAPI", {
   onFocus: (cb) => subscribe("task-dispatch-focus", cb),
   ready: () => ipcRenderer.send("task-dispatch-ready"),
   // The task's parent folder is the app's default (`~/AIPA/Tasks`), so the
-  // form names no directory: title, goal, and the materials to copy in.
+  // form names no directory: goal, and the materials to copy in. Main derives
+  // a provisional title from the goal; the model summarizes the real one.
   submit: (payload) => {
     const value = payload && typeof payload === "object" ? payload : {};
     const materials = Array.isArray(value.materials)
@@ -44,7 +45,6 @@ contextBridge.exposeInMainWorld("taskDispatchAPI", {
           .slice(0, 40)
       : [];
     ipcRenderer.send("task-dispatch-submit", {
-      title: typeof value.title === "string" ? value.title : "",
       goal: typeof value.goal === "string" ? value.goal : "",
       materials,
     });
