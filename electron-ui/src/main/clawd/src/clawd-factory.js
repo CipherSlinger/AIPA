@@ -4225,14 +4225,21 @@ module.exports = function createClawdIntegration(aipaContext) {
       attentionActive = true;
       actionableActive = requireAction;
       syncHitStateAfterLoad();
-      return handle;
+      // update-bubble.js resolves a tagged {action, source} tuple for the
+      // updater's dedupe path; attention/notice/activity callers expect the
+      // plain action id (or null). Normalize at this boundary.
+      return Promise.resolve(handle).then((r) =>
+        r && typeof r === "object" && "action" in r ? (r.action ?? null) : (r ?? null)
+      );
     },
     /** Remove the attention bubble (app focused, queue drained, or shutdown). */
     hideAttentionBubble: () => {
+      // Force: a timer or pet-hide dismissal must never wait on a hovering
+      // pointer, or the card would outlive the notice that asked it to go.
+      hideAttentionBubbleWindow(true);
       if (!attentionActive) return;
       attentionActive = false;
       actionableActive = false;
-      hideAttentionBubbleWindow();
       syncHitStateAfterLoad();
     },
     /** Whether an attention item is currently displayed (for the hit window). */

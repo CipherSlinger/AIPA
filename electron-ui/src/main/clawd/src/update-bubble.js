@@ -70,6 +70,14 @@ function getPolicy(ctx) {
 
 function estimateHeight(payload) {
   let height = payload && payload.mode === "error" ? 220 : 150;
+  // The HUD skin adds an eyebrow row, optional meta rows and a progress block.
+  // A payload without `kind` is the updater card (or an older attention
+  // caller), and keeps the original estimate exactly.
+  if (payload && payload.kind) height += 18;
+  if (payload && Array.isArray(payload.meta) && payload.meta.length) {
+    height += payload.meta.length * 16 + 4;
+  }
+  if (payload && payload.progress) height += 34;
   if (payload && payload.message) {
     const messageLines = String(payload.message).split(/\r?\n/).length;
     height += Math.max(0, messageLines - 1) * 16;
@@ -80,7 +88,13 @@ function estimateHeight(payload) {
     const wrappedLines = Math.ceil(detailText.length / 72);
     height += Math.min(220, 32 + detailLines * 16 + wrappedLines * 6);
   }
-  if (payload && Array.isArray(payload.actions) && payload.actions.length) height += 44;
+  // The page adds one quiet Dismiss row to an attention card that has no
+  // click action and no buttons of its own. Counting it here keeps the first
+  // paint from opening the window one row short of the measured card.
+  const actions = payload && Array.isArray(payload.actions) ? payload.actions.length : 0;
+  const implicitDismiss = !!payload && !!payload.kind && actions === 0
+    && (!payload.clickAction || payload.clickAction === "dismiss");
+  if (actions || implicitDismiss) height += 44;
   return height;
 }
 
@@ -331,6 +345,16 @@ module.exports = function initUpdateBubble(ctx) {
   // accumulated visible duration lets policy changes during fullscreen use
   // newTotal - elapsedVisible instead of clamping a stale remaining value.
   let autoCloseElapsedVisibleMs = 0;
+  // Stable identity of the card on screen and the promise handed to its
+  // caller. A payload carrying the same `key` is an in-place refresh: the
+  // window, the pending promise and the entrance transition are all reused.
+  let activeKey = null;
+  let activeHandle = null;
+  // The pointer is the only input a focusable:false card accepts. While it
+  // rests on the card, a dismissal the owner's clock has already reached is
+  // held here and released when the pointer leaves.
+  let hovering = false;
+  let pendingHide = false;
 
   function notifyOrbitGeometryChanged() {
     const reposition = typeof ctx.repositionQuotaRing === "function"
@@ -395,10 +419,24 @@ module.exports = function initUpdateBubble(ctx) {
     if (isWin) bubble.setAlwaysOnTop(true, WIN_TOPMOST_LEVEL);
 
     bubble.loadFile(path.join(__dirname, "update-bubble.html"));
+
+    // The card reports the pointer crossing its edge. Keep it local to this
+    // window: the module is instantiated twice (updater + attention) and a
+    // shared ipcMain listener would let each instance see the other's card.
+    bubble.webContents.on("ipc-message", (_event, channel, value) => {
+      if (channel !== "update-bubble-hover" || !bubble || bubble.isDestroyed()) return;
+      setHovering(!!value);
+    });
+
     bubble.on("closed", () => {
       bubble = null;
       measuredHeight = 0;
       presentationActive = false;
+      activeKey = null;
+      activeHandle = null;
+      pendingHide = false;
+      hovering = false;
+      notifyHidden();
       notifyOrbitGeometryChanged();
       if (resolveAction) {
         const fallback = activePayload && activePayload.defaultAction != null ? activePayload.defaultAction : null;
@@ -513,6 +551,70 @@ module.exports = function initUpdateBubble(ctx) {
     resolver({ action, source });
   }
 
+  /**
+   * Tell the owner the card left the screen, whichever side hid it.
+   *
+   * Without this the owner only learns about hides it performed itself, so a
+   * card the user clicked looked like it was still up: the owner kept refusing
+   * new cards and the hit window kept routing clicks to an item that no longer
+   * existed.
+   */
+  function notifyHidden() {
+    if (typeof ctx.onBubbleHidden !== "function") return;
+    try { ctx.onBubbleHidden(); } catch { /* owner gone */ }
+  }
+
+  /**
+   * Whether a dismissal that arrives now may be held for the pointer. Only a
+   * card that is still visible, not already leaving, and carrying a live
+   * countdown has a clock worth holding; the others keep hiding at once.
+   */
+  function canHoldHide(force) {
+    if (force || !hovering || hideTimer) return false;
+    if (bubble && !bubble.isDestroyed() && !bubble.isVisible()) return false;
+    return !!(activePayload && activePayload.countdownMs > 0);
+  }
+
+  function hideNow(source = "closed") {
+    // The card is leaving the screen; the next payload starts a fresh card
+    // (and a fresh handle) even if it carries the same key.
+    activeKey = null;
+    activeHandle = null;
+    pendingHide = false;
+    presentationActive = false;
+    visibilityRestorePending = false;
+    autoCloseElapsedVisibleMs = 0;
+    visibleSince = 0;
+    clearAutoCloseTimer();
+    if (bubble && !bubble.isDestroyed()) {
+      bubble.webContents.send("update-bubble-hide");
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        hideTimer = null;
+        if (bubble && !bubble.isDestroyed()) {
+          bubble.hide();
+          notifyOrbitGeometryChanged();
+        }
+      }, 250);
+    }
+    notifyHidden();
+    // The hide has begun, so anyone awaiting this card's answer no longer
+    // waits on a card that will never be answered. The result is null, the
+    // same shape a superseded card already resolves with.
+    settlePrevious(null, source);
+  }
+
+  /**
+   * The pointer moved onto or off the card. A hide that expired while the
+   * pointer was inside is held until it leaves; the wait is the remainder of
+   * the owner's clock, never a fresh interval.
+   */
+  function setHovering(next) {
+    hovering = !!next;
+    if (hovering || !pendingHide) return;
+    hideNow("closed");
+  }
+
   function clearAutoCloseTimer() {
     if (autoCloseTimer) {
       clearTimeout(autoCloseTimer);
@@ -538,6 +640,104 @@ module.exports = function initUpdateBubble(ctx) {
     const fallback = payload && payload.defaultAction != null ? payload.defaultAction : null;
     if (resolveAction) settlePrevious(fallback, "autoClose");
     hideUpdateBubble();
+  }
+
+  function showUpdateBubble(payload) {
+    const policy = getPolicy(ctx);
+    const fallback = payload && payload.defaultAction != null ? payload.defaultAction : null;
+    const key = typeof payload.key === "string" && payload.key ? payload.key : null;
+    // Same stable key still on screen: refresh the content in the existing
+    // window. The pending promise is left alone (a click the user has not made
+    // yet must still reach its caller) and the entrance transition is not
+    // replayed, because the card never left the visible state.
+    const inPlace = !!key && activeKey === key && bubble && !bubble.isDestroyed();
+
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    if (!inPlace) {
+      clearAutoCloseTimer();
+      if (resolveAction) {
+        // A replaced card reports "hidden" before the replacement flags its
+        // own ownership, matching the contract the attention owner relies on.
+        notifyHidden();
+        settlePrevious(fallback, "closed");
+      }
+    }
+    activePayload = payload;
+    // A new card starts with its own question and its own pointer state; the
+    // page reports the pointer's current position again after it paints.
+    pendingHide = false;
+    hovering = false;
+    if (!inPlace) {
+      visibilityRestorePending = fullscreenSuppressed;
+      autoCloseElapsedVisibleMs = 0;
+      visibleSince = 0;
+    }
+    if (!policy.enabled) {
+      activeKey = null;
+      activeHandle = null;
+      hideUpdateBubble(true);
+      return Promise.resolve({ action: fallback, source: "policy" });
+    }
+    presentationActive = true;
+    const win = ensureBubble();
+
+    const send = () => {
+      measuredHeight = 0;
+      repositionUpdateBubble();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send("update-bubble-show", payload);
+        syncVisibility();
+        notifyOrbitGeometryChanged();
+      }
+    };
+
+    if (win.webContents.isLoading()) {
+      win.webContents.once("did-finish-load", send);
+    } else {
+      send();
+    }
+
+    // A passive notice resolves at once. Unless it is clickable: then the
+    // promise stays open so the click still reaches the caller, and settles
+    // when the card is replaced or dismissed. The callers of a notice ignore
+    // the value, so this never blocks anything.
+    if (!payload.requireAction && !payload.clickAction) {
+      if (!inPlace) resolveAction = null;
+      activeKey = key;
+      if (!inPlace || !activeHandle) {
+        activeHandle = Promise.resolve({ action: fallback, source: "autoClose" });
+      }
+      return activeHandle;
+    }
+
+    if (inPlace && activeHandle) return activeHandle;
+    activeKey = key;
+    activeHandle = new Promise((resolve) => {
+      resolveAction = resolve;
+    });
+    return activeHandle;
+  }
+
+  function hideUpdateBubble(options) {
+    // An explicit answer or a teardown is not a TTL running out; it must not
+    // wait for the pointer. `options === true` is the internal force marker.
+    const force = options === true;
+    if (!bubble || bubble.isDestroyed()) {
+      activeKey = null;
+      activeHandle = null;
+      pendingHide = false;
+      notifyHidden();
+      settlePrevious(null, "closed");
+      return;
+    }
+    if (canHoldHide(force)) {
+      pendingHide = true;
+      return;
+    }
+    hideNow("closed");
   }
 
   function scheduleAutoCloseAfterResume(payload, remainingMs) {
@@ -575,71 +775,6 @@ module.exports = function initUpdateBubble(ctx) {
     ) return true;
     scheduleAutoCloseAfterResume(activePayload, remainingMs);
     return true;
-  }
-
-  function showUpdateBubble(payload) {
-    const policy = getPolicy(ctx);
-    const fallback = payload && payload.defaultAction != null ? payload.defaultAction : null;
-    if (hideTimer) {
-      clearTimeout(hideTimer);
-      hideTimer = null;
-    }
-    clearAutoCloseTimer();
-    if (resolveAction) {
-      settlePrevious(fallback, "closed");
-    }
-    activePayload = payload;
-    visibilityRestorePending = fullscreenSuppressed;
-    autoCloseElapsedVisibleMs = 0;
-    visibleSince = 0;
-    if (!policy.enabled) {
-      hideUpdateBubble();
-      return Promise.resolve({ action: fallback, source: "policy" });
-    }
-    presentationActive = true;
-    const win = ensureBubble();
-
-    const send = () => {
-      measuredHeight = 0;
-      repositionUpdateBubble();
-      if (win && !win.isDestroyed()) {
-        win.webContents.send("update-bubble-show", payload);
-        syncVisibility();
-        notifyOrbitGeometryChanged();
-      }
-    };
-
-    if (win.webContents.isLoading()) {
-      win.webContents.once("did-finish-load", send);
-    } else {
-      send();
-    }
-
-    if (!payload.requireAction) {
-      resolveAction = null;
-      return Promise.resolve({ action: fallback, source: "autoClose" });
-    }
-
-    return new Promise((resolve) => {
-      resolveAction = resolve;
-    });
-  }
-
-  function hideUpdateBubble() {
-    if (!bubble || bubble.isDestroyed()) return;
-    presentationActive = false;
-    visibilityRestorePending = false;
-    autoCloseElapsedVisibleMs = 0;
-    bubble.webContents.send("update-bubble-hide");
-    clearAutoCloseTimer();
-    visibleSince = 0;
-    if (hideTimer) clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => {
-      if (bubble && !bubble.isDestroyed()) {
-        bubble.hide();
-        notifyOrbitGeometryChanged();
-      }
-    }, 250);
   }
 
   function suspendActivePresentation() {
@@ -728,7 +863,7 @@ module.exports = function initUpdateBubble(ctx) {
       const fallback = activePayload && activePayload.defaultAction != null ? activePayload.defaultAction : null;
       settlePrevious(fallback, "policy");
     }
-    hideUpdateBubble();
+    hideUpdateBubble(true);
   }
 
   function resolveCurrentAction(actionId) {
@@ -760,8 +895,10 @@ module.exports = function initUpdateBubble(ctx) {
       }
       return;
     }
-    hideUpdateBubble();
+    // Settle the answer before the hide: a hide with no answer resolves null,
+    // and the action is the one thing this card was waiting for.
     resolveCurrentAction(actionId);
+    hideUpdateBubble(true);
   }
 
   function handleUpdateBubbleHeight(event, height) {
@@ -776,8 +913,14 @@ module.exports = function initUpdateBubble(ctx) {
 
   function cleanup() {
     if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = null;
     clearAutoCloseTimer();
+    pendingHide = false;
+    hovering = false;
+    activeKey = null;
+    activeHandle = null;
     settlePrevious(activePayload && activePayload.defaultAction != null ? activePayload.defaultAction : null, "closed");
+    notifyHidden();
     if (bubble && !bubble.isDestroyed()) bubble.destroy();
     bubble = null;
     presentationActive = false;
