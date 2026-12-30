@@ -10,6 +10,16 @@ const log = createLogger('stream-bridge')
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'autoReview' | 'dontAsk' | 'plan' | 'bypassPermissions'
 
+/**
+ * What the CLI is waiting on for a pending control request. `input` is the
+ * original tool input from `can_use_tool` (or the legacy `permission_request`);
+ * the CLI's zod schema requires it echoed back as `updatedInput` on allow.
+ */
+interface PendingRequest {
+  input?: Record<string, unknown>
+  toolUseId?: string
+}
+
 export interface CliSendMessageArgs {
   prompt: string
   cwd: string
@@ -41,7 +51,7 @@ export class StreamBridge extends EventEmitter {
    * unknown id (stale, already answered, different process) are dropped and
    * reported as not delivered so the caller can keep its card retryable.
    */
-  private pendingRequests = new Set<string>()
+  private pendingRequests = new Map<string, PendingRequest>()
 
   constructor(bridgeSessionId: string) {
     super()
@@ -263,23 +273,43 @@ export class StreamBridge extends EventEmitter {
     return ''
   }
 
-  private _trackPendingRequest(rawId: unknown): void {
+  private _trackPendingRequest(rawId: unknown, meta?: PendingRequest): void {
     const key = this._requestKey(rawId)
-    if (key) this.pendingRequests.add(key)
+    if (key) this.pendingRequests.set(key, meta ?? {})
   }
 
-  respondPermission(requestId: string, allowed: boolean): boolean {
+  respondPermission(requestId: string, allowed: boolean, updatedInput?: Record<string, unknown>): boolean {
     const stdin = this.proc?.stdin
     if (!stdin) return false
     const key = this._requestKey(requestId)
     if (!key || !this.pendingRequests.has(key)) return false
+    const stored = this.pendingRequests.get(key)
     this.pendingRequests.delete(key)
+    const passed = updatedInput && typeof updatedInput === 'object' && !Array.isArray(updatedInput) && Object.keys(updatedInput).length > 0
+      ? updatedInput
+      : undefined
+    const input = passed ?? (stored?.input && typeof stored.input === 'object' ? stored.input : {})
+    const toolUseId = stored?.toolUseId
+    // The CLI's zod schema (It6 = wTY | OTY) requires `updatedInput` on allow
+    // and a `message` string on deny; the CLI executes the tool with the
+    // echoed `updatedInput`, so it must be the original request input.
+    const inner = allowed
+      ? {
+          behavior: 'allow' as const,
+          updatedInput: input,
+          ...(toolUseId ? { toolUseID: toolUseId } : {}),
+        }
+      : {
+          behavior: 'deny' as const,
+          message: 'Denied by user',
+          ...(toolUseId ? { toolUseID: toolUseId } : {}),
+        }
     const response = JSON.stringify({
       type: 'control_response',
       response: {
         subtype: 'success',
         request_id: requestId,
-        response: { behavior: allowed ? 'allow' : 'deny' },
+        response: inner,
       },
     }) + '\n'
     try {
@@ -472,7 +502,12 @@ export class StreamBridge extends EventEmitter {
         const req = (event.request ?? event) as Record<string, unknown>
         const subtype = req.subtype as string | undefined
         if (subtype === 'can_use_tool') {
-          this._trackPendingRequest(event.request_id)
+          this._trackPendingRequest(event.request_id, {
+            input: req.input && typeof req.input === 'object' && !Array.isArray(req.input)
+              ? req.input as Record<string, unknown>
+              : {},
+            toolUseId: typeof req.tool_use_id === 'string' ? req.tool_use_id : undefined,
+          })
           this.emit('permissionRequest', {
             sessionId: this.bridgeSessionId,
             requestId: (event.request_id as string) || '',
@@ -483,7 +518,9 @@ export class StreamBridge extends EventEmitter {
             permissionSuggestions: (req.permission_suggestions ?? []) as unknown[],
           })
         } else if (subtype === 'hook_callback') {
-          this._trackPendingRequest(event.request_id)
+          this._trackPendingRequest(event.request_id, {
+            toolUseId: typeof req.tool_use_id === 'string' ? req.tool_use_id : undefined,
+          })
           this.emit('hookCallback', {
             sessionId: this.bridgeSessionId,
             requestId: (event.request_id as string) || '',
@@ -506,12 +543,16 @@ export class StreamBridge extends EventEmitter {
         break
       }
       case 'permission_request': {
-        this._trackPendingRequest(event.request_id)
+        const legacyInput = (event.action_data ?? event.input ?? {}) as Record<string, unknown>
+        this._trackPendingRequest(event.request_id, {
+          input: legacyInput && typeof legacyInput === 'object' && !Array.isArray(legacyInput) ? legacyInput : {},
+          toolUseId: typeof event.tool_use_id === 'string' ? event.tool_use_id : undefined,
+        })
         this.emit('permissionRequest', {
           sessionId: this.bridgeSessionId,
           requestId: (event.request_id as string) || '',
           toolName: (event.tool_name ?? event.tool_type ?? 'unknown') as string,
-          toolInput: (event.action_data ?? event.input ?? {}) as Record<string, unknown>,
+          toolInput: legacyInput,
         })
         break
       }

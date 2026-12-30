@@ -491,7 +491,7 @@ export function registerCliHandlers(send: SendFn): void {
     }
     const bridge = streamBridgeManager.get(sessionId)
     if (bridge) {
-      const delivered = bridge.respondPermission(requestId, allowed)
+      const delivered = bridge.respondPermission(requestId, allowed, toolInput)
       if (!delivered) return { ok: false, reason: 'not_found' }
       // Claude Code gets a standing rule in ~/.claude/settings.json
       // permissions.allow/deny on "Always allow/deny"; the current request is
