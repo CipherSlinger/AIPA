@@ -480,6 +480,20 @@
       if (isObject(block) && typeof block.text === "string") return block.text;
       return "";
     }
+    // The engine prepends the app's system envelope to the first prompt of a
+    // session. It is context for the model, not something the user typed, so
+    // a restored bubble must not show it. Only leading blocks are stripped:
+    // the same tag mentioned later in a message is the user's own text.
+    function stripSystemContext(text) {
+      if (typeof text !== "string") return text;
+      var out = text;
+      while (true) {
+        var match = /^\s*<system_context>[\s\S]*?<\/system_context>/.exec(out);
+        if (!match) break;
+        out = out.slice(match[0].length);
+      }
+      return out.replace(/^\s+/, "");
+    }
     function normalizeEntry(entry) {
       if (!isObject(entry)) return null;
       var message = isObject(entry.message) ? entry.message : null;
@@ -488,9 +502,11 @@
       var content = message && message.content !== undefined ? message.content : entry.content;
       if (typeof content === "string") {
         if (!content.trim()) return null;
-        return role === "user"
-          ? { role: "user", text: content }
-          : { role: "assistant", parts: [{ type: "text", text: content }] };
+        if (role === "user") {
+          var plain = stripSystemContext(content);
+          return plain.trim() ? { role: "user", text: plain } : null;
+        }
+        return { role: "assistant", parts: [{ type: "text", text: content }] };
       }
       if (!Array.isArray(content)) return null;
       if (role === "user") {
@@ -501,7 +517,7 @@
             if (value) pieces.push(value);
           }
         }
-        var userText = pieces.join("\n");
+        var userText = stripSystemContext(pieces.join("\n"));
         return userText.trim() ? { role: "user", text: userText } : null;
       }
       var parts = [];
@@ -1166,6 +1182,9 @@
       }
       // Any text that follows the request belongs after the card, not above it
       // (the engine may continue in a new assistant block once it is answered).
+      // Paint any pending delta first: clearing `state.current` would make the
+      // queued frame drop the text that preceded the card.
+      flushPendingRender();
       state.current = null;
       state.answers.push(request);
       listEl.appendChild(request._node);
@@ -2186,9 +2205,19 @@
         if (stick) pinToEnd();
       });
     }
+    function flushPendingRender() {
+      if (!state.renderFrame) return;
+      cancelAnimationFrame(state.renderFrame);
+      state.renderFrame = 0;
+      if (state.closing || !state.current) return;
+      var stick = atBottom() && !state.userScrolled;
+      renderAssistant(state.current);
+      if (stick) pinToEnd();
+    }
     function onMessageStart() {
       // A turn boundary starts a new assistant block. An empty previous block
       // (started and then abandoned) is removed rather than left as a gap.
+      flushPendingRender();
       pruneEmptyAssistant();
       state.current = null;
       ensureCurrent();
@@ -2218,6 +2247,11 @@
           if (smsg._node) smsg._node.classList.remove("is-streaming");
         }
       }
+      // `result` can arrive in the same frame as the final text delta. The
+      // scheduled paint would see `state.current === null` below and drop the
+      // last text, so flush it synchronously before the current block is
+      // released.
+      flushPendingRender();
       state.current = null;
       // The checklist describes the turn that just ended. Nothing is in
       // progress any more, so the card goes away with the turn.
