@@ -1892,15 +1892,16 @@
   }
 
   // Inverse of the preload skillMcpArgs comma split: an argument that would
-  // otherwise be split or mis-quoted is wrapped in double quotes so the
-  // edit dialog round-trips args containing commas, quotes or outer spaces.
+  // otherwise be split, mis-quoted or mistaken for a JSON array is wrapped in
+  // double quotes so the edit dialog round-trips args containing commas,
+  // quotes, outer spaces or a leading bracket.
   function mcpArgsToInput(args) {
     var list = Array.isArray(args) ? args : [];
     var parts = [];
     for (var i = 0; i < list.length; i++) {
       if (typeof list[i] !== "string") continue;
       var arg = list[i];
-      if (/[,"'\\]/.test(arg) || arg.trim() !== arg) {
+      if (arg.charAt(0) === "[" || /[,"'\\]/.test(arg) || arg.trim() !== arg) {
         parts.push('"' + arg.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"');
       } else {
         parts.push(arg);
@@ -4310,11 +4311,8 @@
     }
 
     // ── Loadout mutations ──────────────────────────────────────────────────
-    function persist() {
-      if (!api || typeof api.saveLoadout !== "function") return;
-      state.saveSeq += 1;
-      var seq = state.saveSeq;
-      var payload = {
+    function loadoutPayload() {
+      return {
         engine: state.loadout.engine,
         model: state.loadout.model,
         skills: state.loadout.equippedSkills.slice(),
@@ -4323,9 +4321,21 @@
         keyId: state.loadout.keyId,
         mcpServerIds: state.loadout.mcpServerIds.slice(),
       };
+    }
+
+    /** Queue one loadout save on the shared chain (keeps saves ordered). */
+    function queueLoadoutSave(payload) {
+      if (!api || typeof api.saveLoadout !== "function") return Promise.resolve({ ok: false });
+      state.saveSeq += 1;
       state.saveChain = state.saveChain.catch(function () {}).then(function () {
         return api.saveLoadout(payload);
-      }).then(function (result) {
+      });
+      return state.saveChain;
+    }
+
+    function persist() {
+      if (!api || typeof api.saveLoadout !== "function") return;
+      queueLoadoutSave(loadoutPayload()).then(function (result) {
         if (state.closing) return;
         if (!result || result.ok !== true) {
           var code = result && result.code;
@@ -4362,12 +4372,12 @@
      */
     var refreshSeq = 0;
     function refreshEquipment() {
-      if (!api || typeof api.loadLoadout !== "function") return;
+      if (!api || typeof api.loadLoadout !== "function") return Promise.resolve(false);
       refreshSeq += 1;
       var seq = refreshSeq;
-      Promise.resolve(api.loadLoadout()).then(function (answer) {
-        if (state.closing || seq !== refreshSeq) return;
-        if (!answer || answer.ok !== true) return;
+      return Promise.resolve(api.loadLoadout()).then(function (answer) {
+        if (state.closing || seq !== refreshSeq) return true;
+        if (!answer || answer.ok !== true) return false;
         adoptEquipment(answer);
         paintChrome();
         paintSlots();
@@ -4375,7 +4385,8 @@
         applyPendingFocus();
         refreshTooltip();
         reportHeight();
-      }).catch(function () { /* the last painted cards stand */ });
+        return true;
+      }).catch(function () { return false; /* the last painted cards stand */ });
     }
 
     /**
@@ -6736,6 +6747,13 @@
       layer.appendChild(dialog);
       if (keyed && keyField) {
         try { keyField.input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      } else {
+        // An agent-only dialog has no key field: focus its first control so
+        // the modal takes keyboard focus and the Tab trap engages at once.
+        var initial = Array.prototype.slice.call(dialog.querySelectorAll("input, select, button"))
+          .filter(function (node) { return !node.disabled && node.getClientRects().length > 0; })
+          .shift();
+        if (initial) focusInput(initial);
       }
     }
 
@@ -7430,33 +7448,74 @@
         busy = true;
         del.disabled = true;
         save.disabled = true;
-        Promise.resolve(api.removeMcpServer(card.id)).then(function (result) {
-          if (state.closing) return;
-          if (!result || result.ok !== true || result.removed !== true) {
-            busy = false;
-            deleteArmed = false;
-            del.disabled = false;
-            del.textContent = copy.mcpDelete;
-            save.disabled = false;
-            fail(mcpErrorText(result && result.code, result && result.error), del);
-            return;
-          }
-          frameDone();
-          var idx = state.loadout.mcpServerIds.indexOf(card.id);
-          if (idx >= 0) state.loadout.mcpServerIds.splice(idx, 1);
-          state.pendingFocus = "card-add:mcp";
-          render();
-          persist();
-          refreshEquipment();
-          showStatus(copy.mcpDeleted, false);
-        }, function () {
-          if (state.closing) return;
+        function restoreControls() {
           busy = false;
           deleteArmed = false;
           del.disabled = false;
           del.textContent = copy.mcpDelete;
           save.disabled = false;
-          fail(copy.mcpErrorFailed, del);
+        }
+        // Main applies the slot diff against the MCP config before it writes
+        // the loadout. If an equipped server is removed from the config first,
+        // the diff tries to disable a server that no longer exists and refuses
+        // the save (`mcp_apply_failed`), which would also block every later
+        // loadout save. Unequip and save first, then delete the config entry.
+        var remaining = state.loadout.mcpServerIds.filter(function (id) { return id !== card.id; });
+        var wasEquipped = remaining.length !== state.loadout.mcpServerIds.length;
+        var preSave = Promise.resolve({ ok: true });
+        if (wasEquipped && typeof api.saveLoadout === "function") {
+          var payload = loadoutPayload();
+          payload.mcpServerIds = remaining;
+          preSave = queueLoadoutSave(payload);
+        }
+        Promise.resolve(preSave).catch(function () { return { ok: false }; }).then(function (saved) {
+          if (state.closing) return;
+          if (!saved || saved.ok !== true) {
+            restoreControls();
+            fail(copy.mcpErrorFailed, del);
+            return;
+          }
+          if (wasEquipped) {
+            if (saved.engine && ENGINE_IDS.indexOf(saved.engine) !== -1) {
+              state.selectedEngine = saved.engine;
+            }
+            if (saved.loadout) {
+              var canonical = normalizeLoadout(saved.loadout);
+              canonical.mcpServerIds = remaining.slice();
+              state.loadout = canonical;
+            } else {
+              state.loadout.mcpServerIds = remaining.slice();
+            }
+            render();
+            var nextGear = sh.querySelector('.card[data-kind="mcp"][data-id="' + card.id + '"] .card-config');
+            if (nextGear) opener = nextGear;
+          }
+          return Promise.resolve(api.removeMcpServer(card.id)).then(function (result) {
+            if (state.closing) return;
+            if (!result || result.ok !== true || result.removed !== true) {
+              restoreControls();
+              refreshEquipment();
+              fail(mcpErrorText(result && result.code, result && result.error), del);
+              return;
+            }
+            frameDone();
+            render();
+            // Focus the add cell after the equipment re-read paints the grid
+            // (the pre-refresh render's add cell is replaced by that paint).
+            var addKey = "card-add:mcp";
+            state.pendingFocus = addKey;
+            var refreshed = refreshEquipment();
+            Promise.resolve(refreshed).then(function (ok) {
+              if (state.closing || ok) return;
+              if (state.pendingFocus === addKey) applyPendingFocus();
+            });
+            showStatus(copy.mcpDeleted, false);
+          }, function () {
+            if (state.closing) return;
+            restoreControls();
+            refreshEquipment();
+            fail(copy.mcpErrorFailed, del);
+          });
         });
       }
 
@@ -7494,13 +7553,22 @@
           busy = false;
           save.disabled = false;
           if (!result || result.ok !== true || result.confirmed !== true) {
-            fail(mcpErrorText(result && result.code, result && result.error), nameField.input);
+            fail(mcpErrorText(result && result.code, result && result.error),
+              editing ? (values.type === "stdio" ? commandField.input : urlField.input) : nameField.input);
             return;
           }
           frameDone();
-          state.pendingFocus = "card:mcp:" + values.name;
           render();
-          refreshEquipment();
+          // A new server only exists after the equipment re-read paints it.
+          // Queue the focus for that paint instead of the pre-refresh render,
+          // whose rAF would otherwise fall back to the panel first.
+          var focusKey = "card:mcp:" + values.name;
+          state.pendingFocus = focusKey;
+          var refreshed = refreshEquipment();
+          Promise.resolve(refreshed).then(function (ok) {
+            if (state.closing || ok) return;
+            if (state.pendingFocus === focusKey) applyPendingFocus();
+          });
           showStatus(editing ? copy.mcpUpdated : copy.mcpAdded, false);
         }, function () {
           if (state.closing) return;
@@ -7514,7 +7582,13 @@
       layer.hidden = false;
       layer.classList.remove("is-closing");
       layer.appendChild(dialog);
-      try { (editing ? commandField : nameField).input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
+      // Editing a URL server hides the command field, so focus must land on
+      // the URL input instead; focusing a hidden input would leave focus
+      // behind the modal and the Tab trap would never engage.
+      var focusField = editing
+        ? (typeField.select.value === "stdio" ? commandField : urlField)
+        : nameField;
+      try { focusField.input.focus({ preventScroll: true }); } catch (err) { /* gone */ }
     }
 
     function openAddMcpDialog() {

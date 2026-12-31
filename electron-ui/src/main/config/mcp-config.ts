@@ -20,7 +20,6 @@ import {
   getCodexConfigPath,
   readCodexMcpServers,
   removeCodexMcpServer,
-  setCodexMcpServerEnabled,
   upsertCodexMcpServer,
   type CodexMcpServer,
 } from './codex-config-manager'
@@ -186,6 +185,12 @@ export function updateMcpServer(name: string, patch: Record<string, unknown>): {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
     return { success: false, error: 'Invalid MCP server patch' }
   }
+  // A corrupt settings.json reads as empty through the lenient list path; say
+  // why the edit was refused instead of claiming the server does not exist.
+  if (getActiveEngine() !== 'codex') {
+    const read = readClaudeSettingsStrict()
+    if (!read.ok) return { success: false, error: read.error }
+  }
   const current = readMcpServers().find(server => server.name === serverName)
   if (!current) return { success: false, error: `No MCP server named "${serverName}"` }
   const hasPatch = (key: string) => Object.prototype.hasOwnProperty.call(patch, key)
@@ -255,9 +260,15 @@ export function setMcpServerEnabledRouted(name: string, enabled: boolean): { suc
   if (typeof enabled !== 'boolean') return { success: false, error: 'enabled must be a boolean' }
   try {
     if (getActiveEngine() === 'codex') {
-      return setCodexMcpServerEnabled(serverName, enabled)
-        ? { success: true }
-        : { success: false, error: `No MCP server named "${serverName}" in config.toml` }
+      const current = readCodexMcpServers().find(server => server.name === serverName)
+      if (!current) {
+        return { success: false, error: `No MCP server named "${serverName}" in config.toml` }
+      }
+      // Re-upsert the whole record: flipping `enabled` through
+      // setCodexMcpServerEnabled rebuilds the table without its managed
+      // sub-tables, which would drop stored env and http_headers credentials.
+      upsertCodexMcpServer({ ...current, enabled })
+      return { success: true }
     }
 
     const settingsPath = getClaudeSettingsPath()
