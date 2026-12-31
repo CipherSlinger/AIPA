@@ -313,8 +313,11 @@ export function registerConfigHandlers(): void {
   safeHandle('mcp:setEnabled', (_e, { serverName, enabled }: { serverName: string; enabled: boolean }) =>
     setMcpServerEnabledRouted(serverName, enabled))
 
-  safeHandle('mcp:add', (_e, { name, config }: { name: string; type: string; config: Record<string, unknown> }) =>
-    addMcpServer(name, config))
+  safeHandle('mcp:add', (_e, { name, type, config }: { name: string; type?: string; config: Record<string, unknown> }) => {
+    const source: Record<string, unknown> = config && typeof config === 'object' && !Array.isArray(config) ? config : {}
+    const mergedType = source.type !== undefined ? source.type : type
+    return addMcpServer(name, { ...source, type: mergedType })
+  })
 
   safeHandle('mcp:update', (_e, { name, patch }: { name: string; patch: Record<string, unknown> }) =>
     updateMcpServer(name, patch || {}))

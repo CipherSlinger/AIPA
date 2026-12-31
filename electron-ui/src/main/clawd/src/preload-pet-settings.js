@@ -1444,7 +1444,7 @@ const { contextBridge, ipcRenderer } = require("electron");
           return {
             ok: true,
             success: success,
-            confirmed: !!found && found.type === type && found.disabled === false,
+            confirmed: success && !!found && found.type === type && found.disabled === false,
             error: success ? "" : settingsText(answered.error, 300),
             servers: read.servers,
             engine: read.engine,
@@ -1467,7 +1467,25 @@ const { contextBridge, ipcRenderer } = require("electron");
     if (clean.type !== undefined && SETTINGS_MCP_TYPES.indexOf(clean.type) === -1) {
       return Promise.resolve({ ok: false, code: "invalid" });
     }
-    if (clean.url !== undefined && clean.url && !/^https?:\/\/[^\s]+$/i.test(clean.url)) {
+    // A transport switch must carry its required endpoint in the same patch:
+    // the preload cannot see the stored server, and an empty url/command would
+    // leave the server unusable.
+    if (clean.type === "http" || clean.type === "sse") {
+      if (!clean.url || !/^https?:\/\/[^\s]+$/i.test(clean.url)) {
+        return Promise.resolve({ ok: false, code: "invalid" });
+      }
+    } else if (clean.type === "stdio") {
+      if (!clean.command) return Promise.resolve({ ok: false, code: "invalid" });
+    }
+    if (clean.url !== undefined && (!clean.url || !/^https?:\/\/[^\s]+$/i.test(clean.url))) {
+      return Promise.resolve({ ok: false, code: "invalid" });
+    }
+    if (clean.command !== undefined) {
+      if (!clean.command || (clean.type !== undefined && clean.type !== "stdio")) {
+        return Promise.resolve({ ok: false, code: "invalid" });
+      }
+    }
+    if (clean.type !== undefined && clean.type !== "stdio" && clean.args !== undefined) {
       return Promise.resolve({ ok: false, code: "invalid" });
     }
     return ipcRenderer.invoke("mcp:update", { name: serverName, patch: clean })
@@ -1510,7 +1528,7 @@ const { contextBridge, ipcRenderer } = require("electron");
           return {
             ok: true,
             success: success,
-            confirmed: !!found && found.disabled === !enabled,
+            confirmed: success && !!found && found.disabled === !enabled,
             error: success ? "" : settingsText(answered.error, 300),
             servers: read.servers,
             engine: read.engine,
@@ -1540,7 +1558,7 @@ const { contextBridge, ipcRenderer } = require("electron");
           return {
             ok: true,
             success: success,
-            confirmed: !stillThere,
+            confirmed: success && !stillThere,
             error: success ? "" : settingsText(answered.error, 300),
             servers: read.servers,
             engine: read.engine,

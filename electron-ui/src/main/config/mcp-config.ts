@@ -84,24 +84,91 @@ function readClaudeMcpServers(): McpServerRecord[] {
 
 // ── Write ────────────────────────────────────────────
 
+/** Names written by the app share the renderer/preload contract. */
+const MCP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+const HTTP_URL_RE = /^https?:\/\/[^\s]+$/i
+
+/** Existing names are only length/control-checked so a legacy server can still be edited or removed. */
+function validStoredName(name: unknown): string {
+  if (typeof name !== 'string') return ''
+  const trimmed = name.trim()
+  if (!trimmed || trimmed.length > 200 || /[\u0000-\u001F\u007F]/.test(trimmed)) return ''
+  return trimmed
+}
+
+/** Validate the engine-neutral shape and drop transport fields that do not apply. */
+function normalizeMcpConfig(
+  config: Record<string, unknown>,
+): { ok: true; config: Record<string, unknown> } | { ok: false; error: string } {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    return { ok: false, error: 'Invalid MCP server config' }
+  }
+  const rawType = config.type === undefined ? 'stdio' : config.type
+  if (rawType !== 'stdio' && rawType !== 'http' && rawType !== 'sse') {
+    return { ok: false, error: 'Invalid MCP server type' }
+  }
+  const out: Record<string, unknown> = { type: rawType }
+  if (rawType === 'stdio') {
+    if (typeof config.command !== 'string' || !config.command.trim()) {
+      return { ok: false, error: 'stdio servers need a command' }
+    }
+    if (config.command.length > 500) return { ok: false, error: 'Command is too long' }
+    out.command = config.command.trim()
+    if (config.args !== undefined) {
+      if (!Array.isArray(config.args) || !config.args.every(arg => typeof arg === 'string')) {
+        return { ok: false, error: 'args must be a list of strings' }
+      }
+      out.args = (config.args as string[]).map(arg => arg.slice(0, 500))
+    }
+  } else {
+    const url = typeof config.url === 'string' ? config.url.trim() : ''
+    if (!url || url.length > 2000 || !HTTP_URL_RE.test(url)) {
+      return { ok: false, error: 'http/sse servers need an http(s) URL' }
+    }
+    out.url = url
+  }
+  if (config.env !== undefined) {
+    if (!isStringMap(config.env)) return { ok: false, error: 'env must be a map of strings' }
+    out.env = config.env
+  }
+  if (config.headers !== undefined) {
+    if (!isStringMap(config.headers)) return { ok: false, error: 'headers must be a map of strings' }
+    out.headers = config.headers
+  }
+  if (config.disabled !== undefined) {
+    if (typeof config.disabled !== 'boolean') return { ok: false, error: 'disabled must be a boolean' }
+    out.disabled = config.disabled
+  }
+  return { ok: true, config: out }
+}
+
+function writeRoutedServer(name: string, config: Record<string, unknown>): { success: boolean; error?: string } {
+  if (getActiveEngine() === 'codex') {
+    upsertCodexMcpServer({
+      name,
+      command: typeof config.command === 'string' ? config.command : undefined,
+      args: Array.isArray(config.args) ? (config.args as string[]) : undefined,
+      env: isStringMap(config.env) ? config.env : undefined,
+      url: typeof config.url === 'string' ? config.url : undefined,
+      headers: isStringMap(config.headers) ? config.headers : undefined,
+      enabled: config.disabled !== true,
+    })
+    return { success: true }
+  }
+  return writeClaudeMcpServer(name, config)
+}
+
 /** Add or replace a server in whichever store the active engine reads. */
 export function addMcpServer(name: string, config: Record<string, unknown>): { success: boolean; error?: string } {
-  if (!name.trim()) return { success: false, error: 'Server name is required' }
+  const serverName = typeof name === 'string' ? name.trim() : ''
+  if (!MCP_NAME_RE.test(serverName)) {
+    return { success: false, error: 'Invalid server name (letters, digits, dot, dash, underscore; max 64)' }
+  }
+  const checked = normalizeMcpConfig(config)
+  if (!checked.ok) return { success: false, error: checked.error }
 
   try {
-    if (getActiveEngine() === 'codex') {
-      upsertCodexMcpServer({
-        name,
-        command: typeof config.command === 'string' ? config.command : undefined,
-        args: Array.isArray(config.args) ? (config.args as unknown[]).map(String) : undefined,
-        env: isStringMap(config.env) ? (config.env as Record<string, string>) : undefined,
-        url: typeof config.url === 'string' ? config.url : undefined,
-        headers: isStringMap(config.headers) ? (config.headers as Record<string, string>) : undefined,
-        enabled: config.disabled !== true,
-      })
-      return { success: true }
-    }
-    return writeClaudeMcpServer(name, config)
+    return writeRoutedServer(serverName, checked.config)
   } catch (err) {
     log.warn('addMcpServer error:', String(err))
     return { success: false, error: String(err) }
@@ -114,13 +181,19 @@ export function addMcpServer(name: string, config: Record<string, unknown>): { s
  * maps; when provided they replace them (an explicit empty object clears).
  */
 export function updateMcpServer(name: string, patch: Record<string, unknown>): { success: boolean; error?: string } {
-  const current = readMcpServers().find(server => server.name === name)
-  if (!current) return { success: false, error: `No MCP server named "${name}"` }
+  const serverName = validStoredName(name)
+  if (!serverName) return { success: false, error: 'Invalid server name' }
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+    return { success: false, error: 'Invalid MCP server patch' }
+  }
+  const current = readMcpServers().find(server => server.name === serverName)
+  if (!current) return { success: false, error: `No MCP server named "${serverName}"` }
   const hasPatch = (key: string) => Object.prototype.hasOwnProperty.call(patch, key)
   const merged: Record<string, unknown> = {}
   const type = patch.type === 'sse' || patch.type === 'http' || patch.type === 'stdio'
     ? patch.type
-    : current.type
+    : patch.type === undefined ? current.type : null
+  if (type === null) return { success: false, error: 'Invalid MCP server type' }
   if (type === 'stdio') {
     merged.type = 'stdio'
     merged.command = typeof patch.command === 'string' ? patch.command : (current.command || '')
@@ -130,27 +203,44 @@ export function updateMcpServer(name: string, patch: Record<string, unknown>): {
     merged.type = type
     merged.url = typeof patch.url === 'string' ? patch.url : (current.url || '')
   }
-  if (hasPatch('env')) merged.env = isStringMap(patch.env) ? patch.env : undefined
+  if (hasPatch('env')) merged.env = patch.env
   else if (current.env) merged.env = current.env
-  if (hasPatch('headers')) merged.headers = isStringMap(patch.headers) ? patch.headers : undefined
+  if (hasPatch('headers')) merged.headers = patch.headers
   else if (current.headers) merged.headers = current.headers
   merged.disabled = current.disabled
-  return addMcpServer(name, merged)
+  const checked = normalizeMcpConfig(merged)
+  if (!checked.ok) return { success: false, error: checked.error }
+  try {
+    return writeRoutedServer(serverName, checked.config)
+  } catch (err) {
+    log.warn('updateMcpServer error:', String(err))
+    return { success: false, error: String(err) }
+  }
 }
 
 export function removeMcpServer(name: string): { success: boolean; error?: string } {
+  const serverName = validStoredName(name)
+  if (!serverName) return { success: false, error: 'Invalid server name' }
   try {
     if (getActiveEngine() === 'codex') {
-      return removeCodexMcpServer(name)
+      return removeCodexMcpServer(serverName)
         ? { success: true }
-        : { success: false, error: `No MCP server named "${name}" in config.toml` }
+        : { success: false, error: `No MCP server named "${serverName}" in config.toml` }
     }
 
     const settingsPath = getClaudeSettingsPath()
-    if (!fs.existsSync(settingsPath)) return { success: false, error: 'settings.json not found' }
-    const settings = readClaudeSettings()
-    const mcpServers = { ...(settings.mcpServers as Record<string, unknown> ?? {}) }
-    delete mcpServers[name]
+    const read = readClaudeSettingsStrict()
+    if (!read.ok) return { success: false, error: read.error }
+    const settings = read.settings
+    const existing = settings.mcpServers
+    if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+      return { success: false, error: `No MCP server named "${serverName}"` }
+    }
+    const mcpServers = { ...(existing as Record<string, unknown>) }
+    if (!Object.prototype.hasOwnProperty.call(mcpServers, serverName)) {
+      return { success: false, error: `No MCP server named "${serverName}"` }
+    }
+    delete mcpServers[serverName]
     writeJsonAtomic(settingsPath, { ...settings, mcpServers })
     return { success: true }
   } catch (err) {
@@ -160,18 +250,29 @@ export function removeMcpServer(name: string): { success: boolean; error?: strin
 }
 
 export function setMcpServerEnabledRouted(name: string, enabled: boolean): { success: boolean; error?: string } {
+  const serverName = validStoredName(name)
+  if (!serverName) return { success: false, error: 'Invalid server name' }
+  if (typeof enabled !== 'boolean') return { success: false, error: 'enabled must be a boolean' }
   try {
     if (getActiveEngine() === 'codex') {
-      return setCodexMcpServerEnabled(name, enabled)
+      return setCodexMcpServerEnabled(serverName, enabled)
         ? { success: true }
-        : { success: false, error: `No MCP server named "${name}" in config.toml` }
+        : { success: false, error: `No MCP server named "${serverName}" in config.toml` }
     }
 
     const settingsPath = getClaudeSettingsPath()
-    const settings = readClaudeSettings()
-    const mcpServers = { ...(settings.mcpServers as Record<string, Record<string, unknown>> ?? {}) }
-    if (!mcpServers[name]) return { success: false, error: `No MCP server named "${name}"` }
-    mcpServers[name] = { ...mcpServers[name], disabled: !enabled }
+    const read = readClaudeSettingsStrict()
+    if (!read.ok) return { success: false, error: read.error }
+    const settings = read.settings
+    const existing = settings.mcpServers
+    if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+      return { success: false, error: `No MCP server named "${serverName}"` }
+    }
+    const mcpServers = { ...(existing as Record<string, Record<string, unknown>>) }
+    if (!Object.prototype.hasOwnProperty.call(mcpServers, serverName)) {
+      return { success: false, error: `No MCP server named "${serverName}"` }
+    }
+    mcpServers[serverName] = { ...mcpServers[serverName], disabled: !enabled }
     writeJsonAtomic(settingsPath, { ...settings, mcpServers })
     return { success: true }
   } catch (err) {
@@ -196,19 +297,40 @@ function fromCodex(server: CodexMcpServer): McpServerRecord {
 }
 
 function readClaudeSettings(): Record<string, unknown> {
+  const read = readClaudeSettingsStrict()
+  return read.ok ? read.settings : {}
+}
+
+/**
+ * A write must not treat an unreadable settings.json as empty: replacing it
+ * would erase every other setting the file holds. Reads stay lenient.
+ */
+function readClaudeSettingsStrict():
+  | { ok: true; settings: Record<string, unknown> }
+  | { ok: false; error: string } {
   const settingsPath = getClaudeSettingsPath()
+  if (!fs.existsSync(settingsPath)) return { ok: true, settings: {} }
   try {
-    if (!fs.existsSync(settingsPath)) return {}
-    return JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as Record<string, unknown>
+    const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'settings.json is not a JSON object; it was not modified' }
+    }
+    return { ok: true, settings: parsed as Record<string, unknown> }
   } catch {
-    return {}
+    return { ok: false, error: 'settings.json is not valid JSON; it was not modified' }
   }
 }
 
 function writeClaudeMcpServer(name: string, config: Record<string, unknown>): { success: boolean; error?: string } {
   const settingsPath = getClaudeSettingsPath()
-  const settings = readClaudeSettings()
-  const mcpServers = { ...(settings.mcpServers as Record<string, unknown> ?? {}) }
+  const read = readClaudeSettingsStrict()
+  if (!read.ok) return { success: false, error: read.error }
+  const settings = read.settings
+  const existing = settings.mcpServers
+  if (existing !== undefined && (!existing || typeof existing !== 'object' || Array.isArray(existing))) {
+    return { success: false, error: 'settings.json mcpServers is not an object; it was not modified' }
+  }
+  const mcpServers = { ...((existing as Record<string, unknown> | undefined) ?? {}) }
   mcpServers[name] = config
   writeJsonAtomic(settingsPath, { ...settings, mcpServers })
   return { success: true }
@@ -228,5 +350,10 @@ function normalizeType(type: unknown, url: unknown): McpServerRecord['type'] {
 }
 
 function isStringMap(value: unknown): value is Record<string, string> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const entries = Object.entries(value as Record<string, unknown>)
+  return entries.every(([key, item]) =>
+    typeof item === 'string' &&
+    !/[\u0000-\u001F\u007F]/.test(key) &&
+    key !== '__proto__' && key !== 'constructor' && key !== 'prototype')
 }

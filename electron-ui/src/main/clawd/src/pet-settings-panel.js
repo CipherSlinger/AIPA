@@ -265,6 +265,7 @@
       poolLimit: "The pool is full.",
       poolMissing: "That key is no longer in the pool.",
       poolMalformed: "The saved pool could not be read safely; no change was made.",
+      permissionsInvalid: "The permission data is not valid.",
       permissionsFolders: "Permissions & folders",
       extraDirectories: "Extra directories",
       addDirectory: "Add folder",
@@ -505,6 +506,7 @@
       poolLimit: "密钥池已满。",
       poolMissing: "该密钥已不在池中。",
       poolMalformed: "无法安全读取已保存的密钥池；未做任何更改。",
+      permissionsInvalid: "权限数据无效。",
       permissionsFolders: "权限与文件夹",
       extraDirectories: "额外目录",
       addDirectory: "添加文件夹",
@@ -745,6 +747,7 @@
       poolLimit: "키 풀이 가득 찼습니다.",
       poolMissing: "해당 키가 더 이상 풀에 없습니다.",
       poolMalformed: "저장된 키 풀을 안전하게 읽을 수 없어 변경하지 않았습니다.",
+      permissionsInvalid: "권한 데이터가 올바르지 않습니다.",
       permissionsFolders: "권한 및 폴더",
       extraDirectories: "추가 디렉터리",
       addDirectory: "폴더 추가",
@@ -1463,7 +1466,8 @@
     }
     function permissionsErrorText(result) {
       var copy = t();
-      if (result && result.code === "invalid") return copy.poolInvalid;
+      if (result && result.code === "invalid") return copy.permissionsInvalid;
+      if (result && result.code === "malformed") return copy.permissionsLoadFailed;
       if (result && typeof result.error === "string" && result.error) return result.error.slice(0, 200);
       return copy.saveFailed;
     }
@@ -3886,7 +3890,7 @@
     function confirmAddDir(dlg) {
       var copy = t();
       var dir = String(dlg.value || "").trim();
-      if (!dir || dir.length > 400 || dir.indexOf("\0") !== -1) {
+      if (!dir || dir.length > 400 || /[\u0000-\u001F\u007F]/.test(dir)) {
         dlg.error = copy.dirInvalid;
         render();
         return;
