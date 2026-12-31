@@ -1640,9 +1640,13 @@
       if (typeof api.load === "function") {
         var loading;
         try { loading = api.load(); } catch (err) { loading = null; }
+        // A null/failed load is a real IPC answer in the app (for example the
+        // host went away mid-mount); it must paint an empty bar with the
+        // default labels, never the harness's representative sample history.
+        var emptyPayload = { lang: "en", history: [] };
         Promise.resolve(loading)
-          .then(function (payload) { if (!closing) show(payload || samplePayload()); })
-          .catch(function () { if (!closing) show(samplePayload()); });
+          .then(function (payload) { if (!closing) show(payload || emptyPayload); })
+          .catch(function () { if (!closing) show(emptyPayload); });
         return;
       }
       show(samplePayload());

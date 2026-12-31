@@ -1555,7 +1555,7 @@ kbd {
     // holds them; only blocks that come and go ask for more room. Counting the
     // chip row here as well would double its height.
     var extra = blockHeight(duePresets) + blockHeight(repeatPresets) +
-      blockHeight(savedInlineEl) + blockHeight(suggestEl);
+      blockHeight(savedInlineEl) + blockHeight(suggestEl) + blockHeight(errorEl);
     if (extra === lastExtra) return;
     lastExtra = extra;
     if (api && typeof api.resize === "function") api.resize(extra);
@@ -1680,12 +1680,16 @@ kbd {
     errorEl.hidden = true;
     errorEl.textContent = "";
     errorEl.removeAttribute("data-kind");
+    requestExtraHeight();
   }
 
   function showError(message, kind) {
     errorEl.textContent = message || labels.failed;
     errorEl.dataset.kind = kind || "error";
     errorEl.hidden = false;
+    // A refused write can wrap to two lines; ask main for that room so the
+    // footer is not clipped by the fixed base height.
+    requestExtraHeight();
   }
 
   /**
@@ -2114,6 +2118,9 @@ kbd {
       // user is writing now, and nothing is filed behind their back.
       pendingStayText = "";
       queuedStay = false;
+      // A confirmation about the line that was just filed must not sit under
+      // the error of the line that failed behind it.
+      hideSavedInline();
       showError(data && data.message, data && data.kind);
       try { input.focus(); } catch (err) { /* not focusable */ }
     });
