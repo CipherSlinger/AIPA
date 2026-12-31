@@ -1891,6 +1891,24 @@
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l2 6.4 6.4 2-6.4 2-2 6.4-2-6.4-6.4-2 6.4-2z"/></svg>';
   }
 
+  // Inverse of the preload skillMcpArgs comma split: an argument that would
+  // otherwise be split or mis-quoted is wrapped in double quotes so the
+  // edit dialog round-trips args containing commas, quotes or outer spaces.
+  function mcpArgsToInput(args) {
+    var list = Array.isArray(args) ? args : [];
+    var parts = [];
+    for (var i = 0; i < list.length; i++) {
+      if (typeof list[i] !== "string") continue;
+      var arg = list[i];
+      if (/[,"'\\]/.test(arg) || arg.trim() !== arg) {
+        parts.push('"' + arg.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"');
+      } else {
+        parts.push(arg);
+      }
+    }
+    return parts.join(", ");
+  }
+
   function mount(host, options) {
     var hostOptions = options || {};
     var sh = host.attachShadow({ mode: "open" });
@@ -7277,7 +7295,7 @@
       var commandField = mcpDialogField(fieldsHost, copy.mcpCommand, "skillMcpCommand",
         editing ? (card.command || "") : "", copy.mcpCommandPlaceholder);
       var argsField = mcpDialogField(fieldsHost, copy.mcpArgs, "skillMcpArgs",
-        editing ? (card.args || []).join(", ") : "", copy.mcpArgsPlaceholder);
+        editing ? mcpArgsToInput(card.args) : "", copy.mcpArgsPlaceholder);
       var urlField = mcpDialogField(fieldsHost, copy.mcpUrl, "skillMcpUrl",
         editing ? (card.url || "") : "", copy.mcpUrlPlaceholder);
 

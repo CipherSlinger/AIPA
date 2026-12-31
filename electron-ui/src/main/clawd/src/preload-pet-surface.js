@@ -1714,12 +1714,77 @@ function skillMcpArgs(value) {
     return out;
   }
   if (typeof value !== "string") return [];
-  var parts = value.split(",");
-  var list = [];
-  for (var j = 0; j < parts.length && list.length < SKILL_MCP_ARG_MAX; j++) {
-    var part = parts[j].trim();
-    if (part) list.push(part.slice(0, 500));
+  var raw = value.trim();
+  if (!raw) return [];
+  // A JSON string array is accepted verbatim ("--a", "b,c").
+  if (raw.charAt(0) === "[") {
+    try {
+      var parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        var jsonList = [];
+        for (var k = 0; k < parsed.length && jsonList.length < SKILL_MCP_ARG_MAX; k++) {
+          if (typeof parsed[k] !== "string") continue;
+          var jsonItem = parsed[k].trim();
+          if (jsonItem) jsonList.push(jsonItem.slice(0, 500));
+        }
+        return jsonList;
+      }
+    } catch (err) { /* not JSON: fall through to the comma split */ }
   }
+  // Comma-separated, with single- or double-quoted items allowed to contain
+  // commas (and backslash escapes for the quote or a backslash inside them).
+  // Unquoted whitespace around items is trimmed; whitespace inside quotes is
+  // kept so quoted args with outer spaces round-trip.
+  var list = [];
+  var buf = "";
+  var pending = "";
+  var quote = "";
+  var quoted = false;
+  function flushItem() {
+    var item = quoted ? buf : buf.trim();
+    if (item && list.length < SKILL_MCP_ARG_MAX) list.push(item.slice(0, 500));
+    buf = "";
+    pending = "";
+    quoted = false;
+  }
+  for (var p = 0; p < raw.length; p++) {
+    var ch = raw.charAt(p);
+    if (quote) {
+      if (ch === "\\" && p + 1 < raw.length) {
+        var next = raw.charAt(p + 1);
+        if (next === quote || next === "\\") {
+          buf += next;
+          p++;
+          continue;
+        }
+      }
+      if (ch === quote) {
+        quote = "";
+        continue;
+      }
+      buf += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      if (buf) buf += pending;
+      pending = "";
+      quote = ch;
+      quoted = true;
+      continue;
+    }
+    if (ch === ",") {
+      flushItem();
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      pending += ch;
+      continue;
+    }
+    if (buf) buf += pending;
+    pending = "";
+    buf += ch;
+  }
+  flushItem();
   return list;
 }
 
