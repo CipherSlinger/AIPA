@@ -935,6 +935,12 @@
     }
 
     function openTasks() {
+      // When hosted as the Tasks surface's Review tab, switch that shell back
+      // to its task list first. Standalone/menu hosts pass no callback and
+      // keep the action-only hand-off.
+      if (typeof hostOptions.openTasks === "function") {
+        try { hostOptions.openTasks(); } catch (err) { /* fall through to the action */ }
+      }
       sendAction({ type: "open-tasks" });
     }
 

@@ -94,6 +94,9 @@ const MAX_FILES_IPC = 40
 const RESULT_NOTE_MAX = 8000
 const NOTICE_MESSAGE_MAX = 240
 const NOTICE_TTL_MS = 7000
+/** Background title fallback: each input field and the turn's own bound. */
+const TITLE_FALLBACK_INPUT_MAX = 400
+const TITLE_FALLBACK_TIMEOUT_MS = 30_000
 
 const isMac = process.platform === 'darwin'
 const isLinux = process.platform === 'linux'
@@ -457,12 +460,56 @@ export function provisionalTitle(goal: string, lang: string): string {
   return DEFAULT_TASK_TITLES[lang] || DEFAULT_TASK_TITLES.en
 }
 
+/**
+ * Prompt for the background title fallback used when the dispatched reply has
+ * no `Title:` line (for example, the user's goal forbade extra output). Kept
+ * short: the goal and the reply are clipped, and the model is asked for the
+ * title alone.
+ */
+export function buildTitleFallbackPrompt(goal: string, answer: string): string {
+  const oneLine = (value: string): string => {
+    const collapsed = (value || '').replace(/\s+/g, ' ').trim()
+    return collapsed.length > TITLE_FALLBACK_INPUT_MAX
+      ? collapsed.slice(0, TITLE_FALLBACK_INPUT_MAX).trimEnd()
+      : collapsed
+  }
+  return [
+    '请为下面这个任务起一个简洁标题，不超过 20 个字，与用户语言一致，只输出标题本身，不要引号、句号或解释。',
+    `任务目标：${oneLine(goal)}`,
+    `执行结果摘要：${oneLine(answer)}`,
+  ].join('\n')
+}
+
+/**
+ * Clean the fallback turn's reply into a task title: the first non-empty line
+ * only, list/heading markers and an echoed `Title:` prefix removed, then the
+ * same quote/markdown cleanup as a `Title:` line and the 120-char cap.
+ */
+export function cleanFallbackTitle(raw: string): string {
+  const line = (raw || '').split(/\r?\n/).map(entry => entry.trim()).find(Boolean) || ''
+  if (!line) return ''
+  let value = line.replace(/^[\s#>~*\-•+`_|]+/, '')
+  value = value.replace(/^\d{1,2}[.)、]\s+/, '')
+  value = value.replace(/^(?:title|标题|제목)\s*[:：]\s*/i, '')
+  value = cleanTitleValue(value)
+  return value.replace(/[。.!！?？,，;；:：]+$/, '').trim()
+}
+
 // ── Runtime ─────────────────────────────────────────────────────────────────
 
 interface InFlight {
   cancelled: boolean
   taskId: string
   taskTitle: string
+  /** The user's goal; the title fallback summarizes it when no Title line came back. */
+  goal: string
+  /** The task folder, used as the fallback title turn's working directory. */
+  directory: string
+  /** Dispatch settings captured at submit so the fallback turn matches it. */
+  model: string
+  permissionMode: string
+  /** At most one background title fallback is started per attempt. */
+  titleFallbackStarted: boolean
   /** The pet animates under this id until the real bridge id is known. */
   petId: string
   bridgeId: string | null
@@ -486,6 +533,9 @@ let loaded = false
 let submitting = false
 let inFlight: InFlight | null = null
 let ipcReady = false
+/** Bridges owned by background title fallbacks, so shutdown can reap them. */
+const titleFallbackBridges = new Set<string>()
+let shuttingDown = false
 
 function ensureIpc(): void {
   if (ipcReady) return
@@ -896,6 +946,10 @@ function finishTurn(attempt: InFlight, data: Record<string, unknown>): void {
     showResultNotice(attempt, 'done', labels.doneTitle, labels.donePill, detail, sessionId)
     // Also records department experience and notifies the organiser counter.
     setTaskStatus(attempt.taskId, 'done', 'Dispatched turn completed')
+    // The model sometimes omits the `Title:` line (e.g. a goal that forbids
+    // extra output). Summarize a title in a background turn after the result
+    // flow above is complete; it never changes the status, notice or material.
+    if (!aiTitle) startTitleFallback(attempt, rawAnswer)
     return
   }
 
@@ -926,6 +980,192 @@ function finishTurn(attempt: InFlight, data: Record<string, unknown>): void {
   // it claiming in_progress forever. (App quit never reaches here: shutdown
   // cancels the attempt before the bridge can report a stop.)
   setTaskStatus(attempt.taskId, 'inbox', 'Dispatch stopped before finishing')
+}
+
+interface TitleFallbackState {
+  texts: Map<string, string>
+  lastTextItem: string
+  resultText: string
+  subtype: string
+  turnError: string
+  resultSeen: boolean
+  settled: boolean
+  bridgeId: string
+}
+
+function titleFallbackReply(state: TitleFallbackState): string {
+  if (state.resultText.trim()) return state.resultText
+  const last = state.lastTextItem ? state.texts.get(state.lastTextItem) || '' : ''
+  if (last.trim()) return last
+  let best = ''
+  for (const value of state.texts.values()) {
+    if (value.length > best.length) best = value
+  }
+  return best
+}
+
+function startTitleFallback(attempt: InFlight, answer: string): void {
+  if (attempt.titleFallbackStarted) return
+  attempt.titleFallbackStarted = true
+  if (shuttingDown) return
+  if (!attempt.goal.trim() && !answer.trim()) return
+  void runTitleFallback(attempt, answer).catch(err => {
+    logWarn('task dispatch title fallback failed:', cleanErrorText(err))
+  })
+}
+
+/**
+ * Background summarization for a dispatched task whose reply had no `Title:`
+ * line. Runs after the dispatch result has already been reported; failures are
+ * logged and never touch the task status, notice or material.
+ */
+async function runTitleFallback(attempt: InFlight, answer: string): Promise<void> {
+  const state: TitleFallbackState = {
+    texts: new Map(),
+    lastTextItem: '',
+    resultText: '',
+    subtype: '',
+    turnError: '',
+    resultSeen: false,
+    settled: false,
+    bridgeId: '',
+  }
+  let settle: () => void = () => {}
+  const finished = new Promise<void>(resolve => { settle = resolve })
+  const finish = (reason: 'result' | 'exit', data?: Record<string, unknown>): void => {
+    if (state.settled) return
+    if (reason === 'exit' && state.resultSeen) return
+    state.settled = true
+    if (data) {
+      const event = data.event && typeof data.event === 'object'
+        ? data.event as Record<string, unknown>
+        : null
+      if (event && typeof event.result === 'string') state.resultText = event.result
+      if (typeof data.subtype === 'string') state.subtype = data.subtype
+    }
+    settle()
+  }
+  const allowRequests = internalRequestsAllowed(attempt.permissionMode)
+  const sink: BridgeSink = (channel, data) => {
+    if (channel === 'cli:assistantText') {
+      const itemId = typeof data.itemId === 'string' && data.itemId ? data.itemId : '__text'
+      const text = typeof data.text === 'string' ? data.text : ''
+      if (!text) return
+      state.texts.set(itemId, (state.texts.get(itemId) || '') + text)
+      state.lastTextItem = itemId
+      return
+    }
+    if (channel === 'cli:toolUse') return
+    if (channel === 'cli:turnError') {
+      if (data.willRetry === true) return
+      if (typeof data.message === 'string' && data.message) state.turnError = data.message
+      return
+    }
+    if (channel === 'cli:error') {
+      if (typeof data.error === 'string' && data.error) state.turnError = data.error
+      return
+    }
+    if (channel === 'cli:result') {
+      state.resultSeen = true
+      finish('result', data)
+      return
+    }
+    if (channel === 'cli:processExit') {
+      finish('exit')
+      return
+    }
+    if (
+      channel === 'cli:permissionRequest' ||
+      channel === 'cli:planApprovalRequest' ||
+      channel === 'cli:elicitation' ||
+      channel === 'cli:mcpElicitation' ||
+      channel === 'cli:hookCallback'
+    ) {
+      answerInternalRequest(channel, data, allowRequests, state.bridgeId)
+    }
+  }
+
+  let result: { success: boolean; sessionId?: string; error?: string; code?: string }
+  try {
+    result = await dispatchEngineTurn(
+      {
+        prompt: buildTitleFallbackPrompt(attempt.goal, answer),
+        cwd: attempt.directory,
+        ...(attempt.model ? { model: attempt.model } : {}),
+        permissionMode: attempt.permissionMode,
+        ephemeral: true,
+        internalTag: 'task-title',
+      },
+      sink,
+      { internal: true, requireAuth: true },
+    )
+  } catch (err) {
+    logWarn('task dispatch title fallback failed:', cleanErrorText(err))
+    return
+  }
+
+  const bridgeId = typeof result.sessionId === 'string' ? result.sessionId : ''
+  if (bridgeId) {
+    state.bridgeId = bridgeId
+    if (shuttingDown) {
+      try { abortCliTurn(bridgeId) } catch { /* already gone */ }
+      return
+    }
+    titleFallbackBridges.add(bridgeId)
+  }
+  const release = (): void => {
+    if (!bridgeId) return
+    titleFallbackBridges.delete(bridgeId)
+    reapBridge(bridgeId)
+  }
+  if (!result.success && !state.resultSeen) {
+    logWarn(
+      'task dispatch title fallback failed:',
+      cleanErrorText(result.error) || 'engine refused the turn',
+    )
+    release()
+    return
+  }
+  if (!state.resultSeen) {
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<'timeout'>(resolve => {
+      timer = setTimeout(() => resolve('timeout'), TITLE_FALLBACK_TIMEOUT_MS)
+      timer.unref?.()
+    })
+    const outcome = await Promise.race([finished.then(() => 'done' as const), timeout])
+    if (timer) clearTimeout(timer)
+    if (outcome === 'timeout') {
+      logWarn('task dispatch title fallback timed out')
+      release()
+      return
+    }
+  }
+
+  try {
+    if (state.subtype && state.subtype !== 'success') {
+      logWarn('task dispatch title fallback failed:', state.turnError || state.subtype)
+      return
+    }
+    const title = cleanFallbackTitle(titleFallbackReply(state))
+    if (!title) {
+      logWarn('task dispatch title fallback produced no title')
+      return
+    }
+    if (title === attempt.taskTitle) return
+    try {
+      const renamed = updateTask(attempt.taskId, { title })
+      if (renamed.ok) {
+        attempt.taskTitle = title
+        notifyTaskChanged()
+      } else {
+        logWarn('task dispatch title fallback update failed:', renamed.error)
+      }
+    } catch (err) {
+      logWarn('task dispatch title fallback update failed:', cleanErrorText(err))
+    }
+  } finally {
+    release()
+  }
 }
 
 function makeSink(attempt: InFlight, allowRequests: boolean): BridgeSink {
@@ -1140,11 +1380,21 @@ async function handleSubmit(raw: unknown): Promise<void> {
   const agent = resolveDispatchAgent(task)
   const basePrompt = buildTaskDispatchPrompt(goal)
   const prompt = agent.promptPrefix ? agent.promptPrefix + basePrompt : basePrompt
+  // A dispatched task allows tool use even though no renderer can show an
+  // approval card; `plan` mode stays read-only and denies writes instead.
+  const permissionMode = getPref('permissionMode')
+  const allowRequests = internalRequestsAllowed(permissionMode)
+  const model = dispatchModel(agent)
 
   const attempt: InFlight = {
     cancelled: false,
     taskId: task.id,
     taskTitle: task.title,
+    goal,
+    directory: task.directory,
+    model,
+    permissionMode,
+    titleFallbackStarted: false,
     petId: `task-dispatch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     bridgeId: null,
     linked: false,
@@ -1158,11 +1408,6 @@ async function handleSubmit(raw: unknown): Promise<void> {
   }
   inFlight = attempt
   petState('thinking', attempt.petId)
-
-  // A dispatched task allows tool use even though no renderer can show an
-  // approval card; `plan` mode stays read-only and denies writes instead.
-  const permissionMode = getPref('permissionMode')
-  const allowRequests = internalRequestsAllowed(permissionMode)
   // Mark the row running before the engine starts so the task list shows a
   // dispatched job as in progress instead of sitting in the inbox. Best-effort:
   // a store failure must never stop the dispatch.
@@ -1175,7 +1420,7 @@ async function handleSubmit(raw: unknown): Promise<void> {
         prompt,
         ...(agent.promptPrefix ? { systemPrefix: agent.promptPrefix } : {}),
         cwd: task.directory,
-        model: dispatchModel(agent),
+        model,
         permissionMode,
         // Persist the thread: the finished notice opens a real conversation.
         ephemeral: false,
@@ -1342,11 +1587,13 @@ async function handlePickFiles(event: IpcMainInvokeEvent): Promise<PickedFile[]>
 
 /** Register the module's channels. Safe to call more than once. */
 export function initTaskDispatch(): void {
+  shuttingDown = false
   ensureIpc()
 }
 
 /** Close the form and stop its channels; an in-flight turn is aborted. */
 export function shutdownTaskDispatch(): void {
+  shuttingDown = true
   close(false)
   if (inFlight) {
     const attempt = inFlight
@@ -1361,6 +1608,10 @@ export function shutdownTaskDispatch(): void {
     // either lands intact before quit or is dropped harmlessly.
     if (!attempt.done) setTaskStatus(attempt.taskId, 'inbox', 'Dispatch stopped: app quit')
   }
+  for (const bridgeId of Array.from(titleFallbackBridges)) {
+    try { abortCliTurn(bridgeId) } catch { /* already gone */ }
+  }
+  titleFallbackBridges.clear()
   if (!ipcReady) return
   ipcReady = false
   ipcMain.removeListener('task-dispatch-ready', handleReady)
@@ -1382,6 +1633,11 @@ export const __test = Object.freeze({
       cancelled: false,
       taskId,
       taskTitle,
+      goal: '',
+      directory: '',
+      model: '',
+      permissionMode: 'default',
+      titleFallbackStarted: false,
       petId: `task-dispatch-test-${Date.now().toString(36)}`,
       bridgeId: null,
       linked: false,

@@ -3108,6 +3108,13 @@
           reportHeight: makeReporter(index),
           close: typeof hostOptions.close === "function" ? hostOptions.close : function () {},
         };
+        // The Review tab's "Open Tasks" hands back to the list inside this
+        // same shell; main's open-tasks action keeps the surface open.
+        if (index === 2) {
+          subOptions.openTasks = function () {
+            activate(0, true);
+          };
+        }
         var controller = null;
         try {
           if (index === 0) {
@@ -3184,14 +3191,18 @@
 
     function applyDirective(next) {
       if (!next || typeof next !== "object") return;
-      if (typeof next.taskId !== "string" || !next.taskId) return;
+      var hasTask = typeof next.taskId === "string" && !!next.taskId;
+      var wantsList = next.openTasks === true;
+      if (!hasTask && !wantsList) return;
       // A reveal is always a list gesture: select the Tasks tab first, then
       // let the panel apply the reveal in place.
       activate(0, false);
-      var child = mounted[0];
-      if (child && typeof child.applyDirective === "function") {
-        try { child.applyDirective(next); } catch (err) {
-          console.warn("Clawd: Tasks reveal failed:", err && err.message);
+      if (hasTask) {
+        var child = mounted[0];
+        if (child && typeof child.applyDirective === "function") {
+          try { child.applyDirective(next); } catch (err) {
+            console.warn("Clawd: Tasks reveal failed:", err && err.message);
+          }
         }
       }
       focusActive();
