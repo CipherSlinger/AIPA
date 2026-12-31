@@ -1788,6 +1788,21 @@ function skillMcpArgs(value) {
   return list;
 }
 
+// Main (src/main/config/mcp-config.ts) answers `{ success:false, error:"…" }`
+// with stable English texts for validation and missing-server failures. Map
+// those to the same short codes the local checks above use so the panel can
+// localize them; the raw message is kept for unknown failures.
+function skillMcpErrorCode(error) {
+  var text = typeof error === "string" ? error.trim() : "";
+  if (!text) return "";
+  if (text === "Invalid server name (letters, digits, dot, dash, underscore; max 64)" ||
+      text === "Invalid server name") return "invalid_name";
+  if (text === "stdio servers need a command") return "command_required";
+  if (text === "http/sse servers need an http(s) URL") return "url_invalid";
+  if (text.indexOf("No MCP server named ") === 0) return "missing";
+  return "";
+}
+
 function skillMcpAdd(args) {
   var record = args && typeof args === "object" ? args : {};
   var name = skillMcpCleanText(record.name, 64);
@@ -1808,7 +1823,13 @@ function skillMcpAdd(args) {
   return ipcRenderer.invoke("mcp:add", { name: name, type: type, config: config }).then(function (raw) {
     var answered = raw && typeof raw === "object" ? raw : {};
     var success = answered.success === true;
-    return { ok: true, success: success, confirmed: success, error: success ? "" : skillMcpCleanText(answered.error, 300) };
+    return {
+      ok: true,
+      success: success,
+      confirmed: success,
+      code: success ? "" : skillMcpErrorCode(answered.error),
+      error: success ? "" : skillMcpCleanText(answered.error, 300)
+    };
   }).catch(function (err) {
     return { ok: false, code: "failed", error: skillMcpCleanText(err && err.message ? err.message : String(err), 300) };
   });
@@ -1836,7 +1857,13 @@ function skillMcpUpdate(args) {
   return ipcRenderer.invoke("mcp:update", { name: name, patch: patch }).then(function (raw) {
     var answered = raw && typeof raw === "object" ? raw : {};
     var success = answered.success === true;
-    return { ok: true, success: success, confirmed: success, error: success ? "" : skillMcpCleanText(answered.error, 300) };
+    return {
+      ok: true,
+      success: success,
+      confirmed: success,
+      code: success ? "" : skillMcpErrorCode(answered.error),
+      error: success ? "" : skillMcpCleanText(answered.error, 300)
+    };
   }).catch(function (err) {
     return { ok: false, code: "failed", error: skillMcpCleanText(err && err.message ? err.message : String(err), 300) };
   });
@@ -1848,7 +1875,27 @@ function skillMcpRemove(nameArg) {
   return ipcRenderer.invoke("mcp:remove", { name: name }).then(function (raw) {
     var answered = raw && typeof raw === "object" ? raw : {};
     var success = answered.success === true;
-    return { ok: true, success: success, removed: success, error: success ? "" : skillMcpCleanText(answered.error, 300) };
+    return {
+      ok: true,
+      success: success,
+      removed: success,
+      code: success ? "" : skillMcpErrorCode(answered.error),
+      error: success ? "" : skillMcpCleanText(answered.error, 300)
+    };
+  }).catch(function (err) {
+    return { ok: false, code: "failed", error: skillMcpCleanText(err && err.message ? err.message : String(err), 300) };
+  });
+}
+
+// Ask the running engine to reload its whole MCP configuration. Mirrors the
+// Settings bridge's answer shape: no engine to reload is its own state, not a
+// failure with an error text.
+function skillMcpReload() {
+  return ipcRenderer.invoke("mcp:reload").then(function (raw) {
+    var answered = raw && typeof raw === "object" ? raw : {};
+    if (answered.success === true) return { ok: true };
+    if (answered.code === "no_engine") return { ok: false, code: "no_engine" };
+    return { ok: false, code: "failed", error: skillMcpCleanText(answered.error, 300) };
   }).catch(function (err) {
     return { ok: false, code: "failed", error: skillMcpCleanText(err && err.message ? err.message : String(err), 300) };
   });
@@ -1943,6 +1990,7 @@ contextBridge.exposeInMainWorld("skillsPanelAPI", {
   addMcpServer: (args) => skillMcpAdd(args),
   updateMcpServer: (args) => skillMcpUpdate(args),
   removeMcpServer: (name) => skillMcpRemove(name),
+  reloadMcpServers: () => skillMcpReload(),
   // Per-key quota lookup. Only the pool entry id travels; main resolves the
   // stored key, calls the provider's official endpoint and answers without
   // key material. A relay/unknown host answers `{ ok: true, supported: false }`.

@@ -828,6 +828,54 @@
   letter-spacing: 0.04em;
   color: var(--accent-ink);
 }
+/* The MCP section's page-level Reload action: one hairline button above the
+   grid with the localized outcome beside it. The note wraps rather than
+   widening the lane. */
+.mcp-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 0 7px;
+}
+.mcp-reload {
+  appearance: none;
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--hairline));
+  border-radius: 0;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  outline: none;
+}
+.mcp-reload:hover:not(:disabled),
+.mcp-reload:focus-visible:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.mcp-reload:focus-visible { outline: 1px solid var(--accent-ink); outline-offset: 1px; }
+.mcp-reload:disabled { opacity: 0.55; cursor: not-allowed; }
+.mcp-reload-note {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 7.5px;
+  line-height: 11px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+.mcp-reload-note.is-ok { color: var(--good); }
+.mcp-reload-note.is-error { color: var(--error); }
+.mcp-reload-note:empty { display: none; }
 /* The classic bag: square cells that fill the lane, art centred, name below. */
 .cards {
   display: grid;
@@ -1646,6 +1694,23 @@
   letter-spacing: 0.02em;
   color: var(--good);
   pointer-events: none;
+}
+/* A failed MCP runtime's reason takes the tag's line under the name: one
+   clipped line on the card, full text in the tooltip and aria-label, so a
+   long path/message never widens the cell or overlaps the name. */
+.card[data-runtime="failed"] .card-tag { display: none; }
+.card-reason {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 6.5px;
+  line-height: 9px;
+  letter-spacing: 0.02em;
+  color: var(--error);
 }
 
 /* ── Footer ───────────────────────────────────────────────────────────────── */

@@ -455,6 +455,7 @@
       mcpRuntimeFailed: "Failed",
       mcpRuntimeCancelled: "Stopped",
       mcpRuntimeIdle: "Not reported",
+      mcpFailureReason: "FAILURE REASON",
       mcpEnvKeys: "Env keys: {names}",
       mcpHeaderKeys: "Header keys: {names}",
       mcpNoSecrets: "No env or header values are shown.",
@@ -487,9 +488,15 @@
       mcpAdded: "MCP server added.",
       mcpUpdated: "MCP server updated.",
       mcpDeleted: "MCP server deleted.",
+      mcpReload: "Reload",
+      mcpReloading: "Reloading…",
+      mcpReloadOk: "The engine accepted the reload; statuses return as it reports them.",
+      mcpReloadNoEngine: "No running engine to reload.",
+      mcpReloadFailed: "The engine did not accept the reload.",
       mcpEditAria: "Edit {name}",
       mcpErrorInvalidName: "Use 1-64 letters, digits, dots, dashes or underscores.",
       mcpErrorExists: "That name is already configured.",
+      mcpErrorMissing: "That server is no longer in the configuration.",
       mcpErrorCommand: "A command is required for stdio.",
       mcpErrorUrl: "The URL must start with http:// or https://.",
       mcpErrorFailed: "Could not save the MCP server.",
@@ -923,6 +930,7 @@
       mcpRuntimeFailed: "失败",
       mcpRuntimeCancelled: "已停止",
       mcpRuntimeIdle: "未报告",
+      mcpFailureReason: "失败原因",
       mcpEnvKeys: "环境变量：{names}",
       mcpHeaderKeys: "请求头：{names}",
       mcpNoSecrets: "不显示任何环境变量或请求头的值。",
@@ -955,9 +963,15 @@
       mcpAdded: "已添加 MCP 服务器。",
       mcpUpdated: "已更新 MCP 服务器。",
       mcpDeleted: "已删除 MCP 服务器。",
+      mcpReload: "重新加载",
+      mcpReloading: "正在重新加载…",
+      mcpReloadOk: "引擎已接受重新加载；状态将随其报告显示。",
+      mcpReloadNoEngine: "没有可重新加载的运行中引擎。",
+      mcpReloadFailed: "引擎未接受重新加载。",
       mcpEditAria: "编辑 {name}",
       mcpErrorInvalidName: "请使用 1–64 个字母、数字、点、短横线或下划线。",
       mcpErrorExists: "该名称已配置。",
+      mcpErrorMissing: "该服务器已不在配置中。",
       mcpErrorCommand: "stdio 需要命令。",
       mcpErrorUrl: "URL 必须以 http:// 或 https:// 开头。",
       mcpErrorFailed: "无法保存 MCP 服务器。",
@@ -1390,6 +1404,7 @@
       mcpRuntimeFailed: "실패",
       mcpRuntimeCancelled: "중지됨",
       mcpRuntimeIdle: "보고 없음",
+      mcpFailureReason: "실패 이유",
       mcpEnvKeys: "환경 변수: {names}",
       mcpHeaderKeys: "헤더: {names}",
       mcpNoSecrets: "환경 변수나 헤더의 값은 표시하지 않습니다.",
@@ -1422,9 +1437,15 @@
       mcpAdded: "MCP 서버를 추가했습니다.",
       mcpUpdated: "MCP 서버를 업데이트했습니다.",
       mcpDeleted: "MCP 서버를 삭제했습니다.",
+      mcpReload: "다시 불러오기",
+      mcpReloading: "다시 불러오는 중…",
+      mcpReloadOk: "엔진이 다시 불러오기를 수락했습니다. 상태는 엔진이 보고하는 대로 표시됩니다.",
+      mcpReloadNoEngine: "다시 불러올 실행 중인 엔진이 없습니다.",
+      mcpReloadFailed: "엔진이 다시 불러오기를 수락하지 않았습니다.",
       mcpEditAria: "{name} 편집",
       mcpErrorInvalidName: "1–64자의 영문, 숫자, 점, 하이픈 또는 밑줄을 사용하세요.",
       mcpErrorExists: "이미 구성된 이름입니다.",
+      mcpErrorMissing: "해당 서버가 더 이상 구성에 없습니다.",
       mcpErrorCommand: "stdio에는 명령이 필요합니다.",
       mcpErrorUrl: "URL은 http:// 또는 https://로 시작해야 합니다.",
       mcpErrorFailed: "MCP 서버를 저장하지 못했습니다.",
@@ -1989,6 +2010,12 @@
       mcpConfigPath: "",
       mcpFormat: "",
       engineReadsMcp: false,
+      // The MCP section's page-level Reload action: busy flag plus the last
+      // localized outcome note (ok / error) and an optional raw detail.
+      mcpReloading: false,
+      mcpReloadNote: "",
+      mcpReloadNoteTone: "",
+      mcpReloadNoteDetail: "",
       engines: [],
       installPackages: {},
       installs: {},
@@ -2144,6 +2171,13 @@
       if (card.runtime === "failed") return t().mcpRuntimeFailed;
       if (card.runtime === "cancelled") return t().mcpRuntimeCancelled;
       return t().mcpRuntimeIdle;
+    }
+
+    // The Skills panel's copy of the Settings bridge's reload capability: the
+    // preload method exists on current builds, so an older bridge disables
+    // the button instead of invoking a missing channel.
+    function canMcpReload() {
+      return !!(api && typeof api.reloadMcpServers === "function");
     }
 
     function keyStateLine(card) {
@@ -3572,6 +3606,9 @@
       note(t().mcpTransport, card.type + (card.endpoint ? " · " + card.endpoint : ""));
       note(t().keyState, card.disabled ? t().mcpDisabled : t().mcpEnabled);
       note(t().mcpRuntime, mcpRuntimeLabel(card));
+      if (card.runtime === "failed" && card.failureReason) {
+        note(t().mcpFailureReason, card.failureReason, "is-locked");
+      }
       note(t().status, isEquipped(card) ? t().equipped : t().notEquipped);
       note(t().mcpReadBy, mcpEngineNote(),
         engineReadsSelectedMcp() ? "is-good" : "is-mismatch");
@@ -3884,9 +3921,16 @@
           card.kind + " " + card.name + ". " + cardLockText(card) + " " + t().replaceHint);
       } else {
         el.draggable = true;
-        el.setAttribute("aria-label",
-          card.kind + " " + card.name + ". " + (isEquipped(card) ? t().equipped : t().notEquipped));
+        var cardLabel = card.kind + " " + card.name + ". " + (isEquipped(card) ? t().equipped : t().notEquipped);
+        if (card.kind === "mcp" && card.runtime) {
+          cardLabel += ". " + mcpRuntimeLabel(card);
+          if (card.runtime === "failed" && card.failureReason) {
+            cardLabel += ": " + card.failureReason;
+          }
+        }
+        el.setAttribute("aria-label", cardLabel);
       }
+      if (card.kind === "mcp" && card.runtime) el.dataset.runtime = card.runtime;
 
       var mark = document.createElement("span");
       mark.className = "card-mark";
@@ -4025,6 +4069,17 @@
             (card.envKeys.length && card.headerKeys.length ? " · " : "") +
             (card.headerKeys.length ? card.headerKeys.join(", ") : "");
           body.appendChild(secretNames);
+        }
+        // A failed runtime report shows its reason on the cell face in place
+        // of the type tag: one clipped line (full text in the tooltip and
+        // aria-label), so a long path or message never widens the card or
+        // overflows the grid.
+        if (card.runtime === "failed" && card.failureReason) {
+          var reason = document.createElement("span");
+          reason.className = "card-reason";
+          reason.textContent = card.failureReason;
+          reason.title = card.failureReason;
+          titleLine.appendChild(reason);
         }
       } else if (card.kind === "key") {
         // Locked keys already show their lock reason above; an unlocked one
@@ -4247,9 +4302,108 @@
       return makeAddCell("mcp", t().addMcpCell, openAddMcpDialog);
     }
 
+    // The MCP section's page-level Reload: one button above the grid asks the
+    // running engine to re-read the whole MCP configuration. The outcome is
+    // kept as a localized note in the section so it stays visible after the
+    // repaint, and focus returns to the button when the call settles.
+    function makeMcpToolbar() {
+      var copy = t();
+      var bar = makeEl("div", "mcp-toolbar");
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mcp-reload";
+      btn.id = "mcpReload";
+      btn.dataset.focusKey = "mcp:reload";
+      btn.textContent = state.mcpReloading ? copy.mcpReloading : copy.mcpReload;
+      btn.title = state.mcpReloading ? copy.mcpReloading : copy.mcpReload;
+      btn.disabled = !canMcpReload() || state.mcpReloading;
+      if (state.mcpReloading) btn.setAttribute("aria-busy", "true");
+      btn.addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        reloadMcp();
+      });
+      bar.appendChild(btn);
+      var note = makeEl("span", "mcp-reload-note");
+      note.id = "mcpReloadNote";
+      note.setAttribute("role", "status");
+      note.setAttribute("aria-live", "polite");
+      if (state.mcpReloadNote) {
+        note.textContent = state.mcpReloadNote;
+        if (state.mcpReloadNoteDetail) note.title = state.mcpReloadNoteDetail;
+        note.classList.toggle("is-error", state.mcpReloadNoteTone === "error");
+        note.classList.toggle("is-ok", state.mcpReloadNoteTone === "ok");
+      }
+      bar.appendChild(note);
+      return bar;
+    }
+
+    function setMcpReloadNote(text, tone, detail) {
+      state.mcpReloadNote = text || "";
+      state.mcpReloadNoteTone = tone || "";
+      state.mcpReloadNoteDetail = detail || "";
+    }
+
+    function reloadMcp() {
+      if (state.mcpReloading || !canMcpReload()) return;
+      var copy = t();
+      state.mcpReloading = true;
+      setMcpReloadNote("", "", "");
+      // Update the existing control in place while the call is pending so the
+      // busy label and disabled state show without a repaint that would drop
+      // focus mid-click.
+      var btn = sh.getElementById("mcpReload");
+      var note = sh.getElementById("mcpReloadNote");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = copy.mcpReloading;
+        btn.setAttribute("aria-busy", "true");
+      }
+      if (note) {
+        note.textContent = "";
+        note.className = "mcp-reload-note";
+        note.removeAttribute("title");
+      }
+      Promise.resolve(api.reloadMcpServers()).then(function (result) {
+        if (state.closing) return;
+        var ok = !!(result && (result.ok === true || result.success === true));
+        var code = result && result.code;
+        var detail = result && typeof result.error === "string" ? result.error.slice(0, 200) : "";
+        state.mcpReloading = false;
+        if (ok) {
+          setMcpReloadNote(copy.mcpReloadOk, "ok", "");
+        } else if (code === "no_engine") {
+          setMcpReloadNote(copy.mcpReloadNoEngine, "error", "");
+        } else {
+          setMcpReloadNote(copy.mcpReloadFailed, "error", detail);
+        }
+        if (state.invTab === "mcp") state.pendingFocus = "mcp:reload";
+        if (ok) {
+          // A successful reload clears the engine's runtime reports in main;
+          // re-read the load answer so stale statuses do not stay on cards.
+          Promise.resolve(refreshEquipment()).then(function (applied) {
+            if (state.closing) return;
+            if (!applied) render();
+            if (state.invTab === "mcp") focusByKey("mcp:reload");
+          });
+        } else {
+          render();
+          if (state.invTab === "mcp") focusByKey("mcp:reload");
+        }
+      }, function () {
+        if (state.closing) return;
+        state.mcpReloading = false;
+        setMcpReloadNote(copy.mcpReloadFailed, "error", "");
+        if (state.invTab === "mcp") state.pendingFocus = "mcp:reload";
+        render();
+        if (state.invTab === "mcp") focusByKey("mcp:reload");
+      });
+    }
+
     function paintTabPanel(cards, emptyText, otherMatches, kind) {
       invPanelEl.textContent = "";
       invPanelEl.setAttribute("aria-label", t()[state.invTab]);
+      if (kind === "mcp") invPanelEl.appendChild(makeMcpToolbar());
       if (!cards.length) {
         var empty = document.createElement("div");
         empty.className = "group-empty";
@@ -4343,7 +4497,8 @@
             : code === "key_locked" ? t().keySlotHint
               : code === "unknown_key" ? t().keyRemovedStatus
                 : code === "unknown_mcp" ? t().mcpRemovedStatus
-                  : t().saveFailed + (code ? " (" + code + ")" : "");
+                  : code === "mcp_apply_failed" ? t().mcpErrorFailed
+                    : t().saveFailed + (code ? " (" + code + ")" : "");
           showStatus(failure, true);
           return;
         }
@@ -7264,13 +7419,29 @@
       return { row: row, select: select };
     }
 
+    // Main's mcp-config.ts answers with stable English validation texts. Match
+    // the ones that have a localized dialog message; anything unknown stays
+    // raw (bounded) so the user still sees what main said.
+    function mcpMainErrorCode(error) {
+      var text = typeof error === "string" ? error.trim() : "";
+      if (!text) return "";
+      if (text === "Invalid server name (letters, digits, dot, dash, underscore; max 64)" ||
+          text === "Invalid server name") return "invalid_name";
+      if (text === "stdio servers need a command") return "command_required";
+      if (text === "http/sse servers need an http(s) URL") return "url_invalid";
+      if (text.indexOf("No MCP server named ") === 0) return "missing";
+      return "";
+    }
+
     function mcpErrorText(code, error) {
       var copy = t();
-      if (code === "invalid_name") return copy.mcpErrorInvalidName;
-      if (code === "command_required") return copy.mcpErrorCommand;
-      if (code === "url_invalid") return copy.mcpErrorUrl;
-      if (code === "exists") return copy.mcpErrorExists;
-      return error ? String(error).slice(0, 200) : copy.mcpErrorFailed;
+      var resolved = code || mcpMainErrorCode(error);
+      if (resolved === "invalid_name") return copy.mcpErrorInvalidName;
+      if (resolved === "command_required") return copy.mcpErrorCommand;
+      if (resolved === "url_invalid") return copy.mcpErrorUrl;
+      if (resolved === "exists") return copy.mcpErrorExists;
+      if (resolved === "missing" || resolved === "not_found") return copy.mcpErrorMissing;
+      return error ? String(error).replace(/\s+/g, " ").trim().slice(0, 200) : copy.mcpErrorFailed;
     }
 
     /** Shared add/edit form. `card` null means add. */
