@@ -273,12 +273,18 @@ let actionInFlight = false
  */
 let currentWeekOffset = 0
 /**
- * The pet menu window currently allowed to host this card, and how an action
- * that would have destroyed the standalone window asks that menu to go away.
- * One surface at a time: the menu sets this when it opens and clears it when
- * it closes; the standalone window path is untouched.
+ * The pet windows currently allowed to host this card (the menu, the standalone
+ * Review surface, and the Tasks surface's Review tab can all be open at once),
+ * and how an action that would have destroyed the standalone window asks that
+ * host to go away. Hosts register when their window opens and are removed by
+ * webContents when it closes; one host going away never revokes the others.
  */
-let weekReviewHost: { webContents: Electron.WebContents; onClose: () => void } | null = null
+const weekReviewHosts: Array<{
+  webContents: Electron.WebContents
+  onClose: () => void
+  /** False when an Open/Open Tasks hand-off focuses this same surface (Tasks tab). */
+  closeOnAction: boolean
+}> = []
 /**
  * The one gesture Undo can still reverse. A push remembers the due day the
  * task had before it (absent when it had none); a Done remembers the status
@@ -371,6 +377,10 @@ function normalizeWeekOffset(value: unknown): number {
 }
 
 function localeFor(lang: string): string {
+  // Region-tagged variants (zh-TW, ko-KR) follow their base language, matching
+  // the panel modules' own lang() helpers and the panel's weekday formatter.
+  if (lang.startsWith('zh')) return LOCALES.zh
+  if (lang.startsWith('ko')) return LOCALES.ko
   return LOCALES[lang] ?? LOCALES.en
 }
 
@@ -458,6 +468,7 @@ function weekReviewLabels(difference: number): Record<string, string> {
     tomorrow: petT('weekReviewTomorrow'),
     yesterday: petT('weekReviewYesterday'),
     daysLate: petT('weekReviewDaysLate'),
+    more: petT('attentionReviewMore'),
     prevWeek: petT('weekReviewPrevWeek'),
     nextWeek: petT('weekReviewNextWeek'),
     copy: petT('weekReviewCopy'),
@@ -563,9 +574,15 @@ function emptyPayload(weekOffset = 0): ClawdWeekReviewPayload {
 
 // ── Geometry ────────────────────────────────────────────────────────────────
 
+function hostForSender(sender: Electron.WebContents): (typeof weekReviewHosts)[number] | null {
+  for (const host of weekReviewHosts) {
+    if (host.webContents === sender && !host.webContents.isDestroyed()) return host
+  }
+  return null
+}
+
 function isHostSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
-  return !!weekReviewHost && !weekReviewHost.webContents.isDestroyed() &&
-    event.sender === weekReviewHost.webContents
+  return !!hostForSender(event.sender)
 }
 
 function isSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
@@ -575,42 +592,73 @@ function isSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): b
 }
 
 /**
- * Admit one menu window as a week-review host. Called when the pet menu opens,
- * before its page can mount the panel. `onClose` is how an action that would
- * have destroyed the standalone window (Open row / Open Tasks) closes the menu
- * that hosts it. The IPC handlers are registered here too, so hosting does not
- * depend on the standalone window ever having been opened.
+ * Admit one pet window as a week-review host. Called when the pet menu, the
+ * Review surface or the Tasks surface opens, before its page can mount the
+ * panel. `onClose` is how an action that would have destroyed the standalone
+ * window (Open row / Open Tasks) closes the surface that hosts it. The IPC
+ * handlers are registered here too, so hosting does not depend on the
+ * standalone window ever having been opened.
  */
-export function setClawdWeekReviewHost(webContents: Electron.WebContents, onClose: () => void): void {
+export function setClawdWeekReviewHost(
+  webContents: Electron.WebContents,
+  onClose: () => void,
+  options?: { closeOnAction?: boolean },
+): void {
   ensureIpc()
-  weekReviewHost = { webContents, onClose }
+  const closeOnAction = options?.closeOnAction !== false
+  for (const host of weekReviewHosts) {
+    if (host.webContents === webContents) {
+      host.onClose = onClose
+      host.closeOnAction = closeOnAction
+      return
+    }
+  }
+  weekReviewHosts.push({ webContents, onClose, closeOnAction })
 }
 
-/** Release the host. Safe to call with a window that has already gone. */
+/** Release one host, or every host when called without a window. */
 export function clearClawdWeekReviewHost(webContents?: Electron.WebContents): void {
-  if (!webContents || (weekReviewHost && weekReviewHost.webContents === webContents)) weekReviewHost = null
+  if (!webContents) {
+    weekReviewHosts.length = 0
+    return
+  }
+  for (let i = weekReviewHosts.length - 1; i >= 0; i -= 1) {
+    if (weekReviewHosts[i].webContents === webContents) weekReviewHosts.splice(i, 1)
+  }
 }
 
 /**
- * Close whichever surface is showing the card: its own window, or the menu
- * panel that hosts it. The card's state (the week on show, the one Undo) is
+ * Close whichever surface is showing the card: its own window, or the host
+ * that sent the action. The card's state (the week on show, the one Undo) is
  * forgotten with the surface exactly as `destroyWindow` forgets it. Window
  * lifecycle stays in `destroyWindow`; hosting only borrows the same gesture.
  */
-function closeReviewSurface(restoreFocus: boolean): void {
-  if (weekReviewWin && !weekReviewWin.isDestroyed()) {
+function closeReviewSurface(
+  restoreFocus: boolean,
+  sender?: Electron.WebContents,
+  fromAction = false,
+): void {
+  const standaloneWin = weekReviewWin && !weekReviewWin.isDestroyed() ? weekReviewWin : null
+  const host = sender ? hostForSender(sender) : null
+  // A hosted action closes its own host even when a standalone window is up.
+  const fromHost = !!(sender && host && (!standaloneWin || sender !== standaloneWin.webContents))
+  if (standaloneWin && !fromHost) {
     destroyWindow(restoreFocus)
     return
   }
-  const host = weekReviewHost
-  if (!host || host.webContents.isDestroyed()) return
+  const target = fromHost ? host : (sender ? null : weekReviewHosts[weekReviewHosts.length - 1] ?? null)
+  if (!target || target.webContents.isDestroyed()) return
   // The action's hand-off is complete. Reset the window-path guard too, or a
   // later standalone review would start out ignoring click-away.
   actionInFlight = false
   currentWeekOffset = 0
   pendingOffer = null
-  try { host.onClose() } catch (err) {
-    log.warn('Could not close the hosting menu:', err)
+  // On the Tasks surface the Review tab is one of three tabs: an Open hand-off
+  // focuses this same surface and reveals the row on the Tasks tab, so closing
+  // it here would close the window the user just landed on.
+  if (fromAction && !target.closeOnAction) return
+  try { target.onClose() } catch (err) {
+    log.warn('Could not close the hosting surface:', err)
   }
 }
 
@@ -988,7 +1036,7 @@ function notifyTasksChanged(): void {
   try { refreshClawdTaskBadge() } catch { /* pet gone */ }
 }
 
-function handleAction(action: unknown): ClawdWeekReviewPayload {
+function handleAction(action: unknown, sender?: Electron.WebContents): ClawdWeekReviewPayload {
   const input = (action && typeof action === 'object' ? action : {}) as WeekReviewAction
   const type = typeof input.type === 'string' ? input.type as WeekReviewActionType : null
   const id = typeof input.id === 'string' ? input.id : ''
@@ -1014,13 +1062,13 @@ function handleAction(action: unknown): ClawdWeekReviewPayload {
       // the contract's "latest conversation, or the Tasks view", and it still
       // opens no draft — a glance at the card must not become an unsent
       // message.
-      if (focusAipa({ taskId })) closeReviewSurface(false)
+      if (focusAipa({ taskId })) closeReviewSurface(false, sender, true)
       else actionInFlight = false
       return buildPayload()
     }
     case 'open-tasks':
       actionInFlight = true
-      if (focusAipa({ openTasks: true })) closeReviewSurface(false)
+      if (focusAipa({ openTasks: true })) closeReviewSurface(false, sender, true)
       else actionInFlight = false
       return buildPayload()
     case 'push-tomorrow': {
@@ -1188,7 +1236,7 @@ function handleAction(action: unknown): ClawdWeekReviewPayload {
       return buildPayload()
     }
     case 'close':
-      closeReviewSurface(true)
+      closeReviewSurface(true, sender)
       return buildPayload()
     default:
       return buildPayload()
@@ -1216,7 +1264,7 @@ function ensureIpc(): void {
 
   safeHandle('week-review:action', (event: Electron.IpcMainInvokeEvent, action: unknown) => {
     if (!isSender(event)) return emptyPayload(currentWeekOffset)
-    return handleAction(action)
+    return handleAction(action, event.sender)
   })
 
   // Copy is its own channel because it touches the OS clipboard and nothing
@@ -1248,7 +1296,7 @@ function ensureIpc(): void {
     if (!isSender(event)) return
     // A hosted panel normally returns to the icon column itself; if it sends
     // the window path's close instead, the host is the surface to close.
-    closeReviewSurface(true)
+    closeReviewSurface(true, event.sender)
   })
 }
 

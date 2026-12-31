@@ -294,11 +294,11 @@ module.exports = function initPetSurface(ctx) {
   function attachHosts(id, win) {
     const cleanups = [];
     const onClose = () => close(id);
-    const register = (modulePath, setName, clearName) => {
+    const register = (modulePath, setName, clearName, options) => {
       try {
         const mod = require(modulePath);
         if (mod && typeof mod[setName] === "function") {
-          mod[setName](win.webContents, onClose);
+          mod[setName](win.webContents, onClose, options);
           cleanups.push(() => {
             try {
               if (typeof mod[clearName] === "function") mod[clearName](win.webContents);
@@ -312,8 +312,14 @@ module.exports = function initPetSurface(ctx) {
 
     if (id === "notices") {
       register("../../clawd-notice-center", "setClawdNoticeCenterHost", "clearClawdNoticeCenterHost");
-    } else if (id === "review") {
-      register("../../clawd-week-review", "setClawdWeekReviewHost", "clearClawdWeekReviewHost");
+    } else if (id === "review" || id === "tasks") {
+      // The Tasks surface mounts the Review panel as its third tab, so it hosts
+      // the same IPC the standalone Review surface does. Registering here (before
+      // loadFile) both installs the handlers and admits the tasks sender. On the
+      // Tasks surface an Open hand-off focuses this same window (and switches to
+      // its Tasks tab via the directive), so closing it on action would be wrong.
+      register("../../clawd-week-review", "setClawdWeekReviewHost", "clearClawdWeekReviewHost",
+        id === "tasks" ? { closeOnAction: false } : undefined);
     } else if (id === "capture") {
       register("../../task-capture", "setClawdTaskCaptureHost", "clearClawdTaskCaptureHost");
     }

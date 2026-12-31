@@ -233,7 +233,11 @@
     }
 
     function localeFor(lang) {
-      return LOCALES[lang] || lang || "en-US";
+      // Region variants follow their base language, like main's LOCALES and the
+      // other panel modules' lang() helpers.
+      if (lang && String(lang).indexOf("zh") === 0) return LOCALES.zh;
+      if (lang && String(lang).indexOf("ko") === 0) return LOCALES.ko;
+      return LOCALES[lang] || LOCALES.en;
     }
 
     function normalizePayload(raw) {

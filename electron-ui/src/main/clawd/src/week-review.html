@@ -1240,7 +1240,11 @@ button.day-col:hover:not(.selected):not(:focus-visible) {
   }
 
   function localeFor(lang) {
-    return LOCALES[lang] || lang || "en-US";
+    // Region variants follow their base language, like main's LOCALES and the
+    // other panel modules' lang() helpers.
+    if (lang && String(lang).indexOf("zh") === 0) return LOCALES.zh;
+    if (lang && String(lang).indexOf("ko") === 0) return LOCALES.ko;
+    return LOCALES[lang] || LOCALES.en;
   }
 
   function normalizePayload(raw) {
@@ -1822,7 +1826,43 @@ button.day-col:hover:not(.selected):not(:focus-visible) {
     openEmptyEl.hidden = deskRows.length > 0;
   }
 
+  // Describe the row control that currently owns focus, if any. Rows are
+  // rebuilt on every payload; remembering which row and which affordance held
+  // focus lets the rebuild put it back instead of dropping the keyboard onto
+  // the document.
+  function focusedRowControl() {
+    var active = document.activeElement;
+    if (!active || !active.classList) return null;
+    var row = active.classList.contains("row")
+      ? active
+      : (active.closest ? active.closest('.row[data-action="open"]') : null);
+    if (!row || !row.dataset.id) return null;
+    if (active.classList.contains("done-btn")) return { id: row.dataset.id, part: ".done-btn" };
+    if (active.classList.contains("push-btn")) return { id: row.dataset.id, part: ".push-btn" };
+    if (active === row) return { id: row.dataset.id, part: "" };
+    return null;
+  }
+
+  // Put focus back on the freshly rebuilt twin of the control that had it.
+  // A row that left the card (a finished one-off) has no twin; the caller
+  // then keeps focus on the dialog itself.
+  function restoreRowControl(identity) {
+    if (!identity) return false;
+    var rows = actionRows();
+    for (var i = 0; i < rows.length; i += 1) {
+      if (rows[i].dataset.id !== identity.id) continue;
+      var target = identity.part ? rows[i].querySelector(identity.part) : rows[i];
+      if (!target) target = rows[i];
+      state.focusIndex = i;
+      try { target.focus({ preventScroll: true }); } catch (err) { target.focus(); }
+      try { target.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (err) { /* older engines */ }
+      return true;
+    }
+    return false;
+  }
+
   function render(raw, first) {
+    var focused = !first ? focusedRowControl() : null;
     var payload = normalizePayload(raw);
     state.payload = payload;
     // Every fresh card is a fresh desk: a Done may have finished the last
@@ -1835,6 +1875,14 @@ button.day-col:hover:not(.selected):not(:focus-visible) {
     renderChart(payload, first);
     renderRows(payload);
     updateFilterChip(payload);
+    restoreRowControl(focused);
+    // A repaint can remove the control that had focus (a finished row, a
+    // week's day column). Keep the keyboard inside the card rather than
+    // letting it fall to the document.
+    if (!first && !state.closing &&
+        (!document.activeElement || document.activeElement === document.body)) {
+      try { panel.focus({ preventScroll: true }); } catch (err) { panel.focus(); }
+    }
 
     if (first) {
       panel.classList.add("visible");
@@ -2033,7 +2081,11 @@ button.day-col:hover:not(.selected):not(:focus-visible) {
           : labels.doneFailed,
         done.ok === true
       );
+      return;
     }
+    // An answer that carried no outcome (the task was gone or had already been
+    // settled elsewhere) must not leave the previous gesture's strip up.
+    hideActionStrip();
   }
 
   // The answer to an action carries the whole fresh card. Repaint first, then
