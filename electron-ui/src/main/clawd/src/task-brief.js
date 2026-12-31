@@ -114,7 +114,18 @@
     undoUndelivered: "Task restored, but AIPA was closed and its task list was not refreshed.",
   };
 
-  var LOCALES = { en: "en-US", zh: "zh-CN", ko: "ko-KR" };
+  var LOCALES = { en: "en-US", zh: "zh-CN", "zh-TW": "zh-TW", ko: "ko-KR" };
+
+  // Canonical pet language tag: Traditional Chinese keeps its own tag so
+  // i18n lookups and date formatting use the Traditional table; every other
+  // zh variant maps to the Simplified base.
+  function normalizeLang(value) {
+    var code = String(value || "").toLowerCase().replace(/_/g, "-");
+    if (code === "zh-tw" || code === "zh-hk" || code === "zh-mo" || code.indexOf("zh-hant") === 0) return "zh-TW";
+    if (code === "zh" || code.indexOf("zh-") === 0) return "zh";
+    if (code === "ko" || code.indexOf("ko-") === 0) return "ko";
+    return "en";
+  }
 
   var state = {
     payload: { tasks: [], total: 0, lang: "en", theme: "sao", labels: FALLBACK_LABELS, shortcut: "" },
@@ -255,7 +266,7 @@
     return {
       tasks: tasks,
       total: total,
-      lang: data.lang === "zh" || data.lang === "ko" ? data.lang : "en",
+      lang: normalizeLang(data.lang),
       theme: data.theme === "clawd" ? "clawd" : "sao",
       labels: merged,
       shortcut: typeof data.shortcut === "string" ? data.shortcut : "",

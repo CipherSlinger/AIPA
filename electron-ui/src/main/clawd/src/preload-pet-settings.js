@@ -40,7 +40,7 @@ const { contextBridge, ipcRenderer } = require("electron");
   // is never returned across contextBridge. Every payload is length-capped and
   // an unknown value is refused before it reaches main.
   var SETTINGS_THEMES = ["system", "vscode", "light"];
-  var SETTINGS_LANGUAGES = ["en", "zh-CN"];
+  var SETTINGS_LANGUAGES = ["en", "zh-CN", "zh-TW"];
   // The same format main's validateApiKey enforces. Refusing here keeps a
   // malformed key out of the IPC; main still validates whatever reaches it.
   var SETTINGS_KEY_RE = /^(sk-ant-|sk-)[A-Za-z0-9_-]+$/;

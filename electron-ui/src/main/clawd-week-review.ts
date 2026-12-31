@@ -251,7 +251,7 @@ const isLinux = process.platform === 'linux'
 const LINUX_WINDOW_TYPE = 'toolbar'
 
 const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/
-const LOCALES: Record<string, string> = { en: 'en-US', zh: 'zh-CN', ko: 'ko-KR' }
+const LOCALES: Record<string, string> = { en: 'en-US', zh: 'zh-CN', 'zh-TW': 'zh-TW', ko: 'ko-KR' }
 
 let weekReviewWin: BrowserWindow | null = null
 let revealTimer: NodeJS.Timeout | null = null
@@ -377,8 +377,9 @@ function normalizeWeekOffset(value: unknown): number {
 }
 
 function localeFor(lang: string): string {
-  // Region-tagged variants (zh-TW, ko-KR) follow their base language, matching
-  // the panel modules' own lang() helpers and the panel's weekday formatter.
+  // Traditional Chinese formats its own region's weekdays and dates; the other
+  // region-tagged variants follow their base language.
+  if (lang === 'zh-TW') return LOCALES['zh-TW']
   if (lang.startsWith('zh')) return LOCALES.zh
   if (lang.startsWith('ko')) return LOCALES.ko
   return LOCALES[lang] ?? LOCALES.en

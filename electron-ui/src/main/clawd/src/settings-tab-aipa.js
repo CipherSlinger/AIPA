@@ -355,9 +355,10 @@
    */
   function syncDocumentLanguage() {
     const raw = String((coreRef && coreRef.state && coreRef.state.snapshot
-      && coreRef.state.snapshot.lang) || "en").toLowerCase();
+      && coreRef.state.snapshot.lang) || "en").toLowerCase().replace(/_/g, "-");
     let code = "en";
-    if (raw.indexOf("zh") === 0) code = "zh";
+    if (raw === "zh-tw" || raw === "zh-hk" || raw === "zh-mo" || raw.indexOf("zh-hant") === 0) code = "zh-TW";
+    else if (raw.indexOf("zh") === 0) code = "zh";
     else if (raw.indexOf("ko") === 0) code = "ko";
     if (document.documentElement.lang !== code) {
       document.documentElement.lang = code;

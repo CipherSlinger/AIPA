@@ -195,7 +195,7 @@
       pastDueEmpty: "Nothing is past due",
     };
 
-    var LOCALES = { en: "en-US", zh: "zh-CN", ko: "ko-KR" };
+    var LOCALES = { en: "en-US", zh: "zh-CN", "zh-TW": "zh-TW", ko: "ko-KR" };
 
     var state = {
       payload: null,
@@ -235,9 +235,18 @@
     function localeFor(lang) {
       // Region variants follow their base language, like main's LOCALES and the
       // other panel modules' lang() helpers.
+      if (lang === "zh-TW") return LOCALES["zh-TW"];
       if (lang && String(lang).indexOf("zh") === 0) return LOCALES.zh;
       if (lang && String(lang).indexOf("ko") === 0) return LOCALES.ko;
       return LOCALES[lang] || LOCALES.en;
+    }
+
+    function normalizeLang(value) {
+      var code = String(value || "").toLowerCase().replace(/_/g, "-");
+      if (code === "zh-tw" || code === "zh-hk" || code === "zh-mo" || code.indexOf("zh-hant") === 0) return "zh-TW";
+      if (code === "zh" || code.indexOf("zh-") === 0) return "zh";
+      if (code === "ko" || code.indexOf("ko-") === 0) return "ko";
+      return "en";
     }
 
     function normalizePayload(raw) {
@@ -304,7 +313,7 @@
       var weekOffset = isNum(data.weekOffset) ? Math.floor(data.weekOffset) : 0;
 
       return {
-        lang: str(data.lang) || "en",
+        lang: normalizeLang(data.lang),
         weekOffset: weekOffset,
         canGoBack: data.canGoBack === true,
         canGoForward: data.canGoForward === true,

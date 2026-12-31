@@ -25,19 +25,21 @@ export interface GuardianPetNotice {
 const TITLES: Record<string, string> = {
   en: 'Codex auto-review',
   zh: 'Codex 自动复核',
+  'zh-TW': 'Codex 自動複核',
   ko: 'Codex 자동 검토',
 }
 
 const PILLS: Record<string, string> = {
   en: 'auto-review',
   zh: '自动复核',
+  'zh-TW': '自動複核',
   ko: '자동 검토',
 }
 
 /**
  * Build the pet card for a guardian warning, or `null` when the payload is not
  * a guardian warning or carries no message. `lang` is the pet's UI language
- * ("en" | "zh" | "ko"); anything else falls back to English.
+ * ("en" | "zh" | "zh-TW" | "ko"); anything else falls back to English.
  */
 export function buildGuardianPetNotice(
   warning: { kind?: unknown; message?: unknown } | null | undefined,
@@ -46,7 +48,7 @@ export function buildGuardianPetNotice(
   if (!warning || warning.kind !== 'guardianWarning') return null
   const message = typeof warning.message === 'string' ? warning.message.trim() : ''
   if (!message) return null
-  const language = lang === 'zh' || lang === 'ko' ? lang : 'en'
+  const language = lang === 'zh' || lang === 'zh-TW' || lang === 'ko' ? lang : 'en'
   return {
     kind: 'warning',
     title: TITLES[language],

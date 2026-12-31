@@ -136,6 +136,7 @@
       themeSystem: "System",
       languageEnglish: "English",
       languageChinese: "Chinese",
+      languageChineseTraditional: "Traditional Chinese",
       chooseFolder: "Choose folder",
       replaceKey: "Replace",
       keyPlaceholder: "Enter a new key",
@@ -379,6 +380,7 @@
       themeSystem: "跟随系统",
       languageEnglish: "英语",
       languageChinese: "中文",
+      languageChineseTraditional: "繁體中文",
       chooseFolder: "选择文件夹",
       replaceKey: "替换",
       keyPlaceholder: "输入新密钥",
@@ -620,6 +622,7 @@
       themeSystem: "시스템",
       languageEnglish: "영어",
       languageChinese: "중국어",
+      languageChineseTraditional: "중국어 번체",
       chooseFolder: "폴더 선택",
       replaceKey: "교체",
       keyPlaceholder: "새 키 입력",
@@ -839,9 +842,10 @@
   };
 
   // The same ids the app writes. Theme order mirrors THEMES in
-  // settingsConstants.ts; language offers the two languages the app ships.
+  // settingsConstants.ts; language offers English, Simplified and Traditional
+  // Chinese (the pet surfaces have a full zh-TW table).
   var THEMES = ["system", "vscode", "light"];
-  var LANGUAGES = ["en", "zh-CN"];
+  var LANGUAGES = ["en", "zh-CN", "zh-TW"];
   // The ids SettingsAdvanced.tsx writes; anything else is shown as missing.
   var PERMISSION_MODES = [
     "default", "acceptEdits", "autoReview", "dontAsk", "plan", "bypassPermissions",
@@ -1336,14 +1340,21 @@
       var raw = (summary.theme || "").toLowerCase();
       return THEMES.indexOf(raw) !== -1 ? raw : "system";
     }
+    function isTraditionalChinese(code) {
+      var value = String(code || "").toLowerCase().replace(/_/g, "-");
+      return value === "zh-tw" || value === "zh-hk" || value === "zh-mo" ||
+        value.indexOf("zh-hant") === 0;
+    }
     function currentLanguage(summary) {
-      var raw = (summary.language || "").toLowerCase();
-      if (raw.indexOf("zh") === 0) return "zh-CN";
-      if (raw.indexOf("en") === 0) return "en";
+      var raw = String(summary.language || "").toLowerCase().replace(/_/g, "-");
+      if (isTraditionalChinese(raw)) return "zh-TW";
+      if (raw === "zh" || raw.indexOf("zh-") === 0) return "zh-CN";
+      if (raw === "en" || raw.indexOf("en-") === 0) return "en";
       // "system" (the app's follow-the-OS sentinel) is shown as the language
       // the surface is painting right now; choosing one pins it.
-      var shown = (document.documentElement.lang || "en").toLowerCase();
-      return shown.indexOf("zh") === 0 ? "zh-CN" : "en";
+      var shown = String(document.documentElement.lang || "en").toLowerCase().replace(/_/g, "-");
+      if (isTraditionalChinese(shown)) return "zh-TW";
+      return shown === "zh" || shown.indexOf("zh-") === 0 ? "zh-CN" : "en";
     }
     function resolveMode(themeId) {
       if (themeId === "light") return "light";
@@ -2407,6 +2418,7 @@
       var options = [
         { id: "en", label: copy.languageEnglish },
         { id: "zh-CN", label: copy.languageChinese },
+        { id: "zh-TW", label: copy.languageChineseTraditional },
       ];
       made.control.appendChild(segmented(
         copy.language, "lang", options, currentLanguage(state.summary), writeLanguage));
@@ -4674,7 +4686,12 @@
 
     function applyLanguage(languageId) {
       if (document.documentElement) {
-        document.documentElement.lang = languageId.indexOf("zh") === 0 ? "zh" : "en";
+        // Keep the canonical tag so i18n lookups and CSS select the Traditional
+        // table under zh-TW; the panel's own en/zh/ko tables still resolve
+        // zh-TW to the zh copy through lang().
+        document.documentElement.lang = languageId === "zh-TW"
+          ? "zh-TW"
+          : (String(languageId || "").indexOf("zh") === 0 ? "zh" : "en");
       }
     }
 

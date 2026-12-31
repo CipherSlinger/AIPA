@@ -250,12 +250,13 @@
     // the chip names the day it will actually use instead of contradicting it.
     var WEEKDAY_NAMES = {
       zh: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
+      "zh-TW": ["週日", "週一", "週二", "週三", "週四", "週五", "週六"],
       ko: ["일", "월", "화", "수", "목", "금", "토"],
       en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     };
 
     function weekdayName(date) {
-      var names = WEEKDAY_NAMES[lang] || WEEKDAY_NAMES.en;
+      var names = WEEKDAY_NAMES[lang] || WEEKDAY_NAMES[langBase(lang)] || WEEKDAY_NAMES.en;
       return names[date.getDay()] || "";
     }
 
@@ -663,8 +664,8 @@
       var y = date.getFullYear();
       var m = date.getMonth() + 1;
       var d = date.getDate();
-      if (lang === "zh") return y !== today.y ? y + "年" + m + "月" + d + "日" : m + "月" + d + "日";
-      if (lang === "ko") return y !== today.y ? y + "년 " + m + "월 " + d + "일" : m + "월 " + d + "일";
+      if (langBase(lang) === "zh") return y !== today.y ? y + "年" + m + "月" + d + "日" : m + "月" + d + "日";
+      if (langBase(lang) === "ko") return y !== today.y ? y + "년 " + m + "월 " + d + "일" : m + "월 " + d + "일";
       return y !== today.y ? MONTHS_EN[m - 1] + " " + d + ", " + y : MONTHS_EN[m - 1] + " " + d;
     }
 
@@ -737,8 +738,8 @@
     var NUMBER_ZH_WORDS = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
 
     function repeatIntervalNumber(n) {
-      if (lang === "zh") {
-        if (n === 2) return "两";
+      if (langBase(lang) === "zh") {
+        if (n === 2) return lang === "zh-TW" ? "兩" : "两";
         if (n >= 3 && n <= 10) return NUMBER_ZH_WORDS[n];
       }
       return String(n);
@@ -1304,7 +1305,21 @@
       }
     }
 
-    function show(payload) {
+    // Canonical pet language tag: Traditional Chinese keeps its own tag so the
+// document and i18n lookups use the Traditional table; Chinese date/cadence
+// spelling uses the zh base (see langBase()).
+function normalizeLang(value) {
+  var code = String(value || "").toLowerCase().replace(/_/g, "-");
+  if (code === "zh-tw" || code === "zh-hk" || code === "zh-mo" || code.indexOf("zh-hant") === 0) return "zh-TW";
+  if (code === "zh" || code.indexOf("zh-") === 0) return "zh";
+  if (code === "ko" || code.indexOf("ko-") === 0) return "ko";
+  return "en";
+}
+function langBase(value) {
+  var code = normalizeLang(value);
+  return code === "zh-TW" ? "zh" : code;
+}
+function show(payload) {
       var data = payload || {};
       if (data.labels) {
         for (var key in data.labels) {
@@ -1313,7 +1328,7 @@
           }
         }
       }
-      lang = data.lang === "zh" || data.lang === "ko" ? data.lang : "en";
+      lang = normalizeLang(data.lang);
       // The menu owns the document; the panel only lends its own language to the
       // shadow tree's accessible names and date spellings.
       try { host.setAttribute("lang", lang); } catch (err) { /* gone */ }

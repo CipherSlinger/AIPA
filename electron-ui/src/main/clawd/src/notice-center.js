@@ -100,6 +100,26 @@
       noticeCenterToday: "今天",
       noticeCenterYesterday: "昨天",
     },
+    "zh-TW": {
+      eyebrow: "通知中心",
+      clear: "清除全部",
+      all: "全部",
+      unread: "未讀",
+      empty: "暫無通知",
+      emptyFilter: "沒有符合條件的通知",
+      noMatches: "沒有相符的結果",
+      search: "搜尋通知",
+      searchPlaceholder: "搜尋標題或內容",
+      clearSearch: "清除搜尋",
+      dismiss: "忽略",
+      close: "關閉",
+      justNow: "剛剛",
+      noticeCenterCleared: "已清除 {n} 則通知",
+      noticeCenterUndo: "復原",
+      noticeCenterUndoFailed: "無法還原",
+      noticeCenterToday: "今天",
+      noticeCenterYesterday: "昨天",
+    },
     ko: {
       eyebrow: "알림 센터",
       clear: "모두 지우기",
@@ -132,6 +152,11 @@
       system: "系统", info: "信息", success: "成功", warning: "警告",
       error: "错误", quest: "任务", approval: "审批", clarification: "询问",
       due: "到期", review: "回顾",
+    },
+    "zh-TW": {
+      system: "系統", info: "資訊", success: "成功", warning: "警告",
+      error: "錯誤", quest: "任務", approval: "審批", clarification: "詢問",
+      due: "到期", review: "回顧",
     },
     ko: {
       system: "시스템", info: "정보", success: "성공", warning: "경고",
@@ -167,8 +192,21 @@
   var clearUndoBusy = false;
   var eyebrowEl = document.getElementById("eyebrow");
 
+  // The page's own table is en/zh/ko; Traditional Chinese reuses the zh
+  // copy as its safe base while i18n.js serves the Traditional chrome.
+  function langKey(value) {
+    var code = String(value || "").toLowerCase().replace(/_/g, "-");
+    if (code === "zh-tw" || code === "zh-hk" || code === "zh-mo" || code.indexOf("zh-hant") === 0) return "zh-TW";
+    if (code === "zh" || code.indexOf("zh-") === 0) return "zh";
+    if (code === "ko" || code.indexOf("ko-") === 0) return "ko";
+    return "en";
+  }
+  function tableKey(value) {
+    var key = langKey(value);
+    return key === "zh-TW" ? "zh" : key;
+  }
   function strings() {
-    return STRINGS[state.payload.lang] || STRINGS.en;
+    return STRINGS[state.payload.lang] || STRINGS[tableKey(state.payload.lang)] || STRINGS.en;
   }
 
   // Newer notice-log copy lives in the pet's shared string table, which the
@@ -178,7 +216,9 @@
   // local table rather than showing a raw identifier.
   function petString(key) {
     var bundle = window.clawdI18n;
-    var dict = bundle ? (bundle.i18n[state.payload.lang] || bundle.i18n.en) : null;
+    var dict = bundle
+      ? (bundle.i18n[state.payload.lang] || (langKey(state.payload.lang) === "zh-TW" ? bundle.i18n.zh : null) || bundle.i18n.en)
+      : null;
     if (dict && dict[key]) return dict[key];
     var local = strings();
     if (local && typeof local[key] === "string" && local[key]) return local[key];
@@ -186,7 +226,8 @@
   }
 
   function kindLabel(kind) {
-    var dict = KIND_LABEL[state.payload.lang] || KIND_LABEL.en;
+    var dict = KIND_LABEL[state.payload.lang] || KIND_LABEL[tableKey(state.payload.lang)] ||
+      (langKey(state.payload.lang) === "zh-TW" ? KIND_LABEL.zh : null) || KIND_LABEL.en;
     return dict[kind] || String(kind || "").toUpperCase();
   }
 
@@ -226,7 +267,7 @@
       : 0;
     return {
       notices: notices,
-      lang: data.lang === "zh" || data.lang === "ko" ? data.lang : "en",
+      lang: langKey(data.lang),
       unread: typeof data.unread === "number" && isFinite(data.unread)
         ? Math.max(0, Math.round(data.unread))
         : notices.filter(function (n) { return !n.read; }).length,

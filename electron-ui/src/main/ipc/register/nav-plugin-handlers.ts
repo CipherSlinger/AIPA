@@ -73,7 +73,7 @@ function pluginLabel(pluginId: string): string {
   try {
     const plugin = listNavPlugins().find(p => p.manifest.id === pluginId)
     if (!plugin) return pluginId
-    return getClawdLanguage() === 'zh'
+    return String(getClawdLanguage() || '').toLowerCase().startsWith('zh')
       ? (plugin.manifest.name || pluginId)
       : (plugin.manifest.nameEn || plugin.manifest.name || pluginId)
   } catch {

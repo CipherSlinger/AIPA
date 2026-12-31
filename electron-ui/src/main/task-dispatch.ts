@@ -253,6 +253,36 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
     errorPill: '错误',
     noReply: '本轮已结束，但没有文字回复。',
   },
+  'zh-TW': {
+    eyebrow: '新任務',
+    badge: '分派',
+    scope: 'AIPA',
+    goalLabel: '目標',
+    goalPlaceholder: '說明要達成的結果、限制條件，以及怎樣算完成…',
+    materialsLabel: '任務資料',
+    materialsHint: '拖曳檔案到此處，或點擊選擇',
+    materialsLimit: '最多 10 個檔案 · 50 MB',
+    removeFile: '移除',
+    filesDialogTitle: '選擇任務資料',
+    materialsTooMany: '最多只能附加 10 個檔案。',
+    materialsTooLarge: '這些檔案超過了 50 MB 限制。',
+    materialsUnreadable: '無法附加這些檔案。',
+    materialsFailed: '部分資料無法加入',
+    dispatch: '分派',
+    cancel: '取消',
+    close: '關閉',
+    dispatching: '正在分派…',
+    hint: 'Ctrl+Enter 分派 · Esc 取消',
+    goalRequired: '請說明任務要達成的目標。',
+    busy: '另一個任務仍在分派中，請等待它完成。',
+    failed: '無法分派此任務',
+    turnFailed: '本輪執行失敗',
+    doneTitle: '任務已分派',
+    donePill: '完成',
+    errorTitle: '分派失敗',
+    errorPill: '錯誤',
+    noReply: '本輪已結束，但沒有文字回覆。',
+  },
   ko: {
     eyebrow: '새 작업',
     badge: '실행',
@@ -286,7 +316,11 @@ const STRINGS: Record<string, TaskDispatchLabels> = {
 }
 
 function labelsFor(lang: string): TaskDispatchLabels {
-  return STRINGS[lang] || STRINGS.en
+  // The form's own table is en/zh/ko; Traditional Chinese uses the zh copy as
+  // its safe base rather than dropping to English.
+  if (STRINGS[lang]) return STRINGS[lang]
+  if (typeof lang === 'string' && lang.toLowerCase().startsWith('zh')) return STRINGS.zh
+  return STRINGS.en
 }
 
 // ── Prompt composition ──────────────────────────────────────────────────────
@@ -461,6 +495,7 @@ export function splitTitleLine(text: string): { text: string; title: string } {
 const DEFAULT_TASK_TITLES: Record<string, string> = {
   en: 'New task',
   zh: '新任务',
+  'zh-TW': '新任務',
   ko: '새 작업',
 }
 
@@ -481,7 +516,9 @@ export function provisionalTitle(goal: string, lang: string): string {
   }
   value = value.replace(/[\s.,;:!?，。；：！？、…\-—~*_`"'“”‘’「」『』]+$/, '').trim()
   if (value) return normalizeTitle(value)
-  return DEFAULT_TASK_TITLES[lang] || DEFAULT_TASK_TITLES.en
+  if (DEFAULT_TASK_TITLES[lang]) return DEFAULT_TASK_TITLES[lang]
+  if (typeof lang === 'string' && lang.toLowerCase().startsWith('zh')) return DEFAULT_TASK_TITLES.zh
+  return DEFAULT_TASK_TITLES.en
 }
 
 /**

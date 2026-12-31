@@ -659,6 +659,15 @@ body { position: relative; }
     return "en";
   }
 
+  // Canonical tag for document.documentElement.lang: Traditional Chinese keeps
+  // zh-TW so i18n lookups pick the Traditional table; inline labels still use
+  // the zh copy via langKey().
+  function documentLang(lang) {
+    var code = String(lang || "").toLowerCase().replace(/_/g, "-");
+    if (code === "zh-tw" || code === "zh-hk" || code === "zh-mo" || code.indexOf("zh-hant") === 0) return "zh-TW";
+    return langKey(lang);
+  }
+
   function inlineLabel(key, fallback) {
     var dict = INLINE_LABELS[langKey(document.documentElement.lang)] || INLINE_LABELS.en;
     return dict[key] || fallback || key;
@@ -912,7 +921,7 @@ body { position: relative; }
     // name a chord that works.
     briefShortcut = typeof data.briefShortcut === "string" ? data.briefShortcut : "";
     var available = data.available || {};
-    document.documentElement.lang = data.lang || "en";
+    document.documentElement.lang = documentLang(data.lang);
 
     layer.textContent = "";
     petals = [];

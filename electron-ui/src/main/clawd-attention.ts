@@ -767,9 +767,12 @@ function nativeAttentionLanguage(): string {
   } catch {
     value = 'en'
   }
-  const lower = value.toLowerCase()
-  if (lower.startsWith('zh')) return 'zh'
-  if (lower.startsWith('ko')) return 'ko'
+  const lower = value.trim().toLowerCase().replace(/_/g, '-')
+  if (lower === 'zh' || lower.startsWith('zh-')) {
+    if (lower === 'zh-tw' || lower === 'zh-hk' || lower === 'zh-mo' || lower.startsWith('zh-hant')) return 'zh-TW'
+    return 'zh'
+  }
+  if (lower === 'ko' || lower.startsWith('ko-')) return 'ko'
   return 'en'
 }
 
@@ -1300,7 +1303,7 @@ function buildPayload(item: AttentionItem): BuiltBubble {
       // Two sentences, one space between them in the languages that use one;
       // Chinese and Japanese already close a sentence with a full stop and do
       // not want a space after it.
-      const glue = lang === 'zh' || lang === 'ja' ? '' : ' '
+      const glue = lang === 'zh' || lang === 'zh-TW' || lang === 'ja' ? '' : ' '
       message = `${finished}${glue}${desk}`
       break
     }
@@ -1330,7 +1333,7 @@ function buildPayload(item: AttentionItem): BuiltBubble {
           ? fmt(t('attentionReviewDeskOpenManyLate'), { n: wrap.open, overdue: wrap.overdue })
           : fmt(t('attentionReviewDeskOpenMany'), { n: wrap.open })
       }
-      const glue = lang === 'zh' || lang === 'ja' ? '' : ' '
+      const glue = lang === 'zh' || lang === 'zh-TW' || lang === 'ja' ? '' : ' '
       let messageParts = `${finished}${glue}${desk}`
       if (wrap.dueTomorrow > 0) {
         const tomorrow = wrap.dueTomorrow === 1
@@ -1549,7 +1552,7 @@ function snoozeDayWrapCard(): void {
 
 function petLanguage(): string {
   const value = getClawdLanguage()
-  return value === 'zh' || value === 'ko' ? value : 'en'
+  return value === 'zh' || value === 'zh-TW' || value === 'ko' ? value : 'en'
 }
 
 /** Pet click while an attention bubble is up. */

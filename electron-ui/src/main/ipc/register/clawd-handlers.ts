@@ -119,8 +119,11 @@ export function registerClawdHandlers(): void {
     const { i18n } = require('../../clawd/src/i18n') as {
       i18n: Record<string, Record<string, string>>
     }
-    const code = lang === 'zh' || lang === 'zh-CN' ? 'zh' : lang === 'ko' ? 'ko' : 'en'
-    const dict = i18n[code] || i18n.en
+    const raw = typeof lang === 'string' ? lang.trim().toLowerCase().replace(/_/g, '-') : ''
+    const code = raw === 'zh-tw' || raw === 'zh-hk' || raw === 'zh-mo' || raw.startsWith('zh-hant')
+      ? 'zh-TW'
+      : (raw === 'zh' || raw.startsWith('zh-') ? 'zh' : raw === 'ko' || raw.startsWith('ko-') ? 'ko' : 'en')
+    const dict = i18n[code] || i18n[code === 'zh-TW' ? 'zh' : 'en'] || i18n.en
     const pick = (key: string) => dict[key] || i18n.en[key] || ''
     return {
       strings: {

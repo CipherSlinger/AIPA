@@ -1247,7 +1247,7 @@ export function isClawdPetHidden(): boolean {
   }
 }
 
-/** The pet's UI language ("en" | "zh" | "ko"), or "en" when the pet is off. */
+/** The pet's UI language ("en" | "zh" | "zh-TW" | "ko"), or "en" when the pet is off. */
 export function getClawdLanguage(): string {
   if (!clawdInstance) return 'en'
   try {
@@ -1304,15 +1304,37 @@ function applyAppThemePref(): void {
   clawdInstance.setAppTheme(typeof theme === 'string' && theme ? theme : 'system')
 }
 
+/** The pet's UI language vocabulary (`zh` is Simplified, `zh-TW` Traditional). */
+export type PetLanguage = 'en' | 'zh' | 'zh-TW' | 'ko'
+
 /**
- * Map AIPA's UI language to the pet's three-language vocabulary.
- *
- * AIPA stores the choice as a locale (`zh-CN`, `zh-TW`, …) while the pet only
- * knows `en` | `zh` | `ko`. This is the only place the two are translated: the
- * pet never has an independent language of its own, and an unknown, empty or
- * absent value falls back to English rather than to whatever it had before.
+ * Canonicalise a locale tag into the pet's language vocabulary. Traditional
+ * Chinese tags (`zh-TW`, `zh-Hant`, `zh_HK`, `zh-MO`, `zh-Hant-TW`, …) become
+ * `zh-TW` so the pet's shared string table can serve the Traditional copy;
+ * every other Chinese tag (`zh`, `zh-CN`, `zh-Hans`, …) stays `zh`.
  */
-export function resolvePetLanguage(appLanguage: unknown): 'en' | 'zh' | 'ko' {
+export function normalizePetLanguageTag(value: unknown): PetLanguage {
+  const raw = typeof value === 'string' ? value.trim().toLowerCase().replace(/_/g, '-') : ''
+  if (!raw) return 'en'
+  if (raw === 'zh' || raw.startsWith('zh-')) {
+    if (raw === 'zh-tw' || raw === 'zh-hk' || raw === 'zh-mo' || raw.startsWith('zh-hant')) return 'zh-TW'
+    return 'zh'
+  }
+  if (raw === 'ko' || raw.startsWith('ko-')) return 'ko'
+  return 'en'
+}
+
+/**
+ * Map AIPA's UI language to the pet's language vocabulary (`en`, `zh`,
+ * `zh-TW`, `ko`).
+ *
+ * AIPA stores the choice as a locale (`zh-CN`, `zh-TW`, …) while the pet's
+ * shared tables key Simplified Chinese as `zh` and Traditional as `zh-TW`.
+ * This is the only place the two are translated: the pet never has an
+ * independent language of its own, and an unknown, empty or absent value falls
+ * back to English rather than to whatever it had before.
+ */
+export function resolvePetLanguage(appLanguage: unknown): PetLanguage {
   const stored = typeof appLanguage === 'string' ? appLanguage.trim().toLowerCase() : ''
   // 'system' is the app's "follow the OS" sentinel, not a language code, and a
   // missing pref means the same thing. The renderer and the tray menu both
@@ -1321,9 +1343,7 @@ export function resolvePetLanguage(appLanguage: unknown): 'en' | 'zh' | 'ko' {
   const lang = !stored || stored === 'system'
     ? String(app.getLocale() || '').toLowerCase()
     : stored
-  if (lang.startsWith('zh')) return 'zh'
-  if (lang.startsWith('ko')) return 'ko'
-  return 'en'
+  return normalizePetLanguageTag(lang)
 }
 
 /**
@@ -1357,9 +1377,15 @@ export function applyClawdPetPref(key: string, value: unknown): void {
       case 'size':
         if (typeof value === 'string' && value) clawdInstance.setSize(value)
         break
-      case 'lang':
-        if (value === 'en' || value === 'zh' || value === 'ko') clawdInstance.setLanguage(value)
+      case 'lang': {
+        if (value === 'en' || value === 'zh' || value === 'zh-TW' || value === 'ko') {
+          clawdInstance.setLanguage(value)
+        } else if (typeof value === 'string' && value) {
+          const next = normalizePetLanguageTag(value)
+          if (next !== 'en') clawdInstance.setLanguage(next)
+        }
         break
+      }
       case 'soundMuted':
         clawdInstance.setSoundMuted(value === true)
         break

@@ -465,7 +465,8 @@ function createAppMenu(): void {
  */
 function isZhMenu(): boolean {
   const prefLang = (getPref as any)('language')
-  return prefLang === 'zh-CN' || (prefLang !== 'en' && app.getLocale().toLowerCase().startsWith('zh'))
+  if (typeof prefLang === 'string' && prefLang.trim().toLowerCase().startsWith('zh')) return true
+  return prefLang !== 'en' && app.getLocale().toLowerCase().startsWith('zh')
 }
 
 /**

@@ -365,6 +365,15 @@ kbd {
     return "en";
   }
 
+  // Canonical tag for document.documentElement.lang: Traditional Chinese keeps
+  // zh-TW so i18n/CSS lookups pick the Traditional table, while the inline
+  // STRINGS table still uses the zh copy via langKey().
+  function documentLang(lang) {
+    var code = String(lang || "").toLowerCase().replace(/_/g, "-");
+    if (code === "zh-tw" || code === "zh-hk" || code === "zh-mo" || code.indexOf("zh-hant") === 0) return "zh-TW";
+    return langKey(lang);
+  }
+
   // The plate's base height is the window's creation height (pet-chooser.js
   // HEIGHT). The page only asks for more when its content genuinely overflows.
   var BASE_HEIGHT = 128;
@@ -376,7 +385,7 @@ kbd {
   function applyCopy(lang, mode) {
     var key = langKey(lang);
     copy = STRINGS[key] || STRINGS.en;
-    document.documentElement.lang = key;
+    document.documentElement.lang = documentLang(lang);
     document.documentElement.dataset.mode = mode === "light" ? "light" : "dark";
     eyebrow.textContent = copy.eyebrow;
     newTaskLabel.textContent = copy.newTask;

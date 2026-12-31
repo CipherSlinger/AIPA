@@ -611,5 +611,9 @@ export function composeTurnAssembly(input: ComposeTurnInput): TurnAssembly {
 export function resolveUiLocale(language: unknown, systemLocale: unknown): UiLocale {
   if (language === 'en') return 'en'
   if (language === 'zh-CN') return 'zh-CN'
+  const stored = typeof language === 'string' ? language.trim().toLowerCase().replace(/_/g, '-') : ''
+  // The renderer's locale catalogs ship en and zh-CN only; Traditional Chinese
+  // reuses the zh-CN copy rather than falling back to English.
+  if (stored === 'zh' || stored.startsWith('zh-')) return 'zh-CN'
   return String(systemLocale ?? '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en'
 }

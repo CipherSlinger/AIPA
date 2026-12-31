@@ -145,6 +145,15 @@
     return "en";
   }
 
+  // Canonical tag for document.documentElement.lang: Traditional Chinese keeps
+  // zh-TW so panel i18n/CSS lookups pick the Traditional table; the page's own
+  // chrome labels still use the zh copy via langKey().
+  function documentLang(lang) {
+    var code = String(lang || "").toLowerCase().replace(/_/g, "-");
+    if (code === "zh-tw" || code === "zh-hk" || code === "zh-mo" || code.indexOf("zh-hant") === 0) return "zh-TW";
+    return langKey(lang);
+  }
+
   // The surface row, the plate's foot and the transparent shadow gutter. The
   // panel reports the content it wants; this is the chrome around it. Keep in
   // step with the row height / bottom padding / --shadow-pad in pet-surface.css
@@ -288,7 +297,7 @@
     // other surface keeps the near-opaque plate (pet-surface.css keys the
     // transparent skin off this attribute alone).
     document.documentElement.dataset.clear = surfaceId === "org" ? "true" : "false";
-    document.documentElement.lang = typeof data.lang === "string" ? data.lang : "en";
+    document.documentElement.lang = documentLang(data.lang);
     if (clearCloseBtn) {
       var isClear = surfaceId === "org";
       clearCloseBtn.hidden = !isClear;
