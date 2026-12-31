@@ -386,14 +386,38 @@ export function splitUsedLine(text: string): { text: string; used: string } {
 const TITLE_LINE_RE =
   /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:Title|标题|제목)\s*(?:\*\*|__)?\s*[:：]\s*(.*)$/i
 
+/** Quote pairs that may wrap a whole title; stripping is matched-pair only. */
+const QUOTE_PAIRS: Array<[string, string]> = [
+  ['"', '"'],
+  ["'", "'"],
+  ['“', '”'],
+  ['‘', '’'],
+  ['「', '」'],
+  ['『', '』'],
+]
+
+/**
+ * Strip one matched quote pair around the whole value. A one-sided quote is
+ * left alone so an inner quoted phrase like `仅回复“任务完成”` keeps both marks.
+ */
+function stripPairedQuotes(value: string): string {
+  for (const [open, close] of QUOTE_PAIRS) {
+    if (value.startsWith(open) && value.endsWith(close) && value.length > open.length + close.length) {
+      const inner = value.slice(open.length, value.length - close.length).trim()
+      if (inner) return inner
+    }
+  }
+  return value
+}
+
 function cleanTitleValue(raw: string): string {
   let value = raw.trim()
-  // Strip markdown emphasis and surrounding quotes, possibly nested.
+  // Strip markdown emphasis and a matched surrounding quote pair, possibly nested.
   for (let pass = 0; pass < 3; pass += 1) {
     const prev = value
     value = value.trim()
     value = value.replace(/^(\*\*|__|\*|_|`)+/, '').replace(/(\*\*|__|\*|_|`)+$/, '')
-    value = value.replace(/^["'“”‘’「」『』]+/, '').replace(/["'“”‘’「」『』]+$/, '')
+    value = stripPairedQuotes(value)
     if (value === prev) break
   }
   return normalizeTitle(value)
@@ -492,7 +516,14 @@ export function cleanFallbackTitle(raw: string): string {
   value = value.replace(/^\d{1,2}[.)、]\s+/, '')
   value = value.replace(/^(?:title|标题|제목)\s*[:：]\s*/i, '')
   value = cleanTitleValue(value)
-  return value.replace(/[。.!！?？,，;；:：]+$/, '').trim()
+  // Strip trailing punctuation that sits inside a quote wrapper (e.g.
+  // `“任务完成。”`) and retry pair stripping; outer punctuation too.
+  for (let pass = 0; pass < 3; pass += 1) {
+    const prev = value
+    value = cleanTitleValue(value.replace(/[。.!！?？,，;；:：]+$/, '').trim())
+    if (value === prev) break
+  }
+  return value
 }
 
 // ── Runtime ─────────────────────────────────────────────────────────────────
